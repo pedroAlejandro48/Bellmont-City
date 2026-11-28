@@ -9,6 +9,7 @@ import { useFrame } from "@react-three/fiber";
 import { serverNow } from "@/lib/serverTime";
 import { poseAt, stageAt } from "./gym";
 import { applyJoints } from "./gymPose";
+import { Outfit } from "./Outfit";
 import { POLES, carryElbow, reachArm } from "./arms";
 import { DROP_TIME, EAT_SECONDS, GRAB_TIME, PACK_SIZE, dropReach, grabReach } from "./food";
 import { FOOD_SCALE, biteCount } from "./dishes";
@@ -830,5 +831,5 @@ export function Player({ state, city }: { state: GameState; city: City }) {
 
   });
 
-  return <CharacterBody rig={rig} color={color} />;
+  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => state.life.wearing} ragdoll={() => state.avatar.ragdoll} /></>;
 }

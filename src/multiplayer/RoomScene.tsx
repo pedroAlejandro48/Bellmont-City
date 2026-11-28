@@ -4,6 +4,15 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { BODY_PARTS, CharacterBody, useBodyRig } from "@/game/CharacterBody";
 import { RagdollMeshes, RAGDOLL_PART_COUNT } from "@/game/Ragdoll";
+import { Outfit } from "@/game/Outfit";
+/** Another player's worn clothes from their presence (`wear`: piece numbers, comma-separated). */
+const wornCache = new Map<string, number[]>();
+function wornOf(v: unknown): number[] {
+  if (typeof v !== "string" || !v) return [];
+  let w = wornCache.get(v);
+  if (!w) { w = v.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 12); if (wornCache.size > 200) wornCache.clear(); wornCache.set(v, w); }
+  return w;
+}
 import { ScooterModel, type ScooterLook } from "@/game/Scooter";
 import { knockedByPlayer, type GameState, type OtherBike, type OtherBody } from "@/game/state";
 import { scooterFootprint } from "@/game/config";
@@ -72,6 +81,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   }, [state, channel]);
   const lastSent = useRef({ at: 0, body: "" });
   const lastHeld = useRef({ at: 0, body: "" });
+  const lastWear = useRef("");
   const lastHitAt = useRef(Date.now());
   // Until this player first moves, someone found standing on their spawn point (whose position arrived late) and who
   // was here first makes them step to that person's left, as if they had spawned there.
@@ -109,6 +119,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       const w = JSON.stringify(heldWire(state));
       if (w !== lastHeld.current.body) { lastHeld.current = { at: now, body: w }; void channel.presence({ held: w }).catch(() => {}); }
       else lastHeld.current.at = now;
+      // What this player is wearing (clothes' piece numbers), when it changes.
+      const wear = state.life.wearing.join(",");
+      if (wear !== lastWear.current) { lastWear.current = wear; void channel.presence({ wear }).catch(() => {}); }
     }
     // Take in new poses, drop players who left, and hand their bodies to the local collision.
     const present = new Set<string>();
@@ -238,6 +251,7 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
     {name && <NameLabel name={name} crown={creator} follow={() => body.root.current} />}
     <RemoteHeld id={id} remotes={remotes} body={body} />
     <RagdollMeshes mat={ragdollMat} groupRef={(i, el) => { rig.current.ragdoll[i] = el; }} />
+    <Outfit rig={body} worn={() => wornOf(remotes.get(id)?.presence?.["wear"])} ragdoll={() => rig.current.ragdoll} />
     <group ref={(el) => { rig.current.scooter = el; }}>
       <ScooterModel state={look} headlight={false} frontRef={(el) => { rig.current.front = el; }} />
     </group>

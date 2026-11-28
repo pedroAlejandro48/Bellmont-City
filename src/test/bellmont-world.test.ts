@@ -138,7 +138,9 @@ describe("blocks and the restaurants around the park", () => {
       const city = generateCity(42, x ?? 0, z ?? 0);
       for (const b of city.blocks.filter((b) => !b.park)) {
         expect(b.w).toBe(40); expect(b.d).toBe(40);
-        expect(city.buildings.filter((h) => Math.abs(h.x - b.x) < 20 && Math.abs(h.z - b.z) < 20)).toHaveLength(4);
+        // (Threads' block has three: its back two are one wide building.)
+        const here = city.buildings.filter((h) => Math.abs(h.x - b.x) < 20 && Math.abs(h.z - b.z) < 20);
+        expect(here).toHaveLength(here.some((h) => h.venue === "clothing") ? 3 : 4);
       }
     }
   });
@@ -164,7 +166,7 @@ describe("seeing the city from afar", () => {
   it("knows every building and lamp in the city, and leaves the streamed neighbourhood to the full scene", () => {
     const all = wholeCity(1337);
     // Four per block: every block but the park and a few green ones.
-    expect(all.buildings.length % 4).toBe(0); expect(all.buildings.length).toBeGreaterThan(((2 * HALF + 1) ** 2 - 20) * 4);
+    expect((all.buildings.length + 1) % 4).toBe(0); expect(all.buildings.length).toBeGreaterThan(((2 * HALF + 1) ** 2 - 20) * 4);
     // Every block (but the parks) has its four buildings.
     const blocks = new Set(all.buildings.map((b) => `${Math.round(b.x / 13)}:${Math.round(b.z / 13)}`));
     expect(blocks.size).toBeGreaterThan(400);

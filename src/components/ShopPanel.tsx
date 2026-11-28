@@ -48,7 +48,7 @@ export function ShopPanel({ state }: { state: GameState }) {
     <div className="shop-wallet"><span>Cash <b>{money(state.cash)}</b></span><span>Bank <b>{money(state.life.bank)}</b></span></div>
     <div className={`phone-body shop-body ${kind === "grocery" ? "grocery" : ""}`}>
       {kind === "grocery" && <Grocery state={state} refresh={refresh} />}
-      {kind === "clothing" && <Swatches state={state} refresh={refresh} what="outfit" />}
+      {kind === "clothing" && <p className="phone-note">Take a cart by the door and pick from the racks.</p>}
       {kind === "bikes" && <Swatches state={state} refresh={refresh} what="paint" />}
       {kind === "gym" && <Gym state={state} refresh={refresh} />}
       {kind === "hospital" && <Hospital state={state} refresh={refresh} />}

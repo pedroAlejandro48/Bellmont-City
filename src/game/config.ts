@@ -450,7 +450,20 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
           }
         // A venue in this block: its building nearest the park (never the restaurant), the door toward the park.
         const venue = VENUE_AT.get(`${i},${j}`);
-        if (venue) {
+        if (venue === "clothing") {
+          // Threads takes the block's whole back side (away from the park): its two buildings there become one wide
+          // building with the door in the middle of its long front, facing the street behind the block.
+          const alongX = i !== 0, sign = alongX ? Math.sign(i) : Math.sign(j);
+          const back = city.buildings.slice(first).filter((b) => (alongX ? b.x - cx : b.z - cz) * sign > 0 && !b.restaurant);
+          if (back.length === 2) {
+            const [a, b] = back as [Building, Building];
+            const merged: Building = alongX
+              ? { x: a.x, z: cz, w: Math.max(a.w, b.w), d: Math.abs(a.z - b.z) + Math.max(a.d, b.d), h: Math.max(a.h, b.h), variant: a.variant, venue: "clothing", door: "x" }
+              : { x: cx, z: a.z, w: Math.abs(a.x - b.x) + Math.max(a.w, b.w), d: Math.max(a.d, b.d), h: Math.max(a.h, b.h), variant: a.variant, venue: "clothing", door: "z" };
+            city.buildings.splice(city.buildings.indexOf(b), 1);
+            city.buildings[city.buildings.indexOf(a)] = merged;
+          }
+        } else if (venue) {
           const own = city.buildings.slice(first).filter((b) => !b.restaurant).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
           if (own) { own.venue = venue; own.door = i !== 0 ? "x" : "z"; }
         }

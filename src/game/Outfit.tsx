@@ -1,0 +1,55 @@
+// Puts the worn clothes (clothes3d) on a body: the character rig, and the same outfit on its ragdoll's parts. Rebuilt
+// only when what's worn changes; skirts, dresses and long coats are refitted round the legs every frame.
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useRef } from "react";
+import * as THREE from "three";
+import type { BodyRig } from "./CharacterBody";
+import { RAGDOLL_SEG, buildOutfit, fitSkirt, type Dressed, type SegKey } from "./clothes3d";
+
+type Worn = { dressed: Dressed; holders: THREE.Object3D[] };
+
+function attach(dressed: Dressed, target: (k: SegKey) => THREE.Object3D | null | undefined, dy: (k: SegKey) => number): THREE.Object3D[] {
+  const holders: THREE.Object3D[] = [];
+  for (const [k, objs] of Object.entries(dressed.parts) as [SegKey, THREE.Object3D[]][]) {
+    const parent = target(k);
+    if (!parent) continue;
+    const h = new THREE.Group(); h.position.y = dy(k); h.name = "outfit";
+    for (const o of objs) h.add(o);
+    parent.add(h); holders.push(h);
+  }
+  return holders;
+}
+function detach(w: Worn | null) {
+  if (!w) return;
+  for (const h of w.holders) h.parent?.remove(h);
+  for (const s of w.dressed.skirts) s.mesh.geometry.dispose();
+}
+
+export function Outfit({ rig, worn, ragdoll }: { rig: BodyRig; worn: () => readonly number[]; ragdoll?: () => readonly (THREE.Object3D | null)[] }) {
+  const key = useRef<string | null>(null), onBody = useRef<Worn | null>(null), onRagdoll = useRef<Worn | null>(null), ragdollKey = useRef<string>("");
+  useEffect(() => () => { detach(onBody.current); detach(onRagdoll.current); onBody.current = onRagdoll.current = null; key.current = null; }, []);
+  useFrame(() => {
+    const list = worn(), k = list.join(",");
+    if (!rig.root.current) return;
+    if (k !== key.current) {
+      key.current = k; detach(onBody.current); detach(onRagdoll.current); onRagdoll.current = null; ragdollKey.current = "";
+      const dressed = buildOutfit(list);
+      onBody.current = { dressed, holders: attach(dressed, (s) => rig[s].current, () => 0) };
+    }
+    // The same outfit on the ragdoll (built once its parts exist).
+    const parts = ragdoll?.() ?? [];
+    const rk = `${k}|${parts.length}`;
+    if (parts.length && rk !== ragdollKey.current) {
+      ragdollKey.current = rk; detach(onRagdoll.current);
+      const dressed = buildOutfit(list);
+      onRagdoll.current = { dressed, holders: attach(dressed, (s) => parts[RAGDOLL_SEG[s].part], (s) => RAGDOLL_SEG[s].dy) };
+    }
+    const b = onBody.current;
+    if (b?.dressed.skirts.length && rig.hips.current && rig.thighL.current && rig.shinL.current && rig.thighR.current && rig.shinR.current && rig.root.current.visible)
+      for (const s of b.dressed.skirts) fitSkirt(s, rig.hips.current, [{ thigh: rig.thighL.current, shin: rig.shinL.current }, { thigh: rig.thighR.current, shin: rig.shinR.current }]);
+    const r = onRagdoll.current, p = parts;
+    if (r?.dressed.skirts.length && p[0]?.visible && p[3] && p[4] && p[5] && p[6])
+      for (const s of r.dressed.skirts) fitSkirt(s, p[0], [{ thigh: p[3], shin: p[4], ragdoll: true }, { thigh: p[5], shin: p[6], ragdoll: true }]);
+  }, 0.6);
+  return null;
+}
