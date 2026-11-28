@@ -111,7 +111,7 @@ add("men", "jacket", [
   ["Camel trench coat", "#b68c5a", undefined, "solid", "Cotton gabardine", 130, { neck: "lapel", length: "knee" }],
   ["Varsity jacket", "#1e2e5a", "#f2efe6", "colorblock", "Wool & leather", 90, { neck: "crew", length: "hip" }],
   ["Khaki field jacket", "#9a8a5e", undefined, "solid", "Canvas", 80, { neck: "collar", length: "thigh" }],
-  ["Yellow rain jacket", "#f2c230", undefined, "satin", "Rubberised cotton", 70, { neck: "hood", length: "thigh" }],
+  ["Brown suede jacket", "#8a5a36", undefined, "suede", "Suede", 120, { neck: "collar", length: "hip" }],
   ["Grey wool overcoat", "#5d6066", undefined, "heather", "Wool", 150, { neck: "lapel", length: "knee" }],
 ], { sleeve: "long" });
 PIECES.filter((p) => p.kind === "jacket" && p.shape.length === "knee").forEach((p) => (p.kind = "coat"));
@@ -165,7 +165,7 @@ add("men", "boots", [
   ["Tan work boots", "#b5874f", "#3a2a1c", "leather", "Leather", 110, { height: "mid" }],
   ["Black Chelsea boots", "#18181c", undefined, "leather", "Leather", 120, { height: "mid" }],
   ["Brown hiking boots", "#6a4a2f", "#c43d2a", "suede", "Suede & mesh", 115, { height: "mid" }],
-  ["Black combat boots", "#1b1b1f", undefined, "leather", "Leather", 125, { height: "high" }],
+  ["Brown cowboy boots", "#7a4a2a", "#c9a26a", "leather", "Tooled leather", 140, { height: "high" }],
 ]);
 add("men", "dressShoes", SUITS.map(([c, hex]): Row => [`${c === "Light grey" ? "Grey" : c} dress shoes`, c === "Navy" ? "#1d2335" : c === "Beige" ? "#a5805a" : c === "Light grey" ? "#4c4f55" : hex, undefined, "leather", "Polished leather", 90]));
 add("men", "belt", [
@@ -212,7 +212,7 @@ add("women", "jacket", [
   ["Black blazer", "#1b1b1f", undefined, "solid", "Wool blend", 90, { neck: "lapel", length: "hip" }],
   ["Teddy fleece jacket", "#efe6d6", undefined, "knit", "Sherpa", 75, { neck: "collar", length: "hip" }],
   ["Camel wool coat", "#b8915e", undefined, "heather", "Wool", 150, { neck: "lapel", length: "knee" }],
-  ["Red rain jacket", "#c8302c", undefined, "satin", "Rubberised cotton", 68, { neck: "hood", length: "thigh" }],
+  ["Olive utility jacket", "#5d6438", undefined, "solid", "Cotton canvas", 72, { neck: "collar", length: "thigh" }],
   ["Plaid shacket", "#8a2f2f", "#2e2e33", "plaid", "Flannel", 64, { neck: "collar", length: "thigh" }],
 ], { sleeve: "long" });
 PIECES.filter((p) => p.section === "women" && p.kind === "jacket" && p.shape.length === "knee").forEach((p) => (p.kind = "coat"));
@@ -296,7 +296,7 @@ add("women", "socks", [
   ["Grey crew socks", "#9b9ea3", undefined, "heather", "Wool blend", 8, { height: "crew" }],
   ["White knee socks", "#f6f5f2", undefined, "rib", "Cotton", 9, { height: "knee" }],
   ["Black knee socks", "#1c1c20", undefined, "rib", "Cotton", 9, { height: "knee" }],
-  ["Argyle knee socks", "#22304f", "#c9b06a", "check", "Wool", 10, { height: "knee" }],
+  ["Burgundy knee socks", "#6e1f2e", undefined, "rib", "Cotton", 9, { height: "knee" }],
   ["Black thigh-highs", "#18181c", undefined, "rib", "Nylon", 12, { height: "thigh" }],
   ["Cream cable thigh-highs", "#efe6d2", undefined, "cable", "Wool", 14, { height: "thigh" }],
 ]);
@@ -317,8 +317,8 @@ add("women", "boots", [
   ["Tan ankle boots", "#b5874f", undefined, "suede", "Suede", 95, { height: "mid" }],
   ["Black knee-high boots", "#18181c", undefined, "leather", "Leather", 140, { height: "high" }],
   ["Brown knee-high boots", "#6a4529", undefined, "leather", "Leather", 140, { height: "high" }],
-  ["Black combat boots", "#1b1b1f", undefined, "leather", "Leather", 120, { height: "mid" }],
-  ["White cowboy boots", "#f2efe6", "#c9a26a", "leather", "Leather", 130, { height: "high" }],
+  ["Black cowgirl boots", "#18181c", "#c9ccd2", "leather", "Tooled leather", 135, { height: "high" }],
+  ["White cowgirl boots", "#f2efe6", "#c9a26a", "leather", "Tooled leather", 130, { height: "high" }],
   ["Chestnut sheepskin boots", "#a9774a", "#efe6d2", "suede", "Sheepskin", 110, { height: "mid" }],
   ["Yellow rain boots", "#f2c230", undefined, "satin", "Rubber", 45, { height: "high" }],
   ["Black Chelsea boots", "#18181c", undefined, "leather", "Leather", 115, { height: "mid" }],

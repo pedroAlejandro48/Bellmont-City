@@ -115,7 +115,13 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     if (opts.sleeve !== "none") for (const s of ["L", "R"] as const) {
       put(`arm${s}`, mesh(sphere(0.085 + grow), m));
       if (opts.sleeve === "short") put(`arm${s}`, cuff(0.082 + grow, 0.078 + grow, 0, 0.14, m));
-      else { put(`arm${s}`, limb(R.arm + 0.014 + grow, 0, SEG.arm, m)); put(`fore${s}`, limb(R.fore + 0.014 + grow, -0.02, SEG.fore - 0.03, m)); }
+      else {
+        // Down the upper arm and over the elbow; the forearm's sleeve is an open tube that stops at the wrist, so the
+        // hand (the forearm's rounded end) stays out.
+        put(`arm${s}`, limb(R.arm + 0.014 + grow, 0, SEG.arm, m));
+        put(`fore${s}`, mesh(sphere(R.fore + 0.016 + grow), m));
+        put(`fore${s}`, cuff(R.fore + 0.016 + grow, R.fore + 0.014 + grow, 0, SEG.fore - 0.07, m));
+      }
     }
     // The neck.
     const n = opts.neck;
@@ -284,9 +290,16 @@ function shoe(p: Piece): THREE.Object3D[] {
       break;
     case "boots": {
       const shaft = p.shape.height === "high" ? 0.36 : 0.16;
-      out.push(foot(0.082, 0.13), mesh(box(0.15, 0.035, 0.3), solid(p.name.includes("cowboy") ? "#5a3a20" : "#2a2420", 0.7), [0, y - 0.065, 0.065]));
+      out.push(foot(0.082, 0.13), mesh(box(0.15, 0.035, 0.3), solid(/cow(boy|girl)/.test(p.name) ? "#5a3a20" : "#2a2420", 0.7), [0, y - 0.065, 0.065]));
       out.push(mesh(tube(0.088, 0.09, shaft), m, [0, y + shaft / 2, 0]));
-      if (p.name.includes("heeled") || p.name.includes("cowboy")) out.push(mesh(box(0.06, 0.06, 0.06), solid("#2a2420"), [0, y - 0.09, -0.05]));
+      if (p.name.includes("heeled") || /cow(boy|girl)/.test(p.name)) out.push(mesh(box(0.06, 0.06, 0.06), solid("#2a2420"), [0, y - 0.09, -0.05]));
+      if (/cow(boy|girl)/.test(p.name)) {
+        // Western boots: a pointed toe, a scalloped top and stitched patterns up the shaft.
+        out.push(mesh(G("westernToe", () => new THREE.ConeGeometry(0.07, 0.12, 14)), m, [0, y - 0.01, 0.2], [Math.PI / 2, 0, 0], [1, 1, 0.55]));
+        const st = solid(p.color2 ?? "#c9a26a", 0.6);
+        for (const sd of [-1, 1]) out.push(mesh(ring(0.035, 0.004, Math.PI * 1.4), st, [sd * 0.09, y + 0.2, 0], [0, sd * Math.PI / 2, 0]));
+        for (const sd of [-1, 1]) out.push(mesh(box(0.05, 0.05, 0.012), m, [sd * 0.05, y + shaft + 0.01, 0.05], [0, 0, 0]));
+      }
       if (p.name.includes("sheepskin")) out.push(mesh(tube(0.095, 0.095, 0.03), solid(p.color2 ?? "#efe6d2", 0.95), [0, y + shaft, 0]));
       break;
     }
