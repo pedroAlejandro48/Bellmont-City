@@ -42,6 +42,8 @@ export const venueService = (room: RoomLayout) => (room as VenueLayout).service;
 /** A fixture's footprint as a box in the room (turns are multiples of 90°). */
 /** The gym's mirror: its middle along the wall without windows, and its width (the dumbbell rack stands in front). */
 export const GYM_MIRROR = { z: -5.4, w: 5.0 };
+/** The gym's benches' and pull-up bars' rows (along the room), evenly spaced with room between. */
+export const GYM_ROWS = [-3.3, -5.9, -8.5];
 
 export function fixtureBox(f: Fixture): Box {
   const across = Math.abs(Math.sin(f.rot)) > 0.5;
@@ -129,18 +131,20 @@ export function venueLayout(b: Building): VenueLayout {
     add("cabinet", bed.x - 1.35, minZ + 0.3, 0, 0.9, 0.45);
     ward = { z: wz, doorX, doorW, bed, nurse: [bed.x + 1.6, bed.z - 0.3] };
   } else if (venue === "gym") {
-    // Three of each machine (up to three people work out together, each on their own one). The wall without windows
-    // has the big mirror with the dumbbell rack in front of it; the treadmills stand along the window wall, their
-    // runners' backs to it, facing the room; the benches in the middle; the pull-up bars along the back wall either
-    // side of the desk.
+    // Three of each machine (up to three people work out together, each on their own one), laid out in lanes:
+    // the treadmills along the window wall (runners' backs to it, facing the room); the benches in a column
+    // inside them; a clear aisle from the door to the desk; the pull-up bars in a column on the other side of it,
+    // facing the big mirror on the wall without windows, with the dumbbell rack in front of the mirror.
     ({ service, staff } = backDesk(2.4));
     const w = windowSide, p = -windowSide;
-    add("mats", 0.5, midZ, 0, width - 3.5, depth - 5.5, false);
+    add("mats", 0, -5.9, 0, 6.6, 7.4, false);
     add("mirror", p * (maxX - 0.03), GYM_MIRROR.z, p * -Math.PI / 2, GYM_MIRROR.w, 0.04, false, "gym");
     add("dumbbells", p * (maxX - 0.35), GYM_MIRROR.z, p * -Math.PI / 2, 2.4, 0.5);
-    for (const z of [-3.0, -4.3, -5.6]) add("treadmill", w * (maxX - 1.05), z, w * Math.PI / 2, 0.8, 1.8, false);
-    for (const z of [-3.2, -5.2, -7.2]) add("weightBench", w * 1.6, z, w * Math.PI / 2, 0.5, 1.4);
-    for (const x of [p * 4.6, p * 2.8, w * 2.8]) add("pullupBar", x, minZ + 0.5, 0, 1.4, 0.9);
+    for (const z of [-3.4, -4.9, -6.4]) add("treadmill", w * (maxX - 1.05), z, w * Math.PI / 2, 0.8, 1.8, false);
+    for (const z of GYM_ROWS) add("weightBench", w * 1.9, z, w * Math.PI / 2, 0.5, 1.4);
+    for (const z of GYM_ROWS) add("pullupBar", p * 1.9, z, p * Math.PI / 2, 1.4, 0.9);
+    // A water cooler in the back corner by the windows.
+    add("cooler", w * (maxX - 0.35), minZ + 1.6, 0, 0.36, 0.36);
   } else if (venue === "clothing") {
     const z = minZ + 1.9;
     add("desk", maxX - 1.8, z, 0, 2.2, 0.75);
@@ -166,10 +170,11 @@ export function venueLayout(b: Building): VenueLayout {
     add("desk", minX + 1.1, z, Math.PI / 2, 2.4, 0.8);
     service = { x: minX + 1.1 + 0.4 + 0.55, z, yaw: -Math.PI / 2 }; staff = { x: minX + 0.38, z, yaw: Math.PI / 2, sit: false };
     add("shaft", minX + SHAFT / 2, minZ + SHAFT / 2, 0, SHAFT, SHAFT);
-    add("rug", maxX - 1.6, midZ, 0, 3.2, 2.6, false);
+    // (The armchairs stand well clear of the sofa's ends, so every seat can be walked up to and sat on.)
+    add("rug", maxX - 1.7, midZ, 0, 3.2, 3.8, false);
     add("sofa", maxX - 0.48, midZ, -Math.PI / 2, 2.2, 0.85);
-    add("armchair", maxX - 1.7, midZ - 1.35, 0, 0.85, 0.8);
-    add("armchair", maxX - 1.7, midZ + 1.35, Math.PI, 0.85, 0.8);
+    add("armchair", maxX - 1.95, midZ - 1.9, 0, 0.85, 0.8);
+    add("armchair", maxX - 1.95, midZ + 1.9, Math.PI, 0.85, 0.8);
     add("mailboxes", maxX - 0.03, -2.2, -Math.PI / 2, 1.6, 0.05, false);
     // (The painting on the back wall past the stairwell.)
     add("painting", Math.min(maxX - 1.4, stairPlan(bounds).xe + 1.6), minZ + 0.03, 0, 1.6, 0.05, false);
@@ -215,7 +220,7 @@ export function venueLayout(b: Building): VenueLayout {
     solids.push(stairGate);
     walls = [...sh.walls, ...sw].map((w) => ({ ...w }));
   }
-  const plants: [number, number][] = venue === "gym" || venue === "grocery" ? [[windowSide * (maxX - 0.4), -0.65]] : [[maxX - 0.4, -0.65], [minX + 0.4, -0.65]];
+  const plants: [number, number][] = venue === "grocery" ? [[windowSide * (maxX - 0.4), -0.65]] : venue === "gym" ? [[windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.45), minZ + 0.45]] : [[maxX - 0.4, -0.65], [minX + 0.4, -0.65]];
   // (The hospital's reception has another, in its corner by the wall and the door.)
   if (ward) plants.push([-windowSide * (maxX - 0.45), ward.z + 0.5]);
   for (const [x, z] of plants) solids.push({ x, z, hx: 0.28, hz: 0.28 });

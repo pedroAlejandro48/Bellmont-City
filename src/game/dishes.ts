@@ -257,6 +257,26 @@ function dishOf(name: string): THREE.Group {
       { geo: cyl(0.014, 0.034, 0.045, 20), color: "#dff1ff", pos: [0, 0.172, 0], rough: 0.08, opacity: 0.35 },
       { geo: cyl(0.0155, 0.0155, 0.016, 12), color: "#1565c0", pos: [0, 0.222, 0] },
     ]);
+    // Fresh Market's ready meals (in their packs).
+    case "Sandwich": return build([
+      { geo: box(0.1, 0.012, 0.08), color: "#e8c98f", pos: [0, 0.006, 0] },
+      { geo: box(0.104, 0.006, 0.084), color: "#7cb342", pos: [0, 0.015, 0] },
+      { geo: box(0.098, 0.008, 0.078), color: "#e57373", pos: [0, 0.022, 0] },
+      { geo: box(0.096, 0.005, 0.076), color: "#ffd54f", pos: [0, 0.029, 0] },
+      { geo: box(0.1, 0.012, 0.08), color: "#e8c98f", pos: [0, 0.038, 0] },
+      { geo: box(0.106, 0.05, 0.086), color: "#ffffff", pos: [0, 0.023, 0], opacity: 0.25, rough: 0.1 },
+    ]);
+    case "Salad Bowl": return build([
+      { geo: cyl(0.06, 0.045, 0.05, 20), color: "#ffffff", pos: [0, 0.025, 0], opacity: 0.35, rough: 0.1 },
+      ...[0, 1, 2, 3, 4, 5].map((i): Part => ({ geo: box(0.035, 0.012, 0.025), color: i % 3 === 0 ? "#cddc39" : i % 3 === 1 ? "#689f38" : "#e53935", pos: [Math.cos(i * 1.1) * 0.025, 0.04, Math.sin(i * 1.1) * 0.025] as [number, number, number], rot: [0.3, i, 0.2] as [number, number, number] })),
+      { geo: cyl(0.062, 0.062, 0.006, 20), color: "#ffffff", pos: [0, 0.053, 0], opacity: 0.3, rough: 0.1 },
+    ]);
+    case "Pasta Meal": return build([
+      { geo: box(0.13, 0.035, 0.09), color: "#263238", pos: [0, 0.0175, 0], rough: 0.5 },
+      { geo: box(0.12, 0.012, 0.08), color: "#f2c46d", pos: [0, 0.03, 0] },
+      ...[0, 1, 2].map((i): Part => ({ geo: sph(0.012), color: "#c62828", pos: [(i - 1) * 0.035, 0.038, (i % 2 - 0.5) * 0.03] as [number, number, number] })),
+      { geo: box(0.132, 0.004, 0.092), color: "#ffffff", pos: [0, 0.042, 0], opacity: 0.3, rough: 0.1 },
+    ]);
     default: return plateOf([{ geo: sph(0.05, true), color: "#cfd8dc", pos: [0, 0.012, 0], metal: 0.5, rough: 0.3 }]);
   }
 }

@@ -69,27 +69,26 @@ export function stations(layout: VenueLayout): Record<Stage, Station[]> | null {
 /** Where the curling spots are along the rack (its x), and how far out in front of it. */
 export const CURL_SPOTS = [-0.85, 0, 0.85], CURL_OUT = 1.25;
 /**
- * The rack's dumbbells: two shelves (top at 0.67, bottom at 0.32), five pairs on each, lightest on the left as
- * you face the rack (its +x is your left: you face its −z) — each pair heavier going right, the bottom shelf's the
- * heaviest. A dumbbell lies across the shelf (its handle along the rack's z). `r` is its plates' radius.
+ * The rack's dumbbells: two shelves (top at 0.67, bottom at 0.32) of five pairs, every dumbbell's middle the same
+ * distance from the next so they fill the rack from end to end, the top ones straight above the bottom ones. Facing
+ * the rack (you face its −z, so its −x is your left), the lightest is on the left, each pair heavier going right,
+ * the bottom shelf heavier than the top. A dumbbell lies across the shelf (its handle along the rack's z); `r` is
+ * its plates' radius.
  */
 export type RackBell = { x: number; y: number; r: number; pair: number; shelf: 0 | 1 };
+export const RACK_INNER = 2.32, RACK_PITCH = RACK_INNER / 10;
 export const RACK_BELLS: RackBell[] = (() => {
   const out: RackBell[] = [];
-  for (const shelf of [0, 1] as const) {
-    const y = shelf === 0 ? 0.67 : 0.32;
-    const radii = Array.from({ length: 5 }, (_, i) => 0.045 + (shelf * 5 + i) * 0.0055);
-    const gap = 0.035, width = radii.reduce((a, r) => a + 4 * r + 2 * gap, 0);
-    // (From the left as you face it — the rack's +x — going right.)
-    let x = width / 2;
-    radii.forEach((r, i) => {
-      for (let j = 0; j < 2; j++) { x -= gap / 2 + r; out.push({ x, y, r, pair: shelf * 5 + i, shelf }); x -= r + gap / 2; }
-    });
+  for (const shelf of [0, 1] as const) for (let i = 0; i < 10; i++) {
+    const j = Math.floor(i / 2), r = shelf === 0 ? 0.042 + j * 0.008 : 0.078 + j * 0.006;
+    out.push({ x: -RACK_INNER / 2 + RACK_PITCH * (i + 0.5), y: shelf === 0 ? 0.67 : 0.32, r, pair: shelf * 5 + j, shelf });
   }
   return out;
 })();
-/** The pair each curling spot takes off the top shelf: the one in front of it. */
-export const SLOT_PAIR = [3, 2, 1];
+/** A dumbbell of plate radius r drawn from the 0.052 one: plates that size, a little longer as it gets heavier. */
+export const bellScale = (r: number): [number, number, number] => { const k = r / 0.052; return [1 + (k - 1) * 0.35, k, k]; };
+/** The pair each curling spot takes off the top shelf: the one right in front of it. */
+export const SLOT_PAIR = [0, 2, 4];
 
 /** The treadmill's deck (its own frame): what can be stepped onto, its height and the slope of the step. */
 export const DECK = { x: 0.4, z0: -0.58, z1: 0.9, ramp: 0.26 };

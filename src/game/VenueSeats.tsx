@@ -29,8 +29,6 @@ export function venueSeats(fixtures: Fixture[]): VenueSeat[] {
   }
   return out;
 }
-/** The lobby's armchair the visitor sometimes sits in (taken while they're there). */
-export const lobbyVisitorHere = (layout: VenueLayout, elapsed: number) => Math.floor((elapsed + layout.frame.ox * 7) / 90) % 2 === 0;
 
 const SIT = 0.9, WALK = 1.3;
 const smooth = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
@@ -100,13 +98,11 @@ export function VenueSeats({ state }: { state: GameState }) {
       // A free seat right ahead (its front spot within reach, the player facing roughly toward it).
       const [lx, lz] = toLocal(room.frame, p.x, p.z), ly = state.rotY - room.frame.rot;
       let best: VenueSeat | null = null, bestD = 1.1;
-      const visitor = room.venue === "apartments" && lobbyVisitorHere(room, state.elapsed) ? room.fixtures.find((f) => f.type === "armchair") : undefined;
       for (const seat of seatsOf(room)) {
         const d = Math.hypot(lx - seat.ax, lz - seat.az);
         if (d > bestD) continue;
         const toward = Math.atan2(seat.x - lx, seat.z - lz), off = Math.abs(Math.atan2(Math.sin(toward - ly), Math.cos(toward - ly)));
         if (off > 1.1) continue;
-        if (visitor && Math.hypot(seat.x - visitor.x, seat.z - visitor.z) < 0.3) continue;
         const [wx, wz] = toWorld(room.frame, seat.x, seat.z);
         if (state.others.some((o) => Math.hypot(o.x - wx, o.z - wz) < 0.45)) continue;
         best = seat; bestD = d;

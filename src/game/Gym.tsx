@@ -3,7 +3,7 @@
 // free spot by it) with the session's reward. Up to three work out together, each on their own slot's machines.
 // Also draws what moves with whoever's working out here, this player or others in the room: the barbells (in their
 // racks, or in the hands on the benches), the rack's dumbbells (a pair taken off by each one curling, held in their
-// hands), the treadmills' belts running; the mirror on the wall without windows (a real reflection while inside);
+// hands), the treadmills' belts running; the mirror on the wall without windows (a real reflection whenever the gym's inside is drawn);
 // and the treadmills' decks as floor you can step up onto.
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,9 +14,10 @@ import { RENDER_DELAY_MS } from "@/multiplayer/pose";
 import { handWorld } from "./arms";
 import { BODY_PARTS, type BodyRig } from "./CharacterBody";
 import { SIDEWALK_H, timeInfo, type City } from "./config";
-import { BELT_Y, BENCH, CURL_OUT, CURL_SPOTS, RACK_BELLS, SLOT_PAIR, WORKOUT_MS, deckHeight, fixtureAt, freeSlot, freeSpotNear, stageAt, stations, type Stage, type Station } from "./gym";
+import { BELT_Y, BENCH, CURL_OUT, CURL_SPOTS, RACK_BELLS, SLOT_PAIR, bellScale, WORKOUT_MS, deckHeight, fixtureAt, freeSlot, freeSpotNear, stageAt, stations, type Stage, type Station } from "./gym";
 import { gainSkill, gainXp } from "./life";
 import { quality } from "./quality";
+import { INTERIOR_REACH } from "./Restaurants";
 import { toLocal, toWorld, worldYaw } from "./restaurantRoom";
 import { toast, type GameState } from "./state";
 import { venueLayout, type Fixture } from "./venueRoom";
@@ -48,7 +49,8 @@ export function Gym({ state, city }: { state: GameState; city: City }) {
   const bars = useRef<(THREE.Group | null)[]>([]), bells = useRef<(THREE.Group | null)[]>([]), rackBells = useRef<(THREE.Group | null)[]>([]);
   const slats = useRef<(THREE.Group | null)[]>([]), all = useRef<THREE.Group>(null);
   const belt = useRef([0, 0, 0]), own = useRef(false), stepping = useRef(false);
-  const [inside, setInside] = useState(false);
+  const stageRef = useRef<{ stage: Stage; t: number; index: number; slot: number } | null>(null);
+  const [mirrorOn, setMirrorOn] = useState(false);
   const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), x: new THREE.Vector3(1, 0, 0) }), []);
 
   useEffect(() => () => { state.gymGround = null; state.gymBodies = []; }, [state]);
@@ -59,7 +61,9 @@ export function Gym({ state, city }: { state: GameState; city: City }) {
     const f = layout.frame, key = layout.key, now = serverNow();
     const near = Math.hypot(state.pos.x - f.ox, state.pos.z - f.oz) < 45;
     const isIn = state.interior?.key === key && state.interior.phase === "inside";
-    if (isIn !== inside) setInside(isIn);
+    // The mirror is there whenever the gym's inside is drawn (also seen through its windows from the street).
+    const drawn = isIn || Math.hypot(state.pos.x - f.ox, state.pos.z - f.oz) < INTERIOR_REACH * quality().detail;
+    if (drawn !== mirrorOn) setMirrorOn(drawn);
 
     // ---- the treadmills' decks are floor (a step up onto them, and down) ----
     state.gymGround = near ? (x: number, z: number) => {
@@ -107,18 +111,32 @@ export function Gym({ state, city }: { state: GameState; city: City }) {
     else if (own.current) release();
 
     // ---- everyone working out here: solid where they are, and their gear ----
-    const doers: Doer[] = [];
-    const mine = state.avatar.body, fi = (p: string) => BODY_PARTS.indexOf(p as (typeof BODY_PARTS)[number]);
-    if (stage && state.workout) doers.push({ ...stage, slot: state.workout.slot, fore: [mine[fi("foreL")] ?? null, mine[fi("foreR")] ?? null] });
     const bodies: GameState["gymBodies"] = [];
     for (const p of others) {
       const at = stageAt(now - p.start);
       if (at) { const s = st[at.stage][p.slot]; if (s) { const [x, z] = toWorld(f, s.x, s.z); bodies.push({ x, z, r: 0.32 }); } }
+    }
+    state.gymBodies = bodies;
+    stageRef.current = stage && state.workout ? { ...stage, slot: state.workout.slot } : null;
+  }, -0.64);
+
+  // The gear, after the bodies are posed this frame (Player runs at 0): held things stay right in the hands.
+  useFrame((_, raw) => {
+    const dt = Math.min(raw, 0.1);
+    if (!layout || !st) return;
+    const f = layout.frame, key = layout.key, now = serverNow();
+    const near = Math.hypot(state.pos.x - f.ox, state.pos.z - f.oz) < 45;
+    const doers: Doer[] = [];
+    const mine = state.avatar.body, fi = (p: string) => BODY_PARTS.indexOf(p as (typeof BODY_PARTS)[number]);
+    const me = stageRef.current;
+    if (me && state.workout) doers.push({ ...me, fore: [mine[fi("foreL")] ?? null, mine[fi("foreR")] ?? null] });
+    for (const p of state.gymPeers) {
+      if (p.key !== key) continue;
       // (Their body is drawn a little in the past: the gear follows the same moment.)
       const shown = stageAt(now - p.start - RENDER_DELAY_MS), rig = state.remoteRigs.get(p.id) as BodyRig | undefined;
       if (shown && rig) doers.push({ ...shown, slot: p.slot, fore: [rig.foreL.current, rig.foreR.current] });
     }
-    state.gymBodies = bodies;
+    for (const d of doers) d.fore.forEach((o) => o?.updateWorldMatrix(true, false));
     if (all.current) all.current.visible = near;
     if (!near) return;
     // The barbells: in the hands of whoever's on that bench, else in its rack.
@@ -145,7 +163,7 @@ export function Gym({ state, city }: { state: GameState; city: City }) {
       for (const fore of d.fore) {
         const m = bells.current[n];
         if (!m || !fore) continue;
-        m.visible = true; handWorld(fore, m.position); fore.getWorldQuaternion(m.quaternion); m.scale.setScalar(r / 0.052); n++;
+        m.visible = true; handWorld(fore, m.position); fore.getWorldQuaternion(m.quaternion); m.scale.set(...bellScale(r)); n++;
       }
     }
     for (let i = n; i < bells.current.length; i++) { const m = bells.current[i]; if (m) m.visible = false; }
@@ -155,7 +173,7 @@ export function Gym({ state, city }: { state: GameState; city: City }) {
       if (doers.some((d) => d.stage === "treadmill" && d.slot === k)) belt.current[k] = (belt.current[k]! + dt * 3.4) % SLAT_GAP;
       slats.current[k]?.children.forEach((c, i) => { c.position.z = DECK_Z0 + ((i * SLAT_GAP + belt.current[k]!) % BELT_L); });
     });
-  }, -0.64);
+  }, 0.5);
 
   /** Lets go of the player (and the view) without finishing. */
   function release() {
@@ -189,16 +207,16 @@ export function Gym({ state, city }: { state: GameState; city: City }) {
     {Array.from({ length: 6 }, (_, i) => <group key={i} ref={(g) => { bells.current[i] = g; }} visible={false}><Dumbbell /></group>)}
     {fixtures.rack && <group {...place(fixtures.rack)}>
       {/* The rack's dumbbells, lying across the shelves (handles front to back). */}
-      {RACK_BELLS.map((rb, i) => <group key={i} ref={(g) => { rackBells.current[i] = g; }} position={[rb.x, rb.y + rb.r, 0]} rotation-y={Math.PI / 2} scale={rb.r / 0.052}><Dumbbell /></group>)}
+      {RACK_BELLS.map((rb, i) => <group key={i} ref={(g) => { rackBells.current[i] = g; }} position={[rb.x, rb.y + rb.r, 0]} rotation-y={Math.PI / 2} scale={bellScale(rb.r)}><Dumbbell /></group>)}
     </group>}
     {fixtures.mills.map((m, k) => <group key={k} {...place(m)}>
       <group ref={(g) => { slats.current[k] = g; }}>{Array.from({ length: SLATS }, (_, i) => <mesh key={i} position={[0, BELT_Y + 0.003, 0]} rotation-x={-Math.PI / 2} material={gearMats().slat}><planeGeometry args={[0.6, 0.03]} /></mesh>)}</group>
     </group>)}
-    {fixtures.mirror && inside && <GymMirror at={place(fixtures.mirror)} w={fixtures.mirror.w} />}
+    {fixtures.mirror && mirrorOn && <GymMirror at={place(fixtures.mirror)} w={fixtures.mirror.w} />}
   </group>;
 }
 
-/** The mirror's reflection (it draws the gym again, so only while inside; smaller on Low). */
+/** The mirror's reflection (it draws the scene again — only on frames it's actually on screen; smaller on Low). */
 function GymMirror({ at, w }: { at: { position: [number, number, number]; rotation: [number, number, number] }; w: number }) {
   const reflector = useMemo(() => {
     const lo = quality().detail < 1, h = 2;

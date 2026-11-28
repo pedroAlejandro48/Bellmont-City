@@ -33,6 +33,9 @@ import { SHOWER, TOILET, WASH, showerAt, showerSpots, showerView, toiletAt, wash
 import { BedSheet, MATTRESS_TOP, PILLOW_TOP, SHEET_NX, SHEET_NZ, sheetGrips, sheetPoint, type SheetLead, type SheetLink, type SheetShape } from "./BedSheet";
 import { canSleepAt, hoursTo6, sleepEnergy, wakeElapsed } from "./needs";
 import { ItemModel, useLooks } from "./InventoryWorld";
+import { CanModel } from "./PantryModels";
+import { canByName } from "./pantry";
+import { dishModel } from "./dishes";
 import { ITEMS, itemInfo, type BaseKind, type ItemKind } from "./inventory";
 import { isDrinkName } from "./food";
 import { canvas, tex } from "./textures";
@@ -566,39 +569,48 @@ function CarAt({ state, buildings, m, carY, light, doors, shown }: { state: Game
 /** The fridge's glass shelves (heights) and its door's bins. */
 const FRIDGE_SHELVES = [0.42, 0.78, 1.14, 1.5];
 const FRIDGE_BINS = [0.45, 0.95, 1.45];
-const FOOD_COLORS = ["#c8202a", "#f3d23b", "#f28a1a", "#b5c94a", "#e7d8b0", "#6b2d6b", "#f6a57a", "#8b5e3c", "#d0c0a0", "#5a8f3a"];
-const DRINK_COLORS = ["#6fb6ff", "#f28a1a", "#5a2d1a", "#ee3333", "#9fd17a"];
-const hashOf = (t: string) => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
-/** What's in the fridge, on its shelves: up to 15 things to eat, five a shelf (a shape and colour for each). */
-function FridgeContents({ state, fridge, m, aptKey: akey }: { state: GameState; fridge: AptFurniture; m: FMats; aptKey: string }) {
+/**
+ * One thing in the fridge as it really looks: fruit, candy and shop drinks as their inventory models, cans as the
+ * pantry's cans, anything else (a restaurant meal or drink, a ready meal) as its menu model at life size. `fit` is
+ * how wide it may be (a meal on its plate is shrunk to fit its place).
+ */
+function FridgeThing({ name, fit }: { name: string; fit: number }) {
+  const looks = useLooks();
+  const kind = (Object.keys(ITEMS) as BaseKind[]).find((k2) => ITEMS[k2].name === name && k2 !== "phone");
+  const can = kind ? null : canByName(name);
+  const dish = useMemo(() => {
+    if (kind || can) return null;
+    const model = dishModel(name, "all");
+    const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+    // (Menu models are drawn 2× life size: back to life size, smaller still if it wouldn't fit its place.)
+    model.scale.setScalar(Math.min(0.5, fit / Math.max(0.001, size.x, size.z)));
+    return model;
+  }, [name, kind, can, fit]);
+  if (kind) return <ItemModel kind={kind} looks={looks} />;
+  if (can) return <CanModel kind={can} />;
+  return dish ? <primitive object={dish} /> : null;
+}
+/** What's in the fridge, on its shelves: up to 15 things to eat, five a shelf. */
+function FridgeContents({ state, fridge, aptKey: akey }: { state: GameState; fridge: AptFurniture; m: FMats; aptKey: string }) {
   const [list, setList] = useState<string[]>([]);
   useFrame(() => { const food = fridgeSplit(fridgeAt(state, akey) ?? []).food.slice(0, FRIDGE_FOOD); if (food.join("|") !== list.join("|")) setList(food); });
-  const back = -fridge.d / 2 + 0.04;
+  const back = -fridge.d / 2 + 0.04, step = (fridge.w - 0.2) / 4;
   return <group>
     {list.map((name, i) => {
-      const shelf = FRIDGE_SHELVES[Math.floor(i / 5)]!, k = i % 5, h = hashOf(name), mat = m.s(FOOD_COLORS[h % FOOD_COLORS.length]!, 0.6);
-      const x = -fridge.w / 2 + 0.1 + k * (fridge.w - 0.2) / 4, z = back + 0.14 + (k % 2) * 0.12;
-      return h % 3 === 0 ? <mesh key={i} position={[x, shelf + 0.06, z]} material={mat}><sphereGeometry args={[0.05, 10, 8]} /></mesh>
-        : <mesh key={i} position={[x, shelf + 0.05, z]} material={mat}>{B([0.11, 0.09, 0.13])}</mesh>;
+      const shelf = FRIDGE_SHELVES[Math.floor(i / 5)]!, k = i % 5;
+      const x = -fridge.w / 2 + 0.1 + k * step, z = back + 0.14 + (k % 2) * 0.12;
+      return <group key={`${i}:${name}`} position={[x, shelf + 0.012, z]}><FridgeThing name={name} fit={step * 1.6} /></group>;
     })}
   </group>;
 }
-/** The drinks in the fridge's door bins: up to 9, three a bin. */
+/** The drinks in the fridge's door bins: up to 9, three a bin — each as it really looks. */
 function DoorDrinks({ state, fridge, aptKey: akey }: { state: GameState; fridge: AptFurniture; aptKey: string }) {
   const [list, setList] = useState<string[]>([]);
   useFrame(() => { const d = fridgeSplit(fridgeAt(state, akey) ?? []).drinks.slice(0, FRIDGE_DRINKS); if (d.join("|") !== list.join("|")) setList(d); });
-  const mats = useMemo(() => DRINK_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.25, transparent: true, opacity: 0.85 })), []);
-  const looks = useLooks();
   return <group>
     {list.map((name, i) => {
       const bin = FRIDGE_BINS[Math.floor(i / 3)]!, k = i % 3;
-      // The real thing when it's one of the shop's drinks (a bottle, a can); otherwise a plain bottle.
-      const kind = (Object.keys(ITEMS) as BaseKind[]).find((k2) => ITEMS[k2].name === name && ITEMS[k2].use === "drink");
-      return <group key={i} position={[-fridge.w / 2 - 0.2 + k * 0.2, bin + 0.02, -0.05]}>
-        {kind ? <group scale={1.15}><ItemModel kind={kind} looks={looks} /></group> : <>
-          <mesh position-y={0.1} material={mats[hashOf(name) % mats.length]!}><cylinderGeometry args={[0.032, 0.032, 0.2, 10]} /></mesh>
-          <mesh position-y={0.22} material={mats[0]!}><cylinderGeometry args={[0.012, 0.028, 0.05, 8]} /></mesh></>}
-      </group>;
+      return <group key={`${i}:${name}`} position={[-fridge.w / 2 - 0.2 + k * 0.2, bin + 0.02, -0.05]}><group scale={1.1}><FridgeThing name={name} fit={0.12} /></group></group>;
     })}
   </group>;
 }
@@ -993,7 +1005,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
   const load = useRef<{ name: string; t0: number; slot: [number, number, number]; drink: boolean; placed: boolean } | null>(null);
   const loadStep = useRef(0);
   const carry = useRef<THREE.Group>(null);
-  const carryMats = useMemo(() => ({ food: new THREE.MeshStandardMaterial({ color: "#c8202a", roughness: 0.6 }), drink: new THREE.MeshStandardMaterial({ color: "#6fb6ff", roughness: 0.25, transparent: true, opacity: 0.85 }) }), []);
+  const [carryName, setCarryName] = useState<string | null>(null);
 
   const byKey = useMemo(() => new Map(buildings.map((b) => [aptKey(b), b])), [buildings]);
   const lift = () => (liftSys.current ??= new LiftSystem(byKey));
@@ -1827,9 +1839,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     if (!show || !L || !fore) return;
     fore.updateWorldMatrix(true, false); handWorld(fore, g.position);
     g.rotation.set(0, state.rotY, 0);
-    g.children.forEach((c) => { c.visible = (c.name === "drink") === L.drink; });
-    const mat = L.drink ? carryMats.drink : carryMats.food, col = L.drink ? DRINK_COLORS[hashOf(L.name) % DRINK_COLORS.length]! : FOOD_COLORS[hashOf(L.name) % FOOD_COLORS.length]!;
-    if (`#${mat.color.getHexString()}` !== col.toLowerCase()) mat.color.set(col);
+    // (The real thing: what's carried shows as it will on the shelf.)
+    if (L.name !== carryName) setCarryName(L.name);
   }, 2);
 
 
@@ -1848,7 +1859,6 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     {lobbies.map(({ b, layout }) => <group key={aptKey(b)} position={[layout.frame.ox, SIDEWALK_H, layout.frame.oz]} rotation-y={layout.frame.rot}>
       <group position={[layout.bounds.minX + SHAFT / 2, 0, layout.bounds.minZ + SHAFT]}><ElevatorDoors open={elevatorOpen(aptKey(b), 1)} m={m} /><group position={[LIFT_DOOR / 2 + 0.3, 1.15, 0]}><CallButton called={calledTo(aptKey(b), 1)} m={m} /></group><group position={[0, 2.55, 0.035]}><LiftDisplay shown={() => carShown(aptKey(b))} /></group></group>
       <LobbyCar state={state} bkey={aptKey(b)} at={[layout.bounds.minX + SHAFT / 2, layout.bounds.minZ + SHAFT / 2]} m={m} />
-      <LobbyVisitor state={state} layout={layout} />
     </group>)}
     {shown.map((fl) => <FloorInterior key={fl.key} actorsAt={(k3) => [...actors.current.values()].filter((a) => a.key === k3)} lift={() => carShown(fl.key.split("#")[0]!)} sheet={sheetLink(fl.key)} bath={bathLink(fl.key)} kview={kitchen.current.view} lightsOf={lightsOf} bathDoor={() => swingOf(fl.key, "ba", bathAngle.current)} fl={fl} state={state} m={m} door={() => swingOf(fl.key, "d", Math.max(here(fl.key) ? doorAngle.current : 0, lift().aptDoors.get(fl.key) ?? 0))} bedDoor={() => swingOf(fl.key, "bd", bedAngle.current)} fridgeDoor={() => swingOf(fl.key, "fr", fridgeAngle.current)} closetDoor={() => swingOf(fl.key, "cl", closetAngle.current)} elevatorOpen={elevatorOpen(fl.key.split("#")[0]!, fl.upper)} called={calledTo(fl.key.split("#")[0]!, fl.upper)} />)}
     <CarAt state={state} buildings={byKey} m={m} carY={carY} light={carLight} doors={(bkey) => doorsOf(lift().car(bkey))} shown={carShown} />
@@ -1860,8 +1870,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     <pointLight ref={carLight} intensity={0} distance={2.6} decay={1.6} color="#ffeccc" />
     {/* The thing being put in the fridge, in the right hand. */}
     <group ref={carry} visible={false}>
-      <mesh name="food" material={carryMats.food}><sphereGeometry args={[0.05, 10, 8]} /></mesh>
-      <mesh name="drink" position-y={0.04} material={carryMats.drink}><cylinderGeometry args={[0.032, 0.032, 0.2, 10]} /></mesh>
+      {carryName && <FridgeThing name={carryName} fit={0.14} />}
     </group>
     <InteractionPrompt sample={() => ({ ...prompt.current, time: state.simulationTime })} />
   </group>;
@@ -2003,28 +2012,4 @@ function LiftRider({ state, get, buildings, carY }: { state: GameState; get: () 
     <CharacterBody rig={rig} color={color} />
     <mesh ref={keyRef} visible={false}><boxGeometry args={[0.012, 0.07, 0.022]} /><meshStandardMaterial color="#d6b34a" metalness={0.8} roughness={0.3} /></mesh>
   </>;
-}
-
-/** Now and then someone waits in the lobby's armchair (reading their phone). */
-function LobbyVisitor({ state, layout }: { state: GameState; layout: VenueLayout }) {
-  const rig = useBodyRig();
-  const color = useMemo(() => bodyColor(Math.abs(Math.round(layout.frame.ox)) % 2 ? "female" : "male"), [layout]);
-  const chair = useMemo(() => layout.fixtures.find((f) => f.type === "armchair"), [layout]);
-  useFrame(() => {
-    const root = rig.root.current, hips = rig.hips.current;
-    if (!root || !hips || !chair) return;
-    // Here for a while, then gone for a while (a different rhythm in each building).
-    const here = Math.floor((state.elapsed + layout.frame.ox * 7) / 90) % 2 === 0;
-    root.visible = here && Math.hypot(state.pos.x - layout.frame.ox, state.pos.z - layout.frame.oz) < 40;
-    if (!root.visible) return;
-    root.position.set(chair.x + Math.sin(chair.rot) * 0.05, 0, chair.z + Math.cos(chair.rot) * 0.05); root.rotation.y = chair.rot;
-    hips.position.y = 0.55;
-    rig.thighL.current?.rotation.set(-Math.PI / 2, 0, 0.1); rig.thighR.current?.rotation.set(-Math.PI / 2, 0, -0.1);
-    rig.shinL.current?.rotation.set(Math.PI / 2, 0, 0); rig.shinR.current?.rotation.set(Math.PI / 2, 0, 0);
-    rig.torso.current?.rotation.set(-0.12, 0, 0);
-    rig.armL.current?.rotation.set(-0.7, 0, 0.25); rig.foreL.current?.rotation.set(-1.4, 0, 0);
-    rig.armR.current?.rotation.set(-0.7, 0, -0.25); rig.foreR.current?.rotation.set(-1.4, 0, 0);
-    rig.head.current?.rotation.set(0.45, 0, 0);
-  });
-  return <CharacterBody rig={rig} color={color} />;
 }
