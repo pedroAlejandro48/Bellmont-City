@@ -40,6 +40,9 @@ export type HospitalWard = { z: number; doorX: number; doorW: number; bed: { x: 
 export const venueService = (room: RoomLayout) => (room as VenueLayout).service;
 
 /** A fixture's footprint as a box in the room (turns are multiples of 90°). */
+/** The gym's mirror: its middle along the wall without windows, and its width (the dumbbell rack stands in front). */
+export const GYM_MIRROR = { z: -5.4, w: 5.0 };
+
 export function fixtureBox(f: Fixture): Box {
   const across = Math.abs(Math.sin(f.rot)) > 0.5;
   return { x: f.x, z: f.z, hx: (across ? f.d : f.w) / 2, hz: (across ? f.w : f.d) / 2 };
@@ -126,15 +129,18 @@ export function venueLayout(b: Building): VenueLayout {
     add("cabinet", bed.x - 1.35, minZ + 0.3, 0, 0.9, 0.45);
     ward = { z: wz, doorX, doorW, bed, nurse: [bed.x + 1.6, bed.z - 0.3] };
   } else if (venue === "gym") {
+    // Three of each machine (up to three people work out together, each on their own one). The wall without windows
+    // has the big mirror with the dumbbell rack in front of it; the treadmills stand along the window wall, their
+    // runners' backs to it, facing the room; the benches in the middle; the pull-up bars along the back wall either
+    // side of the desk.
     ({ service, staff } = backDesk(2.4));
+    const w = windowSide, p = -windowSide;
     add("mats", 0.5, midZ, 0, width - 3.5, depth - 5.5, false);
-    add("treadmill", minX + 0.75, -3.6, 0, 0.8, 1.8);
-    add("treadmill", minX + 0.75, -6.0, 0, 0.8, 1.8);
-    add("weightBench", maxX - 2.6, -5.0, Math.PI / 2, 0.5, 1.4);
-    add("dumbbells", maxX - 0.35, -3.6, -Math.PI / 2, 2.2, 0.5);
-    // A pull-up bar in a frame along the same wall, further in (its front toward the room).
-    add("pullupBar", maxX - 1.2, -7.6, -Math.PI / 2, 1.4, 0.9);
-    add("mirror", minX + 0.03, -8.0, Math.PI / 2, 3.2, 0.04, false);
+    add("mirror", p * (maxX - 0.03), GYM_MIRROR.z, p * -Math.PI / 2, GYM_MIRROR.w, 0.04, false, "gym");
+    add("dumbbells", p * (maxX - 0.35), GYM_MIRROR.z, p * -Math.PI / 2, 2.4, 0.5);
+    for (const z of [-3.0, -4.3, -5.6]) add("treadmill", w * (maxX - 1.05), z, w * Math.PI / 2, 0.8, 1.8, false);
+    for (const z of [-3.2, -5.2, -7.2]) add("weightBench", w * 1.6, z, w * Math.PI / 2, 0.5, 1.4);
+    for (const x of [p * 4.6, p * 2.8, w * 2.8]) add("pullupBar", x, minZ + 0.5, 0, 1.4, 0.9);
   } else if (venue === "clothing") {
     const z = minZ + 1.9;
     add("desk", maxX - 1.8, z, 0, 2.2, 0.75);
@@ -185,6 +191,10 @@ export function venueLayout(b: Building): VenueLayout {
   }
 
   const solids: Box[] = F.filter((f) => f.solid && f.type !== "shaft").map(fixtureBox);
+  for (const f of F) if (f.type === "treadmill") {
+    const c = Math.cos(f.rot), sn = Math.sin(f.rot), lz = -f.d / 2 + 0.16, across = Math.abs(sn) > 0.5;
+    solids.push({ x: f.x + lz * sn, z: f.z + lz * c, hx: across ? 0.16 : f.w / 2, hz: across ? f.w / 2 : 0.16 });
+  }
   // The hospital's wall across the room (either side of its door), and the door's opening — always closed to
   // walking through: only the nurse and the patient she takes in go through it.
   if (ward) {

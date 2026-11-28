@@ -358,8 +358,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       const [nx, nz] = stepPerson(room, lx, lz, running, dt);
       [p.x, p.z] = toWorld(room.frame, nx, nz);
       bumpOthers(p, state.others, RADIUS, dt);
-      // The staff are solid.
-      for (const w of state.staffBodies) {
+      // The staff are solid, and so is anyone working out at the gym (on their machine).
+      for (const w of [...state.staffBodies, ...state.gymBodies]) {
         const dx = p.x - w.x, dz = p.z - w.z, d = Math.hypot(dx, dz), min = RADIUS + w.r;
         if (d < min && d > 1e-5) { p.x = w.x + dx / d * min; p.z = w.z + dz / d * min; }
       }

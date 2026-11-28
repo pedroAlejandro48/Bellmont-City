@@ -168,11 +168,12 @@ function Gym({ state, refresh }: Props) {
   return <>
     <div className="bank-card" style={{ background: "linear-gradient(135deg,#33363f,#5a5f6b)" }}><span>Fitness</span><b>{Math.round(life.skills.fitness)} pts</b><span>Each fitness level makes you run 2.5% faster.</span></div>
     {member ? <>
-      {/* (Someone else still on the bench: the button waits, half faded, until they've moved on to the next machine.) */}
+      {/* (Three already on the benches: the button waits, half faded, until one of them moves on to the next machine.) */}
       <button type="button" className={`phone-btn ${free ? "" : "waiting"}`} aria-disabled={!free} disabled={done || tired} onClick={() => {
         if (!free || state.workout) return;
         if (!needFreeHands(state, "working out")) return;
-        startWorkout(state, key); refresh();
+        if (!startWorkout(state, key)) return;
+        refresh();
       }}>{done ? "Come back tomorrow" : "Work out"}</button>
       <p className="phone-note">One session a day. Running anywhere trains fitness too.</p>
       <div className="phone-job"><div><b>Member</b><p>{`${money(GYM_PRICE)} every 30 days from your bank · ${life.gymDue! - day} days left.`}</p></div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateCity } from "@/game/config";
-import { STAGE_MS, WORKOUT_MS, canStart, freeSpotNear, poseAt, stageAt, stations } from "@/game/gym";
+import { STAGE_MS, WORKOUT_MS, canStart, curlK, deckHeight, freeSlot, freeSpotNear, poseAt, stageAt, stations } from "@/game/gym";
 import { BILL_DAYS, bills, canPayAhead, dailyBills, newLife, payAhead, readLife } from "@/game/life";
 import { venueLayout } from "@/game/venueRoom";
 
@@ -13,17 +13,31 @@ describe("gym workout", () => {
     expect(stageAt(WORKOUT_MS)).toBeNull();
   });
   it("loops: each exercise ends where it started", () => {
-    for (const s of ["bench", "curls", "pullup", "treadmill"] as const) {
+    for (const s of ["bench", "pullup", "treadmill"] as const) {
       const a = poseAt(s, 0), b = poseAt(s, 3);
       expect(JSON.stringify(a).length).toBeGreaterThan(0);
       expect(b.rootY).toBeCloseTo(a.rootY, 4); expect(b.thighL[0]).toBeCloseTo(a.thighL[0], 4); expect(b.foreL).toBeCloseTo(a.foreL, 4);
       expect(b.grips?.left[1] ?? 0).toBeCloseTo(a.grips?.left[1] ?? 0, 4);
     }
   });
-  it("holds a second workout back while someone's on the bench", () => {
+  it("lets three work out together, each in their own slot, then waits for one to move on", () => {
     expect(canStart([], 0)).toBe(true);
-    expect(canStart([{ start: 1000 }], 2000)).toBe(false);
-    expect(canStart([{ start: 1000 }], 1000 + STAGE_MS)).toBe(true);
+    expect(freeSlot([{ start: 1000, slot: 0 }], 2000)).toBe(1);
+    expect(freeSlot([{ start: 1000, slot: 0 }, { start: 1500, slot: 1 }], 2000)).toBe(2);
+    const three = [{ start: 1000, slot: 0 }, { start: 1500, slot: 1 }, { start: 1800, slot: 2 }];
+    expect(canStart(three, 2000)).toBe(false);
+    expect(freeSlot(three, 1000 + STAGE_MS)).toBe(0);
+  });
+  it("pauses between curls, one arm up as the other comes down", () => {
+    let held = 0;
+    for (let t = 0; t < 3; t += 0.01) { const a = curlK(t, 1), b = curlK(t + 0.01, 1); if (Math.abs(a - b) < 1e-9 && (a > 0.99 || a < 0.01)) held += 0.01; expect(curlK(t, 1) + curlK(t, -1)).toBeCloseTo(1, 6); }
+    expect(held).toBeGreaterThan(0.4);
+  });
+  it("makes the treadmill's deck a step up", () => {
+    expect(deckHeight(0, 0.2)).toBeCloseTo(0.21, 5);
+    expect(deckHeight(0.5, 0.2)).toBe(0);
+    const edge = deckHeight(0.3, 0.2);
+    expect(edge).toBeGreaterThan(0); expect(edge).toBeLessThan(0.21);
   });
   it("has every station in the gym", () => {
     const b = generateCity(1337, 0, 0, 6).buildings.find((x) => x.venue === "gym")!;

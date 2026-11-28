@@ -206,13 +206,7 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       <mesh position={[0, 2.5, 0]} material={m.steel}>{box([w, 0.03, 0.03])}</mesh>
       {Array.from({ length: 8 }, (_, k) => <mesh key={k} position={[-w / 2 + (k + 0.5) * w / 8, 1.45, Math.sin(k * 1.7) * 0.05]} rotation-y={k % 2 ? 0.25 : -0.25} material={m.curtain}><planeGeometry args={[w / 7.2, 2.0]} /></mesh>)}
     </group>;
-    case "treadmill": return <group>
-      <mesh position={[0, 0.1, 0.1]} material={m.black} castShadow>{box([w, 0.18, d - 0.2])}</mesh>
-      <mesh position={[0, 0.2, 0.1]} material={m.rubber}>{box([w - 0.16, 0.02, d - 0.3])}</mesh>
-      {[-1, 1].map((s) => <mesh key={s} position={[s * (w / 2 - 0.05), 0.65, -d / 2 + 0.15]} rotation-x={0.15} material={m.grey}>{box([0.05, 1.1, 0.05])}</mesh>)}
-      <mesh position={[0, 1.2, -d / 2 + 0.22]} rotation-x={-0.5} material={m.black}>{box([w, 0.1, 0.3])}</mesh>
-      <mesh position={[0, 1.25, -d / 2 + 0.26]} rotation-x={-0.5} material={m.screen}><planeGeometry args={[0.32, 0.16]} /></mesh>
-    </group>;
+    case "treadmill": return <Treadmill w={w} d={d} m={m} />;
     case "weightBench": return <group>
       <mesh position={[0, 0.45, 0]} material={m.black} castShadow>{box([0.32, 0.1, d])}</mesh>
       {[-d / 2 + 0.1, d / 2 - 0.1].map((z) => <mesh key={z} position={[0, 0.22, z]} material={m.steel}>{box([0.28, 0.44, 0.05])}</mesh>)}
@@ -234,12 +228,9 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       {[-1, 1].map((s) => <mesh key={s} position={[s * PULLUP.grip, PULLUP.barY, 0]} rotation-z={Math.PI / 2} material={m.rubber}><cylinderGeometry args={[0.022, 0.022, 0.16, 12]} /></mesh>)}
     </group>;
     case "dumbbells": return <group>
-      {[0.3, 0.65].map((y) => <mesh key={y} position={[0, y, 0]} rotation-x={-0.25} material={m.black}>{box([w, 0.04, d - 0.1])}</mesh>)}
-      {[-1, 1].map((s) => <mesh key={s} position={[s * (w / 2 - 0.04), 0.4, 0]} material={m.steel}>{box([0.04, 0.8, d - 0.1])}</mesh>)}
-      {[0.32, 0.67].flatMap((y) => Array.from({ length: 5 }, (_, k) => <group key={`${y}${k}`} position={[-w / 2 + 0.25 + k * (w - 0.5) / 4, y + 0.06, 0]} rotation-z={Math.PI / 2}>
-        <mesh material={m.steel}><cylinderGeometry args={[0.014, 0.014, 0.3, 6]} /></mesh>
-        {[-0.12, 0.12].map((p) => <mesh key={p} position={[0, p, 0]} material={m.black}><cylinderGeometry args={[0.05 + (k % 3) * 0.008, 0.05 + (k % 3) * 0.008, 0.06, 10]} /></mesh>)}
-      </group>))}
+      {/* Two flat shelves between steel ends; the dumbbells on them are drawn by Gym (some are taken off). */}
+      {[0.3, 0.65].map((y) => <mesh key={y} position={[0, y, 0]} material={m.black}>{box([w - 0.08, 0.04, d - 0.1])}</mesh>)}
+      {[-1, 1].map((s) => <mesh key={s} position={[s * (w / 2 - 0.02), 0.4, 0]} material={m.steel}>{box([0.04, 0.8, d - 0.1])}</mesh>)}
     </group>;
     case "mirror": return <group>
       <mesh position={[0, 1.4, 0.02]} material={m.steel}>{box([w + 0.08, 2.08, 0.03])}</mesh>
@@ -464,6 +455,38 @@ function DrinkShelf({ f, m }: { f: Fixture; m: VMats }) {
 }
 
 /** A bike on show on a low platform (the shop's own scooters, in their paints). */
+/**
+ * A treadmill (its runner faces −z): the deck and belt with foot rails, the motor hood at the front, two uprights
+ * rising from the hood and leaning back over the deck to the console, whose screen lies in its top (tilted to the
+ * runner), and short handrails reaching back from it.
+ */
+function Treadmill({ w, d, m }: { w: number; d: number; m: VMats }) {
+  const front = -d / 2, deck0 = front + 0.32, len = d / 2 - deck0;
+  const post = (x: number) => {
+    const a = new THREE.Vector3(x, 0.26, front + 0.17), b = new THREE.Vector3(x, 1.2, front + 0.4);
+    const dir = b.clone().sub(a), L = dir.length();
+    return <mesh key={x} position={a.clone().add(b).multiplyScalar(0.5).toArray()} rotation-x={Math.atan2(dir.z, dir.y)} material={m.steel} castShadow><cylinderGeometry args={[0.022, 0.026, L, 10]} /></mesh>;
+  };
+  return <group>
+    <mesh position={[0, 0.08, deck0 + len / 2]} material={m.black} castShadow receiveShadow>{box([w, 0.16, len])}</mesh>
+    <mesh position={[0, 0.185, deck0 + len / 2]} material={m.rubber} receiveShadow>{box([w - 0.16, 0.05, len - 0.04])}</mesh>
+    {[-1, 1].map((s) => <mesh key={s} position={[s * (w / 2 - 0.04), 0.168, deck0 + len / 2]} material={m.grey}>{box([0.08, 0.016, len])}</mesh>)}
+    <mesh position={[0, 0.15, front + 0.16]} material={m.black} castShadow>{box([w, 0.3, 0.32])}</mesh>
+    <mesh position={[0, 0.302, front + 0.16]} material={m.grey}>{box([w - 0.06, 0.004, 0.28])}</mesh>
+    {[-1, 1].map((s) => post(s * (w / 2 - 0.05)))}
+    <group position={[0, 1.24, front + 0.42]} rotation-x={0.6}>
+      <mesh material={m.black} castShadow>{box([w + 0.04, 0.06, 0.34])}</mesh>
+      {/* (The screen lies flat in the console's top, facing up and back at the runner.) */}
+      <mesh position={[0, 0.031, 0.01]} rotation-x={-Math.PI / 2} material={m.screen}><planeGeometry args={[0.34, 0.2]} /></mesh>
+    </group>
+    {[-1, 1].map((s) => <group key={s}>
+      {/* (Starting inside the upright, where it passes this height.) */}
+      <mesh position={[s * (w / 2 - 0.05), 1.0, front + 0.58]} material={m.steel}>{box([0.034, 0.034, 0.46])}</mesh>
+      <mesh position={[s * (w / 2 - 0.05), 1.0, front + 0.825]} material={m.rubber}>{box([0.042, 0.042, 0.03])}</mesh>
+    </group>)}
+  </group>;
+}
+
 function BikeDisplay({ paint, m }: { paint: string; m: VMats }) {
   const look = useMemo<ScooterLook>(() => ({ darkness: 0, scooter: { riding: false, steering: 0, braking: false }, life: { bikePaint: paint } }), [paint]);
   return <group>

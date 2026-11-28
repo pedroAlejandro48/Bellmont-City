@@ -507,7 +507,9 @@ function ElevatorCar({ m, state, open, shown }: { m: FMats; state: GameState; op
     <mesh position={[0, 0.5, -s / 2 + 0.02]} material={m.steel}>{B([SLOT, 1.0, 0.04])}</mesh>
     <mesh position={[0, 2.21, -s / 2 + 0.02]} material={m.steel}>{B([SLOT, 0.42, 0.04])}</mesh>
     <mesh position={[0, 1.5, -s / 2 + 0.02]} material={carGlass}><planeGeometry args={[SLOT, 1.0]} /></mesh>
-    {[[0, 1.0, SLOT + 0.06, 0.04], [0, 2.0, SLOT + 0.06, 0.04], [-SLOT / 2, 1.5, 0.04, 1.04], [SLOT / 2, 1.5, 0.04, 1.04]].map(([x, y, w, h], i) => <mesh key={`f${i}`} position={[x!, y!, -s / 2 + 0.05]} material={m.black}>{B([w!, h!, 0.03])}</mesh>)}
+    {/* (The frame reaches back to just short of the glass, covering the wall's cut edges: the thin strip of sill
+        left between them used to catch the sun at a grazing angle and shimmer in stripes.) */}
+    {[[0, 1.0, SLOT + 0.06, 0.04], [0, 2.0, SLOT + 0.06, 0.04], [-SLOT / 2, 1.5, 0.04, 1.04], [SLOT / 2, 1.5, 0.04, 1.04]].map(([x, y, w, h], i) => <mesh key={`f${i}`} position={[x!, y!, -s / 2 + 0.0435]} material={m.black}>{B([w!, h!, 0.043])}</mesh>)}
     {/* Its underside and top (solid: nothing shows through from the shaft). */}
     <mesh position={[0, -0.08, 0]} material={m.shaft}>{B([s, 0.15, s])}</mesh>
     <mesh position={[0, 2.5, 0]} material={m.shaft}>{B([s, 0.14, s])}</mesh>

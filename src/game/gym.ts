@@ -16,35 +16,89 @@ export function stageAt(elapsed: number): { stage: Stage; index: number; t: numb
   return { stage: STAGES[index]!, index, t: (elapsed - index * STAGE_MS) / 1000 };
 }
 
+/** Up to SLOTS people work out together: each has a slot, and uses that number's machine at every exercise. */
+export const SLOTS = 3;
+export type GymWorkout = { start: number; slot: number };
+/** Those still on the first exercise (the bench), who hold its slots. */
+const onFirst = (others: readonly GymWorkout[], now: number) => others.filter((o) => now - o.start >= -STAGE_MS && now - o.start < STAGE_MS);
 /**
- * Whether a new workout may start now: not while anyone else here is still on the first exercise (the bench) —
- * starting at least a whole exercise behind everyone means nobody ever needs the same machine at once.
+ * Whether a new workout may start now: while fewer than SLOTS people here are on the first exercise. (Starting
+ * behind someone by a whole exercise or more, nobody ever needs the same machine at once; starting together,
+ * each has their own slot.)
  */
-export function canStart(others: readonly { start: number }[], now: number) {
-  return others.every((o) => now - o.start >= STAGE_MS);
+export function canStart(others: readonly GymWorkout[], now: number) {
+  return freeSlot(others, now) !== null;
+}
+/** The lowest slot nobody on the first exercise holds (null: all taken). */
+export function freeSlot(others: readonly GymWorkout[], now: number): number | null {
+  const used = new Set(onFirst(others, now).map((o) => o.slot));
+  for (let k = 0; k < SLOTS; k++) if (!used.has(k)) return k;
+  return null;
 }
 
 /** Where each exercise is done (the room's frame): the body's root and facing. The bench's is the hips' spot. */
-export type Station = { x: number; z: number; yaw: number; fixture: Fixture };
-export function stations(layout: VenueLayout): Record<Stage, Station> | null {
-  const find = (type: Fixture["type"]) => layout.fixtures.find((f) => f.type === type);
-  const bench = find("weightBench"), bells = find("dumbbells"), bar = find("pullupBar"), mill = find("treadmill");
-  if (!bench || !bells || !bar || !mill) return null;
-  // A fixture's own frame (x across, z out of its front) to the room's.
-  const at = (f: Fixture, lx: number, lz: number, turn = 0): Station => {
-    const c = Math.cos(f.rot), s = Math.sin(f.rot);
-    return { x: f.x + lx * c + lz * s, z: f.z - lx * s + lz * c, yaw: f.rot + turn, fixture: f };
+export type Station = { x: number; z: number; yaw: number; fixture: Fixture; slot: number };
+/** A fixture's own frame (x across, z out of its front) to the room's. */
+export function fixtureAt(f: Fixture, lx: number, lz: number): [number, number] {
+  const c = Math.cos(f.rot), s = Math.sin(f.rot);
+  return [f.x + lx * c + lz * s, f.z - lx * s + lz * c];
+}
+/** Each exercise's SLOTS stations: the benches, the spots in front of the dumbbell rack, the bars, the treadmills. */
+export function stations(layout: VenueLayout): Record<Stage, Station[]> | null {
+  const all = (type: Fixture["type"]) => layout.fixtures.filter((f) => f.type === type);
+  const benches = all("weightBench"), rack = all("dumbbells")[0], bars = all("pullupBar"), mills = all("treadmill");
+  if (benches.length < SLOTS || !rack || bars.length < SLOTS || mills.length < SLOTS) return null;
+  const at = (f: Fixture, lx: number, lz: number, turn: number, slot: number): Station => {
+    const [x, z] = fixtureAt(f, lx, lz);
+    return { x, z, yaw: f.rot + turn, fixture: f, slot };
   };
+  const slots = Array.from({ length: SLOTS }, (_, k) => k);
   return {
     // Lying along the bench, the head toward its rack (its −z end): the hips 0.25 toward the foot end.
-    bench: at(bench, 0, BENCH.hips),
-    // In front of the dumbbell rack, facing away from it (into the room).
-    curls: at(bells, 0, 1.25),
+    bench: slots.map((k) => at(benches[k]!, 0, BENCH.hips, 0, k)),
+    // Side by side in front of the dumbbell rack, facing it — and the mirror on the wall behind it.
+    curls: slots.map((k) => at(rack, CURL_SPOTS[k]!, CURL_OUT, Math.PI, k)),
     // Under the bar, facing out of the frame; the bar a little ahead of the shoulders.
-    pullup: at(bar, 0, -PULLUP.ahead),
+    pullup: slots.map((k) => at(bars[k]!, 0, -PULLUP.ahead, 0, k)),
     // On the treadmill's belt, facing its console (its −z end).
-    treadmill: at(mill, 0, 0.15, Math.PI),
+    treadmill: slots.map((k) => at(mills[k]!, 0, 0.2, Math.PI, k)),
   };
+}
+
+// ---------- the dumbbell rack ----------
+/** Where the curling spots are along the rack (its x), and how far out in front of it. */
+export const CURL_SPOTS = [-0.85, 0, 0.85], CURL_OUT = 1.25;
+/**
+ * The rack's dumbbells: two shelves (top at 0.67, bottom at 0.32), five pairs on each, lightest on the left as
+ * you face the rack (its +x is your left: you face its −z) — each pair heavier going right, the bottom shelf's the
+ * heaviest. A dumbbell lies across the shelf (its handle along the rack's z). `r` is its plates' radius.
+ */
+export type RackBell = { x: number; y: number; r: number; pair: number; shelf: 0 | 1 };
+export const RACK_BELLS: RackBell[] = (() => {
+  const out: RackBell[] = [];
+  for (const shelf of [0, 1] as const) {
+    const y = shelf === 0 ? 0.67 : 0.32;
+    const radii = Array.from({ length: 5 }, (_, i) => 0.045 + (shelf * 5 + i) * 0.0055);
+    const gap = 0.035, width = radii.reduce((a, r) => a + 4 * r + 2 * gap, 0);
+    // (From the left as you face it — the rack's +x — going right.)
+    let x = width / 2;
+    radii.forEach((r, i) => {
+      for (let j = 0; j < 2; j++) { x -= gap / 2 + r; out.push({ x, y, r, pair: shelf * 5 + i, shelf }); x -= r + gap / 2; }
+    });
+  }
+  return out;
+})();
+/** The pair each curling spot takes off the top shelf: the one in front of it. */
+export const SLOT_PAIR = [3, 2, 1];
+
+/** The treadmill's deck (its own frame): what can be stepped onto, its height and the slope of the step. */
+export const DECK = { x: 0.4, z0: -0.58, z1: 0.9, ramp: 0.26 };
+/** How high the floor is at (lx, lz) in a treadmill's frame: up on the deck, a step's slope at its edges. */
+export function deckHeight(lx: number, lz: number) {
+  const inside = Math.min(DECK.x - Math.abs(lx), lz - DECK.z0, DECK.z1 - lz);
+  if (inside <= 0) return 0;
+  const k = Math.min(1, inside / DECK.ramp);
+  return BELT_Y * k * k * (3 - 2 * k);
 }
 
 // ---------- the poses (joint angles as the character rig takes them; see CharacterBody) ----------
@@ -80,8 +134,15 @@ export type Joints = {
 export const benchBarY = (t: number) => BENCH.low + (BENCH.high - BENCH.low) * (1 - cycle(t / REP + 0.15, 0.55));
 /** How far up the body is on the pull-up bar (0 hanging, 1 chin over), `t` s in. */
 export const pullupK = (t: number) => cycle(t / REP + 0.05, 0.45);
-/** Each arm's curl (0 hanging, 1 up at the shoulder), the left and right half a rep apart. */
-export const curlK = (t: number, side: 1 | -1) => cycle(t / REP + (side === 1 ? 0 : 0.5), 0.45);
+/** A curl's swap (one dumbbell up as the other comes down) and the stop after it, s. */
+export const CURL_MOVE = 0.94, CURL_HOLD = 0.3;
+/** Each arm's curl (0 hanging, 1 up at the shoulder): the arms swap, stop a moment, swap back, stop. */
+export function curlK(t: number, side: 1 | -1) {
+  const half = CURL_MOVE + CURL_HOLD, u = (t + 0.35) % (2 * half);
+  const e = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, x)));
+  const left = u < half ? e(u / CURL_MOVE) : 1 - e((u - half) / CURL_MOVE);
+  return side === 1 ? left : 1 - left;
+}
 /** The treadmill's stride: exactly four strides in 3 s. */
 export const STRIDE = (2 * Math.PI * 4) / 3;
 
@@ -107,7 +168,7 @@ export function poseAt(stage: Stage, t: number): Joints {
   }
   if (stage === "curls") {
     // Standing tall, the elbows at the sides; one dumbbell comes up as the other goes down.
-    const kL = curlK(t, 1), kR = curlK(t, -1), sway = Math.sin((2 * Math.PI * t) / REP) * 0.025;
+    const kL = curlK(t, 1), kR = curlK(t, -1), sway = (kL - kR) * 0.02;
     return {
       ...base, hipsY: 0.95 - 0.01 * Math.abs(sway) * 10, torso: [0.02, 0, sway], head: [0.05, 0, -sway * 0.5],
       thighL: [0, 0.09], thighR: [0, -0.09], shinL: [0.04, 0], shinR: [0.04, 0],
@@ -132,7 +193,8 @@ export function poseAt(stage: Stage, t: number): Joints {
   // The treadmill: running in place (the belt takes the feet back), as the run looks in the street.
   const ph = STRIDE * t, sin = Math.sin(ph), cos = Math.cos(ph);
   return {
-    ...base, rootY: BELT_Y, hipsY: 0.95 - Math.abs(cos) * 0.095, torso: [0.3, 0, 0], head: [-0.15, 0, 0],
+    // (The floor under the treadmill's deck is its belt already: see deckHeight.)
+    ...base, rootY: 0, hipsY: 0.95 - Math.abs(cos) * 0.095, torso: [0.3, 0, 0], head: [-0.15, 0, 0],
     thighL: [-sin * 0.95, 0.12], thighR: [sin * 0.95, -0.12], shinL: [0.38 + 1.55 * Math.max(0, cos), 0], shinR: [0.38 + 1.55 * Math.max(0, -cos), 0],
     armL: [sin * 1.0, 0.12], armR: [-sin * 1.0, -0.12], foreL: -1.5, foreR: -1.5,
   };

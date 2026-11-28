@@ -282,8 +282,12 @@ export type GameState = {
   /** Others in the room at the hospital (from presence). */
   hospitalPeers: { id: string; key: string; req: number; start: number | null; spot: [number, number] | null }[];
   /** A gym workout under way (gym.ts: which gym, when it started in server ms), and everyone else's in the room. */
-  workout: { key: string; start: number } | null;
-  gymPeers: { id: string; key: string; start: number }[];
+  workout: { key: string; start: number; slot: number; tie: number } | null;
+  gymPeers: { id: string; key: string; start: number; slot: number; tie: number }[];
+  /** The gym's treadmill decks as floor (stepped onto), while near the gym. */
+  gymGround: ((x: number, z: number) => number | null) | null;
+  /** Players working out here (their machines' spots): solid, nobody walks through them. */
+  gymBodies: { x: number; z: number; r: number }[];
   /** Set when a camera lock ends: the view goes straight back behind the player (no easing). */
   camSnapBack: boolean;
   /** On an apartment building's stairs: what's underfoot there (Stairs sets it each frame; null elsewhere). */
@@ -427,7 +431,7 @@ export function createState(save: SaveData): GameState {
     inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftBridge: null, aptHere: null,
     uiLock: null, fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
     keys: new Set(),
-    jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], workout: null, gymPeers: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
+    jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
     simulationTime: 0,
     accident: save.accident ? { phase: save.accident.phase, startedAt: -(KNOCKDOWN_SECONDS - save.accident.remaining), riseStartedAt: save.accident.phase === "rising" ? -(GET_UP_SECONDS - save.accident.remaining) : null, vehicleId: null, direction: save.accident.direction, launchSpeed: 0, seed: save.accident.seed } : null,
     incidents: [],
@@ -492,7 +496,7 @@ export function lookCaptured(s: GameState) {
 }
 
 /** The height of the ground under (x, z): an apartment building's floor while up there, else the street's. */
-export const groundAt = (s: GameState, x: number, z: number) => (s.stairGround ? s.stairGround(x, z) : s.level ? s.level.y : floorHeight(x, z));
+export const groundAt = (s: GameState, x: number, z: number) => (s.stairGround ? s.stairGround(x, z) : s.level ? s.level.y : (s.gymGround?.(x, z) ?? floorHeight(x, z)));
 
 export function toast(state: GameState, title: string, kind: GameState["toasts"][number]["kind"] = "info", body?: string) {
   // The same notice again replaces the one showing (its time starts over); different ones stack.
