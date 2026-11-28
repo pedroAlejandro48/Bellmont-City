@@ -168,7 +168,7 @@ function Gym({ state, refresh }: Props) {
   return <>
     <div className="bank-card" style={{ background: "linear-gradient(135deg,#33363f,#5a5f6b)" }}><span>Fitness</span><b>{Math.round(life.skills.fitness)} pts</b><span>Each fitness level makes you run 2.5% faster.</span></div>
     {member ? <>
-      {/* (Three already on the benches: the button waits, half faded, until one of them moves on to the next machine.) */}
+      {/* (Two already on the benches: the button waits, half faded, until one of them moves on to the next machine.) */}
       <button type="button" className={`phone-btn ${free ? "" : "waiting"}`} aria-disabled={!free} disabled={done || tired} onClick={() => {
         if (!free || state.workout) return;
         if (!needFreeHands(state, "working out")) return;

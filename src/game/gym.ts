@@ -17,7 +17,7 @@ export function stageAt(elapsed: number): { stage: Stage; index: number; t: numb
 }
 
 /** Up to SLOTS people work out together: each has a slot, and uses that number's machine at every exercise. */
-export const SLOTS = 3;
+export const SLOTS = 2;
 export type GymWorkout = { start: number; slot: number };
 /** Those still on the first exercise (the bench), who hold its slots. */
 const onFirst = (others: readonly GymWorkout[], now: number) => others.filter((o) => now - o.start >= -STAGE_MS && now - o.start < STAGE_MS);
@@ -67,7 +67,7 @@ export function stations(layout: VenueLayout): Record<Stage, Station[]> | null {
 
 // ---------- the dumbbell rack ----------
 /** Where the curling spots are along the rack (its x), and how far out in front of it. */
-export const CURL_SPOTS = [-0.85, 0, 0.85], CURL_OUT = 1.25;
+export const CURL_SPOTS = [-0.6, 0.6], CURL_OUT = 1.25;
 /**
  * The rack's dumbbells: two shelves (top at 0.67, bottom at 0.32) of five pairs, every dumbbell's middle the same
  * distance from the next so they fill the rack from end to end, the top ones straight above the bottom ones. Facing
@@ -88,7 +88,7 @@ export const RACK_BELLS: RackBell[] = (() => {
 /** A dumbbell of plate radius r drawn from the 0.052 one: plates that size, a little longer as it gets heavier. */
 export const bellScale = (r: number): [number, number, number] => { const k = r / 0.052; return [1 + (k - 1) * 0.35, k, k]; };
 /** The pair each curling spot takes off the top shelf: the one right in front of it. */
-export const SLOT_PAIR = [0, 2, 4];
+export const SLOT_PAIR = [1, 3];
 
 /** The treadmill's deck (its own frame): what can be stepped onto, its height and the slope of the step. */
 export const DECK = { x: 0.4, z0: -0.58, z1: 0.9, ramp: 0.26 };

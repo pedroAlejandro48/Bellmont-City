@@ -20,13 +20,12 @@ describe("gym workout", () => {
       expect(b.grips?.left[1] ?? 0).toBeCloseTo(a.grips?.left[1] ?? 0, 4);
     }
   });
-  it("lets three work out together, each in their own slot, then waits for one to move on", () => {
+  it("lets two work out together, each in their own slot, then waits for one to move on", () => {
     expect(canStart([], 0)).toBe(true);
     expect(freeSlot([{ start: 1000, slot: 0 }], 2000)).toBe(1);
-    expect(freeSlot([{ start: 1000, slot: 0 }, { start: 1500, slot: 1 }], 2000)).toBe(2);
-    const three = [{ start: 1000, slot: 0 }, { start: 1500, slot: 1 }, { start: 1800, slot: 2 }];
-    expect(canStart(three, 2000)).toBe(false);
-    expect(freeSlot(three, 1000 + STAGE_MS)).toBe(0);
+    const two = [{ start: 1000, slot: 0 }, { start: 1500, slot: 1 }];
+    expect(canStart(two, 2000)).toBe(false);
+    expect(freeSlot(two, 1000 + STAGE_MS)).toBe(0);
   });
   it("pauses between curls, one arm up as the other comes down", () => {
     let held = 0;

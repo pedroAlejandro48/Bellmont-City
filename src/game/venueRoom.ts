@@ -41,9 +41,9 @@ export const venueService = (room: RoomLayout) => (room as VenueLayout).service;
 
 /** A fixture's footprint as a box in the room (turns are multiples of 90°). */
 /** The gym's mirror: its middle along the wall without windows, and its width (the dumbbell rack stands in front). */
-export const GYM_MIRROR = { z: -5.4, w: 5.0 };
-/** The gym's benches' and pull-up bars' rows (along the room), evenly spaced with room between. */
-export const GYM_ROWS = [-3.3, -5.9, -8.5];
+export const GYM_MIRROR = { z: -3.6, w: 4.0 };
+/** Where along the side walls the gym's machines stand (z): two of each. */
+export const GYM_LANES = { treadmills: [-2.7, -4.0], benches: [-6.4, -9.0], bars: [-7.0, -8.9] };
 
 export function fixtureBox(f: Fixture): Box {
   const across = Math.abs(Math.sin(f.rot)) > 0.5;
@@ -131,20 +131,19 @@ export function venueLayout(b: Building): VenueLayout {
     add("cabinet", bed.x - 1.35, minZ + 0.3, 0, 0.9, 0.45);
     ward = { z: wz, doorX, doorW, bed, nurse: [bed.x + 1.6, bed.z - 0.3] };
   } else if (venue === "gym") {
-    // Three of each machine (up to three people work out together, each on their own one), laid out in lanes:
-    // the treadmills along the window wall (runners' backs to it, facing the room); the benches in a column
-    // inside them; a clear aisle from the door to the desk; the pull-up bars in a column on the other side of it,
-    // facing the big mirror on the wall without windows, with the dumbbell rack in front of the mirror.
+    // Two of each machine (two people work out together, each on their own one), all along the two side walls so
+    // the middle of the room stays open: the window wall has the two treadmills (runners' backs to it, facing the
+    // room) and then the two benches (heads toward the wall); the wall without windows has the big mirror with the
+    // dumbbell rack in front of it, then the two pull-up bars facing the room.
     ({ service, staff } = backDesk(2.4));
     const w = windowSide, p = -windowSide;
-    add("mats", 0, -5.9, 0, 6.6, 7.4, false);
+    for (const z of GYM_LANES.treadmills) add("treadmill", w * (maxX - 1.05), z, w * Math.PI / 2, 0.8, 1.8, false);
+    for (const z of GYM_LANES.benches) add("weightBench", w * (maxX - 1.0), z, -w * Math.PI / 2, 0.5, 1.4);
     add("mirror", p * (maxX - 0.03), GYM_MIRROR.z, p * -Math.PI / 2, GYM_MIRROR.w, 0.04, false, "gym");
     add("dumbbells", p * (maxX - 0.35), GYM_MIRROR.z, p * -Math.PI / 2, 2.4, 0.5);
-    for (const z of [-3.4, -4.9, -6.4]) add("treadmill", w * (maxX - 1.05), z, w * Math.PI / 2, 0.8, 1.8, false);
-    for (const z of GYM_ROWS) add("weightBench", w * 1.9, z, w * Math.PI / 2, 0.5, 1.4);
-    for (const z of GYM_ROWS) add("pullupBar", p * 1.9, z, p * Math.PI / 2, 1.4, 0.9);
+    for (const z of GYM_LANES.bars) add("pullupBar", p * (maxX - 0.5), z, -p * Math.PI / 2, 1.4, 0.9);
     // A water cooler in the back corner by the windows.
-    add("cooler", w * (maxX - 0.35), minZ + 1.6, 0, 0.36, 0.36);
+    add("cooler", w * (maxX - 0.35), minZ + 1.0, 0, 0.36, 0.36);
   } else if (venue === "clothing") {
     const z = minZ + 1.9;
     add("desk", maxX - 1.8, z, 0, 2.2, 0.75);
