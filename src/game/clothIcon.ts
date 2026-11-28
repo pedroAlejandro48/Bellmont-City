@@ -73,7 +73,7 @@ export function clothSvg(p: Piece, size = 64): string {
       + (p.pattern === "denim" ? `<path d="M20 12Q23 18 28 13M44 12Q41 18 36 13" stroke="#d4a64a" stroke-width=".7" fill="none"/>` : "");
   };
   const skirtShape = (len: number, fit: string | undefined, yTop = 8) => {
-    const flare = fit === "pencil" ? 2 : fit === "flared" ? 14 : fit === "pleated" ? 10 : 8, y = yTop + len;
+    const flare = fit === "pencil" ? 1 : fit === "flared" ? 6 : fit === "pleated" ? 5 : 4, y = yTop + len;
     return `<path d="M20 ${yTop}H44L${44 + flare} ${y}Q32 ${y + 3} ${20 - flare} ${y}Z" fill="${F}" ${OUT}/>` + (fit === "pleated" ? [0.2, 0.4, 0.6, 0.8].map((k) => `<path d="M${20 + 24 * k} ${yTop + 2}L${20 - flare + (24 + 2 * flare) * k} ${y}" ${seam(c)}/>`).join("") : "");
   };
   switch (p.kind) {
@@ -107,9 +107,9 @@ export function clothSvg(p: Piece, size = 64): string {
     }
     case "shorts": body = legs(s.length === "mini" ? 14 : 20, s.fit); break;
     case "pants": case "dressPants": body = legs(48, s.fit); break;
-    case "skirt": body = skirtShape(s.length === "maxi" ? 50 : s.length === "midi" ? 38 : 20, s.fit) + `<rect x="20" y="6" width="24" height="4" fill="${shade(c, -0.1)}" ${OUT}/>`; break;
+    case "skirt": body = skirtShape(s.length === "maxi" ? 46 : s.length === "midi" ? 36 : 20, s.fit) + `<rect x="20" y="6" width="24" height="4" fill="${shade(c, -0.1)}" ${OUT}/>`; break;
     case "dress": {
-      const len = s.length === "maxi" ? 36 : 24, sl = s.sleeve ?? "none";
+      const len = s.length === "maxi" ? 32 : 24, sl = s.sleeve ?? "none";
       body = skirtShape(len, s.fit, 26) + top(sl, 28) + neck(s.neck);
       break;
     }

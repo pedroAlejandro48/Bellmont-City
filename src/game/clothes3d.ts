@@ -157,7 +157,8 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   if (bottom) {
     const s = bottom.shape, m = clothMat(bottom, [2, 3]);
     if (bottom.kind === "skirt") {
-      const len = s.length === "maxi" ? 0.86 : s.length === "midi" ? 0.62 : 0.26;
+      // (A maxi ends just above the feet; a midi below the knee.)
+      const len = s.length === "maxi" ? 0.76 : s.length === "midi" ? 0.58 : 0.26;
       skirts.push(makeSkirt(bottom, R.torso + 0.02, len, 0.06, s.fit ?? "a-line", put));
     } else {
       // The seat and waist: a band round the bottom of the torso and a cover across both hip joints.
@@ -183,7 +184,7 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   }
   if (by.dress) {
     const s = by.dress.shape;
-    skirts.push(makeSkirt(by.dress, chestR + 0.01, s.length === "maxi" ? 0.9 : 0.34, 0.14, s.fit ?? "a-line", put));
+    skirts.push(makeSkirt(by.dress, chestR + 0.01, s.length === "maxi" ? 0.84 : 0.34, 0.14, s.fit ?? "a-line", put));
   }
 
   // ---- socks, shoes, belt, hat ----
@@ -226,8 +227,9 @@ function printPlane(p: Piece, r: number) {
  */
 function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string, put: (k: SegKey, o: THREE.Object3D) => void): Skirt {
   const rings = 10, segs = 28;
-  const flare = fit === "pencil" || fit === "straight" ? 0.03 : fit === "flared" ? 0.2 : fit === "pleated" ? 0.14 : 0.1;
-  const g = new THREE.CylinderGeometry(rTop, rTop + flare + len * 0.08, len, segs, rings, true);
+  // (Hanging nearly straight: only a slight widening to the hem.)
+  const flare = fit === "pencil" || fit === "straight" ? 0.015 : fit === "flared" ? 0.07 : fit === "pleated" ? 0.05 : 0.035;
+  const g = new THREE.CylinderGeometry(rTop, rTop + flare, len, segs, rings, true);
   g.translate(0, top - len / 2, 0);
   const m = new THREE.Mesh(g, clothMat(p, [3, 2])); m.castShadow = true; m.receiveShadow = true;
   if (fit === "pleated") { const pos = g.attributes["position"] as THREE.BufferAttribute; for (let i = 0; i < pos.count; i++) { const a = Math.atan2(pos.getZ(i), pos.getX(i)), k = 1 + 0.035 * Math.sign(Math.sin(a * 12)); pos.setX(i, pos.getX(i) * k); pos.setZ(i, pos.getZ(i) * k); } }
