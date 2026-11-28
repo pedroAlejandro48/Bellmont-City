@@ -164,7 +164,7 @@ function Swatches({ state, refresh, what }: Props & { what: "outfit" | "paint" }
 
 function Gym({ state, refresh }: Props) {
   const life = state.life, day = today(state), done = life.workoutDay === day, member = life.gymDue !== null;
-  const key = state.interior?.key ?? "", free = gymFree(state, key), tired = state.hunger < 10 || state.thirst < 10;
+  const key = state.interior?.key ?? "", free = gymFree(state, key), tired = state.hunger < 10 || state.thirst < 10 || state.energy < 20;
   return <>
     <div className="bank-card" style={{ background: "linear-gradient(135deg,#33363f,#5a5f6b)" }}><span>Fitness</span><b>{Math.round(life.skills.fitness)} pts</b><span>Each fitness level makes you run 2.5% faster.</span></div>
     {member ? <>

@@ -194,8 +194,9 @@ export function Gym({ state, city }: { state: GameState; city: City }) {
     const life = state.life;
     life.workoutDay = timeInfo(state.elapsed).day; gainSkill(life, "fitness", 60);
     const up = gainXp(life, 20); if (up) toast(state, `Level ${up}!`, "level");
-    state.hunger = Math.max(0, state.hunger - 8); state.thirst = Math.max(0, state.thirst - 12);
-    toast(state, "Great workout!", "info", "+60 fitness · +20 XP. You're hungry and thirsty now.");
+    // (A workout costs 20% energy, 8% hunger and 12% thirst.)
+    state.hunger = Math.max(0, state.hunger - 8); state.thirst = Math.max(0, state.thirst - 12); state.energy = Math.max(0, state.energy - 20);
+    toast(state, "Great workout!", "info", "+60 fitness · +20 XP.");
   }
 
   if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1" && layout) (window as unknown as { __gym?: unknown }).__gym = { key: layout.key, service: toWorld(layout.frame, layout.service.x, layout.service.z), w: (x: number, z: number) => toWorld(layout.frame, x, z), ws: layout.windowSide };

@@ -108,7 +108,8 @@ export function readLife(value: unknown, day = 1): Life {
     // (Older saves paid the plan weekly: their next month starts from the next week's day.)
     healthDue: num("healthDue", 0, 1e9, v["insured"] === true ? Math.max(day + 1, num("insuredDay", 0, 1e9, day) + 7 * Math.ceil((day + 1 - num("insuredDay", 0, 1e9, day)) / 7)) : 0),
     gymDue: typeof v["gymDue"] === "number" && Number.isFinite(v["gymDue"]) ? v["gymDue"] : null,
-    outfit: typeof v["outfit"] === "string" && /^#[0-9a-f]{6}$/i.test(v["outfit"]) ? v["outfit"] : null,
+    // (Outfit colours are gone: everyone is back to their own colour; clothes are worn over it.)
+    outfit: null,
     bikePaint: typeof v["bikePaint"] === "string" && /^#[0-9a-f]{6}$/i.test(v["bikePaint"]) ? v["bikePaint"] : null,
     workoutDay: num("workoutDay", 0, 1e9, 0),
     inventory: readInventory(v["inventory"]),
