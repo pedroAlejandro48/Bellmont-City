@@ -27,7 +27,7 @@ export type ThreadsLayout = {
 };
 
 /** Hanging pitch: five copies 3.5 cm apart, then a gap to the next piece. */
-export const COPY_GAP = 0.035, COPIES = 5, PIECE_PITCH = COPY_GAP * (COPIES - 1) + 0.15;
+export const COPY_GAP = 0.03, COPIES = 5, PIECE_PITCH = COPY_GAP * (COPIES - 1) + 0.12;
 export const CART = { len: 1.05, wide: 0.75, floor: 0.42, top: 0.86, handleY: 1.0, handleBack: 0.1, wheelbase: 0.8 };
 /** Where the person pushing stands: behind the handle. */
 export const PUSHER_BACK = 0.42;
@@ -81,17 +81,21 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
     // Pieces in order: the wall first, then the rails (bar by bar).
     const list = CLOTHES.filter((p) => p.section === section);
     const hanging = list.filter(hangs), shoes = list.filter((p) => p.slot === "shoes"), small = list.filter((p) => p.slot === "socks" || p.slot === "belt");
-    const myBars = bars.slice(bars.length - 9);
-    let bi = 0, used = 0;
-    for (const p of hanging) {
-      let bar = myBars[bi]!;
-      const len = Math.hypot(bar.x1 - bar.x0, bar.z1 - bar.z0);
-      if (used + PIECE_PITCH > len + 0.02 && bi < myBars.length - 1) { bi++; used = 0; bar = myBars[bi]!; }
-      const L = Math.hypot(bar.x1 - bar.x0, bar.z1 - bar.z0), t = (used + PIECE_PITCH / 2) / L;
-      // (A piece's face turns across the bar: its front looks along the bar, toward the room's front.)
-      slots.push({ n: p.n, x: bar.x0 + (bar.x1 - bar.x0) * t, z: bar.z0 + (bar.z1 - bar.z0) * t, y: bar.y, yaw: Math.atan2(bar.x0 - bar.x1, bar.z0 - bar.z1), kind: "hang" });
-      used += PIECE_PITCH;
-    }
+    // Spread over every bar of this side (none left empty, none overfilled): each bar takes a share by its length,
+    // its pieces evenly along it — in catalogue order, the wall first, then the rails.
+    const myBars = bars.slice(bars.length - 9), lens = myBars.map((b) => Math.hypot(b.x1 - b.x0, b.z1 - b.z0)), total = lens.reduce((a, b) => a + b, 0);
+    const counts = lens.map((L) => Math.floor((L / total) * hanging.length));
+    for (let left = hanging.length - counts.reduce((a, b) => a + b, 0), i = 0; left > 0; left--, i = (i + 1) % counts.length) counts[i]!++;
+    let next = 0;
+    myBars.forEach((bar, bi) => {
+      const c = counts[bi]!, L = lens[bi]!;
+      for (let j = 0; j < c; j++) {
+        const p = hanging[next++]!, t = (j + 0.5) / c;
+        // (A piece's face turns across the bar: its front looks along the bar, toward the room's front.)
+        slots.push({ n: p.n, x: bar.x0 + (bar.x1 - bar.x0) * t, z: bar.z0 + (bar.z1 - bar.z0) * t, y: bar.y, yaw: Math.atan2(bar.x0 - bar.x1, bar.z0 - bar.z1), kind: "hang" });
+      }
+      void L;
+    });
     // Shoes on the shoe wall's four shelves, side on, toes into the room.
     const perShelf = Math.ceil(shoes.length / 4), pitch = shoeW / perShelf;
     shoes.forEach((p, i) => {

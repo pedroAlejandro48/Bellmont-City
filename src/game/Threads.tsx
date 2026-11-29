@@ -652,6 +652,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       {T.rooms.map((r, i) => <group key={i} ref={(gg) => { curtains.current[i] = gg; }} position={[r.x, 1.15, r.curtainZ]}>
         {Array.from({ length: 9 }, (_, j) => <mesh key={j} material={CURTAIN_MAT}><planeGeometry args={[0.2, 2.0]} /></mesh>)}
       </group>)}
+      {(["men", "women"] as const).map((sec) => <SectionSign key={sec} word={sec === "men" ? "MEN" : "WOMEN"} x={(sec === "men" ? -1 : 1) * 7.2} z={layout.bounds.minZ + 0.03} />)}
       {T.line.map((c, k) => <primitive key={`line${k}`} object={models.line[k]!} position={[c.x, 0, c.z]} />)}
       {fitRoom !== null && <FitMirror x={T.rooms[fitRoom]!.x} z={T.rooms[fitRoom]!.mirrorZ} />}
     </group>}
@@ -674,6 +675,22 @@ const CLERK_WORN: number[] = [
   CLOTHES.find((p) => p.kind === "sneakers" && p.section === "men" && /white/i.test(p.name)) ?? CLOTHES.find((p) => p.kind === "sneakers"),
 ].flatMap((p) => (p ? [p.n] : []));
 const CURTAIN_MAT = new THREE.MeshStandardMaterial({ color: "#d6455d", roughness: 0.9, side: THREE.DoubleSide });
+
+/** A section's name on the back wall, over its fitting rooms: white letters on the store's red, a thin white rim. */
+function SectionSign({ word, x, z }: { word: string; x: number; z: number }) {
+  const mat = useMemo(() => {
+    const c = document.createElement("canvas"); c.width = 1024; c.height = 256; const g = c.getContext("2d")!;
+    g.fillStyle = "#d6455d"; g.fillRect(0, 0, 1024, 256); g.strokeStyle = "#fff7f0"; g.lineWidth = 10; g.strokeRect(14, 14, 996, 228);
+    g.fillStyle = "#fff7f0"; g.font = "bold 150px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(word.split("").join(" "), 512, 136);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+  }, [word]);
+  return <group position={[x, 2.75, z]}>
+    <mesh position={[0, 0, 0.012]} material={mat}><planeGeometry args={[2.4, 0.6]} /></mesh>
+    <mesh material={SIGN_BACK}><boxGeometry args={[2.46, 0.66, 0.02]} /></mesh>
+  </group>;
+}
+const SIGN_BACK = new THREE.MeshStandardMaterial({ color: "#2b2b2e", roughness: 0.6 });
 
 /** The mirror in the fitting room you're in: a real reflection (only that one, only while you're in it). */
 function FitMirror({ x, z }: { x: number; z: number }) {

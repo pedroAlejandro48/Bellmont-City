@@ -105,10 +105,12 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     const r = R.torso + 0.016 + grow;
     // The body of it follows the torso: straight down the trunk, rounding in over the top of the chest and the back
     // to the neck (a lathe round the body's own axis), open at the front for an open jacket or coat.
-    const gap = opts.open ? Math.PI * 0.28 : 0;
-    put("torso", mesh(shell(r, opts.down, grow, gap), m));
-    // Across the shoulders (the shoulder line's own capsule, a size up).
-    put("torso", mesh(capsule(0.1 + grow, 0.25), m, [0, 0.55, -0.012 * (opts.open ? 1 : 0)], [0, 0, Math.PI / 2], [1, 1, opts.open ? 0.85 : 1]));
+    const gap = opts.open ? Math.PI * 0.2 : 0;
+    put("torso", mesh(opts.open ? openShell(r, opts.down, grow) : shell(r, opts.down, grow, 0), m));
+    // Over the shoulders (the shoulder line's own capsule, a size up) — open at the front of the neck when it hangs
+    // open: one over each shoulder instead of one across.
+    if (!opts.open) put("torso", mesh(capsule(0.1 + grow, 0.25), m, [0, 0.55, 0], [0, 0, Math.PI / 2]));
+    else for (const sd of [-1, 1]) put("torso", mesh(capsule(0.1 + grow, 0.08), m, [sd * 0.17, 0.55, -0.02], [0, 0, Math.PI / 2], [1, 1, 0.9]));
     // Sleeves: from the shoulder (a ball over the joint) down the arm; long ones over the elbow to the wrist.
     if (opts.sleeve !== "none") for (const s of ["L", "R"] as const) {
       put(`arm${s}`, mesh(sphere(0.085 + grow), m));
@@ -127,9 +129,9 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     else if (n === "turtle") put("torso", mesh(tube(0.08, 0.085, 0.1), m, [0, 0.64, 0]));
     else if (n === "collar" || n === "lapel") {
       const cm = clothMat(p, [1, 1]);
-      for (const s of [-1, 1]) put("torso", mesh(box(0.08, 0.012, 0.11), cm, [s * 0.06, 0.6, 0.06], [0.6, s * 0.5, s * 0.35]));
-      if (n === "lapel") for (const s of [-1, 1]) put("torso", mesh(box(0.06, 0.22, 0.012), cm, [s * (Math.sin(gap / 2) * r + 0.012), 0.42, Math.cos(gap / 2) * r + 0.004], [0, s * 0.35, s * -0.18]));
-    } else if (n === "crew" || n === "scoop" || n === "v" || !n) put("torso", mesh(ring(0.085, 0.012), m, [0, 0.6, 0.01], [Math.PI / 2 - 0.25, 0, 0]));
+      if (!opts.open) for (const s of [-1, 1]) put("torso", mesh(box(0.08, 0.012, 0.11), cm, [s * 0.06, 0.6, 0.06], [0.6, s * 0.5, s * 0.35]));
+      if (n === "lapel") for (const sd of [-1, 1]) put("torso", lapel(r, grow, sd, cm));
+    } else if (!opts.open && (n === "crew" || n === "scoop" || n === "v" || !n)) put("torso", mesh(ring(0.085, 0.012), m, [0, 0.6, 0.01], [Math.PI / 2 - 0.25, 0, 0]));
     if (n === "zip" || opts.open === false) {/* (closed) */}
     return r;
   };
@@ -148,7 +150,7 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     // made open.)
     const open = !!s.open || outer.kind === "cardigan" || outer.kind === "jacket" || outer.kind === "coat" || outer.kind === "suitJacket";
     const r = torsoLayer(outer, 0.03, { sleeve: "long", down, open, hood: s.neck === "hood", neck: s.neck === "hood" ? undefined : s.neck });
-    if (outer.kind === "suitJacket") for (let i = 0; i < 2; i++) put("torso", mesh(sphere(0.011), solid("#151518", 0.3), [-Math.sin(Math.PI * 0.18) * (r + 0.006), 0.24 - i * 0.1, Math.cos(Math.PI * 0.18) * (r + 0.006)]));
+    if (outer.kind === "suitJacket") for (let i = 0; i < 2; i++) put("torso", mesh(sphere(0.011), solid("#151518", 0.3), [-Math.sin(openGap(0.2) / 2) * (r + 0.006) - 0.01, 0.2 - i * 0.09, Math.cos(openGap(0.2) / 2) * (r + 0.006)]));
     if (!open && s.neck === "zip") put("torso", mesh(box(0.008, 0.6, 0.006), solid("#c9ccd2", 0.3, 0.7), [0, 0.26, r + 0.004]));
     // Down past the hips: a coat's skirt (thigh or knee long) moves with the legs.
     if (s.length === "thigh" || s.length === "knee") skirts.push(makeSkirt(outer, r + 0.01, s.length === "knee" ? 0.62 : 0.32, 0.06, "straight", put));
@@ -207,12 +209,42 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   return { parts, skirts };
 }
 
+/** The profile of a top's body (radius by height, from the hem `y0` up to the neck). */
+function shellProfile(r: number, y0: number, grow: number): [number, number][] {
+  return [[r + 0.004, y0], [r + 0.002, (y0 + 0.4) / 2], [r, 0.4], [r * 0.97, 0.45], [r * 0.88, 0.5], [r * 0.72, 0.55], [r * 0.52, 0.59], [0.082 + grow * 0.6, 0.615]];
+}
+/** How wide an open jacket's front opening is at height y (radians round the body): narrow where it buttons, widening
+ * up the chest into a V that's open right to the neck. */
+const openGap = (y: number) => { const k = Math.max(0, Math.min(1, (y - 0.24) / 0.36)); return Math.PI * (0.2 + 0.55 * k * k); };
+/** An open jacket's body: like shell, but the front opening follows openGap, so it's a V from the neck down. */
+function openShell(r: number, y0: number, grow: number) {
+  return G(`oshell${r}|${y0}|${grow}`, () => {
+    // (Extra rings up the chest so the V's edges are straight.)
+    const prof = shellProfile(r, y0, grow), rings: [number, number][] = [];
+    for (let i = 0; i < prof.length - 1; i++) { const [ra, ya] = prof[i]!, [rb, yb] = prof[i + 1]!, n = ya >= 0.2 ? 3 : 1; for (let k = 0; k < n; k++) rings.push([ra + (rb - ra) * (k / n), ya + (yb - ya) * (k / n)]); }
+    rings.push(prof[prof.length - 1]!);
+    const S = 28, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    rings.forEach(([rr, y], i) => { const g = openGap(y); for (let j = 0; j <= S; j++) { const a = g / 2 + (j / S) * (Math.PI * 2 - g); pos.push(Math.sin(a) * rr, y, Math.cos(a) * rr); uv.push(j / S, i / (rings.length - 1)); } });
+    for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < S; j++) { const a = i * (S + 1) + j, b = a + S + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  });
+}
+/** A lapel: a flat strip lying along one edge of the V (side sd), turned out over the jacket's front. */
+function lapel(r: number, grow: number, sd: number, m: THREE.Material) {
+  const prof = shellProfile(r, 0, grow), radiusAt = (y: number) => { for (let i = 0; i < prof.length - 1; i++) { const [ra, ya] = prof[i]!, [rb, yb] = prof[i + 1]!; if (y <= yb) return ra + (rb - ra) * ((y - ya) / (yb - ya)); } return prof[prof.length - 1]![0]; };
+  const edge = (y: number) => { const a = openGap(y) / 2, rr = radiusAt(y) + 0.004; return new THREE.Vector3(sd * Math.sin(a) * rr, y, Math.cos(a) * rr); };
+  const p0 = edge(0.27), p1 = edge(0.57), dir = p1.clone().sub(p0), len = dir.length(), out = new THREE.Vector3(sd, 0, 0.35).normalize();
+  const o = new THREE.Mesh(box(0.055, 1, 0.01), m); o.castShadow = true;
+  o.scale.y = len; o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  o.position.copy(p0).add(p1).multiplyScalar(0.5).addScaledVector(out, 0.022);
+  return o;
+}
+
 /** A top's body: a lathe round the torso's axis from the hem (y0) up — straight down the trunk, then rounding in over
  * the chest and back to the neck — open by `gap` (radians) at the front. */
 function shell(r: number, y0: number, grow: number, gap: number) {
   return G(`shell${r}|${y0}|${grow}|${gap}`, () => {
-    const pts = [[r + 0.004, y0], [r + 0.002, (y0 + 0.4) / 2], [r, 0.4], [r * 0.97, 0.45], [r * 0.88, 0.5], [r * 0.72, 0.55], [r * 0.52, 0.59], [0.082 + grow * 0.6, 0.615]]
-      .map(([x, y]) => new THREE.Vector2(x!, y!));
+    const pts = shellProfile(r, y0, grow).map(([x, y]) => new THREE.Vector2(x, y));
     return new THREE.LatheGeometry(pts, 28, gap / 2, Math.PI * 2 - gap);
   });
 }
