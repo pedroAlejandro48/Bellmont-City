@@ -4,7 +4,8 @@ import { APT_FLOORS } from "@/game/apartments";
 import type { GameState } from "@/game/state";
 import { fridgeOf, kitchenOf } from "@/game/aptShare";
 import { FridgePanel } from "./FridgePanel";
-import { CLOSET_MAX } from "@/game/life";
+import { pieceByN, wear } from "@/game/clothes";
+import { clothSvg } from "@/game/clothIcon";
 import { CANS, CAN_INFO, CAPACITY, mealEffect, type CanKind, type WareKind } from "@/game/pantry";
 
 /**
@@ -35,18 +36,29 @@ export function AptPanels({ state }: { state: GameState }) {
       
 
     </div>
-    {lock === "closet" && <div className="fridge-wrap"><div className="home-panel" role="dialog" aria-label="Closet">
-      <div className="home-panel-head"><b>Closet <small className="closet-count">{state.life.closet.length}/{CLOSET_MAX}</small></b><button type="button" aria-label="Close" onClick={() => { state.uiLock = null; tick((n) => n + 1); }}>✕</button></div>
-      {state.life.closet.length > 0
-        ? <ul className="phone-list">{state.life.closet.map((c, k) => <li key={k}><span><i className="closet-swatch" style={{ background: c.color }} />{c.name}<small>{c.part === "upper" ? "Top" : "Bottoms"}</small></span></li>)}</ul>
-        : <p className="phone-note">No clothes here yet.</p>}
-    </div></div>}
+    {lock === "closet" && <div className="fridge-wrap"><Wardrobe state={state} onClose={() => { state.uiLock = null; tick((n) => n + 1); }} /></div>}
     {lock === "fridge" && <div className="fridge-wrap"><FridgePanel state={state} onClose={() => { state.uiLock = null; tick((n) => n + 1); }} /></div>}
     {lock === "rack" && <div className="fridge-wrap"><RackPanel state={state} onClose={() => { state.uiLock = null; tick((n) => n + 1); }} /></div>}
     {lock === "cook" && <div className="fridge-wrap"><CookPanel state={state} onClose={() => { state.uiLock = null; tick((n) => n + 1); }} /></div>}
     {lock === "cupboard" && <div className="cupboard-hint" role="dialog" aria-label="Cupboard"><span>Click a pot or pan to take it</span><button type="button" onClick={() => { state.uiLock = null; tick((n) => n + 1); }}>Close</button></div>}
     <SleepScreen state={state} on={lock === "sleep"} />
   </>;
+}
+
+/** The closet: every piece of clothing you own (bought at Threads); tap one to put it on or take it off (the same
+ * rules as the fitting room: a dress takes the place of a top and a bottom, outerwear goes over a top). */
+function Wardrobe({ state, onClose }: { state: GameState; onClose: () => void }) {
+  const [, tick] = useState(0);
+  const owned = [...new Set(state.life.wardrobe)].map((n) => pieceByN(n)).filter((p): p is NonNullable<typeof p> => !!p);
+  const wearing = state.life.wearing;
+  return <div className="home-panel" role="dialog" aria-label="Closet">
+    <div className="home-panel-head"><b>Closet <small className="closet-count">{owned.length}</small></b><button type="button" aria-label="Close" onClick={onClose}>✕</button></div>
+    {owned.length > 0
+      ? <ul className="wardrobe-grid">{owned.map((p) => <li key={p.n}><button type="button" className={wearing.includes(p.n) ? "on" : ""} onClick={() => { state.life.wearing = wear(state.life.wearing, p.n); tick((n) => n + 1); }}>
+          <span className="cloth-pic" style={{ width: 52, height: 52 }} dangerouslySetInnerHTML={{ __html: clothSvg(p, 52) }} /><span>{p.name}</span></button></li>)}</ul>
+      : <p className="phone-note">No clothes here yet. Threads sells them.</p>}
+    {wearing.length > 0 && <button type="button" className="phone-btn ghost" onClick={() => { state.life.wearing = []; tick((n) => n + 1); }}>Take everything off</button>}
+  </div>;
 }
 
 /** The counter beside the sink: take a plate, a bowl, a cup or silverware (one hand each). */

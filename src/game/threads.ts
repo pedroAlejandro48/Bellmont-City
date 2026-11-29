@@ -24,7 +24,7 @@ export type ThreadsLayout = {
 
 /** Hanging pitch: five copies 3.5 cm apart, then a gap to the next piece. */
 export const COPY_GAP = 0.035, COPIES = 5, PIECE_PITCH = COPY_GAP * (COPIES - 1) + 0.15;
-export const CART = { len: 0.95, wide: 0.6, floor: 0.42, top: 0.86, handleY: 1.0, handleBack: 0.1, wheelbase: 0.75 };
+export const CART = { len: 1.05, wide: 0.75, floor: 0.42, top: 0.86, handleY: 1.0, handleBack: 0.1, wheelbase: 0.8 };
 /** Where the person pushing stands: behind the handle. */
 export const PUSHER_BACK = 0.42;
 
@@ -39,8 +39,8 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
   for (const section of ["men", "women"] as const) {
     const sg = section === "men" ? -1 : 1;
     // Along the side wall: one long rail, garments sticking out from the wall.
-    const wx = sg * (hw - 0.42), wz0 = front, wz1 = backFree - 0.4;
-    add("wallRail", wx, (wz0 + wz1) / 2, sg * Math.PI / 2, wz0 - wz1, 0.9, true);
+    const wx = sg * (hw - 0.45), wz0 = front, wz1 = backFree - 0.4;
+    add("wallRail", wx, (wz0 + wz1) / 2, -sg * Math.PI / 2, wz0 - wz1, 0.9, true);
     bars.push({ x0: wx, z0: wz0 - 0.15, x1: wx, z1: wz1 + 0.15, y: 1.72 });
     // Four free-standing double rails, two across and two deep, with aisles a cart passes along.
     for (const fx of [5.9, 8.9]) for (const fz of [-3.7, -7.1]) {
@@ -51,8 +51,8 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
     const w = 1.4, depth = 1.55;
     for (let k = 0; k < 4; k++) {
       const x = sg * (4.4 + w / 2 + k * w), i = rooms.length;
-      add("fitRoom", x, minZ + depth / 2, 0, w, depth, false, String(i));
-      rooms.push({ i, section, x, z0: minZ, z1: minZ + depth, w, curtainZ: minZ + depth, stand: [x, minZ + 0.8], mirrorZ: minZ + 0.04 });
+      add("fitRoom", x, minZ + depth / 2, 0, w, depth, true, String(i));
+      rooms.push({ i, section, x, z0: minZ, z1: minZ + depth, w, curtainZ: minZ + depth, stand: [x, minZ + 0.55], mirrorZ: minZ + 0.04 });
     }
     const sx0 = sg * (4.4 + 4 * w + 0.2), sx1 = sg * (hw - 0.1), shoeW = Math.abs(sx1 - sx0);
     add("shoeWall", (sx0 + sx1) / 2, minZ + 0.25, 0, shoeW, 0.45, true);
@@ -131,6 +131,6 @@ export const stackY = (k: number) => CART.floor + 0.02 + k * 0.035;
 export const PICK = { reach: 0.55, carry: 0.6, lay: 0.4, back: 0.35 };
 export const PICK_T = PICK.reach + PICK.carry + PICK.lay + PICK.back;
 /** Into a fitting room: the curtain opens, the walk in, it shuts. Out the same way. */
-export const FIT = { open: 0.6, walk: 1.2, close: 0.5 };
+export const FIT = { open: 0.6, walk: 2.6, close: 0.5 };
 /** The clerk's bagging: per piece, from the cart (last in, first out) into the bag. */
 export const BAG_PER = 1.3;

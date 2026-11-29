@@ -10,6 +10,7 @@ import { serverNow } from "@/lib/serverTime";
 import { poseAt, stageAt } from "./gym";
 import { applyJoints } from "./gymPose";
 import { Outfit } from "./Outfit";
+import { heelLift } from "./clothes3d";
 import { POLES, carryElbow, reachArm } from "./arms";
 import { DROP_TIME, EAT_SECONDS, GRAB_TIME, PACK_SIZE, dropReach, grabReach } from "./food";
 import { FOOD_SCALE, biteCount } from "./dishes";
@@ -631,6 +632,9 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       root.current.visible = !incapacitated && state.uiLock !== "cupboard";
       root.current.position.copy(p);
       root.current.position.y += collapse * 0.12;
+      // Standing in heels: the body is lifted by the heel (not while sitting or lying anywhere).
+      const seated = sitting || (script && (script.sit > 0.01 || script.bed)) || state.venueSeat || state.workout;
+      if (!seated && !dead && !incapacitated && !usingBike) root.current.position.y += heelLift(state.life.wearing);
       root.current.rotation.y = state.rotY;
       root.current.rotation.x = collapse * Math.PI / 2 + Math.sin(fall * Math.PI * 2) * 0.12;
       root.current.rotation.z = usingBike && !incapacitated && bike.action !== "pickup" ? bike.lean : collapse * 0.12;

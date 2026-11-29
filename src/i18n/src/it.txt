@@ -1157,3 +1157,31 @@
 1209|Le multe costano {0} dalla tua banca.
 1210|{0} (pagato in anticipo)
 1211|Nessuna bolletta. Qui compaiono l'affitto, il piano sanitario (ospedale) e l'abbonamento in palestra.
+1212|Carrello
+1213|Camerino
+1214|Esci
+1215|Imbustando…
+1216|Tocca un capo per indossarlo o toglierlo.
+1217|Threads · Cassa
+1218|Il carrello è vuoto.
+1219|Cestino
+1220|In mano
+1221|Rimetti a posto
+1222|Il tuo cestino
+1223|Il tuo carrello
+1224|{0} buste nel carrello
+1225|1 busta nel carrello
+1226|Ancora nessun vestito. Li vende Threads.
+1227|Togli tutto
+1228|Prendi un carrello vicino alla porta e scegli dagli espositori.
+1229|I tuoi vestiti nuovi
+1230|Indossali dall'armadio di casa.
+1231|Costano ${0}.
+1232|Grazie per aver acquistato da Threads
+1233|Capi: {0} · Buste: {1}
+1234|Il carrello è pieno
+1235|Otto capi per carrello (quattro paia di calzini contano come uno).
+1236|Vestiti riposti
+1237|Capi nuovi nell'armadio: {0}
+1238|+60 forma fisica · +20 XP.
+1239|prendere un carrello

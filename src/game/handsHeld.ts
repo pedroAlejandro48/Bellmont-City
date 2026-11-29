@@ -8,6 +8,9 @@ import { toast, type GameState } from "./state";
 export function holding(s: GameState, side: "left" | "right"): string | null {
   const k = s.life.kitchen.hands[side];
   if (s.storeHands[side]) return "something from the store";
+  // (Threads' shopping bags: the first in the right hand, the second in the left; and a cart takes both hands.)
+  if (s.thr.cart) return "a shopping cart";
+  if (s.thrBags[side === "right" ? 0 : 1]) return "a shopping bag";
   if (side === "left") {
     if (s.hands.left) return "food";
     if (s.groceryBag) return "the grocery bag";

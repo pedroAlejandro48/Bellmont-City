@@ -288,6 +288,21 @@ export type GameState = {
   gymGround: ((x: number, z: number) => number | null) | null;
   /** Players working out here (their machines' spots): solid, nobody walks through them. */
   gymBodies: { x: number; z: number; r: number }[];
+  /** Threads (the clothes store, threads.ts / Threads.tsx): the cart this player pushes (room frame, its pieces and,
+   * once paid, the bags in it), a piece being picked, a fitting room being used, the clerk bagging, the checkout
+   * panel, and what the panels ask for. */
+  thr: {
+    cart: { x: number; z: number; yaw: number; v: number; items: number[]; bags: number[][] } | null;
+    pick: { n: number; slot: number; hand: "left" | "right"; t0: number; laid?: boolean } | null;
+    fit: { room: number; phase: "in" | "inside" | "out"; t0: number; saved: number[]; from: [number, number, number] } | null;
+    pay: { t0: number; order: number[] } | null;
+    checkout: boolean;
+    ask: { remove?: number; pay?: true; tryOn?: number; leaveFit?: true } | null;
+  };
+  /** Threads' shopping bags carried out of the store (the pieces in each; at most two: one a hand). */
+  thrBags: number[][];
+  /** Other players in the room at Threads: their cart (world) and its pieces, and the fitting room they're in. */
+  thrPeers: { id: string; cart: [number, number, number] | null; items: number[]; fit: number | null }[];
   /** Set when a camera lock ends: the view goes straight back behind the player (no easing). */
   camSnapBack: boolean;
   /** On an apartment building's stairs: what's underfoot there (Stairs sets it each frame; null elsewhere). */
@@ -431,7 +446,7 @@ export function createState(save: SaveData): GameState {
     inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftBridge: null, aptHere: null,
     uiLock: null, fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
     keys: new Set(),
-    jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
+    jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, pick: null, fit: null, pay: null, checkout: false, ask: null }, thrBags: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
     simulationTime: 0,
     accident: save.accident ? { phase: save.accident.phase, startedAt: -(KNOCKDOWN_SECONDS - save.accident.remaining), riseStartedAt: save.accident.phase === "rising" ? -(GET_UP_SECONDS - save.accident.remaining) : null, vehicleId: null, direction: save.accident.direction, launchSpeed: 0, seed: save.accident.seed } : null,
     incidents: [],

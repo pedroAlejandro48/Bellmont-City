@@ -1157,3 +1157,31 @@
 1209|As multas custam {0} do seu banco.
 1210|{0} (pago adiantado)
 1211|Sem contas. Aluguel de apartamento, plano de saúde (hospital) e mensalidade da academia aparecem aqui.
+1212|Carrinho
+1213|Provador
+1214|Sair
+1215|Embalando…
+1216|Toque numa peça para vesti-la ou tirá-la.
+1217|Threads · Caixa
+1218|O seu carrinho está vazio.
+1219|Cesto
+1220|Nas suas mãos
+1221|Devolver
+1222|O seu cesto
+1223|O seu carrinho
+1224|{0} sacos no carrinho
+1225|1 saco no carrinho
+1226|Ainda não há roupa. A Threads vende.
+1227|Tirar tudo
+1228|Pegue um carrinho junto à porta e escolha nas araras.
+1229|A sua roupa nova
+1230|Vista-a a partir do armário em casa.
+1231|Isto custa ${0}.
+1232|Obrigado por comprar na Threads
+1233|Peças: {0} · Sacos: {1}
+1234|O carrinho está cheio
+1235|Oito peças por carrinho (quatro pares de meias contam como uma).
+1236|Roupa arrumada
+1237|Peças novas no armário: {0}
+1238|+60 forma física · +20 XP.
+1239|pegar num carrinho

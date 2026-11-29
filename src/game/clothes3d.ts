@@ -278,8 +278,44 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   sk.mesh.geometry.computeBoundingSphere();
 }
 
+// ---------- heels ----------
+/**
+ * How high a shoe's heel is (m) and its look: women's heels and most of their boots stand on slim heels; men's boots
+ * and dress shoes on low square ones. A heel lifts the whole body that much and tips the foot toe-down (heelPitch).
+ */
+export function heelOf(p: Piece | undefined): { h: number; square: boolean } {
+  if (!p) return { h: 0, square: false };
+  if (p.kind === "heels") return { h: p.shape.height === "high" ? 0.085 : p.shape.height === "mid" ? 0.05 : 0, square: p.shape.height === "mid" && p.name.includes("block") };
+  if (p.kind === "dressShoes") return { h: 0.025, square: true };
+  if (p.kind !== "boots") return { h: 0, square: false };
+  if (p.section === "men") return { h: /cowboy/.test(p.name) ? 0.045 : 0.032, square: true };
+  if (/sheepskin|rain/i.test(p.name)) return { h: 0, square: false };
+  if (/cowgirl/.test(p.name)) return { h: 0.05, square: false };
+  if (/knee-high|heeled/.test(p.name)) return { h: 0.075, square: false };
+  if (/Chelsea/.test(p.name)) return { h: 0.035, square: true };
+  return { h: 0.055, square: false };
+}
+export const heelPitch = (h: number) => Math.asin(Math.min(0.9, h / 0.2));
+/** The worn shoes' heel (what Player lifts the body by). */
+export const heelLift = (worn: readonly number[]) => heelOf(wornBySlot(worn).shoes).h;
+
 // ---------- shoes and hats (on the shin's end; on the head) ----------
 function shoe(p: Piece): THREE.Object3D[] {
+  const parts = shoeParts(p), { h, square } = heelOf(p);
+  if (h <= 0) return parts;
+  // Tipped toe-down about the ankle, the toe still on the floor (the body is lifted h); a heel under the back from
+  // the floor up to the sole.
+  const th = heelPitch(h), y = -SEG.shin, pitched = new THREE.Group();
+  pitched.position.set(0, y, 0); pitched.rotation.x = th;
+  const upright: THREE.Object3D[] = [];
+  // (A boot's shaft stays with the shin: only what's at the foot tips.)
+  for (const o of parts) { if (o.position.y > y + 0.03) { upright.push(o); continue; } o.position.y -= y; pitched.add(o); }
+  const heelTop = -0.0825 * Math.cos(th) + 0.05 * Math.sin(th), floor = -0.0825 - h, hh = heelTop - floor;
+  const hw = square ? 0.075 : 0.026, hd = square ? 0.07 : 0.03;
+  const heel = mesh(box(hw, hh, hd), solid(square ? "#2a2420" : shade(p.color, -0.2), 0.45), [0, y + floor + hh / 2, square ? -0.03 : -0.045]);
+  return [pitched, heel, ...upright];
+}
+function shoeParts(p: Piece): THREE.Object3D[] {
   const m = clothMat(p, [1, 1]), y = -SEG.shin, out: THREE.Object3D[] = [];
   const soleC = p.kind === "dressShoes" || p.kind === "heels" ? "#1a1a1d" : p.kind === "crocs" ? shade(p.color, -0.1) : "#f1f0ec";
   const foot = (r: number, len: number, sx = 1, sy = 1) => mesh(capsule(r, len), m, [0, y, 0.06], [Math.PI / 2, 0, 0], [sx, 1, sy]);
@@ -294,7 +330,6 @@ function shoe(p: Piece): THREE.Object3D[] {
       const shaft = p.shape.height === "high" ? 0.36 : 0.16;
       out.push(foot(0.082, 0.13), mesh(box(0.15, 0.035, 0.3), solid(/cow(boy|girl)/.test(p.name) ? "#5a3a20" : "#2a2420", 0.7), [0, y - 0.065, 0.065]));
       out.push(mesh(tube(0.088, 0.09, shaft), m, [0, y + shaft / 2, 0]));
-      if (p.name.includes("heeled") || /cow(boy|girl)/.test(p.name)) out.push(mesh(box(0.06, 0.06, 0.06), solid("#2a2420"), [0, y - 0.09, -0.05]));
       if (/cow(boy|girl)/.test(p.name)) {
         // Western boots: a pointed toe, a scalloped top and stitched patterns up the shaft.
         out.push(mesh(G("westernToe", () => new THREE.ConeGeometry(0.07, 0.12, 14)), m, [0, y - 0.01, 0.2], [Math.PI / 2, 0, 0], [1, 1, 0.55]));
@@ -320,12 +355,10 @@ function shoe(p: Piece): THREE.Object3D[] {
       out.push(mesh(ring(0.08, 0.008, Math.PI), solid(shade(p.color, -0.15)), [0, y - 0.02, -0.03], [0, Math.PI / 2, 0]));
       break;
     case "dressShoes":
-      out.push(foot(0.076, 0.13, 0.95, 0.85), mesh(box(0.13, 0.02, 0.29), solid(soleC, 0.5), [0, y - 0.065, 0.065]), mesh(box(0.1, 0.03, 0.06), solid(soleC, 0.5), [0, y - 0.08, -0.05]));
+      out.push(foot(0.076, 0.13, 0.95, 0.85), mesh(box(0.13, 0.02, 0.29), solid(soleC, 0.5), [0, y - 0.065, 0.065]));
       break;
     case "heels": {
-      const h = p.shape.height === "high" ? 0.09 : p.shape.height === "mid" ? 0.05 : 0.01;
       out.push(foot(0.072, 0.12, 0.9, 0.8), mesh(box(0.11, 0.015, 0.27), solid(soleC, 0.5), [0, y - 0.065, 0.065]));
-      if (h > 0.02) out.push(mesh(box(0.025, h, 0.025), solid(shade(p.color, -0.2), 0.4), [0, y - 0.065 - h / 2, -0.045]));
       break;
     }
   }
@@ -359,3 +392,13 @@ export const RAGDOLL_SEG: Record<SegKey, { part: number; dy: number }> = {
   armL: { part: 7, dy: 0.15 }, foreL: { part: 8, dy: 0.14 }, armR: { part: 9, dy: 0.15 }, foreR: { part: 10, dy: 0.14 },
 };
 export const piece = pieceByN;
+/** A piece's cloth (pattern tiled `rep` times over its UVs). */
+export const clothMaterial = (p: Piece, rep: [number, number]) => clothMat(p, rep);
+/** A pair of shoes standing on the origin (side by side, toes to +z), as on a shelf or in a cart. */
+export function displayFootwear(p: Piece): THREE.Group {
+  const g = new THREE.Group(), lift = SEG.shin + 0.0825 + heelOf(p).h;
+  for (const s of [-1, 1]) { const one = new THREE.Group(); for (const o of shoe(p)) one.add(o); one.position.set(s * 0.075, lift, 0); g.add(one); }
+  return g;
+}
+/** A hat sitting on the origin (as on the table, or in a cart). */
+export function displayHat(p: Piece): THREE.Group { const g = new THREE.Group(); for (const o of hat(p)) g.add(o); return g; }

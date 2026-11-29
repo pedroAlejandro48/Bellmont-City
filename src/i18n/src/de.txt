@@ -1157,3 +1157,31 @@
 1209|Die Strafzettel kosten {0} vom Konto.
 1210|{0} (im Voraus bezahlt)
 1211|Keine Rechnungen. Miete, Krankenversicherung (Krankenhaus) und Fitnessstudio erscheinen hier.
+1212|Wagen
+1213|Umkleidekabine
+1214|Verlassen
+1215|Wird eingepackt…
+1216|Tippe auf ein Teil, um es an- oder auszuziehen.
+1217|Threads · Kasse
+1218|Dein Wagen ist leer.
+1219|Korb
+1220|In deinen Händen
+1221|Zurücklegen
+1222|Dein Korb
+1223|Dein Wagen
+1224|{0} Tüten in deinem Wagen
+1225|1 Tüte in deinem Wagen
+1226|Noch keine Kleidung. Threads verkauft welche.
+1227|Alles ausziehen
+1228|Nimm einen Wagen an der Tür und such dir etwas von den Ständern aus.
+1229|Deine neue Kleidung
+1230|Zieh sie zu Hause aus deinem Schrank an.
+1231|Das kostet ${0}.
+1232|Danke für deinen Einkauf bei Threads
+1233|Teile: {0} · Tüten: {1}
+1234|Dein Wagen ist voll
+1235|Acht Teile pro Wagen (vier Paar Socken zählen als eins).
+1236|Kleidung weggeräumt
+1237|Neue Teile in deinem Schrank: {0}
+1238|+60 Fitness · +20 XP.
+1239|du einen Wagen nimmst

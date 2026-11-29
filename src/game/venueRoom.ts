@@ -2,6 +2,7 @@
 // frame like the restaurants (origin at the middle of the entrance wall, +z out to the street, +x to the right of
 // someone looking at the door from outside, so also to the right of someone walking in). Each room is a list of
 // fixtures; the solid ones are what people bump into, and the renderer draws each by its type.
+import { threadsLayout } from "./threads";
 import { buildingLayout, type Building, type VenueKind } from "./config";
 import { LEAF, WALL, roomKey, type Box, type Frame, type RoomLayout } from "./restaurantRoom";
 import { SW, landingOpening, stairPlan, stairWalls } from "./stairs";
@@ -9,6 +10,7 @@ import { SW, landingOpening, stairPlan, stairWalls } from "./stairs";
 export type FixtureType =
   | "desk" | "chairOffice" | "bench" | "waitChair" | "flag" | "board" | "redCross" | "bed" | "curtain"
   | "treadmill" | "weightBench" | "dumbbells" | "pullupBar" | "mirror" | "mats"
+  | "wallRail" | "rail2" | "fitRoom" | "shoeWall" | "pegboard" | "hatTable" | "cartLane"
   | "rack" | "shelfClothes" | "fittingRoom"
   | "bikeDisplay" | "toolWall" | "tireRack" | "workbench"
   | "shelf" | "crate" | "baskets" | "checkout"
@@ -145,14 +147,11 @@ export function venueLayout(b: Building): VenueLayout {
     // A water cooler in the back corner by the windows.
     add("cooler", w * (maxX - 0.35), minZ + 1.0, 0, 0.36, 0.36);
   } else if (venue === "clothing") {
-    const z = minZ + 1.9;
-    add("desk", maxX - 1.8, z, 0, 2.2, 0.75);
-    service = { x: maxX - 1.8, z: z + 0.38 + 0.5, yaw: Math.PI }; staff = { x: maxX - 1.8, z: z - 0.38 - 0.45, yaw: 0, sit: false };
-    for (const [x, zz] of [[-2.6, -4.4], [2.6, -4.4], [-2.6, -6.8], [2.6, -6.8]] as const) add("rack", x, zz, 0, 1.9, 0.55);
-    add("shelfClothes", minX + 0.3, -4.0, Math.PI / 2, 3.0, 0.5);
-    add("fittingRoom", minX + 0.7, minZ + 0.7, 0, 1.15, 1.15);
-    add("fittingRoom", minX + 1.95, minZ + 0.7, 0, 1.15, 1.15);
-    add("mirror", maxX - 0.03, -6.0, -Math.PI / 2, 1.6, 0.04, false);
+    // Threads (threads.ts): the side walls' rails, the double rails, the fitting rooms and shoe walls at the back,
+    // the hat table, the carts and the checkout by the door.
+    const T = threadsLayout(bounds, windowSide);
+    for (const f of T.fixtures) add(f.type as FixtureType, f.x, f.z, f.rot, f.w, f.d, f.solid, f.tag);
+    service = T.service; staff = { ...T.staff, sit: false };
   } else if (venue === "bikes") {
     const z = minZ + 1.9;
     add("desk", minX + 1.9, z, 0, 2.2, 0.75);

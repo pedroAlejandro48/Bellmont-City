@@ -566,6 +566,13 @@ function CarAt({ state, buildings, m, carY, light, doors, shown }: { state: Game
   return <group ref={g} visible={false}><ElevatorCar m={m} state={state} open={() => (shownKey.current ? doors(shownKey.current) : 0)} shown={() => (shownKey.current ? shown(shownKey.current) : null)} /></group>;
 }
 
+/** Threads' bags carried home: the clothes in them go in the closet (they're already yours), the bags are done with. */
+function putAwayBags(state: GameState) {
+  const n = state.thrBags.reduce((a, b) => a + b.length, 0);
+  state.thrBags = [];
+  toast(state, "Clothes put away", "info", `New pieces in your closet: ${n}`);
+}
+
 /** The fridge's glass shelves (heights) and its door's bins. */
 const FRIDGE_SHELVES = [0.42, 0.78, 1.14, 1.5];
 const FRIDGE_BINS = [0.45, 0.95, 1.45];
@@ -1804,7 +1811,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       } else if (mine && closetNear(floor, lx, lz) && sees(closetNear(floor, lx, lz)!.x, closetNear(floor, lx, lz)!.z)) {
         const c = closetNear(floor, lx, lz)!, stand: [number, number] = [c.x + Math.sin(c.rot) * (c.d / 2 + 0.62), c.z + Math.cos(c.rot) * (c.d / 2 + 0.62)];
         show(c.x, c.z + 0.4, 2.2, "E  CLOSET");
-        act = () => { if (!needFreeHands(state, "changing your clothes")) return; move.current = { kind: "closet", phase: "open", t0: now, plan: makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, c.rot + Math.PI, { basket: false, bag: !!state.groceryBag })]) }; state.keys.clear(); };
+        act = () => { if (state.thrBags.length) { putAwayBags(state); return; } if (!needFreeHands(state, "changing your clothes")) return; move.current = { kind: "closet", phase: "open", t0: now, plan: makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, c.rot + Math.PI, { basket: false, bag: !!state.groceryBag })]) }; state.keys.clear(); };
       } else if (use && chairNear(floor, lx, lz, state.takenChairs) !== null && sees(floor.items[chairNear(floor, lx, lz, state.takenChairs)!]!.x, floor.items[chairNear(floor, lx, lz, state.takenChairs)!]!.z, 1.3)) {
         const idx = chairNear(floor, lx, lz, state.takenChairs)!, c = floor.items[idx]!;
         show(c.x - c.f[0] * CHAIR.back, c.z - c.f[1] * CHAIR.back, 1.5, "E  SIT");

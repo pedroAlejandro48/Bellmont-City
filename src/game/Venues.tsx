@@ -356,6 +356,51 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
         {[-1, 1].map((s) => <mesh key={s} position={[0, 0.14, s * 0.15]} material={m.basket}>{box([0.46, 0.16, 0.02])}</mesh>)}
       </group>)}
     </group>;
+    // ---- Threads ----
+    case "wallRail": return <group>
+      {/* A chrome bar on brackets along the wall (the garments are drawn by Threads). */}
+      <mesh position={[0, 1.72, 0]} rotation-z={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.014, 0.014, w, 10]} /></mesh>
+      {Array.from({ length: Math.max(2, Math.round(w / 1.6) + 1) }, (_, k) => k).map((k, _i, a) => <mesh key={k} position={[-w / 2 + (k * w) / (a.length - 1), 1.72, -d / 4]} material={m.steel}>{box([0.025, 0.025, d / 2])}</mesh>)}
+      <mesh position={[0, 2.35, -d / 2 + 0.03]} material={m.solid("#d6455d", 0.6)}>{box([w, 0.12, 0.02])}</mesh>
+    </group>;
+    case "rail2": return <group>
+      {/* Two bars on a chrome frame with a base, garments hung across each. */}
+      {[-0.24, 0.24].map((x) => <mesh key={x} position={[x, 1.5, 0]} rotation-x={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.013, 0.013, d - 0.1, 10]} /></mesh>)}
+      {[-1, 1].map((sz) => <group key={sz} position={[0, 0, sz * (d / 2 - 0.06)]}>
+        <mesh position={[0, 0.76, 0]} material={m.steel}>{box([0.03, 1.5, 0.03])}</mesh>
+        <mesh position={[0, 1.5, 0]} material={m.steel}>{box([0.52, 0.025, 0.025])}</mesh>
+        <mesh position={[0, 0.02, 0]} material={m.steel}>{box([0.7, 0.03, 0.05])}</mesh>
+      </group>)}
+    </group>;
+    case "fitRoom": return <group>
+      {/* Two side panels and the back with a full-length mirror; the curtain's rod at the front (the curtain is
+          drawn by Threads). */}
+      {[-1, 1].map((sx) => <mesh key={sx} position={[sx * (w / 2 - 0.02), 1.1, 0]} material={m.white}>{box([0.04, 2.2, d])}</mesh>)}
+      <mesh position={[0, 1.15, -d / 2 + 0.03]} material={m.steel}>{box([0.62, 1.82, 0.02])}</mesh>
+      <mesh position={[0, 1.15, -d / 2 + 0.041]} material={m.mirror}><planeGeometry args={[0.56, 1.76]} /></mesh>
+      <mesh position={[0, 2.2, d / 2 - 0.02]} rotation-z={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.012, 0.012, w - 0.04, 8]} /></mesh>
+      <mesh position={[w / 2 - 0.2, 0.45, -d / 2 + 0.2]} material={m.wood}>{box([0.3, 0.04, 0.3])}</mesh>
+      <mesh position={[-w / 2 + 0.06, 1.7, -0.3]} material={m.steel}>{box([0.05, 0.02, 0.1])}</mesh>
+    </group>;
+    case "shoeWall": return <group>
+      <mesh position={[0, 1.0, -d / 2 + 0.02]} material={m.wood}>{box([w, 2.0, 0.04])}</mesh>
+      {[0.3, 0.72, 1.14, 1.56].map((y) => <mesh key={y} position={[0, y, 0]} material={m.white}>{box([w, 0.025, d - 0.04])}</mesh>)}
+      {[-1, 1].map((sx) => <mesh key={sx} position={[sx * (w / 2 - 0.015), 1.0, 0]} material={m.wood}>{box([0.03, 2.0, d])}</mesh>)}
+    </group>;
+    case "pegboard": return <group>
+      <mesh position={[0, 1.25, 0]} material={m.solid("#efe7d8", 0.9)}>{box([w, 1.3, 0.03])}</mesh>
+      {Array.from({ length: 10 }, (_, k) => <mesh key={k} position={[-w / 2 + 0.15 + (k % 5) * 0.25, 1.62 - Math.floor(k / 5) * 0.45, 0.06]} rotation-x={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.005, 0.005, 0.12, 6]} /></mesh>)}
+    </group>;
+    case "hatTable": return <group>
+      <mesh position={[0, 0.4, 0]} material={m.wood}><cylinderGeometry args={[0.75, 0.75, 0.8, 32]} /></mesh>
+      <mesh position={[0, 0.95, 0]} material={m.wood}><cylinderGeometry args={[0.07, 0.07, 0.3, 12]} /></mesh>
+      <mesh position={[0, 1.08, 0]} material={m.wood}><cylinderGeometry args={[0.4, 0.4, 0.04, 28]} /></mesh>
+    </group>;
+    case "cartLane": return <group>
+      {/* The bay the carts stand in: a painted floor and two low guide rails. */}
+      <mesh position={[0, 0.006, 0]} rotation-x={-Math.PI / 2} material={m.solid("#c7c2b8", 0.95)}><planeGeometry args={[w, d]} /></mesh>
+      {[-w / 2, 0, w / 2].map((x) => <mesh key={x} position={[x, 0.3, 0]} material={m.steel}>{box([0.03, 0.03, d])}</mesh>)}
+    </group>;
     case "checkout": return <group>
       {/* The checkout counter: a belt toward the register at the end deeper in the store (the customer's left). */}
       <mesh position={[0, 0.45, 0]} material={m.solid(look.accent, 0.5)} castShadow receiveShadow>{box([w, 0.9, d])}</mesh>

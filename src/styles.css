@@ -992,3 +992,29 @@ html:has(.fit-screen), body:has(.fit-screen) { overflow: hidden; height: 100%; }
 .drink-pill { right: 1.5rem; bottom: calc(1.5rem + 7rem - 2.6rem); height: 2.6rem; border: 1px solid rgba(127, 211, 255, 0.6); }
 .drink-pill:hover { filter: brightness(1.2); }
 .drink-pill.eat { border-color: rgba(155, 227, 122, 0.7); }
+
+/* ---- Threads / Fresh Market shopping lists (ThreadsPanels) ---- */
+.shop-list { position: fixed; left: max(10px, env(safe-area-inset-left)); top: 62px; z-index: 12; width: min(240px, 46vw); max-height: calc(100dvh - 230px); overflow-y: auto; background: rgba(18, 16, 22, 0.82); color: #f4f1ea; border-radius: 14px; padding: 10px; backdrop-filter: blur(6px); font-size: 0.8rem; display: flex; flex-direction: column; gap: 6px; }
+.shop-list header { display: flex; justify-content: space-between; align-items: baseline; }
+.shop-list header small { opacity: 0.7; font-variant-numeric: tabular-nums; }
+.shop-list ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.shop-list li { display: flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, 0.06); border-radius: 10px; padding: 4px 6px; }
+.shop-list li button { margin-left: auto; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 999px; background: rgba(255, 255, 255, 0.12); color: #fff; flex: 0 0 auto; }
+.shop-list-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.shop-list-name small { opacity: 0.7; }
+.shop-list footer { display: flex; justify-content: space-between; border-top: 1px solid rgba(255, 255, 255, 0.15); padding-top: 6px; font-variant-numeric: tabular-nums; }
+.shop-list-note { margin: 0; opacity: 0.75; font-size: 0.75rem; }
+.cloth-pic { display: grid; place-items: center; flex: 0 0 auto; }
+.cloth-pic svg { width: 100%; height: 100%; }
+.fit-panel { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 62px; bottom: 120px; z-index: 12; width: min(260px, 48vw); overflow-y: auto; background: rgba(18, 16, 22, 0.86); color: #f4f1ea; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 0.82rem; }
+.fit-panel ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fit-panel li { display: flex; align-items: center; gap: 6px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 2px solid transparent; }
+.fit-panel li.on { border-color: #d6455d; background: rgba(214, 69, 93, 0.18); }
+.fit-try { flex: 1; display: flex; align-items: center; gap: 8px; padding: 6px; text-align: left; color: inherit; min-width: 0; }
+.fit-x { width: 28px; height: 28px; margin-right: 6px; display: grid; place-items: center; border-radius: 999px; background: rgba(255, 255, 255, 0.12); color: #fff; flex: 0 0 auto; }
+.checkout-row { display: flex; align-items: center; gap: 8px; }
+.checkout-price { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.checkout-price button { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+.wardrobe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; max-height: 52dvh; overflow-y: auto; }
+.wardrobe-grid button { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 2px solid transparent; font-size: 0.72rem; line-height: 1.2; color: inherit; }
+.wardrobe-grid button.on { border-color: #d6455d; background: rgba(214, 69, 93, 0.18); }

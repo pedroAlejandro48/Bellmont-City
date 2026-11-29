@@ -1157,3 +1157,31 @@
 1209|Les contraventions coûtent {0} sur ton compte.
 1210|{0} (payé d'avance)
 1211|Aucune facture. Le loyer d'un appartement, l'assurance santé (hôpital) et l'abonnement à la salle s'affichent ici.
+1212|Chariot
+1213|Cabine d'essayage
+1214|Sortir
+1215|Mise en sac…
+1216|Touchez un vêtement pour l'enfiler ou l'enlever.
+1217|Threads · Caisse
+1218|Votre chariot est vide.
+1219|Panier
+1220|Dans vos mains
+1221|Remettre
+1222|Votre panier
+1223|Votre chariot
+1224|{0} sacs dans votre chariot
+1225|1 sac dans votre chariot
+1226|Pas encore de vêtements. Threads en vend.
+1227|Tout enlever
+1228|Prenez un chariot près de la porte et choisissez sur les portants.
+1229|Vos nouveaux vêtements
+1230|Portez-les depuis votre placard à la maison.
+1231|Cela coûte ${0}.
+1232|Merci d'avoir fait vos achats chez Threads
+1233|Articles : {0} · Sacs : {1}
+1234|Votre chariot est plein
+1235|Huit articles par chariot (quatre paires de chaussettes comptent pour un).
+1236|Vêtements rangés
+1237|Nouveaux articles dans votre placard : {0}
+1238|+60 forme · +20 XP.
+1239|prendre un chariot
