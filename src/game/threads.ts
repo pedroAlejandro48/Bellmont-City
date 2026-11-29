@@ -2,7 +2,7 @@
 // front), which piece hangs where (five of each), the carts and how one is pushed (steered like a bike, at walking
 // pace), what fits in a cart and in the bags, and the timings of picking a piece and of the clerk's bagging.
 // Room frame as everywhere (venueRoom): x across the front, z from the front wall (−0.2) into the room (negative).
-import { CART_ITEMS, CLOTHES, roomTaken, type Piece } from "./clothes";
+import { BAG_ITEMS, CART_ITEMS, CLOTHES, roomTaken, type Piece } from "./clothes";
 
 export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
 /** A straight hanging bar: from (x0, z0) to (x1, z1) at height y; garments hang across it, five of a piece in a row. */
@@ -20,7 +20,10 @@ export type ThreadsLayout = {
   /** The checkout: the counter, where a customer stands with their cart (facing it), the clerk, where the bags go. */
   counter: { x: number; z: number; w: number; d: number };
   service: { x: number; z: number; yaw: number }; staff: { x: number; z: number; yaw: number };
-  bagSpot: [number, number, number];
+  /** The bags' places on the counter (by the clerk), where pieces are handed over, where the clerk folds them. */
+  bagSpots: [number, number, number][]; handoff: [number, number, number]; fold: [number, number, number];
+  /** Where the cart is parked beside the customer while paying (facing the counter). */
+  cartSpot: { x: number; z: number; yaw: number };
 };
 
 /** Hanging pitch: five copies 3.5 cm apart, then a gap to the next piece. */
@@ -28,6 +31,14 @@ export const COPY_GAP = 0.035, COPIES = 5, PIECE_PITCH = COPY_GAP * (COPIES - 1)
 export const CART = { len: 1.05, wide: 0.75, floor: 0.42, top: 0.86, handleY: 1.0, handleBack: 0.1, wheelbase: 0.8 };
 /** Where the person pushing stands: behind the handle. */
 export const PUSHER_BACK = 0.42;
+/** Threads' counter: on the women's side of the door, its back to the front window (room frame; top height). */
+export const COUNTER = { x: 3.4, z: -1.3, w: 2.4, d: 0.62, top: 0.92 };
+/** Paying: the cart rolled up beside you, a step to the counter, then each piece (last in first) taken from the cart
+ * and handed over (ITEM: the clerk takes it, folds it on the counter and puts it in a bag), then each bag handed back
+ * and put in the cart (BAG), then hands back on the handle (REGRIP). */
+export const PAY = { step: 0.6, item: 2.6, bag: 1.6, regrip: 0.8 };
+/** Leaving with a cart: it's pushed back into the line (nested in at NEST m/s), the bags taken out, out of the door. */
+export const EXIT = { nest: 1.1, bags: 1.0 };
 /** The cart line: one row of nested carts left of the door. */
 export const LINE = { x: -2.45, z0: -1.35, gap: 0.32, n: 4 };
 /** Taking a cart: hands onto the handle (GRAB), then walking backward with it (PULL s) until it's PULL_M clear of
@@ -110,13 +121,20 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
   // The carts: two lanes on the left of the door, the checkout on its right.
   const line = Array.from({ length: LINE.n }, (_, k) => ({ x: LINE.x, z: LINE.z0 - k * LINE.gap }));
   add("cartLane", LINE.x, LINE.z0 - (LINE.n - 1) * LINE.gap / 2, 0, 1.0, (LINE.n - 1) * LINE.gap + CART.len + 0.3, false);
-  const counter = { x: 3.3, z: -3.2, w: 0.75, d: 2.4 };
-  add("checkout", counter.x, counter.z, 0, counter.w, counter.d, true);
+  // The checkout: a long counter on the women's side of the door, the clerk behind it with their back to the front
+  // window, customers facing it from the room.
+  const counter = { x: COUNTER.x, z: COUNTER.z, w: COUNTER.w, d: COUNTER.d };
+  add("thrCounter", counter.x, counter.z, 0, counter.w, counter.d, true);
+  const cFront = counter.z - counter.d / 2, top = COUNTER.top;
+  const service = { x: counter.x + 0.35, z: cFront - 0.5, yaw: 0 };
   return {
     bars, slots, rooms, fixtures, line, counter,
-    service: { x: counter.x - counter.w / 2 - 0.95, z: counter.z + 0.2, yaw: 0 },
-    staff: { x: counter.x + counter.w / 2 + 0.45, z: counter.z, yaw: -Math.PI / 2 },
-    bagSpot: [counter.x, 0.92, counter.z - 0.8],
+    service,
+    staff: { x: counter.x + 0.1, z: counter.z + counter.d / 2 + 0.42, yaw: Math.PI },
+    bagSpots: [[counter.x + 0.62, top, counter.z + 0.06], [counter.x + 0.98, top, counter.z + 0.06]],
+    handoff: [service.x - 0.12, top + 0.22, cFront + 0.12],
+    fold: [counter.x + 0.15, top + 0.012, counter.z + 0.04],
+    cartSpot: { x: service.x - 1.05, z: service.z - 0.05, yaw: 0 },
   };
 }
 
@@ -246,3 +264,34 @@ export function fitOutPose(r: FittingRoom, yaw0: number, t: number): FitPose {
 }
 /** The clerk's bagging: per piece, from the cart (last in, first out) into the bag. */
 export const BAG_PER = 1.3;
+
+// ---------- paying: the timeline ----------
+/** The bags a paid order goes into: last in first, four places a bag (socks count one per four pairs). */
+export function bagsOf(order: readonly number[]): number[][] {
+  const bags: number[][] = [];
+  for (const n of order) { let bag = bags[bags.length - 1]; if (!bag || roomTaken([...bag, n]) > BAG_ITEMS) bags.push((bag = [])); bag.push(n); }
+  return bags;
+}
+/** When each part of paying starts (s from Pay): rolling the cart up (`park` long), the step to the counter, the
+ * pieces, the bags, hands back on the cart, the end. */
+export function payTimes(park: number, pieces: number, bags: number) {
+  const step = park, items = step + PAY.step, bagsAt = items + pieces * PAY.item, regrip = bagsAt + bags * PAY.bag;
+  return { step, items, bags: bagsAt, regrip, end: regrip + PAY.regrip };
+}
+/** Where paying is at `t`: the part, which piece or bag (k) and how far into it (u, s). */
+export function payAt(t: number, park: number, pieces: number, bags: number): { part: "park" | "step" | "item" | "bag" | "regrip" | "done"; k: number; u: number } {
+  const T = payTimes(park, pieces, bags);
+  if (t < T.step) return { part: "park", k: 0, u: t };
+  if (t < T.items) return { part: "step", k: 0, u: t - T.step };
+  if (t < T.bags) { const k = Math.floor((t - T.items) / PAY.item); return { part: "item", k, u: t - T.items - k * PAY.item }; }
+  if (t < T.regrip) { const k = Math.floor((t - T.bags) / PAY.bag); return { part: "bag", k, u: t - T.bags - k * PAY.bag }; }
+  if (t < T.end) return { part: "regrip", k: 0, u: t - T.regrip };
+  return { part: "done", k: 0, u: 0 };
+}
+/** Within a piece's hand-over (u s in): the customer takes it from the cart (TAKE), carries it over the counter
+ * (GIVE, the clerk's hand there by then), the clerk has it (HAS), folds it on the counter (FOLD), puts it in the bag
+ * (IN, gone into it by DONE). */
+export const ITEM = { take: 0.5, give: 1.0, has: 1.15, fold: 1.5, folded: 2.1, into: 2.5 };
+/** Within a bag's hand-over: the clerk lifts it to the counter's edge (by LIFT), the customer takes it (HAND) and puts
+ * it in the cart (IN), hand back (BACK). */
+export const BAGGING = { lift: 0.5, hand: 0.65, into: 1.2, back: 1.6 };

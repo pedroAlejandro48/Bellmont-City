@@ -407,6 +407,7 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       <mesh position={[0, 0.006, 0]} rotation-x={-Math.PI / 2} material={m.solid("#c7c2b8", 0.95)}><planeGeometry args={[w, d]} /></mesh>
       {[-w / 2, 0, w / 2].map((x) => <mesh key={x} position={[x, 0.3, 0]} material={m.steel}>{box([0.03, 0.03, d])}</mesh>)}
     </group>;
+    case "thrCounter": return <ThreadsCounter w={w} d={d} m={m} />;
     case "checkout": return <group>
       {/* The checkout counter: a belt toward the register at the end deeper in the store (the customer's left). */}
       <mesh position={[0, 0.45, 0]} material={m.solid(look.accent, 0.5)} castShadow receiveShadow>{box([w, 0.9, d])}</mesh>
@@ -420,6 +421,53 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       <mesh position={[-w / 2 + 0.35, 0.95, 0.22]} material={m.black}>{box([0.24, 0.02, 0.2])}</mesh>
     </group>;
   }
+}
+
+/** Threads' counter (customers on its −z side, the clerk on +z with their back to the window): a white body with a
+ * walnut top and a red band with the store's name on the customers' side, a kick plate, a register screen on a stand
+ * and a card reader at the customers' end, a stack of folded red bags and a roll of tissue at the clerk's end, a small
+ * hanger tray, and a shelf under the top on the clerk's side. */
+function ThreadsCounter({ w, d, m }: { w: number; d: number; m: VMats }) {
+  const top = 0.92, sign = useMemo(() => {
+    const c = document.createElement("canvas"); c.width = 512; c.height = 64; const g = c.getContext("2d")!;
+    g.fillStyle = "#d6455d"; g.fillRect(0, 0, 512, 64); g.fillStyle = "#fff7f0"; g.font = "bold 40px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("T H R E A D S", 256, 34);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+  }, []);
+  const white = m.solid("#f3efe8", 0.7), wood = m.solid("#6b4630", 0.45), red = m.solid("#d6455d", 0.55), dark = m.solid("#2a2a2e", 0.5);
+  return <group>
+    {/* Body, kick plate, walnut top with a lip. */}
+    <mesh position={[0, (top - 0.04) / 2 + 0.06, 0]} material={white} castShadow receiveShadow>{box([w, top - 0.1, d - 0.04])}</mesh>
+    <mesh position={[0, 0.03, 0.02]} material={dark}>{box([w - 0.06, 0.06, d - 0.1])}</mesh>
+    <mesh position={[0, top - 0.02, 0]} material={wood} castShadow receiveShadow>{box([w + 0.06, 0.04, d + 0.04])}</mesh>
+    {/* The red band with the name, on the customers' face. */}
+    <mesh position={[0, 0.62, -d / 2 + 0.005]} material={red}>{box([w - 0.04, 0.16, 0.012])}</mesh>
+    <mesh position={[0, 0.62, -d / 2 - 0.002]} rotation-y={Math.PI} material={sign}><planeGeometry args={[Math.min(1.6, w - 0.3), 0.12]} /></mesh>
+    {/* Under the top on the clerk's side: an open shelf with folded bags. */}
+    <mesh position={[0, 0.45, d / 2 - 0.005]} material={dark}>{box([w - 0.1, 0.5, 0.01])}</mesh>
+    <mesh position={[0, 0.5, d / 2 - 0.14]} material={wood}>{box([w - 0.14, 0.02, 0.24])}</mesh>
+    {[-0.8, -0.5, 0.4, 0.75].map((x) => <mesh key={x} position={[x, 0.53, d / 2 - 0.14]} material={red}>{box([0.22, 0.04, 0.18])}</mesh>)}
+    {/* The register: a screen on a stand facing the clerk, a small one facing the customer, and a card reader. */}
+    <group position={[-w / 2 + 0.42, top, 0.06]}>
+      <mesh position={[0, 0.02, 0]} material={dark}>{box([0.2, 0.04, 0.16])}</mesh>
+      <mesh position={[0, 0.14, 0]} material={m.steel}><cylinderGeometry args={[0.015, 0.015, 0.22, 8]} /></mesh>
+      <group position={[0, 0.27, 0.02]} rotation-x={0.25}>
+        <mesh material={dark}>{box([0.34, 0.24, 0.025])}</mesh>
+        <mesh position={[0, 0, 0.014]} material={m.screen}><planeGeometry args={[0.3, 0.2]} /></mesh>
+      </group>
+      <group position={[0, 0.2, -0.06]} rotation-y={Math.PI} rotation-x={0.3}>
+        <mesh material={dark}>{box([0.16, 0.11, 0.02])}</mesh>
+        <mesh position={[0, 0, 0.011]} material={m.screen}><planeGeometry args={[0.14, 0.09]} /></mesh>
+      </group>
+    </group>
+    <group position={[-w / 2 + 0.72, top, -d / 2 + 0.12]} rotation-x={-0.35}>
+      <mesh position={[0, 0.05, 0]} material={dark}>{box([0.08, 0.12, 0.03])}</mesh>
+      <mesh position={[0, 0.07, -0.016]} material={m.screen}><planeGeometry args={[0.06, 0.035]} /></mesh>
+    </group>
+    {/* A roll of white tissue paper and a tray of spare hangers by the bags. */}
+    <mesh position={[w / 2 - 0.2, top + 0.05, -0.05]} rotation-z={Math.PI / 2} material={white}><cylinderGeometry args={[0.05, 0.05, 0.3, 16]} /></mesh>
+    <mesh position={[w / 2 - 0.2, top + 0.015, 0.17]} material={m.black}>{box([0.3, 0.03, 0.16])}</mesh>
+    {[0, 1, 2].map((k) => <mesh key={k} position={[w / 2 - 0.2, top + 0.035 + k * 0.006, 0.17]} rotation-x={-Math.PI / 2} material={m.black}><torusGeometry args={[0.1, 0.004, 4, 16, Math.PI]} /></mesh>)}
+  </group>;
 }
 
 /** A wooden crate of one fruit, heaped high (three layers, one instanced mesh). */
@@ -699,7 +747,7 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
       {plants.map(([x, z]) => <Plant key={`${x}`} x={x} z={z} kind="cafe" mats={mats} pot={own.pot} />)}
       {/* (The grocery's basket pile and its cashier are drawn by Grocery, which moves them.) */}
       {fixtures.filter((f) => !(kind === "grocery" && f.type === "baskets")).map((f, i) => <group key={i} position={[f.x, 0, f.z]} rotation-y={f.rot}><FixtureModel f={f} m={m} kind={kind} /></group>)}
-      {kind !== "grocery" && <Staff layout={layout} kind={kind} m={m} />}
+      {kind !== "grocery" && kind !== "clothing" && <Staff layout={layout} kind={kind} m={m} />}
       {layout.ward && (() => {
         // The hospital's wall across the room, both faces, with its door (a frame round it, the leaf swinging in).
         const W = layout.ward, a = W.doorX - W.doorW / 2, c = W.doorX + W.doorW / 2, DH = 2.15, T = 0.12;

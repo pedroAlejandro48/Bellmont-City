@@ -10,7 +10,7 @@ import { SW, landingOpening, stairPlan, stairWalls } from "./stairs";
 export type FixtureType =
   | "desk" | "chairOffice" | "bench" | "waitChair" | "flag" | "board" | "redCross" | "bed" | "curtain"
   | "treadmill" | "weightBench" | "dumbbells" | "pullupBar" | "mirror" | "mats"
-  | "wallRail" | "rail2" | "fitRoom" | "shoeWall" | "pegboard" | "hatTable" | "hatStand" | "cartLane"
+  | "wallRail" | "rail2" | "fitRoom" | "shoeWall" | "pegboard" | "hatTable" | "hatStand" | "cartLane" | "thrCounter"
   | "rack" | "shelfClothes" | "fittingRoom"
   | "bikeDisplay" | "toolWall" | "tireRack" | "workbench"
   | "shelf" | "crate" | "baskets" | "checkout"
@@ -222,7 +222,7 @@ export function venueLayout(b: Building): VenueLayout {
   // (The hospital's reception has another, in its corner by the wall and the door.)
   if (ward) plants.push([-windowSide * (maxX - 0.45), ward.z + 0.5]);
   for (const [x, z] of plants) solids.push({ x, z, hx: 0.28, hz: 0.28 });
-  const counterFix = F.find((f) => f.type === "desk" || f.type === "checkout")!;
+  const counterFix = F.find((f) => f.type === "desk" || f.type === "checkout" || f.type === "thrCounter")!;
   const frontWindows: [number, number][] = [[-width / 2 + 0.7, -LEAF - 0.75], [LEAF + 0.75, width / 2 - 0.7]];
   const from = minZ + 0.6, to = -WALL - 0.6, half = (to - from - 0.6) / 2;
   // (The hospital's: one in the treatment room and one in the reception, each its own side of the wall between.)

@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { POLES, handWorld, reachArm } from "./arms";
 import { BODY_PARTS, CharacterBody, useBodyRig, type BodyRig } from "./CharacterBody";
+import { Outfit } from "./Outfit";
 import { BAG_ITEMS, CLOTHES, pieceByN, roomTaken, wear, type Piece } from "./clothes";
 import { SIDEWALK_H, cameraRelativeVelocity, circleBoxPush, timeInfo, type City, type SolidBox } from "./config";
 import { holding, needFreeHands } from "./handsHeld";
@@ -19,14 +20,14 @@ import { record, spend } from "./life";
 import { mergeColored } from "./mergeModel";
 import { quality } from "./quality";
 import { INTERIOR_REACH } from "./Restaurants";
-import { toLocal, toWorld, worldYaw, type Frame } from "./restaurantRoom";
+import { nearDoorInside, toLocal, toWorld, worldYaw, type Frame } from "./restaurantRoom";
 import { toast, type GameState, type WorldReach } from "./state";
-import { BAG_PER, CART, COPIES, COPY_GAP, CURTAIN_FREE, FIT_FRONT, PICK, PICK_T, PULL_M, TAKE, cartBox, cartFits, curtainEdge, fitInPose, fitOutPose, handleEnds, nudgeCart, pusherAt, slideCart, stackY, steerCart, threadsLayout, type FitPose, type FittingRoom, type Slot } from "./threads";
+import { BAGGING, CART, EXIT, ITEM, PAY, bagsOf, payAt, COPIES, COPY_GAP, CURTAIN_FREE, FIT_FRONT, PICK, PICK_T, PULL_M, TAKE, cartBox, cartFits, curtainEdge, fitInPose, fitOutPose, handleEnds, nudgeCart, pusherAt, slideCart, stackY, steerCart, threadsLayout, type FitPose, type FittingRoom, type Slot } from "./threads";
 import { bagModel, cartModel, foldsInCart, garmentGeometry, garmentMaterial, hangerGeometry, smallModel } from "./threadsModels";
 import { venueLayout } from "./venueRoom";
 
 /** Walking pace pushing a cart. */
-const CART_PACE = 1.25;
+const CART_PACE = 1.25 * 1.75;
 const turnTo = (from: number, to: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const ease = (k: number) => { const u = Math.max(0, Math.min(1, k)); return u * u * (3 - 2 * u); };
 const hangs = (p: Piece) => p.slot === "top" || p.slot === "outer" || p.slot === "bottom" || p.slot === "dress";
@@ -49,11 +50,11 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   const own = useRef(false), cartG = useRef<THREE.Group>(null), inCart = useRef<THREE.Group>(null), inHand = useRef<THREE.Group>(null), all = useRef<THREE.Group>(null);
   const curtains = useRef<(THREE.Group | null)[]>([]), peerCarts = useRef<(THREE.Group | null)[]>([]), bagsHeld = useRef<(THREE.Group | null)[]>([]);
   const shown = useRef({ cart: "", hand: "" }), peerShown = useRef<string[]>([]);
-  const clerk = useBodyRig(), clerkHand = useRef<THREE.Group>(null), counterBags = useRef<THREE.Group>(null);
+  const clerk = useBodyRig(), payItem = useRef<THREE.Group>(null), payBag = useRef<THREE.Group>(null);
   const [near, setNear] = useState(false), [fitRoom, setFitRoom] = useState<number | null>(null);
   const curtainK = useRef<number[]>([]), hideCurtain = useRef<number | null>(null), layFrom = useRef<[number, number, number]>([0, 0, 0]);
   const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }), []);
-  const models = useMemo(() => ({ cart: cartModel(), line: Array.from({ length: 4 }, () => cartModel()), carried: [new THREE.Group(), new THREE.Group()], peers: Array.from({ length: 4 }, () => cartModel()), held: [bagModel(), bagModel()], counter: [0, 1].map((i) => { const bg = bagModel(); bg.position.x = i * 0.4 - 0.2; return bg; }) }), []);
+  const models = useMemo(() => ({ cart: cartModel(), line: Array.from({ length: 4 }, () => cartModel()), carried: [new THREE.Group(), new THREE.Group()], peers: Array.from({ length: 4 }, () => cartModel()), held: [bagModel(), bagModel()], counter: [0, 1].map(() => bagModel()), payBag: bagModel() }), []);
 
   useEffect(() => () => { state.thr.cart = null; }, [state]);
 
@@ -97,7 +98,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   // Q, before the inventory's and the food's: let go of the cart you're pushing (it stands where it is).
   useFrame(() => {
     const thr = state.thr;
-    if (state.dropQueued && thr.cart?.held && !thr.take && !thr.regrip && !thr.pick && !thr.fit && !thr.pay && !thr.checkout && state.interior?.key === layout?.key) { state.dropQueued = false; state.kitchenQ = false; thr.letGo = true; }
+    if (state.dropQueued && thr.cart?.held && !thr.take && !thr.regrip && !thr.pick && !thr.fit && !thr.pay && !thr.exit && !thr.checkout && state.interior?.key === layout?.key) { state.dropQueued = false; state.kitchenQ = false; thr.letGo = true; }
   }, -0.95);
 
   useFrame((_, raw) => {
@@ -113,7 +114,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     if (!inside) {
       if (thr.cart || thr.carry.left !== null || thr.carry.right !== null) {
         if (thr.cart?.bags.length) { state.thrBags = thr.cart.bags.slice(0, 2); toast(state, "Your new clothes", "info", "Wear them from your closet at home."); }
-        thr.cart = null; thr.take = null; thr.regrip = null; thr.pick = null; thr.lay = null; thr.fit = null; thr.pay = null; thr.checkout = false; thr.carry = { left: null, right: null };
+        thr.cart = null; thr.take = null; thr.regrip = null; thr.pick = null; thr.lay = null; thr.fit = null; thr.pay = null; thr.exit = null; thr.checkout = false; thr.carry = { left: null, right: null };
       }
       thr.letGo = false;
       state.thrBoxes = dNear ? T.line.slice(0, T.line.length).map((c) => wbox(c.x, c.z, 0)) : [];
@@ -152,7 +153,15 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         const total = cart.items.reduce((a, n) => a + (pieceByN(n)?.price ?? 0), 0), day = timeInfo(state.elapsed).day;
         const r = spend(state.life, state.cash, total, day, "Threads");
         if (!r.ok) toast(state, "Not enough money", "warn", `These cost $${total.toFixed(2)}.`);
-        else { state.cash = r.cash; record(state.life, day, `Threads (${cart.items.length})`, 0); thr.pay = { t0: now, order: [...cart.items].reverse() }; thr.checkout = false; }
+        else {
+          // Paid: the pieces are yours (kept even if the game closes mid-bagging); the cart is rolled up beside you
+          // and each piece handed over, last in first.
+          state.cash = r.cash; record(state.life, day, `Threads (${cart.items.length})`, 0);
+          const order = [...cart.items].reverse(), C = T.cartSpot;
+          state.life.wardrobe.push(...order);
+          const park = Math.max(0.5, Math.hypot(C.x - cart.x, C.z - cart.z) / CART_PACE + Math.abs(Math.atan2(Math.sin(C.yaw - cart.yaw), Math.cos(C.yaw - cart.yaw))) * 0.4);
+          thr.pay = { t0: now, order, bags: bagsOf(order), cartFrom: [cart.x, cart.z, cart.yaw], park }; thr.checkout = false; cart.held = true;
+        }
       }
     }
     const [lx, lz] = toLocal(f, p.x, p.z), yawL = state.rotY - f.rot;
@@ -220,15 +229,77 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       else { const k = Math.min(1, (t - Wt - 0.35) / TAKE.grab); body = [H[0], H[1], cart.yaw]; left = handle(0, ease(k)); right = handle(1, ease(k)); if (k >= 1) { thr.regrip = null; cart.held = true; cart.v = 0; } }
       drawFit(null);
     } else if (thr.pay && cart) {
-      // ---- the clerk bagging: the cart stands still ----
-      const k = Math.floor((now - thr.pay.t0) / BAG_PER);
-      if (k >= thr.pay.order.length) {
-        const order = thr.pay.order, bags: number[][] = [];
-        for (const n of order) { let bag = bags[bags.length - 1]; if (!bag || roomTaken([...bag, n]) > BAG_ITEMS) bags.push((bag = [])); bag.push(n); }
-        cart.bags = bags; cart.items = []; state.life.wardrobe.push(...order); thr.pay = null;
-        toast(state, "Thank you for shopping at Threads", "money", `Pieces: ${order.length} · Bags: ${bags.length}`);
+      // ---- paying: roll the cart up, step to the counter, hand each piece over (the clerk folds and bags it), take
+      // each bag and put it in the cart, hands back on the handle ----
+      const py = thr.pay, at = payAt(now - py.t0, py.park, py.order.length, py.bags.length), C = T.cartSpot, S = T.service;
+      const V = (x: number, y: number, z: number) => { const [a, b] = W(x, z); return new THREE.Vector3(a, Y(y), b); };
+      const P = pusherAt(C), hand = V(...T.handoff), drop = V(C.x + 0.18, CART.top + 0.22, C.z + 0.05);
+      const pile = (k: number) => V(C.x + 0.22, stackY(Math.max(0, k)) + 0.07, C.z + 0.05);
+      const R = (to: THREE.Vector3, blend: number): WorldReach => ({ at: to, blend, pole: "low" });
+      if (at.part === "park") {
+        const k = ease(at.u / py.park), [fx0, fz0, fy0] = py.cartFrom;
+        cart.x = fx0 + (C.x - fx0) * k; cart.z = fz0 + (C.z - fz0) * k; cart.yaw = fy0 + (turnTo(fy0, C.yaw) - fy0) * k;
+        const [px, pz] = pusherAt(cart); body = [px, pz, cart.yaw]; walk = at.u < py.park * 0.95 ? CART_PACE * 0.8 : 0; left = handle(0); right = handle(1);
+      } else {
+        cart.x = C.x; cart.z = C.z; cart.yaw = C.yaw;
+        const n = py.order.length, nb = py.bags.length;
+        const taken = at.part === "item" ? at.k + (at.u >= ITEM.take ? 1 : 0) : at.part === "step" ? 0 : n;
+        cart.items = py.order.slice(taken).reverse();
+        cart.bags = py.bags.slice(0, at.part === "bag" ? at.k + (at.u >= BAGGING.into ? 1 : 0) : at.part === "regrip" || at.part === "done" ? nb : 0);
+        lean = 0.05;
+        if (at.part === "step") { const k = ease(at.u / PAY.step); body = [P[0] + (S.x - P[0]) * k, P[1] + (S.z - P[1]) * k, 0]; walk = 1; left = handle(0, 1 - k); right = handle(1, 1 - k); }
+        else if (at.part === "item") {
+          const u = at.u, top = n - at.k - 1;
+          // (The cart is on the right: facing the counter, the body turns a little toward it to take each piece.)
+          if (u < ITEM.take) { const k = ease(u / ITEM.take); body = [S.x, S.z, -0.5 * k]; right = R(pile(top), k); }
+          else if (u < ITEM.give) { const k = ease((u - ITEM.take) / (ITEM.give - ITEM.take)); body = [S.x, S.z, -0.5 * (1 - k)]; right = R(pile(top).lerp(hand, k), 1); }
+          else if (u < ITEM.has + 0.05) { body = [S.x, S.z, 0]; right = R(hand, 1); }
+          else { body = [S.x, S.z, 0]; right = R(hand, 1 - ease((u - ITEM.has - 0.05) / 0.4)); }
+        } else if (at.part === "bag") {
+          const u = at.u;
+          body = [S.x, S.z, u > BAGGING.hand && u < BAGGING.into + 0.2 ? -0.55 * ease((u - BAGGING.hand) / (BAGGING.into - BAGGING.hand)) * (u < BAGGING.into ? 1 : 1 - ease((u - BAGGING.into) / 0.2)) : 0];
+          if (u < BAGGING.lift - 0.15) right = null;
+          else if (u < BAGGING.hand) right = R(hand, ease((u - BAGGING.lift + 0.15) / 0.3));
+          else if (u < BAGGING.into) right = R(hand.clone().lerp(drop, ease((u - BAGGING.hand) / (BAGGING.into - BAGGING.hand))), 1);
+          else right = R(drop, 1 - ease((u - BAGGING.into) / (BAGGING.back - BAGGING.into)));
+        } else if (at.part === "regrip") { const k = ease(at.u / PAY.regrip); body = [S.x + (P[0] - S.x) * k, S.z + (P[1] - S.z) * k, 0]; walk = k < 1 ? -0.8 : 0; left = handle(0, k); right = handle(1, k); }
+        else {
+          cart.items = []; cart.bags = py.bags; cart.held = true; thr.pay = null;
+          body = [P[0], P[1], C.yaw]; left = handle(0); right = handle(1);
+          toast(state, "Thank you for shopping at Threads", "money", `Pieces: ${n} · Bags: ${nb}`);
+        }
       }
-      const [px, pz] = pusherAt(cart); body = [px, pz, cart.yaw]; left = handle(0); right = handle(1);
+      drawFit(null);
+    } else if (thr.exit && cart) {
+      // ---- leaving with the cart: to it, pushed back into the line, the bags out of it, to the door, out ----
+      const ex = thr.exit, t = now - ex.t0;
+      let acc = 0, leg = ex.legs[ex.legs.length - 1]!, u = 1;
+      for (const L of ex.legs) { if (t < acc + L.d) { leg = L; u = (t - acc) / L.d; break; } acc += L.d; }
+      const done = t >= ex.legs.reduce((a, L) => a + L.d, 0);
+      const lerp3 = (k: number): [number, number, number] => [leg.from[0] + (leg.to[0] - leg.from[0]) * k, leg.from[1] + (leg.to[1] - leg.from[1]) * k, leg.from[2] + (turnTo(leg.from[2], leg.to[2]) - leg.from[2]) * k];
+      const dist = Math.hypot(leg.to[0] - leg.from[0], leg.to[1] - leg.from[1]), speed = dist / leg.d;
+      if (done) {
+        // In the line: the cart's put back; out through the door with the bags (the door's own walk takes over).
+        if (cart.bags.length) state.thrBags = cart.bags.slice(0, 2);
+        thr.cart = null; thr.exit = null; thr.carry = { left: null, right: null };
+        state.rotY = worldYaw(f, 0); state.interactQueued = true;
+        body = null;
+      } else if (leg.kind === "walk") {
+        const [x, z] = lerp3(u), head = dist > 0.05 ? Math.atan2(leg.to[0] - leg.from[0], leg.to[1] - leg.from[1]) : leg.to[2];
+        body = [x, z, u > 0.9 ? head + (turnTo(head, leg.to[2]) - head) * ease((u - 0.9) / 0.1) : head]; walk = speed;
+        lean = 0;
+      } else if (leg.kind === "grab") { body = [...leg.to]; left = handle(0, ease(u)); right = handle(1, ease(u)); }
+      else if (leg.kind === "push" || leg.kind === "nest") {
+        const [x, z, yaw] = lerp3(leg.kind === "nest" ? ease(u) : u); cart.x = x; cart.z = z; cart.yaw = yaw; cart.held = true;
+        const [px, pz] = pusherAt(cart); body = [px, pz, yaw]; walk = speed; left = handle(0); right = handle(1);
+      } else {
+        // The bags: both hands into the cart and up with one each.
+        const [px, pz] = pusherAt(cart), inCartAt = (dx: number) => { const [a, b] = W(cart.x + dx, cart.z - 0.2); return new THREE.Vector3(a, Y(CART.floor + 0.35), b); };
+        body = [px, pz, cart.yaw]; lean = 0.25;
+        const k = u < 0.5 ? ease(u / 0.5) : 1 - ease((u - 0.5) / 0.5);
+        left = { at: inCartAt(0.17), blend: k, pole: "low" }; right = { at: inCartAt(-0.17), blend: k, pole: "low" };
+        if (u >= 0.5 && cart.bags.length) { state.thrBags = cart.bags.slice(0, 2); cart.bags = []; }
+      }
       drawFit(null);
     } else if (thr.pick) {
       // ---- picking a piece: the near hand takes it, then lays it in the cart (pushing) or keeps it (on foot) ----
@@ -286,8 +357,9 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         if (want && !ok(next) && Math.hypot(moved.x - cart.x, moved.z - cart.z) < 0.3 * want.speed * dt) moved = nudgeCart(moved, want, dt, ok) ?? moved;
         Object.assign(cart, moved);
         const [px, pz] = pusherAt(cart); body = [px, pz, cart.yaw]; walk = cart.v; left = handle(0); right = handle(1);
-        // ---- E: a piece within reach, a fitting room, the checkout ----
+        // ---- E: out of the door (the cart goes back first), a piece within reach, a fitting room, the checkout ----
         const [bx, bz] = body, fx = Math.sin(cart.yaw), fz = Math.cos(cart.yaw);
+        if (state.interactQueued && nearDoorInside(bx, bz)) { state.interactQueued = false; startExit(true); }
         const pick = nearestSlot(bx, bz, fx, fz, 1.15);
         const frx = cart.x + fx * CART.len / 2, frz = cart.z + fz * CART.len / 2;
         const room = T.rooms.find((r) => (Math.hypot(frx - r.x, frz - (r.curtainZ + 0.3)) < 0.9 || Math.hypot(bx - r.x, bz - (r.curtainZ + FIT_FRONT)) < 1.0) && !state.thrPeers.some((q) => q.fit === r.i));
@@ -327,6 +399,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         cartNear = out < 0.7 && sees(cart.x, cart.z, 1.2);
       }
       const carrying = thr.carry.left !== null || thr.carry.right !== null;
+      if (cart && state.interactQueued && nearDoorInside(lx, lz)) { state.interactQueued = false; startExit(false); }
       const freeHand: "left" | "right" | null = free("right") ? "right" : free("left") ? "left" : null;
       const pick = freeHand ? nearestSlot(lx, lz, fx, fz, 1.0) : null;
       const room = T.rooms.find((r) => Math.hypot(lx - r.x, lz - (r.curtainZ + FIT_FRONT)) < 1.1 && sees(r.x, r.curtainZ) && !state.thrPeers.some((q) => q.fit === r.i));
@@ -370,6 +443,23 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       state.foodScript = { x: wx, z: wz, yaw: worldYaw(f, body[2]), walk, sit: 0, shuffle: 0, lean, left, right }; own.current = true;
     } else if (own.current) { state.foodScript = null; own.current = false; }
 
+    /** Leaving with a cart (pushing it or not): to it, back into the line, the bags out of it, to the door. */
+    function startExit(pushing: boolean) {
+      if (!cart) return;
+      type Leg = NonNullable<GameState["thr"]["exit"]>["legs"][number];
+      const legs: Leg[] = [], P = pusherAt(cart), E = T!.line[T!.line.length - 1]!, A: [number, number, number] = [E.x, E.z - 1.3, 0], D: [number, number, number] = [0, -1.0, 0];
+      if (!pushing) {
+        legs.push({ kind: "walk", d: Math.max(0.3, Math.hypot(P[0] - lx, P[1] - lz) / CART_PACE), from: [lx, lz, yawL], to: [P[0], P[1], cart.yaw] });
+        legs.push({ kind: "grab", d: 0.4, from: [P[0], P[1], cart.yaw], to: [P[0], P[1], cart.yaw] });
+      }
+      const turn = Math.abs(Math.atan2(Math.sin(cart.yaw), Math.cos(cart.yaw)));
+      legs.push({ kind: "push", d: Math.max(0.5, Math.hypot(A[0] - cart.x, A[1] - cart.z) / CART_PACE + turn * 0.35), from: [cart.x, cart.z, cart.yaw], to: A });
+      legs.push({ kind: "nest", d: 1.3 / EXIT.nest, from: A, to: [E.x, E.z, 0] });
+      if (cart.bags.length) legs.push({ kind: "bags", d: EXIT.bags, from: [E.x, E.z, 0], to: [E.x, E.z, 0] });
+      const PE = pusherAt({ x: E.x, z: E.z, yaw: 0 });
+      legs.push({ kind: "walk", d: Math.max(0.3, Math.hypot(D[0] - PE[0], D[1] - PE[1]) / CART_PACE), from: [PE[0], PE[1], 0], to: D });
+      thr.exit = { t0: now, legs }; thr.checkout = false;
+    }
     /** Into a fitting room: pushing, the cart is backed off the spot in front of it if it's on it, then left there. */
     function startFit(room: FittingRoom, pushing: boolean) {
       const base = { room: room.i, t0: now, saved: [...state.life.wearing], spin: 0 };
@@ -420,8 +510,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       if (cart) { const [x, z] = toWorld(f, cart.x, cart.z); g.position.set(x, SIDEWALK_H, z); g.rotation.y = worldYaw(f, cart.yaw); }
     }
     // Its pieces (the ones the clerk hasn't taken yet), and its bags.
-    const taking = thr.pay ? Math.min(thr.pay.order.length, Math.floor((now - thr.pay.t0) / BAG_PER) + ((now - thr.pay.t0) % BAG_PER > BAG_PER * 0.3 ? 1 : 0)) : 0;
-    const items = cart ? (thr.pay ? thr.pay.order.slice(taking).reverse() : cart.items) : [];
+    const items = cart ? cart.items : [];
     const key = `${items.join(",")}|${cart?.bags.length ?? 0}`;
     if (inCart.current && key !== shown.current.cart) {
       shown.current.cart = key;
@@ -458,37 +547,78 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     });
     // Curtains (yours left out of your own view while you're in: the camera is outside it).
     curtains.current.forEach((c, i) => { if (!c) return; c.visible = hideCurtain.current !== i; const k = curtainK.current[i] ?? 0; c.children.forEach((s, j, a) => { const u = j / (a.length - 1); s.position.x = -0.66 + u * 1.32 * (1 - 0.82 * k); s.rotation.y = (j % 2 ? 0.35 : -0.35) * (0.3 + k); }); });
-    // The clerk: behind the counter, reaching into the cart for each piece and putting it in a bag.
-    const root = clerk.root.current;
+    // The clerk behind the counter: takes each piece handed over, folds it on the counter, puts it in its bag; then
+    // lifts each bag to the counter's edge for the customer. The piece and the bag travel between the hands.
+    const root = clerk.root.current, pItem = payItem.current, pBag = payBag.current;
+    if (pItem) pItem.visible = false;
+    if (pBag) pBag.visible = false;
+    models.counter.forEach((bg) => { bg.visible = false; });
     if (root) {
-      const [sx, sz] = toWorld(f, T.staff.x, T.staff.z);
+      const [sx, sz] = toWorld(f, T.staff.x, T.staff.z), fy = worldYaw(f, 0);
       root.position.set(sx, SIDEWALK_H, sz); root.rotation.y = worldYaw(f, T.staff.yaw);
-      for (const part of ["armL", "armR", "foreL", "foreR"] as const) clerk[part].current?.rotation.set(0, 0, part.endsWith("L") ? 0.1 : -0.1);
-      const ch = clerkHand.current;
-      if (ch) ch.visible = false;
-      if (thr.pay && cart) {
-        const t = now - thr.pay.t0, k = Math.floor(t / BAG_PER), u = (t % BAG_PER) / BAG_PER, n = thr.pay.order[k];
-        if (n !== undefined) {
-          const [cx, cz] = toWorld(f, cart.x, cart.z), [bx, bz] = toWorld(f, T.bagSpot[0], T.bagSpot[2]);
-          const from = v.b.set(cx, SIDEWALK_H + stackY(Math.max(0, thr.pay.order.length - k - 1)) + 0.05, cz), to = v.c.set(bx, SIDEWALK_H + T.bagSpot[1] + 0.35, bz);
-          const at = u < 0.3 ? from.clone().lerp(v.a.set(sx, SIDEWALK_H + 1.1, sz), 1 - ease(u / 0.3)) : u < 0.75 ? from.clone().lerp(to, ease((u - 0.3) / 0.45)) : to.clone().lerp(v.a.set(sx, SIDEWALK_H + 1.0, sz), ease((u - 0.75) / 0.25));
-          root.updateMatrixWorld(true);
-          reachArm(clerk.armR.current, clerk.foreR.current, at, POLES.low(-1), 1);
-          if (ch && u > 0.3 && u < 0.8) {
-            ch.visible = true;
-            if (ch.userData["n"] !== n) { ch.clear(); ch.add(pieceObject(pieceByN(n)!, true)); ch.userData["n"] = n; }
-            clerk.foreR.current?.updateWorldMatrix(true, false); if (clerk.foreR.current) handWorld(clerk.foreR.current, ch.position);
+      for (const part of ["armL", "armR", "foreL", "foreR"] as const) clerk[part].current?.rotation.set(0, 0, part.endsWith("L") ? 0.08 : -0.08);
+      const py = thr.pay;
+      if (py && cart) {
+        root.updateMatrixWorld(true);
+        const at = payAt(now - py.t0, py.park, py.order.length, py.bags.length);
+        const V = (x: number, y: number, z: number) => { const [a, b] = toWorld(f, x, z); return new THREE.Vector3(a, SIDEWALK_H + y, b); };
+        const hand = V(...T.handoff), fold = V(...T.fold), bagAt = (b: number) => V(...T.bagSpots[Math.min(b, T.bagSpots.length - 1)]!);
+        const firstOf = (b: number) => py.bags.slice(0, b).reduce((a, x) => a + x.length, 0);
+        const bagOf = (k: number) => { let c = 0; for (let b = 0; b < py.bags.length; b++) { c += py.bags[b]!.length; if (k < c) return b; } return py.bags.length - 1; };
+        const placed = at.part === "item" ? at.k + (at.u >= ITEM.into ? 1 : 0) : at.part === "park" || at.part === "step" ? 0 : py.order.length;
+        // The bags standing on the counter: once something's in them, until they're lifted.
+        py.bags.forEach((_, b) => {
+          const bg = models.counter[b]; if (!bg) return;
+          const lifted = at.part === "regrip" || at.part === "done" || (at.part === "bag" && at.k >= b);
+          bg.visible = placed > firstOf(b) && !lifted;
+          bg.position.copy(bagAt(b)); bg.rotation.y = fy;
+        });
+        const reachR = (to: THREE.Vector3, k: number) => reachArm(clerk.armR.current, clerk.foreR.current, to, POLES.low(-1), k);
+        const reachL = (to: THREE.Vector3, k: number) => reachArm(clerk.armL.current, clerk.foreL.current, to, POLES.low(1), k);
+        const clerkHandAt = (out: THREE.Vector3) => { clerk.foreR.current?.updateWorldMatrix(true, false); if (clerk.foreR.current) handWorld(clerk.foreR.current, out); return out; };
+        const across = new THREE.Vector3(Math.cos(fy), 0, -Math.sin(fy)), along = new THREE.Vector3(Math.sin(fy), 0, Math.cos(fy));
+        if (at.part === "item") {
+          const u = at.u, n = py.order[at.k]!, pc = pieceByN(n)!, b = bagOf(at.k), above = (q: THREE.Vector3, y: number) => q.clone().add(new THREE.Vector3(0, y, 0));
+          if (u >= ITEM.give - 0.3 && u < ITEM.has) reachR(hand, ease((u - ITEM.give + 0.3) / 0.3));
+          else if (u >= ITEM.has && u < ITEM.fold) reachR(hand.clone().lerp(above(fold, 0.12), ease((u - ITEM.has) / (ITEM.fold - ITEM.has))), 1);
+          else if (u >= ITEM.fold && u < ITEM.folded) {
+            // Folding: both hands over the piece, bringing its sides in, then its length up.
+            const k = (u - ITEM.fold) / (ITEM.folded - ITEM.fold), spread = 0.2 * (1 - ease(k)) + 0.05, lift = 0.05 + 0.04 * Math.sin(k * Math.PI * 2);
+            reachR(above(fold, lift).addScaledVector(across, -spread), 1); reachL(above(fold, lift).addScaledVector(across, spread), 1);
+          } else if (u >= ITEM.folded && u < ITEM.into) reachR(above(fold, 0.08).lerp(above(bagAt(b), 0.32), ease((u - ITEM.folded) / (ITEM.into - ITEM.folded))), 1);
+          else if (u >= ITEM.into && u < ITEM.into + 0.1) reachR(above(bagAt(b), 0.32), 1 - (u - ITEM.into) / 0.1);
+          // The piece itself.
+          if (pItem && u >= ITEM.take && u < ITEM.into - 0.06) {
+            pItem.visible = true;
+            if (pItem.userData["n"] !== n) { pItem.clear(); pItem.add(pieceObject(pc, true)); pItem.userData["n"] = n; }
+            const len = hangs(pc) ? (garmentGeometry(pc, foldsInCart(pc)).userData["len"] as number) : 0;
+            pItem.scale.set(1, 1, 1);
+            if (u < ITEM.has) {
+              const fore = mine[fi("foreR")]; if (fore) { fore.updateWorldMatrix(true, false); handWorld(fore, pItem.position); }
+              pItem.rotation.set(0, state.rotY + Math.PI / 2, 0);
+            } else if (u < ITEM.fold) { clerkHandAt(pItem.position); pItem.rotation.set(0, fy + Math.PI / 2, 0); }
+            else {
+              // Lying on the counter, folded in from the sides and up from the hem; then in the clerk's hand.
+              const k = u < ITEM.folded ? ease((u - ITEM.fold) / (ITEM.folded - ITEM.fold)) : 1;
+              pItem.rotation.set(hangs(pc) ? -Math.PI / 2 : 0, fy, 0, "YXZ");
+              if (hangs(pc)) pItem.scale.set(1 - 0.5 * k, 1 - 0.62 * k, 1 + k);
+              if (u < ITEM.folded) pItem.position.copy(fold).addScaledVector(along, -len * (1 - 0.62 * k) / 2);
+              else { clerkHandAt(pItem.position); pItem.position.y -= 0.03; }
+            }
+          }
+        } else if (at.part === "bag") {
+          const u = at.u, b = at.k, top = hand.clone().add(new THREE.Vector3(0, 0.05, 0));
+          if (u < BAGGING.lift) reachR(bagAt(b).add(new THREE.Vector3(0, 0.42, 0)).lerp(top, ease(u / BAGGING.lift)), ease(Math.min(1, u / 0.15)));
+          else if (u < BAGGING.hand + 0.1) reachR(top, 1);
+          else if (u < BAGGING.hand + 0.4) reachR(top, 1 - ease((u - BAGGING.hand - 0.1) / 0.3));
+          if (pBag && u < BAGGING.into) {
+            pBag.visible = true; pBag.rotation.y = fy;
+            if (u < BAGGING.hand) { clerkHandAt(pBag.position); }
+            else { const fore = mine[fi("foreR")]; if (fore) { fore.updateWorldMatrix(true, false); handWorld(fore, pBag.position); } }
+            pBag.position.y -= 0.42;
           }
         }
       }
-    }
-    // The bags on the counter while bagging.
-    const cb = counterBags.current;
-    if (cb) {
-      const done = thr.pay ? thr.pay.order.slice(0, Math.floor((now - thr.pay.t0) / BAG_PER)) : [];
-      const want = thr.pay ? Math.max(1, Math.ceil(roomTaken(done) / BAG_ITEMS)) : 0;
-      cb.children.forEach((c, i) => { c.visible = i < want; });
-      const [x, z] = toWorld(f, T.bagSpot[0], T.bagSpot[2]); cb.position.set(x, SIDEWALK_H + T.bagSpot[1], z); cb.rotation.y = worldYaw(f, 0);
     }
     // Others' carts.
     state.thrPeers.forEach((q, i) => {
@@ -528,14 +658,21 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     <group ref={cartG} visible={false}><primitive object={models.cart} /><group ref={inCart} /></group>
     <group ref={inHand} visible={false} />
     {models.carried.map((m, i) => <primitive key={`carried${i}`} object={m} />)}
-    {near && <group><CharacterBody rig={clerk} color="#3b3f4a" /></group>}
-    <group ref={clerkHand} visible={false} />
-    <group ref={counterBags}>{models.counter.map((bg, i) => <primitive key={i} object={bg} />)}</group>
+    {near && <group><CharacterBody rig={clerk} color="#c99e7c" /><Outfit rig={clerk} worn={() => CLERK_WORN} /></group>}
+    <group ref={payItem} visible={false} />
+    <group ref={payBag} visible={false}><primitive object={models.payBag} /></group>
+    {models.counter.map((bg, i) => <primitive key={`cb${i}`} object={bg} />)}
     {models.peers.map((m, i) => <group key={i} ref={(gg) => { peerCarts.current[i] = gg; }} visible={false}><primitive object={m} /><group /></group>)}
     {models.held.map((m, i) => <group key={i} ref={(gg) => { bagsHeld.current[i] = gg; }} visible={false}><primitive object={m} /></group>)}
     <InteractionPrompt sample={() => ({ ...prompt.current, time: state.simulationTime })} />
   </group>;
 }
+/** What the clerk wears: a polo (black if there is one), dark trousers, plain sneakers. */
+const CLERK_WORN: number[] = [
+  CLOTHES.find((p) => p.kind === "polo" && /black/i.test(p.name)) ?? CLOTHES.find((p) => p.kind === "polo"),
+  CLOTHES.find((p) => p.kind === "pants" && p.section === "men" && /black|charcoal|navy/i.test(p.name)) ?? CLOTHES.find((p) => p.kind === "pants"),
+  CLOTHES.find((p) => p.kind === "sneakers" && p.section === "men" && /white/i.test(p.name)) ?? CLOTHES.find((p) => p.kind === "sneakers"),
+].flatMap((p) => (p ? [p.n] : []));
 const CURTAIN_MAT = new THREE.MeshStandardMaterial({ color: "#d6455d", roughness: 0.9, side: THREE.DoubleSide });
 
 /** The mirror in the fitting room you're in: a real reflection (only that one, only while you're in it). */
