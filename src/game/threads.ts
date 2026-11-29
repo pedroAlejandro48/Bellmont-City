@@ -155,7 +155,7 @@ export function nudgeCart(c: CartPose, want: { yaw: number; speed: number }, dt:
   const turn = Math.sign(aim) * Math.min(Math.abs(aim), 1.1 * dt), s = 0.45 * want.speed * dt, wx = Math.sin(want.yaw) * s, wz = Math.cos(want.yaw) * s;
   const tries = [{ x: c.x + wx, z: c.z + wz, yaw: c.yaw + turn }, { x: c.x + wx, z: c.z, yaw: c.yaw + turn }, { x: c.x, z: c.z + wz, yaw: c.yaw + turn },
     { x: c.x, z: c.z, yaw: c.yaw + turn }, { x: c.x + wx, z: c.z, yaw: c.yaw }, { x: c.x, z: c.z + wz, yaw: c.yaw }];
-  for (const t of tries) if ((t.x !== c.x || t.z !== c.z || t.yaw !== c.yaw) && clear(t)) return { ...t, v: c.v * 0.5 };
+  for (const t of tries) if ((t.x !== c.x || t.z !== c.z || t.yaw !== c.yaw) && clear(t)) return { ...t, v: Math.max(c.v, 0.45 * want.speed) * Math.sign(c.v || 1) };
   return null;
 }
 /** Where the pusher stands for a cart (behind its handle) and where the cart's handle ends are. */

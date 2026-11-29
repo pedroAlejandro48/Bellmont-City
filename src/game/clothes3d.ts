@@ -103,14 +103,12 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   const torsoLayer = (p: Piece, grow: number, opts: { sleeve: "none" | "short" | "long"; down: number; open?: boolean; hood?: boolean; neck?: string | undefined }) => {
     const m = clothMat(p, [3, 2]);
     const r = R.torso + 0.016 + grow;
-    // The body of it: an open tube from the hem up to the shoulders (open at the front for an undone jacket).
-    const y0 = opts.down, y1 = 0.56, h = y1 - y0;
-    if (opts.open) {
-      put("torso", mesh(tube(r, r + 0.004, h, Math.PI * 1.72, Math.PI * 0.14), m, [0, (y0 + y1) / 2, 0]));
-    } else put("torso", mesh(tube(r, r + 0.006, h), m, [0, (y0 + y1) / 2, 0]));
-    // Across the shoulders and over the top of the chest (the shoulder line's own capsule, a size up).
-    put("torso", mesh(capsule(0.1 + grow, 0.25), m, [0, 0.55, 0], [0, 0, Math.PI / 2]));
-    put("torso", mesh(sphere(r, true), m, [0, 0.43, 0], [0, 0, 0], [1, 0.75, 0.8]));
+    // The body of it follows the torso: straight down the trunk, rounding in over the top of the chest and the back
+    // to the neck (a lathe round the body's own axis), open at the front for an open jacket or coat.
+    const gap = opts.open ? Math.PI * 0.28 : 0;
+    put("torso", mesh(shell(r, opts.down, grow, gap), m));
+    // Across the shoulders (the shoulder line's own capsule, a size up).
+    put("torso", mesh(capsule(0.1 + grow, 0.25), m, [0, 0.55, -0.012 * (opts.open ? 1 : 0)], [0, 0, Math.PI / 2], [1, 1, opts.open ? 0.85 : 1]));
     // Sleeves: from the shoulder (a ball over the joint) down the arm; long ones over the elbow to the wrist.
     if (opts.sleeve !== "none") for (const s of ["L", "R"] as const) {
       put(`arm${s}`, mesh(sphere(0.085 + grow), m));
@@ -130,7 +128,7 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     else if (n === "collar" || n === "lapel") {
       const cm = clothMat(p, [1, 1]);
       for (const s of [-1, 1]) put("torso", mesh(box(0.08, 0.012, 0.11), cm, [s * 0.06, 0.6, 0.06], [0.6, s * 0.5, s * 0.35]));
-      if (n === "lapel") for (const s of [-1, 1]) put("torso", mesh(box(0.07, 0.2, 0.012), cm, [s * 0.065, 0.43, r + 0.003], [0, 0, s * -0.32]));
+      if (n === "lapel") for (const s of [-1, 1]) put("torso", mesh(box(0.06, 0.22, 0.012), cm, [s * (Math.sin(gap / 2) * r + 0.012), 0.42, Math.cos(gap / 2) * r + 0.004], [0, s * 0.35, s * -0.18]));
     } else if (n === "crew" || n === "scoop" || n === "v" || !n) put("torso", mesh(ring(0.085, 0.012), m, [0, 0.6, 0.01], [Math.PI / 2 - 0.25, 0, 0]));
     if (n === "zip" || opts.open === false) {/* (closed) */}
     return r;
@@ -146,9 +144,12 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   if (outer) {
     const s = outer.shape;
     const down = s.length === "knee" || s.length === "thigh" ? -0.02 : outer.shape.crop ? 0.25 : -0.04;
-    const r = torsoLayer(outer, 0.03, { sleeve: "long", down, open: !!s.open || outer.kind === "cardigan" || (outer.kind === "jacket" && s.neck === "lapel"), hood: s.neck === "hood", neck: s.neck === "hood" ? undefined : s.neck });
-    if (outer.kind === "suitJacket") for (let i = 0; i < 2; i++) put("torso", mesh(sphere(0.011), solid("#151518", 0.3), [0.02, 0.24 - i * 0.1, r + 0.006]));
-    if (s.neck === "zip" || (outer.kind === "jacket" && !s.open && s.neck !== "lapel")) put("torso", mesh(box(0.008, 0.6, 0.006), solid("#c9ccd2", 0.3, 0.7), [0, 0.26, r + 0.004]));
+    // (Jackets, coats, suit jackets and cardigans hang open, so what's under them shows; hoodies stay closed unless
+    // made open.)
+    const open = !!s.open || outer.kind === "cardigan" || outer.kind === "jacket" || outer.kind === "coat" || outer.kind === "suitJacket";
+    const r = torsoLayer(outer, 0.03, { sleeve: "long", down, open, hood: s.neck === "hood", neck: s.neck === "hood" ? undefined : s.neck });
+    if (outer.kind === "suitJacket") for (let i = 0; i < 2; i++) put("torso", mesh(sphere(0.011), solid("#151518", 0.3), [-Math.sin(Math.PI * 0.18) * (r + 0.006), 0.24 - i * 0.1, Math.cos(Math.PI * 0.18) * (r + 0.006)]));
+    if (!open && s.neck === "zip") put("torso", mesh(box(0.008, 0.6, 0.006), solid("#c9ccd2", 0.3, 0.7), [0, 0.26, r + 0.004]));
     // Down past the hips: a coat's skirt (thigh or knee long) moves with the legs.
     if (s.length === "thigh" || s.length === "knee") skirts.push(makeSkirt(outer, r + 0.01, s.length === "knee" ? 0.62 : 0.32, 0.06, "straight", put));
   }
@@ -204,6 +205,16 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   }
   if (by.hat) for (const o of hat(by.hat)) put("head", o);
   return { parts, skirts };
+}
+
+/** A top's body: a lathe round the torso's axis from the hem (y0) up — straight down the trunk, then rounding in over
+ * the chest and back to the neck — open by `gap` (radians) at the front. */
+function shell(r: number, y0: number, grow: number, gap: number) {
+  return G(`shell${r}|${y0}|${grow}|${gap}`, () => {
+    const pts = [[r + 0.004, y0], [r + 0.002, (y0 + 0.4) / 2], [r, 0.4], [r * 0.97, 0.45], [r * 0.88, 0.5], [r * 0.72, 0.55], [r * 0.52, 0.59], [0.082 + grow * 0.6, 0.615]]
+      .map(([x, y]) => new THREE.Vector2(x!, y!));
+    return new THREE.LatheGeometry(pts, 28, gap / 2, Math.PI * 2 - gap);
+  });
 }
 
 /** A printed graphic on the chest (its own small picture on a plane just off the shirt). */

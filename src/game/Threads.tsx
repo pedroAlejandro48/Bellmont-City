@@ -129,9 +129,25 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     const ask = thr.ask; thr.ask = null;
     if (ask) {
       if (ask.remove !== undefined && cart) { const n = cart.items[ask.remove]; cart.items.splice(ask.remove, 1); if (n !== undefined && thr.fit) state.life.wearing = state.life.wearing.filter((x) => x !== n || thr.fit!.saved.includes(x)); }
-      if (ask.drop) { const n = thr.carry[ask.drop]; thr.carry[ask.drop] = null; if (n !== null && thr.fit) state.life.wearing = state.life.wearing.filter((x) => x !== n || thr.fit!.saved.includes(x)); }
-      if (ask.tryOn !== undefined && thr.fit?.phase === "inside") state.life.wearing = wear(state.life.wearing, ask.tryOn);
-      if (ask.leaveFit && thr.fit?.phase === "inside") { state.life.wearing = [...thr.fit.saved]; thr.fit.phase = "out"; thr.fit.t0 = now; state.uiLock = null; }
+      if (ask.drop) {
+        // (Put back: a piece from your hands — or one of them you have on — goes back on its rack.)
+        const worn = thr.fit?.worn?.[ask.drop], n = worn ?? thr.carry[ask.drop];
+        if (worn !== undefined) delete thr.fit!.worn![ask.drop]; else thr.carry[ask.drop] = null;
+        if (n !== null && n !== undefined && thr.fit) state.life.wearing = state.life.wearing.filter((x) => x !== n || thr.fit!.saved.includes(x));
+      }
+      if (ask.tryOn !== undefined && thr.fit?.phase === "inside") {
+        // A piece held in a hand leaves the hand while it's on, and comes back to it when it's off.
+        const fit = thr.fit, worn = (fit.worn ??= {});
+        for (const side of ["left", "right"] as const) if (thr.carry[side] === ask.tryOn && !state.life.wearing.includes(ask.tryOn)) { worn[side] = ask.tryOn; thr.carry[side] = null; break; }
+        state.life.wearing = wear(state.life.wearing, ask.tryOn);
+        for (const side of ["left", "right"] as const) { const n = worn[side]; if (n !== undefined && !state.life.wearing.includes(n)) { thr.carry[side] = n; delete worn[side]; } }
+      }
+      if (ask.leaveFit && thr.fit?.phase === "inside") {
+        state.life.wearing = [...thr.fit.saved];
+        for (const side of ["left", "right"] as const) { const n = thr.fit.worn?.[side]; if (n !== undefined) thr.carry[side] = n; }
+        thr.fit.worn = {};
+        thr.fit.phase = "out"; thr.fit.t0 = now; state.uiLock = null;
+      }
       if (ask.pay && cart && !thr.pay && cart.items.length) {
         const total = cart.items.reduce((a, n) => a + (pieceByN(n)?.price ?? 0), 0), day = timeInfo(state.elapsed).day;
         const r = spend(state.life, state.cash, total, day, "Threads");
@@ -265,8 +281,9 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         const ok = (c: { x: number; z: number; yaw: number }) => cartClear(c, layout.solids, layout.bounds, state.thrBoxes, f);
         const next = steerCart(cart, want, dt);
         let moved = slideCart(cart, next, ok);
-        // (Barely moving although steered: swing it round and edge it the way asked instead of sitting stuck.)
-        if (want && Math.hypot(moved.x - cart.x, moved.z - cart.z) < 0.3 * want.speed * dt) moved = nudgeCart(moved, want, dt, ok) ?? moved;
+        // (Blocked and barely moving although steered: swing it round and edge it the way asked instead of sitting
+        // stuck. Only when blocked — a cart just setting off is slow too, and must be left to speed up.)
+        if (want && !ok(next) && Math.hypot(moved.x - cart.x, moved.z - cart.z) < 0.3 * want.speed * dt) moved = nudgeCart(moved, want, dt, ok) ?? moved;
         Object.assign(cart, moved);
         const [px, pz] = pusherAt(cart); body = [px, pz, cart.yaw]; walk = cart.v; left = handle(0); right = handle(1);
         // ---- E: a piece within reach, a fitting room, the checkout ----

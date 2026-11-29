@@ -306,7 +306,7 @@ export type GameState = {
     lay: { hand: "left" | "right"; t0: number; at: [number, number, number] } | null;
     /** A fitting room: going in along `path` (the cart first backed off the spot in front of it, `back`), inside
      * (the body turned `spin` by finger or mouse), coming out. */
-    fit: { room: number; phase: "back" | "in" | "inside" | "out"; t0: number; saved: number[]; path: [number, number][]; back?: { from: [number, number]; to: [number, number]; d: number }; spin: number } | null;
+    fit: { room: number; phase: "back" | "in" | "inside" | "out"; t0: number; saved: number[]; path: [number, number][]; back?: { from: [number, number]; to: [number, number]; d: number }; spin: number; worn?: { left?: number; right?: number } } | null;
     pay: { t0: number; order: number[] } | null;
     checkout: boolean;
     ask: { remove?: number; drop?: "left" | "right"; pay?: true; tryOn?: number; leaveFit?: true } | null;

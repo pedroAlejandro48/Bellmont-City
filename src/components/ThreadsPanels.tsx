@@ -25,7 +25,8 @@ export function ThreadsPanels({ state }: { state: GameState }) {
   // Fresh Market: the basket's things, or what the hands hold unpaid.
   const basket = state.groceryBasket as string[] | null, handsUnpaid = (["right", "left"] as const).filter((sd) => state.storeHands[sd] && !state.storeHands[sd]!.paid);
   const groceries: string[] = basket ? basket : handsUnpaid.map((sd) => state.storeHands[sd]!.kind);
-  const carried = (["right", "left"] as const).flatMap((side) => thr.carry[side] !== null ? [{ side, n: thr.carry[side]! }] : []);
+  // (Held pieces, and held ones on right now in the fitting room: still yours to try or put back.)
+  const carried = (["right", "left"] as const).flatMap((side) => { const n = thr.carry[side] ?? thr.fit?.worn?.[side]; return n !== null && n !== undefined ? [{ side, n }] : []; });
   return <>
     {(cart || carried.length > 0) && !fitting && ((cart?.items.length ?? 0) > 0 || (cart?.bags.length ?? 0) > 0 || carried.length > 0) && <aside className="shop-list" aria-label="Your cart">
       <header><b>Cart</b><small>{roomTaken(cart?.items ?? [])}/{CART_ITEMS}</small></header>
