@@ -10,7 +10,7 @@ import { SW, landingOpening, stairPlan, stairWalls } from "./stairs";
 export type FixtureType =
   | "desk" | "chairOffice" | "bench" | "waitChair" | "flag" | "board" | "redCross" | "bed" | "curtain"
   | "treadmill" | "weightBench" | "dumbbells" | "pullupBar" | "mirror" | "mats"
-  | "wallRail" | "rail2" | "fitRoom" | "shoeWall" | "pegboard" | "hatTable" | "cartLane"
+  | "wallRail" | "rail2" | "fitRoom" | "shoeWall" | "pegboard" | "hatTable" | "hatStand" | "cartLane"
   | "rack" | "shelfClothes" | "fittingRoom"
   | "bikeDisplay" | "toolWall" | "tireRack" | "workbench"
   | "shelf" | "crate" | "baskets" | "checkout"

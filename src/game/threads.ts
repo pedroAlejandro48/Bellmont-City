@@ -8,7 +8,7 @@ export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
 /** A straight hanging bar: from (x0, z0) to (x1, z1) at height y; garments hang across it, five of a piece in a row. */
 export type Bar = { x0: number; z0: number; x1: number; z1: number; y: number };
 /** One piece's place: its bar, where along it (the middle of its five), and the way it faces (yaw of its front). */
-export type Slot = { n: number; x: number; z: number; y: number; yaw: number; kind: "hang" | "shelf" | "table" | "peg" };
+export type Slot = { n: number; x: number; z: number; y: number; yaw: number; kind: "hang" | "shelf" | "table" | "peg" | "stand" };
 export type FittingRoom = { i: number; section: "men" | "women"; x: number; z0: number; z1: number; w: number; curtainZ: number; stand: [number, number]; mirrorZ: number };
 export type ThreadsLayout = {
   bars: Bar[]; slots: Slot[]; rooms: FittingRoom[];
@@ -27,6 +27,9 @@ export const COPY_GAP = 0.035, COPIES = 5, PIECE_PITCH = COPY_GAP * (COPIES - 1)
 export const CART = { len: 1.05, wide: 0.75, floor: 0.42, top: 0.86, handleY: 1.0, handleBack: 0.1, wheelbase: 0.8 };
 /** Where the person pushing stands: behind the handle. */
 export const PUSHER_BACK = 0.42;
+
+/** The hat table (a long rectangle) and the mannequin heads' height (the middle of the head, where a hat sits). */
+export const HAT_TABLE = { z: -7.4, w: 4.2, d: 1.0, top: 0.8 }, HAT_STAND_HEAD = 1.52;
 
 const hangs = (p: Piece) => p.slot === "top" || p.slot === "outer" || p.slot === "bottom" || p.slot === "dress";
 
@@ -81,10 +84,20 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
     add("pegboard", px, pz, sg * -Math.PI / 2, 1.3, 0.06, false);
     small.forEach((p, i) => slots.push({ n: p.n, x: px - sg * 0.06, z: pz + 0.5 - (i % 5) * 0.25, y: 1.55 - Math.floor(i / 5) * 0.45, yaw: sg * -Math.PI / 2, kind: "peg" }));
   }
-  // Hats on a round two-tier table in the middle.
-  const hats = CLOTHES.filter((p) => p.section === "hats");
-  add("hatTable", 0, -7.4, 0, 1.5, 1.5, true);
-  hats.forEach((p, i) => { const tier = i < 8 ? 0 : 1, k = tier ? i - 8 : i, cnt = tier ? hats.length - 8 : 8, r = tier ? 0.28 : 0.6, a = (k / cnt) * Math.PI * 2; slots.push({ n: p.n, x: Math.sin(a) * r, z: -7.4 + Math.cos(a) * r, y: tier ? 1.12 : 0.82, yaw: a, kind: "table" }); });
+  // Hats on a long table in the middle, two rows of five well apart (one facing each way, so the E sign picks the
+  // one in front of you), and the two dearest on mannequin heads at its ends.
+  const hats = CLOTHES.filter((p) => p.section === "hats"), best = [...hats].sort((a, b) => b.price - a.price).slice(0, 2);
+  const onTable = hats.filter((p) => !best.includes(p));
+  add("hatTable", 0, HAT_TABLE.z, 0, HAT_TABLE.w, HAT_TABLE.d, true);
+  onTable.forEach((p, i) => {
+    const row = i < 5 ? 0 : 1, k = row ? i - 5 : i, pitch = (HAT_TABLE.w - 0.6) / 4;
+    slots.push({ n: p.n, x: -HAT_TABLE.w / 2 + 0.3 + k * pitch, z: HAT_TABLE.z + (row ? -0.25 : 0.25), y: HAT_TABLE.top + 0.02, yaw: row ? Math.PI : 0, kind: "table" });
+  });
+  best.forEach((p, i) => {
+    const x = (i ? 1 : -1) * (HAT_TABLE.w / 2 + 0.75);
+    add("hatStand", x, HAT_TABLE.z, 0, 0.42, 0.42, true);
+    slots.push({ n: p.n, x, z: HAT_TABLE.z, y: HAT_STAND_HEAD, yaw: 0, kind: "stand" });
+  });
   // The carts: two lanes on the left of the door, the checkout on its right.
   const lanes = [-2.0, -2.9].map((x) => Array.from({ length: 4 }, (_, k) => ({ x, z: -1.5 - k * 0.32 })));
   add("cartLane", -2.45, -2.0, 0, 1.9, 2.2, false);

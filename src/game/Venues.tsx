@@ -16,6 +16,7 @@ import { canvas, groundY, makeBlankWall, tex } from "./textures";
 import { LIFT_DOOR, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
 import { DRINK_SHELF, drinkSection } from "./groceryRun";
 import type { ItemKind } from "./inventory";
+import { HAT_STAND_HEAD, HAT_TABLE } from "./threads";
 
 const FH = BUILDING_ENTRANCE.floorHeight;
 
@@ -392,9 +393,15 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       {Array.from({ length: 10 }, (_, k) => <mesh key={k} position={[-w / 2 + 0.15 + (k % 5) * 0.25, 1.62 - Math.floor(k / 5) * 0.45, 0.06]} rotation-x={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.005, 0.005, 0.12, 6]} /></mesh>)}
     </group>;
     case "hatTable": return <group>
-      <mesh position={[0, 0.4, 0]} material={m.wood}><cylinderGeometry args={[0.75, 0.75, 0.8, 32]} /></mesh>
-      <mesh position={[0, 0.95, 0]} material={m.wood}><cylinderGeometry args={[0.07, 0.07, 0.3, 12]} /></mesh>
-      <mesh position={[0, 1.08, 0]} material={m.wood}><cylinderGeometry args={[0.4, 0.4, 0.04, 28]} /></mesh>
+      <mesh position={[0, HAT_TABLE.top - 0.03, 0]} material={m.wood} castShadow>{box([w, 0.06, d])}</mesh>
+      <mesh position={[0, (HAT_TABLE.top - 0.06) / 2, 0]} material={m.solid("#3a2d22", 0.8)}>{box([w - 0.16, HAT_TABLE.top - 0.06, d - 0.16])}</mesh>
+    </group>;
+    case "hatStand": return <group>
+      {/* A mannequin head on a slim column with a round foot. */}
+      <mesh position={[0, 0.02, 0]} material={m.solid("#2b2b2e", 0.5)}><cylinderGeometry args={[0.2, 0.2, 0.04, 24]} /></mesh>
+      <mesh position={[0, 0.64, 0]} material={m.steel}><cylinderGeometry args={[0.022, 0.022, 1.24, 10]} /></mesh>
+      <mesh position={[0, HAT_STAND_HEAD - 0.19, 0]} material={m.solid("#ece6dc", 0.6)}><cylinderGeometry args={[0.05, 0.065, 0.12, 14]} /></mesh>
+      <mesh position={[0, HAT_STAND_HEAD - 0.02, 0]} scale={[0.92, 1.12, 1]} material={m.solid("#ece6dc", 0.6)} castShadow><sphereGeometry args={[0.13, 20, 14]} /></mesh>
     </group>;
     case "cartLane": return <group>
       {/* The bay the carts stand in: a painted floor and two low guide rails. */}
