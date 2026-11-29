@@ -21,7 +21,7 @@ import { quality } from "./quality";
 import { INTERIOR_REACH } from "./Restaurants";
 import { toLocal, toWorld, worldYaw, type Frame } from "./restaurantRoom";
 import { toast, type GameState, type WorldReach } from "./state";
-import { BAG_PER, CART, COPIES, COPY_GAP, CURTAIN_FREE, FIT_FRONT, PICK, PICK_T, PULL_M, TAKE, cartBox, cartFits, curtainEdge, fitInPose, fitOutPose, handleEnds, pusherAt, slideCart, stackY, steerCart, threadsLayout, type FitPose, type FittingRoom, type Slot } from "./threads";
+import { BAG_PER, CART, COPIES, COPY_GAP, CURTAIN_FREE, FIT_FRONT, PICK, PICK_T, PULL_M, TAKE, cartBox, cartFits, curtainEdge, fitInPose, fitOutPose, handleEnds, nudgeCart, pusherAt, slideCart, stackY, steerCart, threadsLayout, type FitPose, type FittingRoom, type Slot } from "./threads";
 import { bagModel, cartModel, foldsInCart, garmentGeometry, garmentMaterial, hangerGeometry, smallModel } from "./threadsModels";
 import { venueLayout } from "./venueRoom";
 
@@ -131,7 +131,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       if (ask.remove !== undefined && cart) { const n = cart.items[ask.remove]; cart.items.splice(ask.remove, 1); if (n !== undefined && thr.fit) state.life.wearing = state.life.wearing.filter((x) => x !== n || thr.fit!.saved.includes(x)); }
       if (ask.drop) { const n = thr.carry[ask.drop]; thr.carry[ask.drop] = null; if (n !== null && thr.fit) state.life.wearing = state.life.wearing.filter((x) => x !== n || thr.fit!.saved.includes(x)); }
       if (ask.tryOn !== undefined && thr.fit?.phase === "inside") state.life.wearing = wear(state.life.wearing, ask.tryOn);
-      if (ask.leaveFit && thr.fit?.phase === "inside") { thr.fit.phase = "out"; thr.fit.t0 = now; state.uiLock = null; }
+      if (ask.leaveFit && thr.fit?.phase === "inside") { state.life.wearing = [...thr.fit.saved]; thr.fit.phase = "out"; thr.fit.t0 = now; state.uiLock = null; }
       if (ask.pay && cart && !thr.pay && cart.items.length) {
         const total = cart.items.reduce((a, n) => a + (pieceByN(n)?.price ?? 0), 0), day = timeInfo(state.elapsed).day;
         const r = spend(state.life, state.cash, total, day, "Threads");
@@ -262,7 +262,11 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         const pace = keyed ? CART_PACE : CART_PACE * Math.min(1, 0.3 + push * 0.8);
         let want: { yaw: number; speed: number } | null = null;
         if (!state.uiLock && (dir || side)) { const [vx, vz] = cameraRelativeVelocity(state.camYaw, dir, side, 1); want = { yaw: Math.atan2(vx, vz) - f.rot, speed: pace }; }
-        const next = steerCart(cart, want, dt), moved = slideCart(cart, next, (c) => cartClear(c, layout.solids, layout.bounds, state.thrBoxes, f));
+        const ok = (c: { x: number; z: number; yaw: number }) => cartClear(c, layout.solids, layout.bounds, state.thrBoxes, f);
+        const next = steerCart(cart, want, dt);
+        let moved = slideCart(cart, next, ok);
+        // (Barely moving although steered: swing it round and edge it the way asked instead of sitting stuck.)
+        if (want && Math.hypot(moved.x - cart.x, moved.z - cart.z) < 0.3 * want.speed * dt) moved = nudgeCart(moved, want, dt, ok) ?? moved;
         Object.assign(cart, moved);
         const [px, pz] = pusherAt(cart); body = [px, pz, cart.yaw]; walk = cart.v; left = handle(0); right = handle(1);
         // ---- E: a piece within reach, a fitting room, the checkout ----

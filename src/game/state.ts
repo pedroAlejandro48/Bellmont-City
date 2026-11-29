@@ -546,7 +546,8 @@ export function toSave(s: GameState): SaveData {
     pos: s.home ? [s.home.returnTo[0], 0.15, s.home.returnTo[1]] : s.interior ? [s.interior.outside[0], s.pos.y, s.interior.outside[1]] : [s.pos.x, s.pos.y, s.pos.z],
     rotY: s.interior ? s.interior.outsideYaw : s.rotY,
     cash: s.cash,
-    life: s.life,
+    // (In a fitting room the save keeps what you came in wearing, not what you're trying on.)
+    life: s.thr.fit ? { ...s.life, wearing: s.thr.fit.saved } : s.life,
     hunger: Math.round(s.hunger * 100) / 100,
     energy: Math.round(s.energy * 100) / 100,
     thirst: Math.round(s.thirst * 100) / 100,

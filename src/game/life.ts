@@ -90,6 +90,7 @@ export function newLife(day = 1): Life {
 }
 
 /** Reads a saved life defensively (unknown or broken fields fall back to a fresh one's). */
+const ownedClothes = (v: Record<string, unknown>) => Array.isArray(v["wardrobe"]) ? (v["wardrobe"] as unknown[]).filter((n): n is number => typeof n === "number" && n >= 1 && n <= CLOTHES.length).slice(0, 400) : [];
 export function readLife(value: unknown, day = 1): Life {
   const base = newLife(day);
   if (!value || typeof value !== "object") return base;
@@ -115,8 +116,9 @@ export function readLife(value: unknown, day = 1): Life {
     gymDue: typeof v["gymDue"] === "number" && Number.isFinite(v["gymDue"]) ? v["gymDue"] : null,
     // (Outfit colours are gone: everyone is back to their own colour; clothes are worn over it.)
     outfit: null,
-    wardrobe: Array.isArray(v["wardrobe"]) ? (v["wardrobe"] as unknown[]).filter((n): n is number => typeof n === "number" && n >= 1 && n <= CLOTHES.length).slice(0, 400) : [],
-    wearing: Array.isArray(v["wearing"]) ? (v["wearing"] as unknown[]).filter((n): n is number => typeof n === "number" && n >= 1 && n <= CLOTHES.length).slice(0, 12) : [],
+    wardrobe: ownedClothes(v),
+    // (Only what you own: something being tried on in a fitting room when the game closed is never kept.)
+    wearing: Array.isArray(v["wearing"]) ? (v["wearing"] as unknown[]).filter((n): n is number => typeof n === "number" && n >= 1 && n <= CLOTHES.length && ownedClothes(v).includes(n)).slice(0, 12) : [],
     bikePaint: typeof v["bikePaint"] === "string" && /^#[0-9a-f]{6}$/i.test(v["bikePaint"]) ? v["bikePaint"] : null,
     workoutDay: num("workoutDay", 0, 1e9, 0),
     inventory: readInventory(v["inventory"]),

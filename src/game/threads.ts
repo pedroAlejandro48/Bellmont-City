@@ -32,7 +32,7 @@ export const PUSHER_BACK = 0.42;
 export const LINE = { x: -2.45, z0: -1.35, gap: 0.32, n: 4 };
 /** Taking a cart: hands onto the handle (GRAB), then walking backward with it (PULL s) until it's PULL_M clear of
  * the line. */
-export const TAKE = { grab: 0.45, pull: 1.5 }, PULL_M = 1.0;
+export const TAKE = { grab: 0.45, pull: 2.2 }, PULL_M = 1.7;
 /** The tightest circle a pushed cart turns on (its back wheels): wide, like a real cart at walking pace. */
 export const CART_TURN_R = 1.6;
 
@@ -126,9 +126,13 @@ export type CartPose = { x: number; z: number; yaw: number; v: number };
  * fast; the cart turns toward it (no tighter than CART_TURN_R, and only while it rolls) and slows while it does. */
 export function steerCart(c: CartPose, want: { yaw: number; speed: number } | null, dt: number): CartPose {
   const diff = want ? Math.atan2(Math.sin(want.yaw - c.yaw), Math.cos(want.yaw - c.yaw)) : 0;
-  const target = want ? want.speed * Math.max(0.6, Math.cos(diff)) : 0;
+  // Asked to go the way behind it (more than ~110°, or already backing that way): walk backward pulling it, its back
+  // swinging round toward where you want to go.
+  const backing = !!want && (Math.cos(diff) < -0.35 || (c.v < -0.05 && Math.cos(diff) < 0.2));
+  const aim = backing ? Math.atan2(Math.sin(want!.yaw - c.yaw - Math.PI), Math.cos(want!.yaw - c.yaw - Math.PI)) : diff;
+  const target = !want ? 0 : backing ? -0.6 * want.speed : want.speed * Math.max(0.6, Math.cos(diff));
   const v = c.v + (target - c.v) * (1 - Math.exp(-5 * dt));
-  const rate = Math.abs(v) / CART_TURN_R, yaw = c.yaw + Math.max(-rate, Math.min(rate, diff * 3)) * dt;
+  const rate = Math.abs(v) / CART_TURN_R, yaw = c.yaw + Math.max(-rate, Math.min(rate, aim * 3)) * dt;
   return { x: c.x + Math.sin(yaw) * v * dt, z: c.z + Math.cos(yaw) * v * dt, yaw, v };
 }
 /** Moves a cart from `c` to `n` as far as `clear` allows, sliding along whatever it meets instead of stopping: the
@@ -142,6 +146,17 @@ export function slideCart(c: CartPose, n: CartPose, clear: (p: { x: number; z: n
     return { ...t, v: want > 1e-6 ? n.v * Math.max(0.3, moved / want) : n.v };
   }
   return { ...c, v: c.v * 0.3 };
+}
+/** A cart blocked where it's being steered (its nose against something): it's swung round toward the way asked
+ * (on the spot, as a pusher would) and edged that way, whichever of those is clear — so it never just sits stuck. */
+export function nudgeCart(c: CartPose, want: { yaw: number; speed: number }, dt: number, clear: (p: { x: number; z: number; yaw: number }) => boolean): CartPose | null {
+  const diff = Math.atan2(Math.sin(want.yaw - c.yaw), Math.cos(want.yaw - c.yaw));
+  const aim = Math.cos(diff) >= 0 ? diff : Math.atan2(Math.sin(diff - Math.PI), Math.cos(diff - Math.PI));
+  const turn = Math.sign(aim) * Math.min(Math.abs(aim), 1.1 * dt), s = 0.45 * want.speed * dt, wx = Math.sin(want.yaw) * s, wz = Math.cos(want.yaw) * s;
+  const tries = [{ x: c.x + wx, z: c.z + wz, yaw: c.yaw + turn }, { x: c.x + wx, z: c.z, yaw: c.yaw + turn }, { x: c.x, z: c.z + wz, yaw: c.yaw + turn },
+    { x: c.x, z: c.z, yaw: c.yaw + turn }, { x: c.x + wx, z: c.z, yaw: c.yaw }, { x: c.x, z: c.z + wz, yaw: c.yaw }];
+  for (const t of tries) if ((t.x !== c.x || t.z !== c.z || t.yaw !== c.yaw) && clear(t)) return { ...t, v: c.v * 0.5 };
+  return null;
 }
 /** Where the pusher stands for a cart (behind its handle) and where the cart's handle ends are. */
 export function pusherAt(c: { x: number; z: number; yaw: number }): [number, number] {
