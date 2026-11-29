@@ -292,13 +292,29 @@ export type GameState = {
    * once paid, the bags in it), a piece being picked, a fitting room being used, the clerk bagging, the checkout
    * panel, and what the panels ask for. */
   thr: {
-    cart: { x: number; z: number; yaw: number; v: number; items: number[]; bags: number[][] } | null;
-    pick: { n: number; slot: number; hand: "left" | "right"; t0: number; laid?: boolean } | null;
-    fit: { room: number; phase: "in" | "inside" | "out"; t0: number; saved: number[]; from: [number, number, number] } | null;
+    /** `held`: pushed (both hands on the handle); otherwise it stands where it was let go of (Q). */
+    cart: { x: number; z: number; yaw: number; v: number; items: number[]; bags: number[][]; held: boolean } | null;
+    /** Taking a cart off the line: walking to its handle from `from`, the hands on, pulling it back out. */
+    take: { t0: number; from: [number, number, number] } | null;
+    /** Going back to a cart that was let go of: walking to its handle from `from`, the hands on. */
+    regrip: { t0: number; from: [number, number, number] } | null;
+    /** Pieces carried in the hands while the cart stands (taken off the racks on foot, laid in the cart with E). */
+    carry: { left: number | null; right: number | null };
+    /** Picking a piece: into the cart (pushing it) or into the hand (on foot, `foot`), from where you stand. */
+    pick: { n: number; slot: number; hand: "left" | "right"; t0: number; laid?: boolean; foot?: [number, number, number] } | null;
+    /** Laying a carried piece in the standing cart. */
+    lay: { hand: "left" | "right"; t0: number; at: [number, number, number] } | null;
+    /** A fitting room: going in along `path` (the cart first backed off the spot in front of it, `back`), inside
+     * (the body turned `spin` by finger or mouse), coming out. */
+    fit: { room: number; phase: "back" | "in" | "inside" | "out"; t0: number; saved: number[]; path: [number, number][]; back?: { from: [number, number]; to: [number, number]; d: number }; spin: number } | null;
     pay: { t0: number; order: number[] } | null;
     checkout: boolean;
-    ask: { remove?: number; pay?: true; tryOn?: number; leaveFit?: true } | null;
+    ask: { remove?: number; drop?: "left" | "right"; pay?: true; tryOn?: number; leaveFit?: true } | null;
+    /** Q pressed while pushing (taken before anything else's Q): let go of the cart. */
+    letGo: boolean;
   };
+  /** Solid boxes in a venue room besides its fixtures (world): Threads' parked carts and a cart let go of. */
+  thrBoxes: SolidBox[];
   /** Threads' shopping bags carried out of the store (the pieces in each; at most two: one a hand). */
   thrBags: number[][];
   /** Other players in the room at Threads: their cart (world) and its pieces, and the fitting room they're in. */
@@ -446,7 +462,7 @@ export function createState(save: SaveData): GameState {
     inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftBridge: null, aptHere: null,
     uiLock: null, fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
     keys: new Set(),
-    jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, pick: null, fit: null, pay: null, checkout: false, ask: null }, thrBags: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
+    jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, take: null, regrip: null, carry: { left: null, right: null }, pick: null, lay: null, fit: null, pay: null, checkout: false, ask: null, letGo: false }, thrBags: [], thrBoxes: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
     simulationTime: 0,
     accident: save.accident ? { phase: save.accident.phase, startedAt: -(KNOCKDOWN_SECONDS - save.accident.remaining), riseStartedAt: save.accident.phase === "rising" ? -(GET_UP_SECONDS - save.accident.remaining) : null, vehicleId: null, direction: save.accident.direction, launchSpeed: 0, seed: save.accident.seed } : null,
     incidents: [],

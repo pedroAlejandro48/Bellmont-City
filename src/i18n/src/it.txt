@@ -1185,3 +1185,4 @@
 1237|Capi nuovi nell'armadio: {0}
 1238|+60 forma fisica · +20 XP.
 1239|prendere un carrello
+1240|prendere il carrello

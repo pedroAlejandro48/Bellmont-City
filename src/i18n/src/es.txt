@@ -1238,3 +1238,4 @@
 1237|Prendas nuevas en tu armario: {0}
 1238|+60 forma física · +20 XP.
 1239|coger un carrito
+1240|coger el carrito

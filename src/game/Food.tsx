@@ -538,7 +538,7 @@ function poseBody(rig: BodyRig, phase: number, moving: number, time: number, lea
   rig.armR.current?.rotation.set(-s * 0.4 * moving, 0, -0.12);
   rig.foreL.current?.rotation.set(-0.15, 0, 0);
   rig.foreR.current?.rotation.set(-0.15, 0, 0);
-  const breathe = Math.sin(time * 2) * 0.012 * (1 - moving);
+  const breathe = 0;
   if (rig.hips.current) rig.hips.current.position.y = 0.95 - Math.abs(c) * 0.035 * moving + breathe;
   rig.torso.current?.rotation.set(0.05 * moving + lean, 0, 0);
   rig.head.current?.rotation.set(-lean * 0.6, 0, 0);

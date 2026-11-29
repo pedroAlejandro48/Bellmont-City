@@ -14,8 +14,9 @@ export type ThreadsLayout = {
   bars: Bar[]; slots: Slot[]; rooms: FittingRoom[];
   /** Fixtures (for venueRoom): type, x, z, rotation, width, depth, solid. */
   fixtures: { type: string; x: number; z: number; rot: number; w: number; d: number; solid: boolean; tag?: string }[];
-  /** The cart lanes: each lane's carts from the front (the one you take) back. Carts face into the room (−z). */
-  lanes: { x: number; z: number }[][];
+  /** The cart line by the door: the carts nested one into the next, facing the front wall (+z) with their handles
+   * toward the room; the last (the room end) is the one taken. */
+  line: { x: number; z: number }[];
   /** The checkout: the counter, where a customer stands with their cart (facing it), the clerk, where the bags go. */
   counter: { x: number; z: number; w: number; d: number };
   service: { x: number; z: number; yaw: number }; staff: { x: number; z: number; yaw: number };
@@ -27,9 +28,16 @@ export const COPY_GAP = 0.035, COPIES = 5, PIECE_PITCH = COPY_GAP * (COPIES - 1)
 export const CART = { len: 1.05, wide: 0.75, floor: 0.42, top: 0.86, handleY: 1.0, handleBack: 0.1, wheelbase: 0.8 };
 /** Where the person pushing stands: behind the handle. */
 export const PUSHER_BACK = 0.42;
+/** The cart line: one row of nested carts left of the door. */
+export const LINE = { x: -2.45, z0: -1.35, gap: 0.32, n: 4 };
+/** Taking a cart: hands onto the handle (GRAB), then walking backward with it (PULL s) until it's PULL_M clear of
+ * the line. */
+export const TAKE = { grab: 0.45, pull: 1.5 }, PULL_M = 1.0;
+/** The tightest circle a pushed cart turns on (its back wheels): wide, like a real cart at walking pace. */
+export const CART_TURN_R = 1.6;
 
 /** The hat table (a long rectangle) and the mannequin heads' height (the middle of the head, where a hat sits). */
-export const HAT_TABLE = { z: -7.4, w: 4.2, d: 1.0, top: 0.8 }, HAT_STAND_HEAD = 1.52;
+export const HAT_TABLE = { z: -7.4, w: 5.2, d: 1.0, top: 0.8 }, HAT_STAND_HEAD = 0.8 + 0.33;
 
 const hangs = (p: Piece) => p.slot === "top" || p.slot === "outer" || p.slot === "bottom" || p.slot === "dress";
 
@@ -90,21 +98,22 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
   const onTable = hats.filter((p) => !best.includes(p));
   add("hatTable", 0, HAT_TABLE.z, 0, HAT_TABLE.w, HAT_TABLE.d, true);
   onTable.forEach((p, i) => {
-    const row = i < 5 ? 0 : 1, k = row ? i - 5 : i, pitch = (HAT_TABLE.w - 0.6) / 4;
-    slots.push({ n: p.n, x: -HAT_TABLE.w / 2 + 0.3 + k * pitch, z: HAT_TABLE.z + (row ? -0.25 : 0.25), y: HAT_TABLE.top + 0.02, yaw: row ? Math.PI : 0, kind: "table" });
+    const row = i < 5 ? 0 : 1, k = row ? i - 5 : i, pitch = (HAT_TABLE.w - 1.5) / 4;
+    slots.push({ n: p.n, x: -HAT_TABLE.w / 2 + 0.75 + k * pitch, z: HAT_TABLE.z + (row ? -0.25 : 0.25), y: HAT_TABLE.top + 0.02, yaw: row ? Math.PI : 0, kind: "table" });
   });
+  // (The heads stand on the table itself, at its two ends: only a neck and a head.)
   best.forEach((p, i) => {
-    const x = (i ? 1 : -1) * (HAT_TABLE.w / 2 + 0.75);
-    add("hatStand", x, HAT_TABLE.z, 0, 0.42, 0.42, true);
+    const x = (i ? 1 : -1) * (HAT_TABLE.w / 2 - 0.3);
+    add("hatStand", x, HAT_TABLE.z, 0, 0.3, 0.3, false);
     slots.push({ n: p.n, x, z: HAT_TABLE.z, y: HAT_STAND_HEAD, yaw: 0, kind: "stand" });
   });
   // The carts: two lanes on the left of the door, the checkout on its right.
-  const lanes = [-2.0, -2.9].map((x) => Array.from({ length: 4 }, (_, k) => ({ x, z: -1.5 - k * 0.32 })));
-  add("cartLane", -2.45, -2.0, 0, 1.9, 2.2, false);
+  const line = Array.from({ length: LINE.n }, (_, k) => ({ x: LINE.x, z: LINE.z0 - k * LINE.gap }));
+  add("cartLane", LINE.x, LINE.z0 - (LINE.n - 1) * LINE.gap / 2, 0, 1.0, (LINE.n - 1) * LINE.gap + CART.len + 0.3, false);
   const counter = { x: 3.3, z: -3.2, w: 0.75, d: 2.4 };
   add("checkout", counter.x, counter.z, 0, counter.w, counter.d, true);
   return {
-    bars, slots, rooms, fixtures, lanes, counter,
+    bars, slots, rooms, fixtures, line, counter,
     service: { x: counter.x - counter.w / 2 - 0.95, z: counter.z + 0.2, yaw: 0 },
     staff: { x: counter.x + counter.w / 2 + 0.45, z: counter.z, yaw: -Math.PI / 2 },
     bagSpot: [counter.x, 0.92, counter.z - 0.8],
@@ -113,13 +122,26 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
 
 // ---------- the cart ----------
 export type CartPose = { x: number; z: number; yaw: number; v: number };
-/** Pushed like a bike at walking pace: the throttle sets the speed (forward or back), the steering only turns it
- * while it rolls (more the faster it goes), about its back wheels. */
-export function stepCart(c: CartPose, throttle: number, steer: number, dt: number, top = 1.35): CartPose {
-  const want = Math.max(-0.6, Math.min(1, throttle)) * top;
-  const v = c.v + (want - c.v) * (1 - Math.exp(-6 * dt));
-  const yaw = c.yaw - (v * Math.max(-1, Math.min(1, steer)) * 1.15 / CART.wheelbase) * dt;
+/** Pushed at walking pace and steered like a walking character: `want` is the way to go (yaw, room frame) and how
+ * fast; the cart turns toward it (no tighter than CART_TURN_R, and only while it rolls) and slows while it does. */
+export function steerCart(c: CartPose, want: { yaw: number; speed: number } | null, dt: number): CartPose {
+  const diff = want ? Math.atan2(Math.sin(want.yaw - c.yaw), Math.cos(want.yaw - c.yaw)) : 0;
+  const target = want ? want.speed * Math.max(0.6, Math.cos(diff)) : 0;
+  const v = c.v + (target - c.v) * (1 - Math.exp(-5 * dt));
+  const rate = Math.abs(v) / CART_TURN_R, yaw = c.yaw + Math.max(-rate, Math.min(rate, diff * 3)) * dt;
   return { x: c.x + Math.sin(yaw) * v * dt, z: c.z + Math.cos(yaw) * v * dt, yaw, v };
+}
+/** Moves a cart from `c` to `n` as far as `clear` allows, sliding along whatever it meets instead of stopping: the
+ * whole move, else only across x, else only along z, else only the turn. A cart already stuck in something may move
+ * any way (so it can always get out). */
+export function slideCart(c: CartPose, n: CartPose, clear: (p: { x: number; z: number; yaw: number }) => boolean): CartPose {
+  if (!clear(c)) return n;
+  for (const t of [n, { ...n, z: c.z }, { ...n, x: c.x }, { ...c, yaw: n.yaw }]) if (clear(t)) {
+    // (Sliding loses only the speed that went into what it met.)
+    const moved = Math.hypot(t.x - c.x, t.z - c.z), want = Math.hypot(n.x - c.x, n.z - c.z);
+    return { ...t, v: want > 1e-6 ? n.v * Math.max(0.3, moved / want) : n.v };
+  }
+  return { ...c, v: c.v * 0.3 };
 }
 /** Where the pusher stands for a cart (behind its handle) and where the cart's handle ends are. */
 export function pusherAt(c: { x: number; z: number; yaw: number }): [number, number] {
@@ -143,7 +165,69 @@ export const stackY = (k: number) => CART.floor + 0.02 + k * 0.035;
  * down on the pile (LAY), and goes back to the handle (BACK). */
 export const PICK = { reach: 0.55, carry: 0.6, lay: 0.4, back: 0.35 };
 export const PICK_T = PICK.reach + PICK.carry + PICK.lay + PICK.back;
-/** Into a fitting room: the curtain opens, the walk in, it shuts. Out the same way. */
-export const FIT = { open: 0.6, walk: 2.6, close: 0.5 };
+/** Into a fitting room: walk up to the front of it (APPROACH m/s), turn to the curtain (TURN), the right hand draws
+ * it back (OPEN), walk in turning round (WALK) while the left hand draws it shut (CLOSE, from CLOSE_AT of the walk),
+ * turn round again to the mirror (FACE). Out: turn to the curtain, the left hand opens it, walk out turning round, the
+ * right hand draws it half shut behind. */
+export const FIT = { approach: 1.15, turn: 0.4, open: 0.9, walk: 1.5, closeAt: 0.55, close: 0.9, face: 0.7 };
+/** Where you stand in front of a fitting room (its curtain FIT_FRONT m ahead), and how far a free one's curtain is
+ * drawn back (half). */
+export const FIT_FRONT = 0.5, CURTAIN_FREE = 0.5;
+/** The curtain's free edge (the +x side), drawn back k (0 shut … 1 open), in the room frame. */
+export const curtainEdge = (r: { x: number }, k: number) => r.x - 0.66 + 1.32 * (1 - 0.82 * k);
+export type FitPose = { x: number; z: number; yaw: number; walk: number; curtain: number; hand: "left" | "right" | null; reach: number; done: boolean };
+
+const sm = (k: number) => { const u = Math.max(0, Math.min(1, k)); return u * u * (3 - 2 * u); };
+/** A hand on the curtain's edge over a span u (0..1): it reaches it, draws it (k 0..1), lets go. */
+function draw(u: number): { k: number; reach: number } {
+  return { k: sm((u - 0.3) / 0.55), reach: u < 0.3 ? sm(u / 0.3) : u > 0.85 ? 1 - sm((u - 0.85) / 0.15) : 1 };
+}
+function along(pts: [number, number][], k: number): [number, number, number] {
+  const lens = pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i]![0], q[1] - pts[i]![1])), total = lens.reduce((a, b) => a + b, 0);
+  let d = Math.max(0, Math.min(1, k)) * total;
+  for (let i = 0; i < lens.length; i++) {
+    const a = pts[i]!, b = pts[i + 1]!, L = lens[i]!;
+    if (d <= L || i === lens.length - 1) { const u = L ? Math.min(1, d / L) : 1; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, Math.atan2(b[0] - a[0], b[1] - a[1])]; }
+    d -= L;
+  }
+  return [pts[0]![0], pts[0]![1], 0];
+}
+const pathLen = (pts: [number, number][]) => pts.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - pts[i]![0], q[1] - pts[i]![1]), 0);
+const turnTo = (from: number, to: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** Going into fitting room `r` along `path` (from where you were to the spot in front of it), t s in. */
+export function fitInPose(r: FittingRoom, path: [number, number][], t: number): FitPose {
+  const F: [number, number] = [r.x, r.curtainZ + FIT_FRONT], S = r.stand, L = pathLen(path), A = L > 0.05 ? Math.max(0.25, L / FIT.approach) : 0;
+  const base = { curtain: CURTAIN_FREE, hand: null, reach: 0, done: false } as const;
+  if (t < A) { const [x, z, h] = along(path, t / A); return { ...base, x, z, yaw: h, walk: FIT.approach }; }
+  const h0 = L > 0.05 ? along(path, 1)[2] : Math.PI, face = turnTo(h0, Math.PI);
+  let u = t - A;
+  if (u < FIT.turn) return { ...base, x: F[0], z: F[1], yaw: h0 + (face - h0) * sm(u / FIT.turn), walk: 0 };
+  u -= FIT.turn;
+  if (u < FIT.open) { const d = draw(u / FIT.open); return { ...base, x: F[0], z: F[1], yaw: face, walk: 0, curtain: CURTAIN_FREE + (1 - CURTAIN_FREE) * d.k, hand: "right", reach: d.reach }; }
+  u -= FIT.open;
+  // Walking in, turning round on the way (the last steps backward), the curtain drawn shut behind.
+  const k = sm(u / FIT.walk), yaw = face + Math.PI * k, x = F[0] + (S[0] - F[0]) * k, z = F[1] + (S[1] - F[1]) * k;
+  const moving = u < FIT.walk ? 1.1 * Math.cos(yaw - Math.PI) : 0;
+  const cu = (u - FIT.walk * FIT.closeAt) / FIT.close;
+  const closing = cu > 0 && cu < 1 ? draw(cu) : null, curtain = cu <= 0 ? 1 : cu >= 1 ? 0 : 1 - closing!.k;
+  const end = FIT.walk * FIT.closeAt + FIT.close;
+  if (u < Math.max(FIT.walk, end)) return { x, z, yaw, walk: moving, curtain, hand: closing ? "left" : null, reach: closing?.reach ?? 0, done: false };
+  const f = (u - Math.max(FIT.walk, end)) / FIT.face;
+  return { x: S[0], z: S[1], yaw: face + Math.PI + Math.PI * sm(f), walk: 0, curtain: 0, hand: null, reach: 0, done: f >= 1 };
+}
+/** Coming out of fitting room `r` (facing `yaw0`, the mirror's way give or take how you've turned), t s in. */
+export function fitOutPose(r: FittingRoom, yaw0: number, t: number): FitPose {
+  const F: [number, number] = [r.x, r.curtainZ + FIT_FRONT], S = r.stand, toCurtain = turnTo(yaw0, 0);
+  if (t < FIT.face) return { x: S[0], z: S[1], yaw: yaw0 + (toCurtain - yaw0) * sm(t / FIT.face), walk: 0, curtain: 0, hand: null, reach: 0, done: false };
+  let u = t - FIT.face;
+  if (u < FIT.open) { const d = draw(u / FIT.open); return { x: S[0], z: S[1], yaw: toCurtain, walk: 0, curtain: d.k, hand: "left", reach: d.reach, done: false }; }
+  u -= FIT.open;
+  const k = sm(u / FIT.walk), yaw = toCurtain - Math.PI * k, x = S[0] + (F[0] - S[0]) * k, z = S[1] + (F[1] - S[1]) * k;
+  const cu = (u - FIT.walk * FIT.closeAt) / FIT.close, closing = cu > 0 && cu < 1 ? draw(cu) : null;
+  const curtain = cu <= 0 ? 1 : cu >= 1 ? CURTAIN_FREE : 1 - (1 - CURTAIN_FREE) * closing!.k;
+  const end = Math.max(FIT.walk, FIT.walk * FIT.closeAt + FIT.close);
+  return { x, z, yaw, walk: u < FIT.walk ? 1.1 * Math.cos(yaw) : 0, curtain, hand: closing ? "right" : null, reach: closing?.reach ?? 0, done: u >= end };
+}
 /** The clerk's bagging: per piece, from the cart (last in, first out) into the bag. */
 export const BAG_PER = 1.3;

@@ -396,12 +396,11 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       <mesh position={[0, HAT_TABLE.top - 0.03, 0]} material={m.wood} castShadow>{box([w, 0.06, d])}</mesh>
       <mesh position={[0, (HAT_TABLE.top - 0.06) / 2, 0]} material={m.solid("#3a2d22", 0.8)}>{box([w - 0.16, HAT_TABLE.top - 0.06, d - 0.16])}</mesh>
     </group>;
-    case "hatStand": return <group>
-      {/* A mannequin head on a slim column with a round foot. */}
-      <mesh position={[0, 0.02, 0]} material={m.solid("#2b2b2e", 0.5)}><cylinderGeometry args={[0.2, 0.2, 0.04, 24]} /></mesh>
-      <mesh position={[0, 0.64, 0]} material={m.steel}><cylinderGeometry args={[0.022, 0.022, 1.24, 10]} /></mesh>
-      <mesh position={[0, HAT_STAND_HEAD - 0.19, 0]} material={m.solid("#ece6dc", 0.6)}><cylinderGeometry args={[0.05, 0.065, 0.12, 14]} /></mesh>
-      <mesh position={[0, HAT_STAND_HEAD - 0.02, 0]} scale={[0.92, 1.12, 1]} material={m.solid("#ece6dc", 0.6)} castShadow><sphereGeometry args={[0.13, 20, 14]} /></mesh>
+    case "hatStand": return <group position={[0, HAT_TABLE.top, 0]}>
+      {/* A mannequin head standing on the table: a round foot, the neck and the head. */}
+      <mesh position={[0, 0.012, 0]} material={m.solid("#2b2b2e", 0.5)}><cylinderGeometry args={[0.09, 0.1, 0.024, 20]} /></mesh>
+      <mesh position={[0, 0.11, 0]} material={m.solid("#ece6dc", 0.6)}><cylinderGeometry args={[0.048, 0.062, 0.18, 16]} /></mesh>
+      <mesh position={[0, HAT_STAND_HEAD - HAT_TABLE.top - 0.02, 0]} scale={[0.92, 1.12, 1]} material={m.solid("#ece6dc", 0.6)} castShadow><sphereGeometry args={[0.13, 20, 14]} /></mesh>
     </group>;
     case "cartLane": return <group>
       {/* The bay the carts stand in: a painted floor and two low guide rails. */}

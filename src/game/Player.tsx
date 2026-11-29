@@ -365,6 +365,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         const dx = p.x - w.x, dz = p.z - w.z, d = Math.hypot(dx, dz), min = RADIUS + w.r;
         if (d < min && d > 1e-5) { p.x = w.x + dx / d * min; p.z = w.z + dz / d * min; }
       }
+      // Threads' parked carts (the line by the door, a cart let go of).
+      for (const b of state.thrBoxes) { const [bx, bz] = circleBoxPush(p.x, p.z, RADIUS, b); p.x += bx; p.z += bz; }
     } else if (!incapacitated && !usingBike && !sitting && !script) {
       // Vehicles are solid: walking never pushes them, and a slow one rolling into the player shoves them along
       // (fast ones knock the player down in Traffic instead).
@@ -476,7 +478,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     let shR = -sin * (0.4 + run * 0.6) * mv;
     let elbow = -0.15 - run * 1.35 - (1 - mv) * 0.05;
     let lean = run * 0.32 * mv + mv * 0.05;
-    const breathe = Math.sin(performance.now() * 0.002) * 0.015 * (1 - mv);
+    // (No idle bob: standing still, the body stays put — the feet never leave the floor.)
+    const breathe = 0;
     let bob = -Math.abs(cos) * (0.035 + run * 0.06) * mv + breathe;
 
     // jump pose
@@ -697,9 +700,9 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       // Full packs ride at the waist; an empty one (or a number sign) just hangs from a relaxed arm.
       const heavy = (h: typeof state.hands.left) => !!h && h.kind !== "sign" && (h.items?.length ?? 1) > 0;
       const kh = state.life.kitchen.hands;
-      if (heavy(state.hands.left) || grab?.hand === "left" || state.groceryBag || kh.left || state.storeHands.left || state.heldTrashL) { armL.current?.rotation.set(shL, 0, 0.2); foreL.current?.rotation.set(carryElbow(shL), 0, 0); }
+      if (heavy(state.hands.left) || grab?.hand === "left" || state.groceryBag || kh.left || state.storeHands.left || state.heldTrashL || state.thr.carry.left !== null || !!state.thrBags[1]) { armL.current?.rotation.set(shL, 0, 0.2); foreL.current?.rotation.set(carryElbow(shL), 0, 0); }
       // A thing from the inventory (or an emptied bottle) is carried the same way in the right hand.
-      if (heavy(state.hands.right) || grab?.hand === "right" || state.heldSlot !== null || state.heldTrash || state.groceryBasket || kh.right || state.storeHands.right) { armR.current?.rotation.set(shR, 0, -0.2); foreR.current?.rotation.set(carryElbow(shR), 0, 0); }
+      if (heavy(state.hands.right) || grab?.hand === "right" || state.heldSlot !== null || state.heldTrash || state.groceryBasket || kh.right || state.storeHands.right || state.thr.carry.right !== null || !!state.thrBags[0]) { armR.current?.rotation.set(shR, 0, -0.2); foreR.current?.rotation.set(carryElbow(shR), 0, 0); }
       // The phone out: held up in front of the chest, the screen toward the face.
       if (state.phone.open && !state.hands.right && root.current) {
         root.current.updateMatrixWorld(true);
@@ -735,8 +738,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         reachArm(armR.current, foreR.current, root.current.localToWorld(new THREE.Vector3(-0.02, 1.05, 0.32)), POLES.low(-1), k);
         reachArm(armL.current, foreL.current, root.current.localToWorld(new THREE.Vector3(0.02, 1.05, 0.32)), POLES.low(1), k);
       }
-      const carryL = heavy(state.hands.left) || grab?.hand === "left" || !!state.groceryBag || !!kh.left || !!state.storeHands.left || !!state.heldTrashL || (invLow && (inv?.item === "groceryBag" || !!inv?.left));
-      const carryR = heavy(state.hands.right) || grab?.hand === "right" || state.heldSlot !== null || !!state.heldTrash || !!state.groceryBasket || !!kh.right || !!state.storeHands.right || state.phone.open || (invLow && inv?.item !== "groceryBag" && !inv?.left);
+      const carryL = heavy(state.hands.left) || grab?.hand === "left" || !!state.groceryBag || !!kh.left || !!state.storeHands.left || !!state.heldTrashL || state.thr.carry.left !== null || !!state.thrBags[1] || (invLow && (inv?.item === "groceryBag" || !!inv?.left));
+      const carryR = heavy(state.hands.right) || grab?.hand === "right" || state.heldSlot !== null || !!state.heldTrash || !!state.groceryBasket || !!kh.right || !!state.storeHands.right || state.thr.carry.right !== null || !!state.thrBags[0] || state.phone.open || (invLow && inv?.item !== "groceryBag" && !inv?.left);
       if (tk > 0.01 && !dropping && root.current) tiredArms(carryL, carryR, tk, dt);
       else s.plant = null;
     } else s.plant = null;

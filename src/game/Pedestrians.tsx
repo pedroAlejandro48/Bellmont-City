@@ -594,7 +594,7 @@ const NpcView = memo(function NpcView({ npc, state }: { npc: Npc; state: GameSta
     rig.armR.current?.rotation.set(-s * 0.4 * mv, 0, -0.12);
     rig.foreL.current?.rotation.set(-0.15, 0, 0);
     rig.foreR.current?.rotation.set(-0.15, 0, 0);
-    const breathe = Math.sin(state.simulationTime * 2 + npc.body.id) * 0.012 * (1 - mv);
+    const breathe = 0;
     if (rig.hips.current) rig.hips.current.position.y = 0.95 - Math.abs(c) * 0.035 * mv + breathe;
     rig.torso.current?.rotation.set(0.05 * mv, 0, 0);
     if (npc.seated > 0) {

@@ -1185,3 +1185,4 @@
 1237|Nouveaux articles dans votre placard : {0}
 1238|+60 forme · +20 XP.
 1239|prendre un chariot
+1240|prendre le chariot

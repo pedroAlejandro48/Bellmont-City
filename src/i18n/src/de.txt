@@ -1185,3 +1185,4 @@
 1237|Neue Teile in deinem Schrank: {0}
 1238|+60 Fitness · +20 XP.
 1239|du einen Wagen nimmst
+1240|du den Wagen nimmst

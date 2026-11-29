@@ -364,6 +364,33 @@ function shoeParts(p: Piece): THREE.Object3D[] {
   }
   return out;
 }
+/** A cowboy hat's brim: an oval ring (wider across than front to back) that stays level at the front and back and
+ * curls up on both sides in a smooth curve, rising faster toward its edge; a few millimetres thick, its rim closed. */
+function cowboyBrim(): THREE.BufferGeometry {
+  const A = 64, R = 12, r0 = 0.15, t = 0.007, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  const at = (a: number, k: number, top: boolean): [number, number, number] => {
+    const side = Math.pow(Math.abs(Math.sin(a)), 1.6), rOut = 0.31 - 0.05 * (1 - side), rho = r0 + (rOut - r0) * k;
+    const lift = 0.105 * side * Math.pow(k, 1.7) - 0.012 * (1 - side) * k * k;
+    // (Tilted with the curl: the thickness stays square to the surface.)
+    const slope = 0.105 * side * 1.7 * Math.pow(k, 0.7) / Math.max(0.01, rOut - r0), n = 1 / Math.hypot(1, slope);
+    const off = top ? t / 2 : -t / 2, out = -slope * n * off;
+    return [Math.sin(a) * (rho + out), lift + n * off, Math.cos(a) * (rho + out) * 0.92];
+  };
+  const grid = (top: boolean) => { const base = pos.length / 3; for (let i = 0; i <= A; i++) for (let j = 0; j <= R; j++) { pos.push(...at((i / A) * Math.PI * 2, j / R, top)); uv.push(i / A * 4, j / R); } return base; };
+  const T0 = grid(true), B0 = grid(false), row = R + 1;
+  for (let i = 0; i < A; i++) for (let j = 0; j < R; j++) {
+    const a = i * row + j, b = (i + 1) * row + j;
+    idx.push(T0 + a, T0 + a + 1, T0 + b, T0 + b, T0 + a + 1, T0 + b + 1);
+    idx.push(B0 + a, B0 + b, B0 + a + 1, B0 + b, B0 + b + 1, B0 + a + 1);
+  }
+  // The rim (outer edge) and the inside edge, closing the two faces.
+  for (let i = 0; i < A; i++) for (const j of [0, R]) {
+    const a = i * row + j, b = (i + 1) * row + j, flip = j === 0;
+    if (flip) idx.push(T0 + a, B0 + a, T0 + b, T0 + b, B0 + a, B0 + b); else idx.push(T0 + a, T0 + b, B0 + a, T0 + b, B0 + b, B0 + a);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
 function hat(p: Piece): THREE.Object3D[] {
   const m = clothMat(p, [2, 1]), m2 = p.color2 ? solid(p.color2, 0.7) : solid(shade(p.color, -0.2), 0.7);
   switch (p.shape.style) {
@@ -372,12 +399,13 @@ function hat(p: Piece): THREE.Object3D[] {
         .concat(p.shape.style === "trucker" ? [mesh(sphere(0.152, true), solid(p.color2 ?? "#2d6fb5", 0.8), [0, 0.031, -0.004], [0, Math.PI, 0], [1, 0.74, 0.5])] : []);
     case "beanie": return [mesh(sphere(0.155, true), m, [0, 0.02, 0], [0, 0, 0], [1, 1.05, 1]), mesh(tube(0.158, 0.158, 0.06), m, [0, 0.035, 0])];
     case "bucket": return [mesh(G("bucketTop", () => new THREE.CylinderGeometry(0.12, 0.155, 0.12, 20)), m, [0, 0.08, 0]), mesh(G("bucketBrim", () => new THREE.CylinderGeometry(0.16, 0.23, 0.05, 24, 1, true)), m, [0, 0.0, 0])];
-    case "fedora": case "cowboy": {
-      const brim = p.shape.style === "cowboy" ? 0.3 : 0.25;
-      return [mesh(G("fedoraTop", () => new THREE.CylinderGeometry(0.12, 0.15, 0.15, 20)), m, [0, 0.11, 0]), mesh(tube(0.152, 0.152, 0.03), m2, [0, 0.05, 0]),
-        mesh(G(`brim${brim}`, () => new THREE.CylinderGeometry(brim, brim, 0.012, 28)), m, [0, 0.035, 0], [0, 0, 0], p.shape.style === "cowboy" ? [1, 1, 0.85] : [1, 1, 1])]
-        .concat(p.shape.style === "cowboy" ? [mesh(ring(brim - 0.02, 0.02, Math.PI), m, [0, 0.06, 0], [Math.PI / 2, 0, Math.PI / 2])] : []);
-    }
+    case "fedora": return [mesh(G("fedoraTop", () => new THREE.CylinderGeometry(0.12, 0.15, 0.15, 20)), m, [0, 0.11, 0]), mesh(tube(0.152, 0.152, 0.03), m2, [0, 0.05, 0]),
+      mesh(G("brim0.25", () => new THREE.CylinderGeometry(0.25, 0.25, 0.012, 28)), m, [0, 0.035, 0])];
+    case "cowboy": return [mesh(G("cowboyTop", () => new THREE.CylinderGeometry(0.115, 0.152, 0.16, 24)), m, [0, 0.115, 0], [0, 0, 0], [1, 1, 1.12]),
+      // (A crease along the top of the crown.)
+      mesh(G("cowboyDent", () => new THREE.CylinderGeometry(0.02, 0.02, 0.17, 10)), m2, [0, 0.196, 0], [Math.PI / 2, 0, 0], [1, 1, 0.9]),
+      mesh(tube(0.153, 0.153, 0.03), m2, [0, 0.05, 0], [0, 0, 0], [1, 1, 1.12]),
+      mesh(G("cowboyBrim", cowboyBrim), m, [0, 0.03, 0])];
     case "sun": return [mesh(sphere(0.15, true), m, [0, 0.03, 0], [0, 0, 0], [1, 0.8, 1]), mesh(tube(0.152, 0.152, 0.03), m2, [0, 0.06, 0]), mesh(G("sunBrim", () => new THREE.CylinderGeometry(0.36, 0.36, 0.01, 32)), m, [0, 0.03, 0], [0.08, 0, 0])];
     case "beret": return [mesh(sphere(0.17), m, [0.02, 0.09, -0.01], [0, 0, 0.18], [1, 0.38, 1])];
     case "visor": return [mesh(tube(0.152, 0.152, 0.05), m, [0, 0.05, 0]), mesh(G("visorBrim", () => new THREE.CylinderGeometry(0.11, 0.11, 0.012, 20, 1, false, -Math.PI / 2, Math.PI)), m2, [0, 0.03, 0.13], [0.12, 0, 0])];

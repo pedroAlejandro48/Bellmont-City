@@ -25,23 +25,29 @@ export function ThreadsPanels({ state }: { state: GameState }) {
   // Fresh Market: the basket's things, or what the hands hold unpaid.
   const basket = state.groceryBasket as string[] | null, handsUnpaid = (["right", "left"] as const).filter((sd) => state.storeHands[sd] && !state.storeHands[sd]!.paid);
   const groceries: string[] = basket ? basket : handsUnpaid.map((sd) => state.storeHands[sd]!.kind);
+  const carried = (["right", "left"] as const).flatMap((side) => thr.carry[side] !== null ? [{ side, n: thr.carry[side]! }] : []);
   return <>
-    {cart && !fitting && (cart.items.length > 0 || cart.bags.length > 0) && <aside className="shop-list" aria-label="Your cart">
-      <header><b>Cart</b><small>{roomTaken(cart.items)}/{CART_ITEMS}</small></header>
-      <ul>{cart.items.map((n, i) => <li key={`${n}-${i}`}><Pic n={n} /><span className="shop-list-name">{pieceByN(n)?.name}<small>{money(pieceByN(n)?.price ?? 0)}</small></span>
+    {(cart || carried.length > 0) && !fitting && ((cart?.items.length ?? 0) > 0 || (cart?.bags.length ?? 0) > 0 || carried.length > 0) && <aside className="shop-list" aria-label="Your cart">
+      <header><b>Cart</b><small>{roomTaken(cart?.items ?? [])}/{CART_ITEMS}</small></header>
+      <ul>{(cart?.items ?? []).map((n, i) => <li key={`${n}-${i}`}><Pic n={n} /><span className="shop-list-name">{pieceByN(n)?.name}<small>{money(pieceByN(n)?.price ?? 0)}</small></span>
         {!thr.pay && <button type="button" aria-label="Put back" onClick={() => ask({ remove: i })}><X size={14} /></button>}</li>)}</ul>
-      {cart.items.length > 0 && <footer><span>Total</span><b>{money(total)}</b></footer>}
+      {cart && cart.items.length > 0 && <footer><span>Total</span><b>{money(total)}</b></footer>}
+      {carried.length > 0 && <><header><b>In your hands</b></header>
+        <ul>{carried.map(({ side, n }) => <li key={side}><Pic n={n} /><span className="shop-list-name">{pieceByN(n)?.name}<small>{money(pieceByN(n)?.price ?? 0)}</small></span>
+          <button type="button" aria-label="Put back" onClick={() => ask({ drop: side })}><X size={14} /></button></li>)}</ul></>}
       {thr.pay && <p className="shop-list-note">Bagging…</p>}
-      {cart.bags.length > 0 && <p className="shop-list-note">{cart.bags.length === 1 ? "1 bag in your cart" : `${cart.bags.length} bags in your cart`}</p>}
+      {cart && cart.bags.length > 0 && <p className="shop-list-note">{cart.bags.length === 1 ? "1 bag in your cart" : `${cart.bags.length} bags in your cart`}</p>}
     </aside>}
-    {fitting && cart && <aside className="fit-panel" aria-label="Fitting room">
+    {fitting && <aside className="fit-panel" aria-label="Fitting room">
       <header><b>Fitting room</b></header>
-      <p className="shop-list-note">Tap a piece to put it on or take it off.</p>
-      <ul>{cart.items.map((n, i) => <li key={`${n}-${i}`} className={state.life.wearing.includes(n) ? "on" : ""}>
+      <ul>{(cart?.items ?? []).map((n, i) => <li key={`${n}-${i}`} className={state.life.wearing.includes(n) ? "on" : ""}>
         <button type="button" className="fit-try" onClick={() => ask({ tryOn: n })}><Pic n={n} size={48} /><span>{pieceByN(n)?.name}</span></button>
-        <button type="button" className="fit-x" aria-label="Put back" onClick={() => ask({ remove: i })}><X size={14} /></button></li>)}</ul>
-      {cart.items.length === 0 && <p className="shop-list-note">Your cart is empty.</p>}
-      <button type="button" className="phone-btn" onClick={() => ask({ leaveFit: true })}>Leave</button>
+        <button type="button" className="fit-x" aria-label="Put back" onClick={() => ask({ remove: i })}><X size={14} /></button></li>)}
+        {carried.map(({ side, n }) => <li key={side} className={state.life.wearing.includes(n) ? "on" : ""}>
+        <button type="button" className="fit-try" onClick={() => ask({ tryOn: n })}><Pic n={n} size={48} /><span>{pieceByN(n)?.name}</span></button>
+        <button type="button" className="fit-x" aria-label="Put back" onClick={() => ask({ drop: side })}><X size={14} /></button></li>)}
+        {!(cart?.items.length) && !carried.length && <li className="fit-empty">Your cart is empty.</li>}</ul>
+      <button type="button" className="phone-btn fit-leave" onClick={() => ask({ leaveFit: true })}>Leave</button>
     </aside>}
     {thr.checkout && cart && <div className="fridge-wrap"><div className="home-panel" role="dialog" aria-label="Checkout">
       <div className="home-panel-head"><b>Threads · Checkout</b><button type="button" aria-label="Close" onClick={() => { thr.checkout = false; tick((n) => n + 1); }}>✕</button></div>

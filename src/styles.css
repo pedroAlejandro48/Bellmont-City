@@ -1006,8 +1006,14 @@ html:has(.fit-screen), body:has(.fit-screen) { overflow: hidden; height: 100%; }
 .shop-list-note { margin: 0; opacity: 0.75; font-size: 0.75rem; }
 .cloth-pic { display: grid; place-items: center; flex: 0 0 auto; }
 .cloth-pic svg { width: 100%; height: 100%; }
-.fit-panel { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 62px; bottom: 120px; z-index: 12; width: min(260px, 48vw); overflow-y: auto; background: rgba(18, 16, 22, 0.86); color: #f4f1ea; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 0.82rem; }
-.fit-panel ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fit-panel { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 62px; bottom: 120px; z-index: 12; width: min(260px, 48vw); overflow: hidden; background: rgba(18, 16, 22, 0.86); color: #f4f1ea; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 0.82rem; }
+/* Only the list scrolls; Leave keeps its place and height at the bottom. Over the touch buttons' row, never behind it. */
+.fit-panel .fit-leave { flex: 0 0 44px; height: 44px; min-height: 44px; margin: 0; }
+.fit-panel .fit-empty { padding: 8px; opacity: 0.75; }
+body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(safe-area-inset-bottom)); }
+@media (orientation: landscape) { body:has(.touch-buttons) .fit-panel { bottom: calc(46px + 64px + 12px + env(safe-area-inset-bottom)); } }
+@media (orientation: landscape) and (max-height: 560px) { body:has(.touch-buttons) .fit-panel { top: 3rem; bottom: calc(0.75rem + 2.75rem + 0.6rem + env(safe-area-inset-bottom)); } }
+.fit-panel ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .fit-panel li { display: flex; align-items: center; gap: 6px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 2px solid transparent; }
 .fit-panel li.on { border-color: #d6455d; background: rgba(214, 69, 93, 0.18); }
 .fit-try { flex: 1; display: flex; align-items: center; gap: 8px; padding: 6px; text-align: left; color: inherit; min-width: 0; }
