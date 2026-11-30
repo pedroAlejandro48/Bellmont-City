@@ -52,34 +52,47 @@ function restHand(a: Arm) {
 }
 const lerp3 = (a: THREE.Vector3, b: THREE.Vector3, t: number) => a.clone().lerp(b, t);
 
-/** The hood: E pulls it up over the head with both hands, E again pushes it back down. */
+/**
+ * The hood, as one timeline played forward to pull it up and backward to push it down (E toggles):
+ *  1. the hands come up in front of the body and over the shoulders to the hood's edges behind the neck, elbows
+ *     forward and about 45° out;
+ *  2. the arms carry the hood forward over the head, the hands on its edges;
+ *  3. the hands come forward and down in front of the body back to the sides, the elbows back where they were.
+ */
 export function hoodAction(f: Figure, hoodie: Piece) {
   const { L, R, sh } = armsOf(f), { group, rims } = hoodUpModel(hoodie);
   const pivot = new THREE.Group(); pivot.position.set(...HOOD_PIVOT); pivot.add(group); sh.add(pivot);
   const downParts: THREE.Object3D[] = []; f.root.traverse((o) => { if (o.name === "hoodDown") downParts.push(o); });
-  let up = false, start = -1, angle = HOOD_DOWN_ANGLE;
-  const show = (a: number) => { angle = a; pivot.rotation.x = a; pivot.visible = a > HOOD_DOWN_ANGLE + 0.001; for (const o of downParts) o.visible = !pivot.visible; };
+  const show = (a: number) => { pivot.rotation.x = a; pivot.visible = a > HOOD_DOWN_ANGLE + 0.001; for (const o of downParts) o.visible = !pivot.visible; };
+  // (A hand can only get so far behind the neck: where the hood's edge lies further back, the hand holds the part of
+  // it it can reach.)
+  const rimAt = (i: 0 | 1, a: number) => { const v = rims[i].clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), a).add(pivot.position); v.z = Math.max(v.z, -0.1); v.y = Math.max(v.y, 0.05); return v; };
+  const T1 = 0.9, T2 = 0.95, T3 = 0.85, total = T1 + T2 + T3;
+  const arms = [[L, 0 as const, restHand(L)], [R, 1 as const, restHand(R)]] as const;
+  const way = (pts: THREE.Vector3[]) => new THREE.CatmullRomCurve3(pts, false, "centripetal");
+  const routes = arms.map(([arm, i, rest]) => ({
+    up: way([rest, new THREE.Vector3(arm.side * 0.17, -0.12, 0.2), new THREE.Vector3(arm.side * 0.16, 0.14, 0.18), rimAt(i, HOOD_DOWN_ANGLE)]),
+    down: way([rimAt(i, 0), new THREE.Vector3(arm.side * 0.17, 0.1, 0.3), new THREE.Vector3(arm.side * 0.17, -0.2, 0.24), rest]),
+  }));
+  const pose = (t: number) => {
+    const angle = t < T1 ? HOOD_DOWN_ANGLE : t < T1 + T2 ? HOOD_DOWN_ANGLE * (1 - ease((t - T1) / T2)) : 0;
+    show(t <= T1 ? HOOD_DOWN_ANGLE : angle);
+    const w = Math.min(seg01(t, 0, 0.3), 1 - seg01(t, total - 0.3, total));
+    arms.forEach(([arm, i], k) => {
+      const tgt = t < T1 ? routes[k]!.up.getPoint(ease(t / T1)) : t < T1 + T2 ? rimAt(i, angle) : routes[k]!.down.getPoint(ease((t - T1 - T2) / T3));
+      reach(arm, tgt, w, new THREE.Vector3(arm.side * 0.7, 0.15, 0.7));
+    });
+  };
+  let up = false, start = -1;
   show(HOOD_DOWN_ANGLE);
-  const rimAt = (i: 0 | 1, a: number) => rims[i].clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), a).add(pivot.position);
-  const T = { reach: 0.55, pull: 0.95, back: 0.55 };
-  const total = T.reach + T.pull + T.back;
-  const restL = restHand(L), restR = restHand(R);
   return {
     press() { if (start >= 0) return; start = now(); },
     label: () => (start >= 0 ? "…" : up ? "Pull the hood down" : "Pull the hood up"),
     update() {
       if (start < 0) return;
-      const t = now() - start, from = up ? 0 : HOOD_DOWN_ANGLE, to = up ? HOOD_DOWN_ANGLE : 0;
-      // Hands up to the hood's edges, it swings over (they hold it), then the hands come back down.
-      const k = seg01(t, T.reach, T.reach + T.pull), a = from + (to - from) * k;
-      if (t < T.reach + T.pull) show(up ? a : Math.max(a, HOOD_DOWN_ANGLE + 0.002));
-      const w = t < T.reach ? seg01(t, 0, T.reach) : t < T.reach + T.pull ? 1 : 1 - seg01(t, T.reach + T.pull, total);
-      for (const [arm, i, rest] of [[L, 0, restL], [R, 1, restR]] as const) {
-        const grip = rimAt(i, t < T.reach ? from : a);
-        const tgt = t < T.reach ? lerp3(rest, grip, seg01(t, 0, T.reach)) : t < T.reach + T.pull ? grip : lerp3(rimAt(i, to), rest, seg01(t, T.reach + T.pull, total));
-        reach(arm, tgt, Math.max(w, t < T.reach + T.pull ? 1 : w), new THREE.Vector3(arm.side * 0.55, 0.1, 0.8));
-      }
-      if (t >= total) { up = !up; start = -1; show(up ? 0 : HOOD_DOWN_ANGLE); reach(L, restL, 0); reach(R, restR, 0); }
+      const t = Math.min(total, now() - start);
+      pose(up ? total - t : t);
+      if (t >= total) { up = !up; start = -1; show(up ? 0 : HOOD_DOWN_ANGLE); reach(L, arms[0][2], 0); reach(R, arms[1][2], 0); }
     },
     dispose() { sh.remove(pivot); },
   };

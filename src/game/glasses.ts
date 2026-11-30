@@ -36,18 +36,18 @@ const HEAD_HALF = 0.142;
 export const GLASSES_ON: [number, number, number] = [0, 0.015, 0.146];
 
 /** One lens outline (the right lens, centred on its own middle; +x toward the temple). */
-function lensShape(style: GlassStyle, k: number): THREE.Shape {
-  const w = 0.03 * k, h = 0.022 * k, s = new THREE.Shape();
+function lensShape(style: GlassStyle, k: number, ky: number): THREE.Shape {
+  const w = 0.03 * k, h = 0.022 * ky, s = new THREE.Shape();
   const poly = (pts: [number, number][]) => { s.moveTo(pts[0]![0], pts[0]![1]); for (const [x, y] of pts.slice(1)) s.lineTo(x, y); s.closePath(); };
   const rounded = (rw: number, rh: number, r: number) => {
     s.moveTo(-rw + r, -rh); s.lineTo(rw - r, -rh); s.quadraticCurveTo(rw, -rh, rw, -rh + r); s.lineTo(rw, rh - r); s.quadraticCurveTo(rw, rh, rw - r, rh);
     s.lineTo(-rw + r, rh); s.quadraticCurveTo(-rw, rh, -rw, rh - r); s.lineTo(-rw, -rh + r); s.quadraticCurveTo(-rw, -rh, -rw + r, -rh);
   };
   switch (style) {
-    case "round": s.absellipse(0, 0, 0.024 * k, 0.024 * k, 0, Math.PI * 2, false, 0); break;
+    case "round": s.absellipse(0, 0, 0.026 * ky, 0.026 * ky, 0, Math.PI * 2, false, 0); break;
     case "oval": s.absellipse(0, 0, w, h * 0.85, 0, Math.PI * 2, false, 0); break;
-    case "square": rounded(w, h * 1.05, 0.008 * k); break;
-    case "rect": case "rimless": rounded(w, h * 0.72, 0.006 * k); break;
+    case "square": rounded(w, h * 1.05, 0.008 * ky); break;
+    case "rect": case "rimless": rounded(w, h * 0.72, 0.006 * ky); break;
     case "wayfarer": s.moveTo(-w, h); s.lineTo(w * 1.08, h * 1.05); s.quadraticCurveTo(w, -h * 0.9, w * 0.4, -h); s.lineTo(-w * 0.55, -h); s.quadraticCurveTo(-w * 0.95, -h * 0.4, -w, h); break;
     case "aviator": s.moveTo(-w * 0.9, h * 0.9); s.lineTo(w, h * 0.95); s.quadraticCurveTo(w * 1.1, -h * 0.5, w * 0.2, -h * 1.25); s.quadraticCurveTo(-w * 0.8, -h * 1.1, -w * 0.95, -h * 0.1); s.quadraticCurveTo(-w * 1.0, h * 0.6, -w * 0.9, h * 0.9); break;
     case "cateye": s.moveTo(-w * 0.95, h * 0.55); s.quadraticCurveTo(0, h * 1.05, w * 1.2, h * 1.35); s.quadraticCurveTo(w * 1.05, -h * 0.6, w * 0.2, -h); s.quadraticCurveTo(-w * 0.9, -h * 0.95, -w * 0.95, h * 0.55); break;
@@ -63,15 +63,22 @@ function grown(shape: THREE.Shape, d: number) {
   return out;
 }
 
+/** Where the arms meet the frame: a quarter of the lens's height down from its top. */
+function armHeight(style: GlassStyle, k: number, ky: number) {
+  const b = new THREE.Box2(); for (const p of lensShape(style, k, ky).getPoints(32)) b.expandByPoint(p);
+  return b.max.y - (b.max.y - b.min.y) / 4;
+}
 /** The glasses' model: lenses, rims, bridge and temples. */
 export function glassesModel(g: Glasses): THREE.Group {
   // (Glasses span most of the face's width: the head is a big round shape, so lenses are drawn 1.4× life size.)
-  const k = (g.size ?? 1) * 1.6, group = new THREE.Group();
+  // (Wide enough to span the face, but no taller than real glasses are on it.)
+  const k = (g.size ?? 1) * 1.6, ky = (g.size ?? 1) * 1.08, group = new THREE.Group();
+  const armY = armHeight(g.style, k, ky);
   const frameM = new THREE.MeshStandardMaterial({ color: g.frame, metalness: g.metal ? 0.85 : 0.1, roughness: g.metal ? 0.3 : 0.45, transparent: g.n === 283, opacity: g.n === 283 ? 0.55 : 1 });
   const lensM = new THREE.MeshStandardMaterial({ color: g.lens, transparent: true, opacity: g.opacity, roughness: 0.08, metalness: g.opacity > 0.6 ? 0.4 : 0.1, side: THREE.DoubleSide, depthWrite: false });
   const gap = 0.036, cx = (g.style === "shield" ? 0.03 : 0.03) * k + gap / 2, rimT = g.style === "rimless" ? 0 : g.metal ? 0.0022 : 0.0045;
   for (const side of [1, -1]) {
-    const lens = lensShape(g.style, k), holder = new THREE.Group();
+    const lens = lensShape(g.style, k, ky), holder = new THREE.Group();
     holder.position.set(side * cx, 0, 0); holder.scale.x = side;
     // The lens, a little curved (it bows out at its middle), and the rim round it.
     const lg = new THREE.ShapeGeometry(lens, 24), pos = lg.attributes["position"] as THREE.BufferAttribute;
@@ -80,15 +87,15 @@ export function glassesModel(g: Glasses): THREE.Group {
     if (rimT > 0) {
       const ring = grown(lens, rimT); ring.holes.push(new THREE.Path(lens.getPoints(48)));
       holder.add(new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: g.metal ? 0.002 : 0.004, bevelEnabled: false, curveSegments: 24 }), frameM));
-      if (g.style === "wayfarer") { const brow = new THREE.Mesh(new THREE.BoxGeometry(0.066 * k, 0.008, 0.006), frameM); brow.position.set(0.002, 0.021 * k, 0.002); holder.add(brow); }
+      if (g.style === "wayfarer") { const brow = new THREE.Mesh(new THREE.BoxGeometry(0.066 * k, 0.008, 0.006), frameM); brow.position.set(0.002, 0.021 * ky, 0.002); holder.add(brow); }
     }
     group.add(holder);
     // The hinge: from the lens's outer edge out to the side of the head (its full width), so the temple runs straight
     // back from there to the ear without bending.
     const outerX = cx + 0.03 * k + 0.002, side0 = Math.max(outerX, HEAD_HALF) * side;
-    if (Math.abs(side0) > outerX + 0.001) { const hinge = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(side0) - outerX + 0.004, g.metal ? 0.004 : 0.008, g.metal ? 0.003 : 0.006), frameM); hinge.position.set(side * (outerX + Math.abs(side0)) / 2, 0.004, 0.0); group.add(hinge); }
+    if (Math.abs(side0) > outerX + 0.001) { const hinge = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(side0) - outerX + 0.004, g.metal ? 0.004 : 0.008, g.metal ? 0.003 : 0.006), frameM); hinge.position.set(side * (outerX + Math.abs(side0)) / 2, armY, 0.0); group.add(hinge); }
     const tLen = 0.165, temple = new THREE.Mesh(new THREE.CylinderGeometry(g.metal ? 0.0017 : 0.003, g.metal ? 0.0017 : 0.003, tLen, 8), frameM);
-    temple.rotation.x = Math.PI / 2; temple.position.set(side0, 0.004, -tLen / 2);
+    temple.rotation.x = Math.PI / 2; temple.position.set(side0, armY, -tLen / 2);
     group.add(temple);
     // Nose pad.
     if (g.metal) { const pad = new THREE.Mesh(new THREE.SphereGeometry(0.004, 8, 6), new THREE.MeshStandardMaterial({ color: "#eef2f4", transparent: true, opacity: 0.7 })); pad.position.set(side * 0.01, -0.012, -0.006); group.add(pad); }
