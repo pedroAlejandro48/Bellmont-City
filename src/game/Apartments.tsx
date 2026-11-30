@@ -1880,7 +1880,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     <group ref={carry} visible={false}>
       {carryName && <FridgeThing name={carryName} fit={0.14} />}
     </group>
-    <InteractionPrompt sample={() => ({ ...prompt.current, time: state.simulationTime })} />
+    <InteractionPrompt state={state} sample={() => ({ ...prompt.current, time: state.simulationTime })} />
   </group>;
 }
 

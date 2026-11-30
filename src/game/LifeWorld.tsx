@@ -148,7 +148,7 @@ export function LifeWorld({ state }: { state: GameState }) {
     <Beacon state={state} />
     <Parcel state={state} />
     <Guitar state={state} />
-    <InteractionPrompt sample={() => {
+    <InteractionPrompt state={state} sample={() => {
       const p = state.pos, hide = state.accident || state.health <= 0 || state.home || state.bench || state.script && !state.busking;
       const job = state.job;
       if (!hide && job) { const s = job.stage === "pickup" ? job.from : job.to; if (Math.hypot(s[0] - p.x, s[1] - p.z) < STOP_REACH) return { visible: true, x: s[0], y: 1.9, z: s[1], time: state.simulationTime, label: job.stage === "pickup" ? "E  PICK UP" : "E  DROP OFF" }; }

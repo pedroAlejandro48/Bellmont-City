@@ -186,6 +186,6 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
 
   return <>
     <pointLight ref={lamp} intensity={0} distance={4.5} decay={1.4} color="#fff1dc" />
-    <InteractionPrompt sample={() => ({ ...prompt.current, time: state.simulationTime })} />
+    <InteractionPrompt state={state} sample={() => ({ ...prompt.current, time: state.simulationTime })} />
   </>;
 }

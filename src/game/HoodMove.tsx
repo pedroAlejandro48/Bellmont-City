@@ -1,0 +1,84 @@
+// Pulling a hoodie's hood up over the head and back down (E when nothing else wants it), on the player's own body:
+// the same move as the catalog's — the hands up in front and over the shoulders to the hood behind the neck, then
+// forward with it over the head, then down in front back to the sides; played backward to push it down. The arms
+// blend from whatever Player has them doing into fixed poses and back, so it works standing or walking.
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useRef } from "react";
+import * as THREE from "three";
+import type { BodyRig } from "./CharacterBody";
+import { pieceByN, type Piece } from "./clothes";
+import { HOOD_DOWN_ANGLE, HOOD_PIVOT, hoodUpModel } from "./clothes3d";
+import type { GameState } from "./state";
+
+export const wearsHoodie = (worn: readonly number[]) => worn.some((n) => pieceByN(n)?.kind === "hoodie");
+const hoodieOf = (worn: readonly number[]) => worn.map((n) => pieceByN(n)).find((p): p is Piece => p?.kind === "hoodie");
+
+const UPPER = 0.3, LOWER = 0.31, DOWN = new THREE.Vector3(0, -1, 0);
+/** The arm's rotations putting the hand at `target` (shoulder-line frame), the elbow bent toward `pole`. */
+function solve(armPos: THREE.Vector3, target: THREE.Vector3, pole: THREE.Vector3) {
+  const v = target.clone().sub(armPos), d = Math.min(UPPER + LOWER - 0.002, Math.max(0.06, v.length())), dir = v.normalize();
+  const A = Math.acos(Math.max(-1, Math.min(1, (UPPER * UPPER + d * d - LOWER * LOWER) / (2 * UPPER * d))));
+  let n = new THREE.Vector3().crossVectors(dir, pole.clone().normalize());
+  if (n.lengthSq() < 1e-6) n = new THREE.Vector3(1, 0, 0); else n.normalize();
+  const u = dir.clone().applyAxisAngle(n, A), elbow = armPos.clone().addScaledVector(u, UPPER);
+  const a = new THREE.Quaternion().setFromUnitVectors(DOWN, u);
+  const f = new THREE.Quaternion().setFromUnitVectors(DOWN, target.clone().sub(elbow).normalize().applyQuaternion(a.clone().invert()));
+  return { a, f };
+}
+type Pose = { a: THREE.Quaternion; f: THREE.Quaternion };
+const T = [0.8, 0.9, 0.8], TOTAL = T[0]! + T[1]! + T[2]!, START = -3.3;
+const smoother = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (6 * x - 15) + 10));
+const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+
+export function HoodMove({ state, rig }: { state: GameState; rig: BodyRig }) {
+  const built = useRef<{ n: number; pivot: THREE.Group; poses: Pose[][]; rims: [THREE.Vector3, THREE.Vector3] } | null>(null);
+  const drop = () => { const b = built.current; if (b) { b.pivot.parent?.remove(b.pivot); b.pivot.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); } built.current = null; };
+  useEffect(() => drop, []);
+  useFrame(() => {
+    const armL = rig.armL.current, armR = rig.armR.current, foreL = rig.foreL.current, foreR = rig.foreR.current, sh = armL?.parent;
+    if (!armL || !armR || !foreL || !foreR || !sh) return;
+    const hoodie = hoodieOf(state.life.wearing);
+    if (!hoodie) { if (built.current) drop(); state.hoodUp = false; state.hoodMove = null; return; }
+    if (!built.current || built.current.n !== hoodie.n) {
+      drop();
+      const { group, rims } = hoodUpModel(hoodie), pivot = new THREE.Group(); pivot.position.set(...HOOD_PIVOT); pivot.add(group); sh.add(pivot);
+      const rimAt = (i: 0 | 1, a: number) => rims[i].clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), a).add(pivot.position);
+      const poses = ([armL, armR] as const).map((arm, i) => {
+        const s = i === 0 ? 1 : -1, back = rimAt(i as 0 | 1, 0), p = arm.position;
+        return [
+          null as unknown as Pose,
+          solve(p, new THREE.Vector3(s * 0.24, 0.2, 0.0), new THREE.Vector3(s * 0.2, 0.2, 1)),
+          solve(p, new THREE.Vector3(s * 0.085, 0.13, -0.075), new THREE.Vector3(s * 0.2, 0.2, 1)),
+          solve(p, new THREE.Vector3(s * 0.23, 0.24, -0.04), new THREE.Vector3(s * 0.2, 0.0, 1)),
+          solve(p, new THREE.Vector3(s * Math.min(0.13, Math.abs(back.x)), back.y, Math.max(0.02, back.z)), new THREE.Vector3(s * 0.2, -0.4, 1)),
+        ];
+      });
+      built.current = { n: hoodie.n, pivot, poses, rims };
+    }
+    const b = built.current;
+    // The hood lying on the back (part of the outfit) shows while the raised one is down.
+    const show = (a: number, k: number) => {
+      b.pivot.rotation.x = a; b.pivot.visible = k > 0.001; b.pivot.scale.setScalar(0.55 + 0.45 * Math.min(1, k * 1.8));
+      rig.torso.current?.traverse((o) => { if (o.name === "hoodDown") o.visible = k < 0.3; });
+    };
+    const mv = state.hoodMove;
+    if (!mv) { show(state.hoodUp ? 0 : HOOD_DOWN_ANGLE, state.hoodUp ? 1 : 0); return; }
+    const raw = Math.min(TOTAL, state.simulationTime - mv.t0), t = mv.up ? raw : TOTAL - raw;
+    // Each stage is a smooth curve through its middle pose; pose 0 is wherever Player has the arm this frame.
+    const now0 = [{ a: armL.quaternion.clone(), f: foreL.quaternion.clone() }, { a: armR.quaternion.clone(), f: foreR.quaternion.clone() }];
+    const curve = (A: Pose, M: Pose, B: Pose, k: number, arm: THREE.Object3D, fore: THREE.Object3D) => {
+      arm.quaternion.copy(A.a.clone().slerp(M.a, k).slerp(M.a.clone().slerp(B.a, k), k));
+      fore.quaternion.copy(A.f.clone().slerp(M.f, k).slerp(M.f.clone().slerp(B.f, k), k));
+    };
+    const st = t < T[0]! ? 0 : t < T[0]! + T[1]! ? 1 : 2, t0 = st === 0 ? 0 : st === 1 ? T[0]! : T[0]! + T[1]!, k = smoother((t - t0) / T[st]!);
+    ([[armL, foreL], [armR, foreR]] as const).forEach(([arm, fore], i) => {
+      const P = b.poses[i]!, rest = now0[i]!;
+      if (st === 0) curve(rest, P[1]!, P[2]!, k, arm, fore);
+      else if (st === 1) curve(P[2]!, P[3]!, P[4]!, k, arm, fore);
+      else curve(P[4]!, { a: P[4]!.a.clone().slerp(rest.a, 0.5), f: rest.f }, rest, k, arm, fore);
+    });
+    if (st === 0) show(START, 0); else if (st === 1) show(START * (1 - ease(k)), k); else show(0, 1);
+    if (raw >= TOTAL) { state.hoodUp = mv.up; state.hoodMove = null; }
+  }, 0.65);
+  return null;
+}

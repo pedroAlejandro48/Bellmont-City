@@ -249,6 +249,8 @@ export type GameState = {
   bench: { seat: number; phase: "sit" | "seated" | "stand"; startedAt: number; origin: THREE.Vector3; originYaw: number } | null;
   seatOccupants: Map<number, string>;
   interactQueued: boolean;
+  /** A hoodie's hood: up over the head or not, and the pull (E with nothing else to do) while it's moving. */
+  hoodUp: boolean; hoodMove: { t0: number; up: boolean } | null;
   avatar: AvatarRig;
   /** The character's colour (from the account's gender; white for guests). */
   bodyColor: string;
@@ -322,6 +324,9 @@ export type GameState = {
   thrBoxes: SolidBox[];
   /** Threads' shopping bags carried out of the store (the pieces in each; at most two: one a hand). */
   thrBags: number[][];
+  /** Threads, third person: the shoe or glasses wall whose picker is open (one E for the whole wall), and the
+   * piece chosen in it (taken like pressing E at it). */
+  thrPicker: { wall: string; ns: number[] } | null; thrPickN: number | null;
   /** Other players in the room at Threads: their cart (world) and its pieces, and the fitting room they're in. */
   thrPeers: { id: string; cart: [number, number, number] | null; items: number[]; fit: number | null }[];
   /** Set when a camera lock ends: the view goes straight back behind the player (no easing). */
@@ -430,6 +435,7 @@ export type GroceryLink = {
   checkouts: () => (GroceryCheckoutWire & { id: string })[];
 };
 
+const guestGender = (life: unknown): "female" | "male" | null => { const g = (life as { gender?: unknown } | undefined)?.gender; return g === "female" || g === "male" ? g : null; };
 export function createState(save: SaveData): GameState {
   const s: GameState = {
     health: Math.max(0, Math.min(100, save.health ?? 100)),
@@ -467,13 +473,14 @@ export function createState(save: SaveData): GameState {
     inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftBridge: null, aptHere: null,
     uiLock: null, fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
     keys: new Set(),
-    jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, take: null, regrip: null, carry: { left: null, right: null }, pick: null, lay: null, fit: null, pay: null, exit: null, checkout: false, ask: null, letGo: false }, thrBags: [], thrBoxes: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
+    jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, take: null, regrip: null, carry: { left: null, right: null }, pick: null, lay: null, fit: null, pay: null, exit: null, checkout: false, ask: null, letGo: false }, thrBags: [], thrPicker: null, thrPickN: null, thrBoxes: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
     simulationTime: 0,
     accident: save.accident ? { phase: save.accident.phase, startedAt: -(KNOCKDOWN_SECONDS - save.accident.remaining), riseStartedAt: save.accident.phase === "rising" ? -(GET_UP_SECONDS - save.accident.remaining) : null, vehicleId: null, direction: save.accident.direction, launchSpeed: 0, seed: save.accident.seed } : null,
     incidents: [],
-    interactQueued: false,
+    interactQueued: false, hoodUp: false, hoodMove: null,
     avatar: { body: [], ragdoll: [], scooter: [] },
-    bodyColor: "#ffffff", gender: null, moonDir: new THREE.Vector3(0, 1, 0), moonFace: null,
+    // (Guests stay white; their gender — for the clothes — comes from the starter outfit they chose.)
+    bodyColor: "#ffffff", gender: guestGender(save.life), moonDir: new THREE.Vector3(0, 1, 0), moonFace: null,
     others: [],
     otherBikes: [],
     parkedBikes: [],

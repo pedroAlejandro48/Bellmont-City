@@ -1208,3 +1208,6 @@
 1260|Kleider
 1261|Jacken und Hoodies (nochmal tippen zum Ausziehen)
 1262|Sandalen
+1263|Brillen
+1264|Damenschuhe
+1265|Herrenschuhe

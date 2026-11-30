@@ -211,5 +211,5 @@ export function RestaurantInteraction({ state, city }: { state: GameState; city:
     state.fade = 0;
   }, -0.6);
 
-  return <InteractionPrompt sample={() => ({ ...prompt.current, time: state.simulationTime })} />;
+  return <InteractionPrompt state={state} sample={() => ({ ...prompt.current, time: state.simulationTime })} />;
 }

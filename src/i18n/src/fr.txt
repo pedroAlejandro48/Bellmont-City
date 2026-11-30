@@ -1208,3 +1208,6 @@
 1260|Robes
 1261|Vestes et sweats (touche à nouveau pour l'enlever)
 1262|Sandales
+1263|Lunettes
+1264|Chaussures femme
+1265|Chaussures homme

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { eAllowed } from "./aim";
 import type { GameState } from "./state";
 import { watchTouchMode } from "./touchMode";
 import { inHandUse } from "./invRuntime";
@@ -32,7 +33,7 @@ export function TouchControls({ state }: { state: GameState }) {
       <ActionButton label="E" title="Interact (E)" primary onPress={() => {
         if (state.health === 0 || state.accident) return;
         // Sitting at a table there's no Space key to get up with: E does it.
-        if (state.seat) state.standQueued = true; else state.interactQueued = true;
+        if (state.seat) state.standQueued = true; else if (eAllowed(state)) state.interactQueued = true;
       }} />
     </div>
     {/* EAT / DRINK (what's in hand): on its own, above the row's right end — never in the joystick's way. */}

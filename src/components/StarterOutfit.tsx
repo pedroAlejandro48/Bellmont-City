@@ -33,6 +33,8 @@ export function StarterOutfit({ state }: { state: GameState }) {
     state.life.wardrobe = [...new Set([...state.life.wardrobe, ...worn])];
     state.life.wearing = worn;
     state.life.starter = true;
+    // (A guest keeps the side they dressed from for clothes; guests stay white.)
+    if (state.gender === null) { state.life.gender = gender; }
     if (state.uiLock === "starter") state.uiLock = null;
     setOpen(false);
   };

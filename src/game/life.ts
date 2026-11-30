@@ -62,6 +62,8 @@ export type Life = {
   wardrobe: number[];
   /** The free starter outfit has been chosen (asked once, before the first game). */
   starter: boolean;
+  /** A guest's gender, as chosen with the starter outfit (account players' comes from their profile). */
+  gender?: "female" | "male";
   wearing: number[];
   bikePaint: string | null;
   /** The last game day of a gym workout (one a day). */
@@ -120,6 +122,7 @@ export function readLife(value: unknown, day = 1): Life {
     outfit: null,
     wardrobe: ownedClothes(v),
     starter: v["starter"] === true,
+    ...(v["gender"] === "female" || v["gender"] === "male" ? { gender: v["gender"] } : {}),
     // (Only what you own: something being tried on in a fitting room when the game closed is never kept.)
     wearing: Array.isArray(v["wearing"]) ? (v["wearing"] as unknown[]).filter((n): n is number => typeof n === "number" && !!pieceByN(n) && ownedClothes(v).includes(n)).slice(0, 12) : [],
     bikePaint: typeof v["bikePaint"] === "string" && /^#[0-9a-f]{6}$/i.test(v["bikePaint"]) ? v["bikePaint"] : null,

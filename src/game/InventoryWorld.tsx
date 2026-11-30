@@ -391,7 +391,7 @@ export function InventoryWorld({ state }: { state: GameState }) {
         <group userData={{ kind: "groceryBag" }} visible={false}><GroceryBagModel items={6} looks={looks} /></group>
       </group>)}
     </group>
-    <InteractionPrompt sample={() => {
+    <InteractionPrompt state={state} sample={() => {
       if (state.invAct || state.scooter.riding || state.accident) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
       let best: GameState["groundItems"][number] | null = null, bd = 1.0;
       for (const g of state.groundItems) { const d = Math.hypot(g.x - state.pos.x, g.z - state.pos.z); if (d < bd) { bd = d; best = g; } }

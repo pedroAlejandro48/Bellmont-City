@@ -1261,3 +1261,6 @@
 1260|Vestidos
 1261|Chaquetas y sudaderas (toca otra vez para quitarla)
 1262|Sandalias
+1263|Gafas
+1264|Zapatos de mujer
+1265|Zapatos de hombre

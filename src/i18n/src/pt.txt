@@ -1208,3 +1208,6 @@
 1260|Vestidos
 1261|Jaquetas e moletons (toque de novo para tirar)
 1262|Sandálias
+1263|Óculos
+1264|Calçados femininos
+1265|Calçados masculinos

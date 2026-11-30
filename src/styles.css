@@ -1041,3 +1041,19 @@ body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(saf
 .starter-gender button.on { border-color: #f0b04a; }
 .starter-go { width: 100%; margin-top: 1rem; padding: 0.75rem; border-radius: 0.75rem; background: #f0b04a; color: #1b1e2b; font-weight: 800; font-size: 1rem; border: 0; cursor: pointer; }
 @media (max-height: 560px) { .starter-pic svg { width: 44px; height: 44px; } .starter-box p { display: none; } .starter-box h3 { margin: 0.4rem 0 0.2rem; } }
+
+/* Threads: a shoe wall's or the glasses wall's pieces to pick from (third person, one E per wall). */
+.wall-pick-back { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; background: rgba(8,10,20,0.5); padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
+.wall-pick { width: min(1100px, 100%); height: min(92dvh, 100%); display: flex; flex-direction: column; background: #1b1e2b; color: #f1eee6; border-radius: 1rem; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 12px 40px rgba(0,0,0,0.5); overflow: hidden; }
+.wall-pick-head { display: flex; align-items: center; justify-content: space-between; padding: 0.8rem 1rem 0.4rem; }
+.wall-pick-head h2 { margin: 0; font-size: 1.3rem; }
+.wall-pick-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.6rem; padding: 0.4rem 1rem 1rem; align-content: start; }
+.wall-pick-card { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.6rem 0.4rem; border-radius: 0.8rem; background: rgba(255,255,255,0.06); border: 2px solid transparent; color: inherit; cursor: pointer; }
+.wall-pick-card:hover, .wall-pick-card:focus-visible { border-color: #f0b04a; outline: none; }
+.wall-pick-pic svg { width: 84px; height: 84px; }
+.wall-pick-name { font-size: 0.85rem; text-align: center; font-weight: 600; }
+.wall-pick-price { font-size: 0.8rem; color: #b9b6c6; }
+@media (max-height: 560px) { .wall-pick-pic svg { width: 56px; height: 56px; } .wall-pick-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); } }
+
+/* First person: the white dot in the middle of the view (what E acts on). */
+.aim-dot { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,0.45); z-index: 12; pointer-events: none; }

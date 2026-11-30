@@ -122,5 +122,5 @@ export function VenueSeats({ state }: { state: GameState }) {
     if (script) { state.foodScript = script; own.current = true; }
     else if (own.current) { state.foodScript = null; own.current = false; }
   }, -0.62);
-  return <InteractionPrompt sample={() => prompt.current} />;
+  return <InteractionPrompt state={state} sample={() => prompt.current} />;
 }

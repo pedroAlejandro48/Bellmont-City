@@ -15,6 +15,7 @@ export type Gender = "female" | "male";
 export const isGender = (value: unknown): value is Gender => value === "female" || value === "male";
 /** Character colours: light pink for female players, light blue for male ones (white before choosing). */
 export const BODY_COLORS: Record<Gender, string> = { female: "#f5b3cc", male: "#a6cdf2" };
+/** Men blue, women pink; only a guest (no gender) is white. */
 export const bodyColor = (gender: Gender | null | undefined) => (gender ? BODY_COLORS[gender] : "#ffffff");
 
 export type Account = {

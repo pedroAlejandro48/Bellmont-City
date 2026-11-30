@@ -1,5 +1,8 @@
 import { MoonTalk } from "@/components/MoonTalk";
 import { StarterOutfit } from "@/components/StarterOutfit";
+import { WallPicker } from "@/components/WallPicker";
+import { AimDot, AimTracker } from "./AimTracker";
+import { eAllowed } from "./aim";
 import { Stairs } from "./Stairs";
 import { Hospital } from "./Hospital";
 import { Gym } from "./Gym";
@@ -169,6 +172,7 @@ const GameScene = memo(function GameScene({ state, x, z, Extra }: { state: GameS
   return <Canvas shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: false }} camera={{ fov: 60, near: 0.1, far: q.far }}>
     <PerformanceGuard />
     <Precompile />
+    <AimTracker />
     <RenderGate state={state} />
     {/* Each part of the scene in its own named group (no effect on the picture), so performance checks can
         measure what each costs. */}
@@ -312,7 +316,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       if (uiCaptured(state) || state.home) return;
       if (BLOCKED.has(e.code)) e.preventDefault();
       if (state.health === 0 || state.accident) return;
-      if (e.code === "KeyE" && !e.repeat) { state.interactQueued = true; e.preventDefault(); }
+      if (e.code === "KeyE" && !e.repeat) { if (eAllowed(state)) state.interactQueued = true; e.preventDefault(); }
       // Q: put down whatever is in the hands.
       if (e.code === "KeyQ" && !e.repeat) { state.dropQueued = true; state.kitchenQ = true; e.preventDefault(); }
       if (e.code === "KeyF" && !e.repeat) { state.drinkQueued = true; e.preventDefault(); }
@@ -393,12 +397,13 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
         <button type="button" aria-label="Close" className="text-muted-foreground hover:text-foreground" onClick={() => setNotice(null)}>✕</button>
       </div>}
       {fpHint && <div className="pointer-events-none fixed left-1/2 top-1/2 z-20 -translate-x-1/2 translate-y-10 rounded-md bg-black/55 px-3 py-1.5 text-xs font-semibold text-white">Press any key or click to look around freely</div>}
+      <AimDot state={state} />
       {!dead && <TouchControls state={state} />}
       {!dead && <DrinkPill state={state} />}
       <OrderMenu state={state} />
       <MiniMap state={state} />
       <Toasts state={state} />
-      <Phone state={state} /><ShopPanel state={state} /><AptPanels state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} />
+      <Phone state={state} /><ShopPanel state={state} /><AptPanels state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
       {dead && (

@@ -27,6 +27,8 @@ export type ThreadsLayout = {
 };
 
 /** Hanging pitch: five copies 3.5 cm apart, then a gap to the next piece. */
+/** A double rail's two bars stand this far either side of its middle (wide enough that hung pieces never meet). */
+export const RAIL2_BARS = 0.34;
 export const COPY_GAP = 0.03, COPIES = 5, PIECE_PITCH = COPY_GAP * (COPIES - 1) + 0.12;
 export const CART = { len: 1.05, wide: 0.75, floor: 0.42, top: 0.86, handleY: 1.0, handleBack: 0.1, wheelbase: 0.8 };
 /** Where the person pushing stands: behind the handle. */
@@ -71,8 +73,8 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
     bars.push({ x0: wx, z0: wz0 - 0.15, x1: wx, z1: wz1 + 0.15, y: 1.72 });
     // Four free-standing double rails, two across and two deep, with aisles a cart passes along.
     for (const fx of [5.9, 8.9]) for (const fz of [-3.7, -7.1]) {
-      add("rail2", sg * fx, fz, 0, 1.0, 2.6, true);
-      for (const dx of [-0.24, 0.24]) bars.push({ x0: sg * fx + dx, z0: fz + 1.2, x1: sg * fx + dx, z1: fz - 1.2, y: 1.5 });
+      add("rail2", sg * fx, fz, 0, 1.4, 2.6, true);
+      for (const dx of [-RAIL2_BARS, RAIL2_BARS]) bars.push({ x0: sg * fx + dx, z0: fz + 1.2, x1: sg * fx + dx, z1: fz - 1.2, y: 1.5 });
     }
     // The back wall: four fitting rooms, then the shoe wall.
     const w = 1.4, depth = 1.55;

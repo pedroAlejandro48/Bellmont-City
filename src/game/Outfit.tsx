@@ -1,6 +1,6 @@
 // Puts the worn clothes (clothes3d) on a body: the character rig, and the same outfit on its ragdoll's parts. Rebuilt
 // only when what's worn changes; skirts, dresses and long coats are refitted round the legs every frame.
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { BodyRig } from "./CharacterBody";
@@ -34,15 +34,15 @@ function skinOf(o: THREE.Object3D | null): THREE.Material | undefined {
   return m;
 }
 
-export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => readonly number[]; ragdoll?: () => readonly (THREE.Object3D | null)[]; low?: boolean }) {
+export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => readonly number[]; ragdoll?: () => readonly (THREE.Object3D | null)[]; low?: () => boolean }) {
   const key = useRef<string | null>(null), onBody = useRef<Worn | null>(null), onRagdoll = useRef<Worn | null>(null), ragdollKey = useRef<string>("");
   useEffect(() => () => { detach(onBody.current); detach(onRagdoll.current); onBody.current = onRagdoll.current = null; key.current = null; }, []);
   useFrame(() => {
-    const list = worn(), k = list.join(",");
+    const lo = !!low?.(), list = worn(), k = `${list.join(",")}|${lo ? "low" : "full"}`;
     if (!rig.root.current) return;
     if (k !== key.current) {
       key.current = k; detach(onBody.current); detach(onRagdoll.current); onRagdoll.current = null; ragdollKey.current = "";
-      const dressed = buildOutfit(list, skinOf(rig.torso.current), { low: !!low });
+      const dressed = buildOutfit(list, skinOf(rig.torso.current), { low: lo });
       onBody.current = { dressed, holders: attach(dressed, (s) => rig[s].current, () => 0) };
       // In heels the body's own feet tip toe-down inside the shoes (Player lifts the body by the heel).
       const th = footPitch(list);
@@ -56,7 +56,7 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
     const rk = `${k}|${parts.length}`;
     if (parts.length && rk !== ragdollKey.current) {
       ragdollKey.current = rk; detach(onRagdoll.current);
-      const dressed = buildOutfit(list, skinOf(parts[1] ?? null), { low: !!low });
+      const dressed = buildOutfit(list, skinOf(parts[1] ?? null), { low: lo });
       onRagdoll.current = { dressed, holders: attach(dressed, (s) => parts[RAGDOLL_SEG[s].part], (s) => RAGDOLL_SEG[s].dy) };
     }
     const b = onBody.current;
@@ -69,9 +69,19 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
   return null;
 }
 
-/** An NPC's or worker's clothes: their look from the shared pool (by gender and id), drawn at NPC resolution. */
+/** An NPC's or worker's clothes: their own combination (by gender and id), in full detail whenever they're near the
+ * camera and as a lighter copy of the same drawings far off (switching with a little slack so it doesn't flicker). */
 export function NpcOutfit({ rig, color, id, ragdoll }: { rig: BodyRig; color: string; id: number; ragdoll?: () => readonly (THREE.Object3D | null)[] }) {
   const worn = npcOutfit(genderOfColor(color), id);
+  const camera = useThree((t) => t.camera), far = useRef(true), at = useRef(new THREE.Vector3());
+  const low = () => {
+    const r = rig.root.current;
+    if (!r) return far.current;
+    r.getWorldPosition(at.current);
+    const d = at.current.distanceTo(camera.position);
+    if (far.current && d < 20) far.current = false; else if (!far.current && d > 26) far.current = true;
+    return far.current;
+  };
   if ((globalThis as { __noNpcOutfit?: boolean }).__noNpcOutfit) return null;
-  return <Outfit rig={rig} worn={() => worn} low {...(ragdoll ? { ragdoll } : {})} />;
+  return <Outfit rig={rig} worn={() => worn} low={low} {...(ragdoll ? { ragdoll } : {})} />;
 }

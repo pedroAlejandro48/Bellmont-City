@@ -1,4 +1,6 @@
 import { NpcOutfit } from "./Outfit";
+import { rayGap } from "./aim";
+import { npcGender } from "./pedestrians";
 import { SIGN_NAME } from "./InteractionPrompt";
 import { facesAt } from "./Apartments";
 import { handFree, handsFullMessage, holding as heldIn } from "./handsHeld";
@@ -93,7 +95,7 @@ type Shopper = {
  * Now and then a shopper comes in and does the same.
  */
 /** The clerk (a man, in the shop's outfit pool). */
-const CLERK_COLOR = bodyColor("male");
+
 
 export function Grocery({ state, city }: { state: GameState; city: City }) {
   const b = useMemo(() => city.buildings.find((x) => x.venue === "grocery"), [city]);
@@ -107,12 +109,24 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
   const looks = useMemo(() => Object.assign(looks0, { basket: new THREE.MeshStandardMaterial({ color: "#d62f3a", roughness: 0.55 }) }), [looks0]);
   const f = layout.frame;
   const world = (x: number, z: number) => toWorld(f, x, z);
+  /** First person: the crate or shelf section the dot is on (within a couple of steps). */
+  const aimedSrc = (lx: number, lz: number) => {
+    let best: (typeof srcs)[number] | undefined, gap = 0.28;
+    for (const sr of srcs) {
+      if (Math.hypot(lx - sr.stand[0], lz - sr.stand[1]) > 2) continue;
+      const [x, z] = world(sr.take[0], sr.take[2]), g = rayGap(x, SIDEWALK_H + sr.take[1], z);
+      if (g && g.gap < gap) { gap = g.gap; best = sr; }
+    }
+    return best;
+  };
   const yawOf = (y: number) => worldYaw(f, y);
   const pile = useMemo(() => layout.fixtures.find((x) => x.type === "baskets")!, [layout]);
   const srcs = useMemo(() => sources(layout), [layout]);
   // Everyone's walks here go round the shelves, crates and counter.
   useMemo(() => setGroceryObstacles(layout.solids, layout.bounds), [layout]);
   const spots = useMemo(() => checkoutSpots(layout), [layout]);
+  // (A man or a woman, blue or pink, picked at random per world.)
+  const clerkColor = useMemo(() => bodyColor(npcGender(state.worldSeed, 9001)), [state.worldSeed]);
   const clerk = useBodyRig();
   const clerkOn = useRef(true), clerkLook = useRef({ phase: 0, last: null as [number, number] | null });
   const commute = useRef<{ key: string; path: ReturnType<typeof commutePath>; doorDone: boolean }>({ key: "", path: { pts: [], door: 0 }, doorDone: false });
@@ -271,7 +285,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
           [p.x, p.z] = world(spots.meet[0], spots.meet[2]); p.y = SIDEWALK_H + 1.4; p.visible = true; p.label = "E";
           if (state.interactQueued) { state.interactQueued = false; state.shop = "grocery"; state.keys.clear(); }
         } else {
-          const src = srcs.find((sr) => Math.hypot(lx - sr.stand[0], lz - sr.stand[1]) < 1.25 && facesAt(yaw, lx, lz, sr.take[0], sr.take[2]));
+          const src = state.firstPerson ? aimedSrc(lx, lz) : srcs.find((sr) => Math.hypot(lx - sr.stand[0], lz - sr.stand[1]) < 1.25 && facesAt(yaw, lx, lz, sr.take[0], sr.take[2]));
           // A free hand takes one (no basket): the right first, then the left. Both full: nothing more.
           const hand = !state.storeHands.right && handFree(state, "right") ? "right" : !state.storeHands.left && handFree(state, "left") ? "left" : null;
           // (Both hands full, no basket: nothing more until a hand's free.)
@@ -299,7 +313,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         }
       } else {
         const n = items.current.length, svc = layout.service, atTill = Math.hypot(lx - svc.x, lz - svc.z) < 0.75;
-        const src = srcs.map((s) => ({ s, d: Math.hypot(lx - s.stand[0], lz - s.stand[1]) })).filter((x) => x.d < 1.25 && facesAt(yaw, lx, lz, x.s.take[0], x.s.take[2])).sort((a, c) => a.d - c.d)[0]?.s;
+        const src = state.firstPerson ? aimedSrc(lx, lz) : srcs.map((s) => ({ s, d: Math.hypot(lx - s.stand[0], lz - s.stand[1]) })).filter((x) => x.d < 1.25 && facesAt(yaw, lx, lz, x.s.take[0], x.s.take[2])).sort((a, c) => a.d - c.d)[0]?.s;
         const total = items.current.reduce((a, it) => a + (GROCERY_PRICE[it.kind] ?? 1), 0);
         let action: (() => void) | null = null;
         if (nearDoorInside(lx, lz)) {
@@ -629,14 +643,14 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
     {/* Things paid for from the hands, on the belt till the clerk hands each back. */}
     {co?.hand && co.items.map((it, i) => (view.who === co.who && (i < view.bagged || i === view.holding) ? null : <group key={`belt${i}`} position={beltWorld(it)} rotation-y={yawOf(layout.service.yaw)}><ItemModel kind={it.kind} looks={looks} /></group>))}
     <group ref={peerBasket} visible={false}>{co && typeof co.who === "string" && co.who.startsWith("peer:") && <Basket looks={looks} items={visibleItems(co.who, co.items)} />}</group>
-    <CharacterBody rig={clerk} color={CLERK_COLOR} /><NpcOutfit rig={clerk} color={CLERK_COLOR} id={41} />
+    <CharacterBody rig={clerk} color={clerkColor} /><NpcOutfit rig={clerk} color={clerkColor} id={41} />
     {sh && <>
       <CharacterBody rig={shopperRig} color={sh.color} /><NpcOutfit key={sh.id} rig={shopperRig} color={sh.color} id={sh.id} />
       <group ref={shopperBasket} visible={false}><Basket looks={looks} items={sh.basket ? visibleItems(sh.id, sh.basket) : []} /></group>
       <group ref={shopperBag} visible={false}><GroceryBagModel items={sh.bag?.length ?? 0} looks={looks} /></group>
       <group ref={shopperItem} visible={false}>{kinds.map((k) => <group key={k} userData={{ kind: k }} visible={false}><ItemModel kind={k} looks={looks} /></group>)}</group>
     </>}
-    <InteractionPrompt sample={() => ({ ...promptRef.current, time: state.simulationTime })} />
+    <InteractionPrompt state={state} sample={() => ({ ...promptRef.current, time: state.simulationTime })} />
     {void pileTop}
   </group>;
 }

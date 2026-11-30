@@ -11,6 +11,10 @@ import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { POLES, handWorld, reachArm } from "./arms";
 import { BODY_PARTS, CharacterBody, useBodyRig, type BodyRig } from "./CharacterBody";
+import { bodyColor } from "@/platform/account";
+import { npcGender } from "./pedestrians";
+import { NpcOutfit } from "./Outfit";
+import { rayGap } from "./aim";
 import { Outfit } from "./Outfit";
 import { BAG_ITEMS, CLOTHES, pieceByN, roomTaken, wear, type Piece } from "./clothes";
 import { SIDEWALK_H, cameraRelativeVelocity, circleBoxPush, timeInfo, type City, type SolidBox } from "./config";
@@ -30,6 +34,8 @@ import { venueLayout } from "./venueRoom";
 const CART_PACE = 1.25 * 1.75;
 const turnTo = (from: number, to: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const ease = (k: number) => { const u = Math.max(0, Math.min(1, k)); return u * u * (3 - 2 * u); };
+/** The widest a hung piece is shown on a rail (the double rails' bars are RAIL2_BARS × 2 apart). */
+const RACK_FIT = 0.62;
 const hangs = (p: Piece) => p.slot === "top" || p.slot === "outer" || p.slot === "bottom" || p.slot === "dress";
 
 /** A piece as it's carried or lies in a cart: hanging pieces flat on their hanger (folded if long), the rest as are. */
@@ -50,6 +56,8 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   const own = useRef(false), cartG = useRef<THREE.Group>(null), inCart = useRef<THREE.Group>(null), inHand = useRef<THREE.Group>(null), all = useRef<THREE.Group>(null);
   const curtains = useRef<(THREE.Group | null)[]>([]), peerCarts = useRef<(THREE.Group | null)[]>([]), bagsHeld = useRef<(THREE.Group | null)[]>([]);
   const shown = useRef({ cart: "", hand: "" }), peerShown = useRef<string[]>([]);
+  // (The clerk: a man or a woman, blue or pink, picked at random per world.)
+  const clerkColor = useMemo(() => bodyColor(npcGender(state.worldSeed, 4242)), [state.worldSeed]);
   const clerk = useBodyRig(), payItem = useRef<THREE.Group>(null), payBag = useRef<THREE.Group>(null);
   const [near, setNear] = useState(false), [fitRoom, setFitRoom] = useState<number | null>(null);
   const curtainK = useRef<number[]>([]), hideCurtain = useRef<number | null>(null), layFrom = useRef<[number, number, number]>([0, 0, 0]);
@@ -71,10 +79,12 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     for (const s of hangSlots) {
       const p = pieceByN(s.n)!, inst = new THREE.InstancedMesh(garmentGeometry(p), garmentMaterial(p), COPIES);
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.yaw);
+      const wide = garmentGeometry(p).userData["width"] as number, fit = new THREE.Vector3(Math.min(1, RACK_FIT / wide), 1, 1);
       const dir = new THREE.Vector3(Math.sin(s.yaw), 0, Math.cos(s.yaw));
       for (let k = 0; k < COPIES; k++) {
         pos.set(s.x, s.y, s.z).addScaledVector(dir, (k - (COPIES - 1) / 2) * COPY_GAP);
-        m4.compose(pos, q, one); inst.setMatrixAt(k, m4); hangers.setMatrixAt(hi++, m4);
+        // (No hung piece is wider than RACK_FIT, so the two rows on a double rail never cut into each other.)
+        m4.compose(pos, q, fit); inst.setMatrixAt(k, m4); m4.compose(pos, q, one); hangers.setMatrixAt(hi++, m4);
       }
       inst.castShadow = true; group.add(inst);
     }
@@ -362,15 +372,22 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         // ---- E: out of the door (the cart goes back first), a piece within reach, a fitting room, the checkout ----
         const [bx, bz] = body, fx = Math.sin(cart.yaw), fz = Math.cos(cart.yaw);
         if (state.interactQueued && nearDoorInside(bx, bz)) { state.interactQueued = false; startExit(true); }
-        const pick = nearestSlot(bx, bz, fx, fz, 1.15);
+        const chosenI = state.thrPickN !== null ? T.slots.findIndex((s) => s.n === state.thrPickN) : -1;
+        if (state.thrPickN !== null) { state.thrPickN = null; if (chosenI >= 0) state.interactQueued = true; }
+        const wall = chosenI < 0 && !state.firstPerson ? nearestWall(bx, bz, fx, fz, 1.5) : null;
+        const pick = chosenI >= 0 ? { i: chosenI, d: 0 } : nearestSlot(bx, bz, fx, fz, 1.15);
         const frx = cart.x + fx * CART.len / 2, frz = cart.z + fz * CART.len / 2;
         const room = T.rooms.find((r) => (Math.hypot(frx - r.x, frz - (r.curtainZ + 0.3)) < 0.9 || Math.hypot(bx - r.x, bz - (r.curtainZ + FIT_FRONT)) < 1.0) && !state.thrPeers.some((q) => q.fit === r.i));
         const atTill = Math.min(Math.hypot(bx - T.service.x, bz - T.service.z), Math.hypot(cart.x - T.service.x, cart.z - T.service.z)) < 1.2 && cart.items.length > 0;
-        if (atTill) {
+        if (wall && !pick && chosenI < 0) {
+          const [x, z] = W(wall.mid[0], wall.mid[2]);
+          Object.assign(prompt.current, { visible: true, x, y: Y(wall.mid[1] + 0.35), z, label: "E" });
+          if (state.interactQueued) { state.interactQueued = false; state.thrPicker = { wall: wall.wall, ns: wall.ns }; state.uiLock = "thrPicker"; state.keys.clear(); }
+        } else if (atTill && chosenI < 0) {
           const [x, z] = W(T.counter.x, T.counter.z);
           Object.assign(prompt.current, { visible: true, x, y: Y(1.4), z, label: "E" });
           if (state.interactQueued) { state.interactQueued = false; thr.checkout = true; }
-        } else if (room) {
+        } else if (room && chosenI < 0) {
           const [x, z] = W(room.x, room.curtainZ);
           Object.assign(prompt.current, { visible: true, x, y: Y(1.6), z, label: "E" });
           if (state.interactQueued) { state.interactQueued = false; startFit(room, true); }
@@ -403,9 +420,16 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       const carrying = thr.carry.left !== null || thr.carry.right !== null;
       if (cart && state.interactQueued && nearDoorInside(lx, lz)) { state.interactQueued = false; startExit(false); }
       const freeHand: "left" | "right" | null = free("right") ? "right" : free("left") ? "left" : null;
-      const pick = freeHand ? nearestSlot(lx, lz, fx, fz, 1.0) : null;
-      const room = T.rooms.find((r) => Math.hypot(lx - r.x, lz - (r.curtainZ + FIT_FRONT)) < 1.1 && sees(r.x, r.curtainZ) && !state.thrPeers.some((q) => q.fit === r.i));
-      if (cart && cartNear) {
+      const chosenI = state.thrPickN !== null ? T.slots.findIndex((s) => s.n === state.thrPickN) : -1;
+      if (state.thrPickN !== null) { state.thrPickN = null; if (chosenI >= 0 && freeHand) state.interactQueued = true; }
+      const wall = chosenI < 0 && !state.firstPerson && freeHand ? nearestWall(lx, lz, fx, fz, 1.3) : null;
+      const pick = freeHand ? (chosenI >= 0 ? { i: chosenI, d: 0 } : nearestSlot(lx, lz, fx, fz, 1.0)) : null;
+      const room = chosenI >= 0 ? undefined : T.rooms.find((r) => Math.hypot(lx - r.x, lz - (r.curtainZ + FIT_FRONT)) < 1.1 && sees(r.x, r.curtainZ) && !state.thrPeers.some((q) => q.fit === r.i));
+      if (wall && !pick) {
+        const [x, z] = W(wall.mid[0], wall.mid[2]);
+        Object.assign(prompt.current, { visible: true, x, y: Y(wall.mid[1] + 0.35), z, label: "E" });
+        if (state.interactQueued) { state.interactQueued = false; state.thrPicker = { wall: wall.wall, ns: wall.ns }; state.uiLock = "thrPicker"; state.keys.clear(); }
+      } else if (cart && cartNear && chosenI < 0) {
         const [x, z] = W(cart.x, cart.z);
         Object.assign(prompt.current, { visible: true, x, y: Y(1.35), z, label: "E" });
         if (state.interactQueued) {
@@ -416,7 +440,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
             else { thr.lay = { hand, t0: now, at: [cartSpot![0], 0, cartSpot![1]] }; layFrom.current = [lx, lz, yawL]; }
           } else if (needFreeHands(state, "taking the cart")) thr.regrip = { t0: now, from: [lx, lz, yawL] };
         }
-      } else if (!cart && hEnd && Math.hypot(lx - hEnd[0], lz - hEnd[1]) < 1.3 && sees(hEnd[0], hEnd[1])) {
+      } else if (chosenI < 0 && !cart && hEnd && Math.hypot(lx - hEnd[0], lz - hEnd[1]) < 1.3 && sees(hEnd[0], hEnd[1])) {
         const [x, z] = W(hEnd[0], hEnd[1]);
         Object.assign(prompt.current, { visible: true, x, y: Y(1.25), z, label: "E" });
         if (state.interactQueued) {
@@ -477,9 +501,35 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   }, -0.648);
 
   /** The nearest piece within `reach` of (x, z) and not behind (facing fx, fz). */
+  /** Which wall a piece is on, if it's on one of the walls picked from a list in third person (shoes, glasses). */
+  function wallOf(s: Slot) { return s.kind === "glasses" ? "glasses" : s.kind === "shelf" ? `shoes:${pieceByN(s.n)!.section}` : null; }
+  /** The wall within reach ahead (third person): its key, middle and pieces. */
+  function nearestWall(x: number, z: number, fx: number, fz: number, reach: number) {
+    let best: { wall: string; d: number } | null = null;
+    T!.slots.forEach((s) => {
+      const w = wallOf(s); if (!w) return;
+      const g = gripOf(s), dx = g[0] - x, dz = g[2] - z, d = Math.hypot(dx, dz), ahead = (dx * fx + dz * fz) / (d || 1);
+      if (d < reach && ahead > -0.2 && (!best || d < best.d)) best = { wall: w, d };
+    });
+    if (!best) return null;
+    const on = T!.slots.filter((s) => wallOf(s) === best!.wall), mid = on.reduce<[number, number, number]>((a, s) => [a[0] + s.x / on.length, Math.max(a[1], s.y), a[2] + s.z / on.length], [0, 0, 0]);
+    return { wall: (best as { wall: string }).wall, mid, ns: on.map((s) => s.n) };
+  }
   function nearestSlot(x: number, z: number, fx: number, fz: number, reach: number) {
+    // First person: the piece the dot is on (within a couple of steps).
+    if (state.firstPerson && layout) {
+      let hit: { i: number; d: number } | null = null, gap = 0.16;
+      T!.slots.forEach((s, i) => {
+        const g = gripOf(s); if (Math.hypot(g[0] - x, g[2] - z) > 2) return;
+        const [wx, wz] = toWorld(layout.frame, g[0], g[2]), r = rayGap(wx, SIDEWALK_H + g[1] - (s.kind === "hang" ? 0.25 : 0), wz);
+        if (r && r.gap < gap) { gap = r.gap; hit = { i, d: r.along }; }
+      });
+      return hit as { i: number; d: number } | null;
+    }
     let best: { i: number; d: number } | null = null;
     T!.slots.forEach((s, i) => {
+      // (In third person a wall's pieces are chosen from its list instead: one E for the whole wall.)
+      if (!state.firstPerson && wallOf(s)) return;
       const g = gripOf(s), dx = g[0] - x, dz = g[2] - z, d = Math.hypot(dx, dz), ahead = (dx * fx + dz * fz) / (d || 1);
       if (d < reach && ahead > -0.35 && (!best || d < best.d)) best = { i, d };
     });
@@ -661,13 +711,13 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     <group ref={cartG} visible={false}><primitive object={models.cart} /><group ref={inCart} /></group>
     <group ref={inHand} visible={false} />
     {models.carried.map((m, i) => <primitive key={`carried${i}`} object={m} />)}
-    {near && <group><CharacterBody rig={clerk} color="#c99e7c" /><Outfit rig={clerk} worn={() => CLERK_WORN} /></group>}
+    {near && <group><CharacterBody rig={clerk} color={clerkColor} /><NpcOutfit rig={clerk} color={clerkColor} id={4242} /></group>}
     <group ref={payItem} visible={false} />
     <group ref={payBag} visible={false}><primitive object={models.payBag} /></group>
     {models.counter.map((bg, i) => <primitive key={`cb${i}`} object={bg} />)}
     {models.peers.map((m, i) => <group key={i} ref={(gg) => { peerCarts.current[i] = gg; }} visible={false}><primitive object={m} /><group /></group>)}
     {models.held.map((m, i) => <group key={i} ref={(gg) => { bagsHeld.current[i] = gg; }} visible={false}><primitive object={m} /></group>)}
-    <InteractionPrompt sample={() => ({ ...prompt.current, time: state.simulationTime })} />
+    <InteractionPrompt state={state} sample={() => ({ ...prompt.current, time: state.simulationTime })} />
   </group>;
 }
 /** What the clerk wears: a polo (black if there is one), dark trousers, plain sneakers. */

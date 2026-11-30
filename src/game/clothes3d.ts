@@ -124,7 +124,7 @@ function dropSeeThrough(g: THREE.BufferGeometry, img: ImageData) {
     const x = Math.min(W - 1, Math.max(0, Math.floor(u * W))), y = Math.min(H - 1, Math.max(0, Math.floor((1 - v) * H)));
     return px[(y * W + x) * 4 + 3]! >= 128;
   };
-  const M = 10 / W, MV = 10 / H;
+  const M = 10 / 1024, MV = 10 / 1024;
   for (let t = 0; t < uv.count; t += 3) {
     const us = [uv.getX(t), uv.getX(t + 1), uv.getX(t + 2)], vs = [uv.getY(t), uv.getY(t + 1), uv.getY(t + 2)];
     const pts: [number, number][] = [[(us[0]! + us[1]! + us[2]!) / 3, (vs[0]! + vs[1]! + vs[2]!) / 3]];
@@ -185,7 +185,11 @@ const asMesh = (g: THREE.BufferGeometry, m: THREE.Material) => { const o = new T
  */
 type PaintSet = { painted: ReturnType<typeof paintOutfit>; mats: Map<string, THREE.MeshStandardMaterial>; refs: number; torsoPx?: ImageData };
 const paintSets = new Map<string, PaintSet>();
-function halve(cv: HTMLCanvasElement) { const c = document.createElement("canvas"); c.width = cv.width / 2; c.height = cv.height / 2; c.getContext("2d")!.drawImage(cv, 0, 0, c.width, c.height); return c; }
+/** Outfits nobody wears right now, oldest first (dropped past IDLE_KEEP). */
+const idleSets: string[] = [], IDLE_KEEP = 24;
+/** NPC clothes are kept small (each NPC has their own outfit): this much of the full drawing's size. */
+const NPC_RES = 0.375;
+function halve(cv: HTMLCanvasElement) { const c = document.createElement("canvas"); c.width = Math.round(cv.width * NPC_RES); c.height = Math.round(cv.height * NPC_RES); c.getContext("2d")!.drawImage(cv, 0, 0, c.width, c.height); return c; }
 
 export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts: { low?: boolean } = {}): Dressed {
   const by = wornBySlot(worn);
@@ -203,6 +207,7 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
     set = { painted, mats: new Map(), refs: 0 }; paintSets.set(setKey, set);
   }
   set.refs++;
+  { const i = idleSets.indexOf(setKey); if (i >= 0) idleSets.splice(i, 1); }
   const painted = set.painted, theSet = set;
   const sharedMat = (name: string, make: () => HTMLCanvasElement, rough: number) => {
     let m = theSet.mats.get(name);
@@ -330,7 +335,11 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
   return { parts, skirts, dispose: () => {
     for (const o of owned) o.dispose();
     if (gone) return; gone = true;
-    if (--theSet.refs <= 0) { for (const m of theSet.mats.values()) { m.map?.dispose(); m.dispose(); } paintSets.delete(setKey); }
+    // (Kept a while after nobody wears it, so someone coming back into view — or near again — isn't repainted.)
+    if (--theSet.refs <= 0) {
+      idleSets.push(setKey);
+      while (idleSets.length > IDLE_KEEP) { const k = idleSets.shift()!, old = paintSets.get(k); if (old && old.refs <= 0) { for (const m of old.mats.values()) { m.map?.dispose(); m.dispose(); } paintSets.delete(k); } }
+    }
   } };
 }
 

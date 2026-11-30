@@ -1,38 +1,38 @@
-// What the city's people wear (pure): every NPC and worker gets an outfit from a fixed pool of looks per gender,
-// picked by their id, so the same person always wears the same clothes and the pool's drawings are shared (a pool
-// rather than one outfit per person keeps the number of clothes textures small). No heeled shoes: NPC bodies
-// aren't lifted for heels. Also the free starter outfits players choose from.
-import { CLOTHES, type Kind, type Piece } from "./clothes";
+// What the city's people wear (pure): every NPC and worker gets their own random combination of the store's pieces
+// for their gender, picked by their id, so the same person always wears the same clothes. No heeled shoes: NPC
+// bodies aren't lifted for heels. Also the free starter outfits players choose from.
+import { CLOTHES, type Piece } from "./clothes";
 import { heelOf } from "./clothes3d";
 
-const ofKind = (section: "men" | "women", kinds: Kind[]) => CLOTHES.filter((p) => p.section === section && kinds.includes(p.kind));
 function rng(seed: number) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; }
 const pick = <T,>(r: () => number, a: readonly T[]) => a[Math.floor(r() * a.length)]!;
 const flat = (p: Piece) => heelOf(p).h === 0;
 
+/** Any combination of the store's pieces for that gender: a top and a bottom (or, for women, sometimes a dress),
+ * sometimes outerwear, socks, a belt, a hat, a tie or glasses, and flat shoes. */
 function outfit(gender: "female" | "male", r: () => number): number[] {
   const sec = gender === "female" ? "women" : "men";
-  const tops = ofKind(sec, ["tshirt", "polo", "sweater", "dressShirt", "blouse"]);
-  const bottoms = ofKind(sec, gender === "female" ? ["pants", "shorts", "skirt"] : ["pants", "shorts", "pants"]);
-  const outers = ofKind(sec, ["jacket", "hoodie", "cardigan"]);
-  const shoes = CLOTHES.filter((p) => p.section === sec && p.slot === "shoes" && flat(p));
+  const of = (slot: string) => CLOTHES.filter((p) => p.section === sec && p.slot === slot);
   const worn: number[] = [];
-  if (gender === "female" && r() < 0.25) worn.push(pick(r, ofKind("women", ["dress"])).n);
-  else { worn.push(pick(r, tops).n, pick(r, bottoms).n); }
-  if (r() < 0.28) worn.push(pick(r, outers).n);
-  worn.push(pick(r, shoes).n);
-  if (r() < 0.12) worn.push(pick(r, CLOTHES.filter((p) => p.section === "hats" && p.shape.style !== "cowboy")).n);
+  if (gender === "female" && r() < 0.3) worn.push(pick(r, of("dress")).n);
+  else worn.push(pick(r, of("top")).n, pick(r, of("bottom")).n);
+  if (r() < 0.35) worn.push(pick(r, of("outer")).n);
+  if (r() < 0.3) worn.push(pick(r, of("socks").length ? of("socks") : CLOTHES.filter((p) => p.slot === "socks")).n);
+  worn.push(pick(r, CLOTHES.filter((p) => p.section === sec && p.slot === "shoes" && flat(p))).n);
+  if (r() < 0.12 && of("belt").length) worn.push(pick(r, of("belt")).n);
+  if (r() < 0.12) worn.push(pick(r, CLOTHES.filter((p) => p.section === "hats")).n);
+  if (gender === "male" && r() < 0.08) worn.push(pick(r, CLOTHES.filter((p) => p.section === "ties")).n);
+  if (r() < 0.15) worn.push(pick(r, CLOTHES.filter((p) => p.section === "glasses")).n);
   return worn;
 }
 
-/** How many different looks each gender's people share. */
-export const NPC_LOOKS = 14;
-const POOL = { female: [] as number[][], male: [] as number[][] };
-for (const g of ["female", "male"] as const) { const r = rng(g === "female" ? 0x5eed1 : 0x5eed2); for (let i = 0; i < NPC_LOOKS; i++) POOL[g].push(outfit(g, r)); }
-/** The outfit of the person with this id (any number: an NPC id, a seed, a worker's index). */
+const cache = new Map<string, number[]>();
+/** The outfit of the person with this id (an NPC id, a seed, a worker's number): always the same for them. */
 export function npcOutfit(gender: "female" | "male", id: number): readonly number[] {
-  const h = Math.imul((id | 0) ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
-  return POOL[gender][h % NPC_LOOKS]!;
+  const k = `${gender}${id | 0}`;
+  let w = cache.get(k);
+  if (!w) { w = outfit(gender, rng(Math.imul((id | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ (gender === "female" ? 0x5eed1 : 0x5eed2))); cache.set(k, w); }
+  return w;
 }
 /** The gender a body colour stands for (NPCs are coloured by it). */
 export const genderOfColor = (c: string): "female" | "male" => (c.toLowerCase() === "#f5b3cc" ? "female" : "male");

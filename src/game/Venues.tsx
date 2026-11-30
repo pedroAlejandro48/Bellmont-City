@@ -18,7 +18,7 @@ import { canvas, groundY, makeBlankWall, tex } from "./textures";
 import { LIFT_DOOR, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
 import { DRINK_SHELF, drinkSection } from "./groceryRun";
 import type { ItemKind } from "./inventory";
-import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND, GLASSES_WALL } from "./threads";
+import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND, GLASSES_WALL, RAIL2_BARS } from "./threads";
 
 const FH = BUILDING_ENTRANCE.floorHeight;
 
@@ -368,10 +368,10 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
     </group>;
     case "rail2": return <group>
       {/* Two bars on a chrome frame with a base, garments hung across each. */}
-      {[-0.24, 0.24].map((x) => <mesh key={x} position={[x, 1.5, 0]} rotation-x={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.013, 0.013, d - 0.1, 10]} /></mesh>)}
+      {[-RAIL2_BARS, RAIL2_BARS].map((x) => <mesh key={x} position={[x, 1.5, 0]} rotation-x={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.013, 0.013, d - 0.1, 10]} /></mesh>)}
       {[-1, 1].map((sz) => <group key={sz} position={[0, 0, sz * (d / 2 - 0.06)]}>
         <mesh position={[0, 0.76, 0]} material={m.steel}>{box([0.03, 1.5, 0.03])}</mesh>
-        <mesh position={[0, 1.5, 0]} material={m.steel}>{box([0.52, 0.025, 0.025])}</mesh>
+        <mesh position={[0, 1.5, 0]} material={m.steel}>{box([RAIL2_BARS * 2 + 0.04, 0.025, 0.025])}</mesh>
         <mesh position={[0, 0.02, 0]} material={m.steel}>{box([0.7, 0.03, 0.05])}</mesh>
       </group>)}
     </group>;
@@ -613,8 +613,8 @@ function BikeDisplay({ paint, m }: { paint: string; m: VMats }) {
   </group>;
 }
 
-/** A venue worker's body colour: a man or a woman by the venue (bodies are coloured by gender). */
-const staffColor = (kind: VenueKind) => bodyColor(kind === "hospital" || kind === "grocery" || kind === "clothing" ? "female" : "male");
+/** A venue worker's body colour: a man or a woman (blue or pink), picked at random per building. */
+const staffColor = (layout: VenueLayout) => { const f = layout.frame, h = Math.imul(Math.round(f.ox * 7) ^ Math.imul(Math.round(f.oz * 13), 0x9e3779b1), 0x85ebca6b) >>> 0; return bodyColor(h % 2 ? "female" : "male"); };
 
 /** Someone working there: standing, or seated at the desk; the officer wears a cap and a badge. */
 function Staff({ layout, kind, m }: { layout: VenueLayout; kind: VenueKind; m: VMats }) {
@@ -650,7 +650,7 @@ function Staff({ layout, kind, m }: { layout: VenueLayout; kind: VenueKind; m: V
     }
   });
   return <group>
-    <CharacterBody rig={rig} color={staffColor(kind)} /><NpcOutfit rig={rig} color={staffColor(kind)} id={kind.length * 31 + kind.charCodeAt(0)} />
+    <CharacterBody rig={rig} color={staffColor(layout)} /><NpcOutfit rig={rig} color={staffColor(layout)} id={Math.round(layout.frame.ox * 3 + layout.frame.oz * 5)} />
     {kind === "police" && <>
       <group ref={hat} position={[0, 0.1, 0]}>
         <mesh material={m.hat} position={[0, 0.03, 0]}><cylinderGeometry args={[0.15, 0.13, 0.11, 18]} /></mesh>
