@@ -1212,3 +1212,4 @@
 1264|Chaussures femme
 1265|Chaussures homme
 1266|Chaussettes
+1267|Vos vêtements

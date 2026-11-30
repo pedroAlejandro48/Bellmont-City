@@ -1265,3 +1265,4 @@
 1264|Zapatos de mujer
 1265|Zapatos de hombre
 1266|Calcetines
+1267|Tu ropa

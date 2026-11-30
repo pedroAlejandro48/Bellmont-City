@@ -1212,3 +1212,4 @@
 1264|Scarpe da donna
 1265|Scarpe da uomo
 1266|Calzini
+1267|I tuoi vestiti

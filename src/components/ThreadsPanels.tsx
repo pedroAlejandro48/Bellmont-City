@@ -27,6 +27,7 @@ export function ThreadsPanels({ state }: { state: GameState }) {
   const groceries: string[] = basket ? basket : handsUnpaid.map((sd) => state.storeHands[sd]!.kind);
   // (Held pieces, and held ones on right now in the fitting room: still yours to try or put back.)
   const carried = (["right", "left"] as const).flatMap((side) => { const n = thr.carry[side] ?? thr.fit?.worn?.[side]; return n !== null && n !== undefined ? [{ side, n }] : []; });
+  const own = fitting ? (thr.fit?.saved ?? []).filter((n) => !(cart?.items ?? []).includes(n) && !carried.some((c) => c.n === n)) : [];
   return <>
     {(cart || carried.length > 0) && !fitting && ((cart?.items.length ?? 0) > 0 || (cart?.bags.length ?? 0) > 0 || carried.length > 0) && <aside className="shop-list" aria-label="Your cart">
       <header><b>Cart</b><small>{roomTaken(cart?.items ?? [])}/{CART_ITEMS}</small></header>
@@ -47,7 +48,11 @@ export function ThreadsPanels({ state }: { state: GameState }) {
         {carried.map(({ side, n }) => <li key={side} className={state.life.wearing.includes(n) ? "on" : ""}>
         <button type="button" className="fit-try" onClick={() => ask({ tryOn: n })}><Pic n={n} size={48} /><span>{pieceByN(n)?.name}</span></button>
         <button type="button" className="fit-x" aria-label="Put back" onClick={() => ask({ drop: side })}><X size={14} /></button></li>)}
-        {!(cart?.items.length) && !carried.length && <li className="fit-empty">Your cart is empty.</li>}</ul>
+        {!(cart?.items.length) && !carried.length && !own.length && <li className="fit-empty">Your cart is empty.</li>}
+        {/* (What you came in wearing — your own: tap to take it off or put it back on.) */}
+        {own.length > 0 && <li className="fit-head">Your clothes</li>}
+        {own.map((n) => <li key={`own-${n}`} className={state.life.wearing.includes(n) ? "on" : ""}>
+        <button type="button" className="fit-try" onClick={() => ask({ tryOn: n })}><Pic n={n} size={48} /><span>{pieceByN(n)?.name}</span></button></li>)}</ul>
       <button type="button" className="phone-btn fit-leave" onClick={() => ask({ leaveFit: true })}>Leave</button>
     </aside>}
     {thr.checkout && cart && <div className="fridge-wrap"><div className="home-panel" role="dialog" aria-label="Checkout">

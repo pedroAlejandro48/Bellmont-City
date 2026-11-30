@@ -1212,3 +1212,4 @@
 1264|Damenschuhe
 1265|Herrenschuhe
 1266|Socken
+1267|Deine Kleidung
