@@ -222,7 +222,8 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
     const r = R.torso + 0.016 + grow;
     // (It goes only as far down as something worn reaches: trousers stop just above the crotch, where the legs
     // take over, so they part front and back like real trousers.)
-    const lows = [top ? (top.slot === "dress" ? 0.0 : -0.04) : 1, outer ? outerHemOf(outer) - 0.015 : 1, bottom && bottom.kind !== "skirt" ? -0.035 : 1, bottom?.kind === "skirt" ? 0.0 : 1, by.belt ? 0.04 : 1, by.tie ? 0.15 : 1];
+    // (A tie alone: the layer reaches below its point, 0.1, so the tip is always there.)
+    const lows = [top ? (top.slot === "dress" ? 0.0 : -0.04) : 1, outer ? outerHemOf(outer) - 0.015 : 1, bottom && bottom.kind !== "skirt" ? -0.035 : 1, bottom?.kind === "skirt" ? 0.0 : 1, by.belt ? 0.04 : 1, by.tie ? 0.085 : 1];
     const y0 = Math.min(...lows);
     const shell = torsoShell(r, grow, y0); owned.push(shell); putS(asMesh(shell, mat));
     if (skin && (top || outer)) { const under = torsoShell(r - 0.004, grow, y0); owned.push(under); putS(asMesh(under, skin)); }
