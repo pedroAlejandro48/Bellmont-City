@@ -176,7 +176,9 @@ function layerMat(cv: HTMLCanvasElement, rough: number) {
 }
 const asMesh = (g: THREE.BufferGeometry, m: THREE.Material) => { const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; return o; };
 
-export function buildOutfit(worn: readonly number[]): Dressed {
+/** `skin`: the body's own material — a smooth layer of it lies just under the clothes on the trunk, so whatever
+ * shows through an opening (an open jacket, a V-neck) is an even chest, not the body's joints and creases. */
+export function buildOutfit(worn: readonly number[], skin?: THREE.Material): Dressed {
   const by = wornBySlot(worn);
   const parts: Dressed["parts"] = {};
   const put = (k: SegKey, o: THREE.Object3D) => { (parts[k] ??= []).push(o); };
@@ -196,6 +198,7 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     const lows = [top ? (top.slot === "dress" ? 0.0 : -0.04) : 1, outer ? outerHemOf(outer) - 0.015 : 1, bottom && bottom.kind !== "skirt" ? -0.035 : 1, bottom?.kind === "skirt" ? 0.0 : 1, by.belt ? 0.04 : 1, by.tie ? 0.15 : 1];
     const y0 = Math.min(...lows);
     const shell = torsoShell(r, grow, y0); owned.push(shell); putS(asMesh(shell, mat));
+    if (skin && (top || outer)) { const under = torsoShell(r - 0.004, grow, y0); owned.push(under); putS(asMesh(under, skin)); }
     if (painted.neck) { const n = neckTube(grow); owned.push(n); put("torso", asMesh(n, mat)); }
     // Trousers: their seat closed underneath at the crotch (between the legs, where the shell stops).
     if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(asMesh(g, mat)); }

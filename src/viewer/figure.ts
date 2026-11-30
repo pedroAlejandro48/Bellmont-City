@@ -34,7 +34,7 @@ export function makeFigure(worn: readonly number[], colorIn?: string): Figure {
   const head = grp(sh, 0, 0.25); seg.head = head;
   head.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 18), headMat));
   // The clothes.
-  const dressed = buildOutfit(worn);
+  const dressed = buildOutfit(worn, body);
   for (const [k, objs] of Object.entries(dressed.parts) as [SegKey, THREE.Object3D[]][]) for (const o of objs) seg[k].add(o);
   const lift = heelLift(worn), th = footPitch(worn);
   root.position.y = lift;

@@ -26,6 +26,13 @@ function detach(w: Worn | null) {
   w.dressed.dispose();
 }
 
+/** The body's own material (the first mesh found on that part). */
+function skinOf(o: THREE.Object3D | null): THREE.Material | undefined {
+  let m: THREE.Material | undefined;
+  o?.traverse((c) => { if (!m && (c as THREE.Mesh).isMesh && c.name !== "outfit" && !c.parent?.name.includes("outfit")) m = (c as THREE.Mesh).material as THREE.Material; });
+  return m;
+}
+
 export function Outfit({ rig, worn, ragdoll }: { rig: BodyRig; worn: () => readonly number[]; ragdoll?: () => readonly (THREE.Object3D | null)[] }) {
   const key = useRef<string | null>(null), onBody = useRef<Worn | null>(null), onRagdoll = useRef<Worn | null>(null), ragdollKey = useRef<string>("");
   useEffect(() => () => { detach(onBody.current); detach(onRagdoll.current); onBody.current = onRagdoll.current = null; key.current = null; }, []);
@@ -34,7 +41,7 @@ export function Outfit({ rig, worn, ragdoll }: { rig: BodyRig; worn: () => reado
     if (!rig.root.current) return;
     if (k !== key.current) {
       key.current = k; detach(onBody.current); detach(onRagdoll.current); onRagdoll.current = null; ragdollKey.current = "";
-      const dressed = buildOutfit(list);
+      const dressed = buildOutfit(list, skinOf(rig.torso.current));
       onBody.current = { dressed, holders: attach(dressed, (s) => rig[s].current, () => 0) };
       // In heels the body's own feet tip toe-down inside the shoes (Player lifts the body by the heel).
       const th = footPitch(list);
@@ -48,7 +55,7 @@ export function Outfit({ rig, worn, ragdoll }: { rig: BodyRig; worn: () => reado
     const rk = `${k}|${parts.length}`;
     if (parts.length && rk !== ragdollKey.current) {
       ragdollKey.current = rk; detach(onRagdoll.current);
-      const dressed = buildOutfit(list);
+      const dressed = buildOutfit(list, skinOf(parts[1] ?? null));
       onRagdoll.current = { dressed, holders: attach(dressed, (s) => parts[RAGDOLL_SEG[s].part], (s) => RAGDOLL_SEG[s].dy) };
     }
     const b = onBody.current;
