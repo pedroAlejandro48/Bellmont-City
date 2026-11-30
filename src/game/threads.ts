@@ -8,7 +8,7 @@ export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
 /** A straight hanging bar: from (x0, z0) to (x1, z1) at height y; garments hang across it, five of a piece in a row. */
 export type Bar = { x0: number; z0: number; x1: number; z1: number; y: number };
 /** One piece's place: its bar, where along it (the middle of its five), and the way it faces (yaw of its front). */
-export type Slot = { n: number; x: number; z: number; y: number; yaw: number; kind: "hang" | "shelf" | "table" | "peg" | "stand" };
+export type Slot = { n: number; x: number; z: number; y: number; yaw: number; kind: "hang" | "shelf" | "table" | "peg" | "stand" | "glasses" };
 export type FittingRoom = { i: number; section: "men" | "women"; x: number; z0: number; z1: number; w: number; curtainZ: number; stand: [number, number]; mirrorZ: number };
 export type ThreadsLayout = {
   bars: Bar[]; slots: Slot[]; rooms: FittingRoom[];
@@ -41,7 +41,9 @@ export const PAY = { step: 0.6, item: 2.6, bag: 1.6, regrip: 0.8 };
 export const EXIT = { nest: 1.1, bags: 1.0 };
 /** The tie stand: on the men's side, between the front window and the men's double rails, facing into the room;
  * its bar at `bar` m. */
-export const TIE_STAND = { x: -7.4, z: -1.35, w: 1.9, bar: 1.55 };
+export const TIE_STAND = { x: -7.4, z: -0.6, w: 1.9, bar: 1.55 };
+/** The glasses wall: against the back wall, between the two sides' fitting rooms; four shelves of five. */
+export const GLASSES_WALL = { w: 3.2, d: 0.32, shelves: [0.95, 1.2, 1.45, 1.7] };
 /** The cart line: one row of nested carts left of the door. */
 export const LINE = { x: -2.45, z0: -1.35, gap: 0.32, n: 4 };
 /** Taking a cart: hands onto the handle (GRAB), then walking backward with it (PULL s) until it's PULL_M clear of
@@ -129,6 +131,10 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
   const ties = CLOTHES.filter((p) => p.section === "ties");
   add("tieStand", TIE_STAND.x, TIE_STAND.z, Math.PI, TIE_STAND.w, 0.4, true);
   ties.forEach((p, i) => slots.push({ n: p.n, x: TIE_STAND.x + TIE_STAND.w / 2 - 0.16 - i * ((TIE_STAND.w - 0.32) / Math.max(1, ties.length - 1)), z: TIE_STAND.z - 0.05, y: TIE_STAND.bar, yaw: Math.PI, kind: "peg" }));
+  // Glasses on a wall of shelves at the back, between the two sides' fitting rooms, facing into the room.
+  const gl = CLOTHES.filter((p) => p.section === "glasses"), gz = minZ + GLASSES_WALL.d / 2;
+  add("glassesWall", 0, gz, 0, GLASSES_WALL.w, GLASSES_WALL.d, true);
+  gl.forEach((p, i) => { const row = Math.floor(i / 5), k = i % 5; slots.push({ n: p.n, x: -GLASSES_WALL.w / 2 + 0.36 + k * ((GLASSES_WALL.w - 0.72) / 4), z: gz + 0.06, y: GLASSES_WALL.shelves[row]! + 0.035, yaw: 0, kind: "glasses" }); });
   // The carts: two lanes on the left of the door, the checkout on its right.
   const line = Array.from({ length: LINE.n }, (_, k) => ({ x: LINE.x, z: LINE.z0 - k * LINE.gap }));
   add("cartLane", LINE.x, LINE.z0 - (LINE.n - 1) * LINE.gap / 2, 0, 1.0, (LINE.n - 1) * LINE.gap + CART.len + 0.3, false);

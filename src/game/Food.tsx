@@ -1,3 +1,4 @@
+import { NpcOutfit } from "./Outfit";
 import { isEmptyKind, isTrashKind } from "./inventory";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { handFree } from "./handsHeld";
@@ -521,10 +522,10 @@ function dressUp(rig: BodyRig, kind: RestaurantKind) {
   return () => { head.remove(hat); torso.remove(apron); hat.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); apron.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); };
 }
 
-function Worker({ rigRef, color, kind }: { rigRef: (rig: BodyRig) => void; color: string; kind: RestaurantKind }) {
+function Worker({ rigRef, color, kind, id }: { rigRef: (rig: BodyRig) => void; color: string; kind: RestaurantKind; id: number }) {
   const rig = useBodyRig();
   useEffect(() => { rigRef(rig); return dressUp(rig, kind); }, [rig, kind, rigRef]);
-  return <CharacterBody rig={rig} color={color} />;
+  return <><CharacterBody rig={rig} color={color} /><NpcOutfit rig={rig} color={color} id={id} /></>;
 }
 
 /** Stands a worker's body: legs stepping by `phase` when moving, a little breathing otherwise. */
@@ -688,9 +689,9 @@ const Staffed = memo(function Staffed({ place, state, live, hands, staffAt }: { 
   });
 
   return <>
-    <Worker rigRef={setCashier} color={colors[0]} kind={kind} />
-    <Worker rigRef={setRunner} color={colors[1]} kind={kind} />
-    <Worker rigRef={setWaiter} color={colors[2]} kind={kind} />
+    <Worker rigRef={setCashier} color={colors[0]} kind={kind} id={place.seed * 3 + 1} />
+    <Worker rigRef={setRunner} color={colors[1]} kind={kind} id={place.seed * 3 + 2} />
+    <Worker rigRef={setWaiter} color={colors[2]} kind={kind} id={place.seed * 3 + 3} />
     <group ref={bubble}>
       <Html center zIndexRange={[8, 0]} pointerEvents="none">
         <div className={`speech-bubble ${said.shown ? "shown" : ""}`} role="status" aria-live="polite">{said.text}</div>
@@ -1113,5 +1114,5 @@ const DinerView = memo(function DinerView({ id, seed, state, live, byKey }: { id
       reachArm(rig.armR.current, rig.foreR.current, mouth, POLES.low(-1), up);
     }
   });
-  return <CharacterBody rig={rig} color={color} />;
+  return <><CharacterBody rig={rig} color={color} /><NpcOutfit rig={rig} color={color} id={seed} /></>;
 });

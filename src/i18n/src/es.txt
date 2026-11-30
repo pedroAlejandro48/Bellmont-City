@@ -1239,3 +1239,25 @@
 1238|+60 forma física · +20 XP.
 1239|coger un carrito
 1240|coger el carrito
+1241|Elige tu ropa gratis
+1242|Esta ropa es tuya. Llevarás lo que elijas desde ahora, y puedes cambiarte en tu armario o comprar más en Threads.
+1243|Hombre
+1244|Mujer
+1245|Abajo
+1246|Chaqueta
+1247|Calzado
+1248|Camiseta
+1249|Pantalón corto
+1250|Pantalón
+1251|Con chaqueta
+1252|Sin chaqueta
+1253|Zapatillas
+1254|Botas
+1255|Ponérmelo
+1256|Esta ropa es tuya. Llevarás lo que elijas desde ahora, y puedes cambiarte en tu armario o comprar más en la tienda Threads.
+1257|Camisetas
+1258|Suéteres
+1259|Faldas
+1260|Vestidos
+1261|Chaquetas y sudaderas (toca otra vez para quitarla)
+1262|Sandalias

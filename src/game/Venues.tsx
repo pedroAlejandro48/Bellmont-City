@@ -1,3 +1,5 @@
+import { bodyColor } from "@/platform/account";
+import { NpcOutfit } from "./Outfit";
 import { PULLUP } from "./gym";
 import { PantryShelf } from "./PantryModels";
 import { landingOpening, stairPlan } from "./stairs";
@@ -16,7 +18,7 @@ import { canvas, groundY, makeBlankWall, tex } from "./textures";
 import { LIFT_DOOR, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
 import { DRINK_SHELF, drinkSection } from "./groceryRun";
 import type { ItemKind } from "./inventory";
-import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND } from "./threads";
+import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND, GLASSES_WALL } from "./threads";
 
 const FH = BUILDING_ENTRANCE.floorHeight;
 
@@ -408,6 +410,14 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       {[-w / 2, 0, w / 2].map((x) => <mesh key={x} position={[x, 0.3, 0]} material={m.steel}>{box([0.03, 0.03, d])}</mesh>)}
     </group>;
     case "thrCounter": return <ThreadsCounter w={w} d={d} m={m} />;
+    case "glassesWall": return <group>
+      {/* A white wall unit with glass shelves and a mirror strip; GLASSES on a red band at the top. */}
+      <mesh position={[0, 1.1, -d / 2 + 0.02]} material={m.solid("#f3f0ea", 0.6)} receiveShadow>{box([w, 2.2, 0.04])}</mesh>
+      {[-1, 1].map((sx) => <mesh key={sx} position={[sx * (w / 2 - 0.02), 1.1, 0]} material={m.solid("#e6e1d8", 0.6)} castShadow>{box([0.04, 2.2, d])}</mesh>)}
+      {GLASSES_WALL.shelves.map((y) => <mesh key={y} position={[0, y, 0.02]} material={m.solid("#dfeef0", 0.1)}>{box([w - 0.08, 0.015, d - 0.04])}</mesh>)}
+      <mesh position={[0, 0.42, 0]} material={m.solid("#f3f0ea", 0.6)} castShadow receiveShadow>{box([w, 0.84, d])}</mesh>
+      <mesh position={[0, 2.05, -d / 2 + 0.05]} material={m.solid("#d6455d", 0.5)}>{box([w - 0.4, 0.22, 0.02])}</mesh>
+    </group>;
     case "tieStand": return <group>
       {/* Two posts on round feet and the bar the ties hang from; a small card on top. */}
       {[-1, 1].map((sx) => <group key={sx} position={[sx * (w / 2 - 0.05), 0, 0]}>
@@ -603,6 +613,9 @@ function BikeDisplay({ paint, m }: { paint: string; m: VMats }) {
   </group>;
 }
 
+/** A venue worker's body colour: a man or a woman by the venue (bodies are coloured by gender). */
+const staffColor = (kind: VenueKind) => bodyColor(kind === "hospital" || kind === "grocery" || kind === "clothing" ? "female" : "male");
+
 /** Someone working there: standing, or seated at the desk; the officer wears a cap and a badge. */
 function Staff({ layout, kind, m }: { layout: VenueLayout; kind: VenueKind; m: VMats }) {
   const rig = useBodyRig();
@@ -637,7 +650,7 @@ function Staff({ layout, kind, m }: { layout: VenueLayout; kind: VenueKind; m: V
     }
   });
   return <group>
-    <CharacterBody rig={rig} color={LOOK[kind].staff} />
+    <CharacterBody rig={rig} color={staffColor(kind)} /><NpcOutfit rig={rig} color={staffColor(kind)} id={kind.length * 31 + kind.charCodeAt(0)} />
     {kind === "police" && <>
       <group ref={hat} position={[0, 0.1, 0]}>
         <mesh material={m.hat} position={[0, 0.03, 0]}><cylinderGeometry args={[0.15, 0.13, 0.11, 18]} /></mesh>

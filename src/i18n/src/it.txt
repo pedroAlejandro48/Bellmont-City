@@ -1186,3 +1186,25 @@
 1238|+60 forma fisica · +20 XP.
 1239|prendere un carrello
 1240|prendere il carrello
+1241|Scegli il tuo outfit gratuito
+1242|Questi vestiti sono tuoi. Indosserai ciò che scegli da ora in poi; puoi cambiarti nell'armadio o comprarne altri da Threads.
+1243|Uomo
+1244|Donna
+1245|Sotto
+1246|Giacca
+1247|Calzature
+1248|Maglietta
+1249|Pantaloncini
+1250|Pantaloni
+1251|Con giacca
+1252|Senza giacca
+1253|Scarpe
+1254|Stivali
+1255|Indossa questo
+1256|Questi vestiti sono tuoi. Indosserai ciò che scegli da ora in poi; puoi cambiarti nell'armadio o comprarne altri nel negozio Threads.
+1257|Magliette
+1258|Maglioni
+1259|Gonne
+1260|Vestiti
+1261|Giacche e felpe (tocca di nuovo per toglierla)
+1262|Sandali

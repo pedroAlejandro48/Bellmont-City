@@ -1,3 +1,4 @@
+import { NpcOutfit } from "./Outfit";
 import { needFreeHands } from "./handsHeld";
 import { SW, landingOpening, stairPlan, type StairPlan } from "./stairs";
 import { AptShare, fridgeAt, fridgeOf } from "./aptShare";
@@ -2016,7 +2017,7 @@ function LiftRider({ state, get, buildings, carY }: { state: GameState; get: () 
     if (keyRef.current && r.key && rig.foreR.current) { root.updateMatrixWorld(true); rig.foreR.current.updateWorldMatrix(true, false); handWorld(rig.foreR.current, keyRef.current.position); keyRef.current.rotation.set(0, root.rotation.y, Math.PI / 2); }
   });
   return <>
-    <CharacterBody rig={rig} color={color} />
+    <CharacterBody rig={rig} color={color} /><NpcOutfit key={idRef.current} rig={rig} color={color} id={idRef.current} />
     <mesh ref={keyRef} visible={false}><boxGeometry args={[0.012, 0.07, 0.022]} /><meshStandardMaterial color="#d6b34a" metalness={0.8} roughness={0.3} /></mesh>
   </>;
 }

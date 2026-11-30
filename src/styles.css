@@ -1024,3 +1024,20 @@ body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(saf
 .wardrobe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; max-height: 52dvh; overflow-y: auto; }
 .wardrobe-grid button { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 2px solid transparent; font-size: 0.72rem; line-height: 1.2; color: inherit; }
 .wardrobe-grid button.on { border-color: #d6455d; background: rgba(214, 69, 93, 0.18); }
+
+/* The free starter outfit (asked once). */
+.starter-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(8,10,20,0.62); padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+.starter-box { width: min(520px, 100%); max-height: 100%; overflow-y: auto; background: #1b1e2b; color: #f1eee6; border-radius: 1rem; padding: 1.1rem 1.2rem 1.2rem; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+.starter-box h2 { margin: 0 0 0.3rem; font-size: 1.35rem; }
+.starter-box p { margin: 0 0 0.6rem; color: #b9b6c6; font-size: 0.9rem; line-height: 1.4; }
+.starter-box h3 { margin: 0.7rem 0 0.35rem; font-size: 0.85rem; color: #b9b6c6; font-weight: 600; }
+.starter-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.starter-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.5rem; border-radius: 0.75rem; background: rgba(255,255,255,0.06); border: 2px solid transparent; color: inherit; cursor: pointer; }
+.starter-card.on { border-color: #f0b04a; background: rgba(240,176,74,0.12); }
+.starter-pic svg { width: 64px; height: 64px; }
+.starter-name { font-weight: 700; font-size: 0.9rem; }
+.starter-sub { font-size: 0.75rem; color: #b9b6c6; text-align: center; }
+.starter-gender button { flex: 1; padding: 0.5rem; border-radius: 0.6rem; background: rgba(255,255,255,0.06); color: inherit; border: 2px solid transparent; font-weight: 700; }
+.starter-gender button.on { border-color: #f0b04a; }
+.starter-go { width: 100%; margin-top: 1rem; padding: 0.75rem; border-radius: 0.75rem; background: #f0b04a; color: #1b1e2b; font-weight: 800; font-size: 1rem; border: 0; cursor: pointer; }
+@media (max-height: 560px) { .starter-pic svg { width: 44px; height: 44px; } .starter-box p { display: none; } .starter-box h3 { margin: 0.4rem 0 0.2rem; } }

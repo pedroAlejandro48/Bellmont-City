@@ -2,6 +2,8 @@
 // has her (or waiting by the bed), the treatment room's door as open as the round has it, and this player's own
 // visit — waiting their turn, starting their round when it comes, following the nurse in (the camera held on the
 // door from the reception), the health coming back on the bed, and walking out again.
+import { bodyColor } from "@/platform/account";
+import { NpcOutfit } from "./Outfit";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -164,5 +166,5 @@ export function Hospital({ state, city }: { state: GameState; city: City }) {
   }, -0.63);
 
   if (!layout?.ward) return null;
-  return <CharacterBody rig={rig} color="#8fd0dc" />;
+  return <><CharacterBody rig={rig} color={bodyColor("female")} /><NpcOutfit rig={rig} color={bodyColor("female")} id={77} /></>;
 }

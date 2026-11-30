@@ -120,6 +120,12 @@ export function clothSvg(p: Piece, size = 64): string {
     }
     case "belt": body = `<rect x="4" y="27" width="56" height="10" rx="2" fill="${F}" ${OUT}/><rect x="10" y="24" width="12" height="16" rx="2" fill="none" stroke="${c2}" stroke-width="2.4"/><path d="M16 32H24" stroke="${c2}" stroke-width="1.6"/>${[34, 42, 50].map((x) => `<circle cx="${x}" cy="32" r="1" fill="${d}"/>`).join("")}`; break;
     case "hat": body = hatSvg(p, F, c, c2, d); break;
+    case "glasses": {
+      // Two lenses tinted as they are, the bridge, the arms' ends.
+      const tint = c2, op = /sunglasses|shades|aviator|tint/i.test(p.name) ? 0.75 : 0.18;
+      body = [18, 46].map((x) => `<ellipse cx="${x}" cy="32" rx="12" ry="9" fill="${tint}" fill-opacity="${op}" stroke="${c}" stroke-width="3"/>`).join("") + `<path d="M30 30Q32 27 34 30" stroke="${c}" stroke-width="2.4" fill="none"/><path d="M6 30H2M58 30H62" stroke="${c}" stroke-width="2.4"/>`;
+      break;
+    }
     case "tie": body = `<path d="M27 6H37L35 14H29Z" fill="${F}" ${OUT}/><path d="M29 14H35L40 46L32 58L24 46Z" fill="${F}" ${OUT}/><path d="M29 14H35L34.2 17H29.8Z" fill="${d}" opacity=".35"/>`; break;
     default: body = shoeSvg(p, F, c, c2, d);
   }

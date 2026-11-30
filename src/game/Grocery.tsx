@@ -1,3 +1,4 @@
+import { NpcOutfit } from "./Outfit";
 import { SIGN_NAME } from "./InteractionPrompt";
 import { facesAt } from "./Apartments";
 import { handFree, handsFullMessage, holding as heldIn } from "./handsHeld";
@@ -91,6 +92,9 @@ type Shopper = {
  * over while the player takes the empty basket back; E at the door puts the basket back on the pile on the way out.
  * Now and then a shopper comes in and does the same.
  */
+/** The clerk (a man, in the shop's outfit pool). */
+const CLERK_COLOR = bodyColor("male");
+
 export function Grocery({ state, city }: { state: GameState; city: City }) {
   const b = useMemo(() => city.buildings.find((x) => x.venue === "grocery"), [city]);
   const layout = useMemo(() => (b ? venueLayout(b) : null), [b]);
@@ -625,9 +629,9 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
     {/* Things paid for from the hands, on the belt till the clerk hands each back. */}
     {co?.hand && co.items.map((it, i) => (view.who === co.who && (i < view.bagged || i === view.holding) ? null : <group key={`belt${i}`} position={beltWorld(it)} rotation-y={yawOf(layout.service.yaw)}><ItemModel kind={it.kind} looks={looks} /></group>))}
     <group ref={peerBasket} visible={false}>{co && typeof co.who === "string" && co.who.startsWith("peer:") && <Basket looks={looks} items={visibleItems(co.who, co.items)} />}</group>
-    <CharacterBody rig={clerk} color="#2e9d5b" />
+    <CharacterBody rig={clerk} color={CLERK_COLOR} /><NpcOutfit rig={clerk} color={CLERK_COLOR} id={41} />
     {sh && <>
-      <CharacterBody rig={shopperRig} color={sh.color} />
+      <CharacterBody rig={shopperRig} color={sh.color} /><NpcOutfit key={sh.id} rig={shopperRig} color={sh.color} id={sh.id} />
       <group ref={shopperBasket} visible={false}><Basket looks={looks} items={sh.basket ? visibleItems(sh.id, sh.basket) : []} /></group>
       <group ref={shopperBag} visible={false}><GroceryBagModel items={sh.bag?.length ?? 0} looks={looks} /></group>
       <group ref={shopperItem} visible={false}>{kinds.map((k) => <group key={k} userData={{ kind: k }} visible={false}><ItemModel kind={k} looks={looks} /></group>)}</group>

@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
 import { ARM_SEG, LEG_MAP, LEG_SEG, SLEEVE_MAP, TORSO_MAP, neckStripY, outerHemOf, outerGap, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
+import { GLASSES_ON, glassesByN, glassesModel } from "./glasses";
 import { pieceByN, wornBySlot, type Pattern, type Piece } from "./clothes";
 
 /** The rig's segments: limbs (length, the body's own radius), the torso, the head, the hips. */
@@ -113,8 +114,8 @@ function mapped(g: THREE.BufferGeometry, uvAt: (x: number, y: number, z: number)
 /** An outer piece worn open at the front. */
 const isOpenFront = (p: Piece) => outerGap(p) > 0 || p.kind === "cardigan";
 /** The geometry without the triangles whose middle falls on a see-through part of the drawing. */
-function dropSeeThrough(g: THREE.BufferGeometry, cv: HTMLCanvasElement) {
-  const ctx = cv.getContext("2d")!, W = cv.width, H = cv.height, px = ctx.getImageData(0, 0, W, H).data;
+function dropSeeThrough(g: THREE.BufferGeometry, img: ImageData) {
+  const W = img.width, H = img.height, px = img.data;
   const uv = g.attributes["uv"] as THREE.BufferAttribute, keep: number[] = [];
   // (A triangle stays only if every corner, its middle and the cloth a little round them are all painted: a
   // triangle reaching into an opening would stand out inside it as a jagged scrap.)
@@ -178,7 +179,15 @@ const asMesh = (g: THREE.BufferGeometry, m: THREE.Material) => { const o = new T
 
 /** `skin`: the body's own material — a smooth layer of it lies just under the clothes on the trunk, so whatever
  * shows through an opening (an open jacket, a V-neck) is an even chest, not the body's joints and creases. */
-export function buildOutfit(worn: readonly number[], skin?: THREE.Material): Dressed {
+/**
+ * The drawings and materials of one outfit, shared by everyone wearing exactly it (NPCs share a pool of looks):
+ * painted once, kept while anyone wears it. `low` ones (NPCs) are drawn at half resolution.
+ */
+type PaintSet = { painted: ReturnType<typeof paintOutfit>; mats: Map<string, THREE.MeshStandardMaterial>; refs: number; torsoPx?: ImageData };
+const paintSets = new Map<string, PaintSet>();
+function halve(cv: HTMLCanvasElement) { const c = document.createElement("canvas"); c.width = cv.width / 2; c.height = cv.height / 2; c.getContext("2d")!.drawImage(cv, 0, 0, c.width, c.height); return c; }
+
+export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts: { low?: boolean } = {}): Dressed {
   const by = wornBySlot(worn);
   const parts: Dressed["parts"] = {};
   const put = (k: SegKey, o: THREE.Object3D) => { (parts[k] ??= []).push(o); };
@@ -186,12 +195,25 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material): Dre
   const shaped: THREE.Object3D[] = [], putS = (o: THREE.Object3D) => { shaped.push(o); };
   const skirts: Skirt[] = [], owned: { dispose(): void }[] = [];
   const top = by.dress ?? by.top, outer = by.outer, bottom = by.dress ? null : by.bottom;
-  const painted = paintOutfit({ top: by.top, outer, bottom: by.bottom, dress: by.dress, socks: by.socks, belt: by.belt, tie: by.tie });
+  const setKey = `${[...worn].sort((a, b) => a - b).join(",")}|${opts.low ? "low" : "full"}`;
+  let set = paintSets.get(setKey);
+  if (!set) {
+    const painted = paintOutfit({ top: by.top, outer, bottom: by.bottom, dress: by.dress, socks: by.socks, belt: by.belt, tie: by.tie });
+    if (opts.low) { painted.torso = halve(painted.torso); if (painted.sleeve) painted.sleeve = halve(painted.sleeve); if (painted.leg) painted.leg = halve(painted.leg); if (painted.sock) painted.sock = halve(painted.sock); }
+    set = { painted, mats: new Map(), refs: 0 }; paintSets.set(setKey, set);
+  }
+  set.refs++;
+  const painted = set.painted, theSet = set;
+  const sharedMat = (name: string, make: () => HTMLCanvasElement, rough: number) => {
+    let m = theSet.mats.get(name);
+    if (!m) { let cv = make(); if (opts.low && name.startsWith("skirt")) cv = halve(cv); m = layerMat(cv, rough); theSet.mats.set(name, m); }
+    return m;
+  };
   const grow = outer ? 0.018 : 0;
 
   // ---- the trunk (and the seat), the neck band, over the shoulders ----
   if (top || outer || bottom || by.tie || by.belt) {
-    const mat = layerMat(painted.torso, painted.roughTop); owned.push(mat, mat.map!);
+    const mat = sharedMat("torso", () => painted.torso, painted.roughTop);
     const r = R.torso + 0.016 + grow;
     // (It goes only as far down as something worn reaches: trousers stop just above the crotch, where the legs
     // take over, so they part front and back like real trousers.)
@@ -214,13 +236,14 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material): Dre
       // (Exactly the bits that would show through a see-through part of the drawing — a V-neck, a scoop, an open
       // front — are left out, so nothing of it shows inside the opening; everywhere else it covers the shoulders.)
       const caps = mapped(new THREE.CapsuleGeometry(sr, SHOULDER.len, 12, 40, 12), torsoUV, mtx([0, 0.55, 0], [0, 0, Math.PI / 2], [1, 1, 0.9]));
-      const g = dropSeeThrough(caps, painted.torso); owned.push(g);
+      const g = dropSeeThrough(caps, theSet.torsoPx ??= painted.torso.getContext("2d")!.getImageData(0, 0, painted.torso.width, painted.torso.height)); owned.push(g);
       put("torso", asMesh(g, mat));
     }
   }
   // ---- sleeves: a ball over the shoulder, down the upper arm, over the elbow to the wrist ----
   if (painted.sleeve) {
-    const mat = layerMat(painted.sleeve, painted.roughTop); owned.push(mat, mat.map!);
+    const sleeveCv = painted.sleeve;
+    const mat = sharedMat("sleeve", () => sleeveCv, painted.roughTop);
     for (const s of ["L", "R"] as const) {
       const right = s === "R", up = limbUV(SLEEVE_MAP, 0, right), fo = limbUV(SLEEVE_MAP, ARM_SEG, right);
       const ga = [
@@ -237,7 +260,8 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material): Dre
   }
   // ---- legs: down the thigh, over the knee, down the shin ----
   if (painted.leg) {
-    const mat = layerMat(painted.leg, painted.roughLegs); owned.push(mat, mat.map!);
+    const legCv = painted.leg;
+    const mat = sharedMat("leg", () => legCv, painted.roughLegs);
     const s0 = bottom && bottom.kind !== "skirt" ? bottom.shape : null;
     const wide = !s0 ? -0.007 : s0.fit === "wide" ? 0.03 : s0.fit === "cargo" ? 0.014 : s0.fit === "skinny" ? -0.006 : 0.006;
     const flare = s0?.fit === "flared" ? 0.05 : s0?.fit === "wide" ? 0.02 : 0;
@@ -264,14 +288,14 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material): Dre
     const s = bottom.shape, len = s.length === "maxi" ? 0.76 : s.length === "midi" ? 0.58 : 0.26;
     // (Like a coat's tail: it starts as the trunk's own layer, same size and shape, right over the waistband drawn
     // on it, so the band and the skirt are one piece; it only rounds out lower down.)
-    skirts.push(makeSkirt(bottom, R.torso + 0.016 + 0.004, len + 0.02, 0.04, s.fit ?? "a-line", put, false, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.76 }));
+    skirts.push(makeSkirt(bottom, R.torso + 0.016 + 0.004, len + 0.02, 0.04, s.fit ?? "a-line", put, false, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.76 }, sharedMat));
   }
-  if (by.dress) { const s = by.dress.shape; skirts.push(makeSkirt(by.dress, R.torso + 0.016 + 0.004, (s.length === "maxi" ? 0.84 : 0.34) + 0.03, 0.03, s.fit ?? "a-line", put, false, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.76 })); }
+  if (by.dress) { const s = by.dress.shape; skirts.push(makeSkirt(by.dress, R.torso + 0.016 + 0.004, (s.length === "maxi" ? 0.84 : 0.34) + 0.03, 0.03, s.fit ?? "a-line", put, false, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.76 }, sharedMat)); }
   // A long coat's tail: the trunk's own layer carried on down from its hem — same size and shape where they meet,
   // the drawing continuing — so it reads as one piece; it only rounds out lower down to make room for the legs.
   if (outer && (outer.shape.length === "thigh" || outer.shape.length === "knee")) {
     const r = R.torso + 0.016 + grow, hem = outerHemOf(outer) - 0.015;
-    skirts.push(makeSkirt(outer, r + 0.004, outer.shape.length === "knee" ? 0.6 : 0.3, hem + 0.012, "straight", put, true, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.75 }));
+    skirts.push(makeSkirt(outer, r + 0.004, outer.shape.length === "knee" ? 0.6 : 0.3, hem + 0.012, "straight", put, true, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.75 }, sharedMat));
   }
   // A hood lying down on the back.
   if (outer?.kind === "hoodie") for (const o of hoodDown(outer, R.torso + 0.016 + grow, grow)) put("torso", o);
@@ -280,7 +304,8 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material): Dre
   // Socks: drawn on the skin itself — the shin (and thigh, for thigh-highs) and the foot, each only a hair over the
   // body's own shape (and the foot tipped with it in heels), so they're paint, not a layer, under any shoes.
   if (painted.sock && by.socks) {
-    const mat = layerMat(painted.sock, 0.85); owned.push(mat, mat.map!);
+    const sockCv = painted.sock;
+    const mat = sharedMat("sock", () => sockCv, 0.85);
     const footMat = solid(by.socks.color, 0.85), th = footPitchOf(by.shoes), skin = 0.075 + 0.0015;
     const high = by.socks.shape.height === "thigh";
     for (const s of ["L", "R"] as const) {
@@ -296,9 +321,17 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material): Dre
   }
   if (by.shoes) for (const L of ["L", "R"] as const) for (const o of shoe(by.shoes)) put(`shin${L}`, o);
   if (by.hat) for (const o of hat(by.hat)) put("head", o);
+  // Glasses on the face (their own model: frames, tinted lenses, arms).
+  const gd = by.glasses && glassesByN(by.glasses.n);
+  if (gd) { const g = glassesModel(gd); g.position.set(...GLASSES_ON); g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) owned.push(m.geometry, m.material as THREE.Material); }); put("head", g); }
   if (shaped.length) { const g = new THREE.Group(); g.scale.set(TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz); for (const o of shaped) g.add(o); put("torso", g); }
   void top;
-  return { parts, skirts, dispose: () => { for (const o of owned) o.dispose(); } };
+  let gone = false;
+  return { parts, skirts, dispose: () => {
+    for (const o of owned) o.dispose();
+    if (gone) return; gone = true;
+    if (--theSet.refs <= 0) { for (const m of theSet.mats.values()) { m.map?.dispose(); m.dispose(); } paintSets.delete(setKey); }
+  } };
 }
 
 /**
@@ -430,7 +463,7 @@ function shellProfile(r: number, y0: number, grow: number): [number, number][] {
  * A skirt (or a dress's, a coat's): a flared tube from the waist (hips frame) down `len`, its rings reshaped every
  * frame (fitSkirt) to stay outside both legs, whatever they do.
  */
-function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string, put: (k: SegKey, o: THREE.Object3D) => void, coat: boolean, owned: { dispose(): void }[], shape?: { sx: number; sz0: number; sz1: number }): Skirt {
+function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string, put: (k: SegKey, o: THREE.Object3D) => void, coat: boolean, owned: { dispose(): void }[], shape: { sx: number; sz0: number; sz1: number } | undefined, matOf: (name: string, make: () => HTMLCanvasElement, rough: number) => THREE.MeshStandardMaterial): Skirt {
   const rings = 10, segs = 32;
   // (Hanging nearly straight: only a slight widening to the hem.)
   const flare = fit === "pencil" || fit === "straight" ? 0.008 : fit === "flared" ? 0.045 : fit === "pleated" ? 0.03 : 0.02;
@@ -444,7 +477,7 @@ function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string
     const k = (top - pos0.getY(i)) / len, e = k * k, lin = rTop + flare * k, eased = rTop + flare * e, f = eased / lin;
     pos0.setX(i, pos0.getX(i) * shape.sx * f); pos0.setZ(i, pos0.getZ(i) * (shape.sz0 + (shape.sz1 - shape.sz0) * e) * f);
   }
-  const mat = layerMat(paintSkirt(p, len, 2 * Math.PI * rTop, coat), roughOfPiece(p)); owned.push(mat, mat.map!);
+  const mat = matOf(`skirt${p.n}|${len}`, () => paintSkirt(p, len, 2 * Math.PI * rTop, coat), roughOfPiece(p));
   const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true;
   if (fit === "pleated") { const pos = g.attributes["position"] as THREE.BufferAttribute; for (let i = 0; i < pos.count; i++) { const a = Math.atan2(pos.getZ(i), pos.getX(i)), k = 1 + 0.035 * Math.tanh(Math.sin(a * 12 + 0.26) * 3) * Math.min(1, Math.max(0, (top - pos.getY(i)) / 0.1)); pos.setX(i, pos.getX(i) * k); pos.setZ(i, pos.getZ(i) * k); } }
   put("hips", m);

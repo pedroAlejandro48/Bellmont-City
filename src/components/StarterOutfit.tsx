@@ -1,0 +1,59 @@
+import { useEffect, useState } from "react";
+import { pieceByN } from "@/game/clothes";
+import { clothSvg } from "@/game/clothIcon";
+import { STARTER, starterDefault, starterWorn, type StarterChoice } from "@/game/npcOutfits";
+import type { GameState } from "@/game/state";
+
+/**
+ * The free starter outfit: asked once, before playing (new accounts and everyone who hasn't chosen yet), and it
+ * can't be skipped. Three of each: a top (shirt or sweater), a bottom (shorts, pants — skirts too for women) or a
+ * dress, a jacket or hoodie (or none), shoes or sandals. What's chosen goes in the wardrobe and is worn from then on.
+ */
+export function StarterOutfit({ state }: { state: GameState }) {
+  const [open, setOpen] = useState(() => !state.life.starter);
+  const [gender, setGenderRaw] = useState<"female" | "male">(state.gender ?? "male");
+  const [c, setC] = useState<StarterChoice>(() => starterDefault(state.gender ?? "male"));
+  const setGender = (g: "female" | "male") => { setGenderRaw(g); setC(starterDefault(g)); };
+  useEffect(() => { if (open) { state.uiLock = "starter"; state.keys.clear(); } }, [open, state]);
+  if (!open) return null;
+  const s = STARTER[gender];
+  const card = (n: number, on: boolean, pick: () => void) => {
+    const p = pieceByN(n)!;
+    return <button key={n} type="button" className={`starter-card${on ? " on" : ""}`} onClick={pick} aria-pressed={on}>
+      <span className="starter-pic" dangerouslySetInnerHTML={{ __html: clothSvg(p, 72) }} />
+      <span className="starter-sub">{p.name}</span>
+    </button>;
+  };
+  const row = (title: string, list: readonly number[], on: (n: number) => boolean, pick: (n: number) => void) =>
+    list.length ? <><h3>{title}</h3><div className="starter-row">{list.map((n) => card(n, on(n), () => pick(n)))}</div></> : null;
+  const top = (n: number) => setC({ ...c, top: n, dress: null, bottom: c.bottom ?? s.pants[0]! });
+  const bottom = (n: number) => setC({ ...c, bottom: n, dress: null, top: c.top ?? s.shirt[0]! });
+  const done = () => {
+    const worn = starterWorn(c);
+    state.life.wardrobe = [...new Set([...state.life.wardrobe, ...worn])];
+    state.life.wearing = worn;
+    state.life.starter = true;
+    if (state.uiLock === "starter") state.uiLock = null;
+    setOpen(false);
+  };
+  return <div className="starter-back" role="dialog" aria-label="Choose your free outfit">
+    <div className="starter-box">
+      <h2>Choose your free outfit</h2>
+      <p>These clothes are yours. You'll wear what you pick from now on, and you can change in your closet or buy more in the Threads store.</p>
+      {state.gender === null && <div className="starter-row starter-gender">
+        <button type="button" className={gender === "male" ? "on" : ""} onClick={() => setGender("male")}>Men's</button>
+        <button type="button" className={gender === "female" ? "on" : ""} onClick={() => setGender("female")}>Women's</button>
+      </div>}
+      {row("Shirts", s.shirt, (n) => c.top === n, top)}
+      {row("Sweaters", s.sweater, (n) => c.top === n, top)}
+      {row("Shorts", s.shorts, (n) => c.bottom === n, bottom)}
+      {row("Pants", s.pants, (n) => c.bottom === n, bottom)}
+      {row("Skirts", s.skirt, (n) => c.bottom === n, bottom)}
+      {row("Dresses", s.dress, (n) => c.dress === n, (n) => setC({ ...c, dress: n, top: null, bottom: null }))}
+      {row("Jackets and hoodies (tap again to take it off)", s.jacket, (n) => c.jacket === n, (n) => setC({ ...c, jacket: c.jacket === n ? null : n }))}
+      {row("Shoes", s.shoes, (n) => c.feet === n, (n) => setC({ ...c, feet: n }))}
+      {row("Sandals", s.sandals, (n) => c.feet === n, (n) => setC({ ...c, feet: n }))}
+      <button type="button" className="starter-go" onClick={done}>Wear this</button>
+    </div>
+  </div>;
+}

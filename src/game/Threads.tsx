@@ -81,7 +81,9 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     group.add(hangers);
     // Shoes, socks, belts and hats: built as their models, then baked into one mesh (vertex colours).
     const loose = new THREE.Group();
-    for (const s of T.slots.filter((x) => x.kind !== "hang")) {
+    // (Glasses keep their see-through lenses: drawn as they are, not baked.)
+    for (const s of T.slots.filter((x) => x.kind === "glasses")) { const o = smallModel(pieceByN(s.n)!); o.position.set(s.x, s.y, s.z); o.rotation.y = s.yaw; group.add(o); }
+    for (const s of T.slots.filter((x) => x.kind !== "hang" && x.kind !== "glasses")) {
       const pc = pieceByN(s.n)!, o = smallModel(pc);
       // (Baking keeps a material's colour, not its pattern picture: a patterned part takes the piece's own colour.)
       o.traverse((m) => { const mesh = m as THREE.Mesh, mat = mesh.material as THREE.MeshStandardMaterial | undefined; if (mesh.isMesh && mat?.map) mesh.material = new THREE.MeshStandardMaterial({ color: pc.color }); });

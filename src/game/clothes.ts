@@ -2,23 +2,23 @@
 // colours, pattern and material, its price, and the shape details the 3D model and the picture are drawn from.
 // Also the rules for what can be worn together (wear), and how many pieces fit in a shopping bag.
 
-export type Section = "men" | "women" | "hats" | "ties";
+export type Section = "men" | "women" | "hats" | "ties" | "glasses";
 export type Kind =
   | "tshirt" | "tank" | "polo" | "sweater" | "dressShirt" | "blouse"
   | "hoodie" | "cardigan" | "jacket" | "coat" | "suitJacket"
   | "shorts" | "pants" | "dressPants" | "skirt"
   | "dress" | "socks"
   | "sneakers" | "boots" | "sandals" | "flipflops" | "crocs" | "dressShoes" | "heels"
-  | "belt" | "hat" | "tie";
+  | "belt" | "hat" | "tie" | "glasses";
 /** Where a piece is worn. A body has one of each; a dress takes the top and the bottom together. */
-export type Slot = "top" | "outer" | "bottom" | "dress" | "socks" | "shoes" | "belt" | "hat" | "tie";
+export type Slot = "top" | "outer" | "bottom" | "dress" | "socks" | "shoes" | "belt" | "hat" | "tie" | "glasses";
 export const SLOT_OF: Record<Kind, Slot> = {
   tshirt: "top", tank: "top", polo: "top", sweater: "top", dressShirt: "top", blouse: "top",
   hoodie: "outer", cardigan: "outer", jacket: "outer", coat: "outer", suitJacket: "outer",
   shorts: "bottom", pants: "bottom", dressPants: "bottom", skirt: "bottom",
   dress: "dress", socks: "socks",
   sneakers: "shoes", boots: "shoes", sandals: "shoes", flipflops: "shoes", crocs: "shoes", dressShoes: "shoes", heels: "shoes",
-  belt: "belt", hat: "hat", tie: "tie",
+  belt: "belt", hat: "hat", tie: "tie", glasses: "glasses",
 };
 export type Pattern =
   | "solid" | "stripes" | "pinstripe" | "check" | "plaid" | "denim" | "knit" | "cable" | "floral" | "dots"
@@ -387,6 +387,30 @@ add("ties", "tie", [
   ["Gold tie", "#c9a23a", undefined, "satin", "Silk", 36],
   ["Lavender tie", "#9c87c9", undefined, "satin", "Silk", 30],
   ["Navy striped tie", "#1d2b4f", "#c9a23a", "stripes", "Silk", 38],
+]);
+
+// ======================= GLASSES (anyone; 272–291, their shapes in glasses.ts) =======================
+add("glasses", "glasses", [
+  ["Black round glasses", "#1a1a1c", "#ffffff", "solid", "Acetate", 40],
+  ["Tortoise round glasses", "#6b3f1f", "#ffffff", "solid", "Acetate", 45],
+  ["Gold round sunglasses", "#c9a24a", "#2f4a2c", "solid", "Metal", 55],
+  ["Black wayfarer sunglasses", "#141416", "#1c1d20", "solid", "Acetate", 50],
+  ["Tortoise wayfarers", "#5a3416", "#ffffff", "solid", "Acetate", 45],
+  ["Gold aviators", "#d4ad57", "#5a3a1e", "solid", "Metal", 65],
+  ["Silver mirrored aviators", "#c8ccd2", "#2d6fd0", "solid", "Metal", 70],
+  ["Black cat-eye glasses", "#151517", "#ffffff", "solid", "Acetate", 45],
+  ["Red cat-eye sunglasses", "#b3202a", "#141416", "solid", "Acetate", 55],
+  ["White cat-eye sunglasses", "#f4f2ee", "#e38aa8", "solid", "Acetate", 55],
+  ["Black square glasses", "#18181a", "#ffffff", "solid", "Acetate", 40],
+  ["Clear square glasses", "#dfe6ea", "#ffffff", "solid", "Acetate", 40],
+  ["Navy rectangle glasses", "#1f2c4c", "#ffffff", "solid", "Acetate", 40],
+  ["Rimless glasses", "#c8ccd2", "#ffffff", "solid", "Metal", 60],
+  ["Gold oval glasses", "#c9a24a", "#ffffff", "solid", "Metal", 50],
+  ["Rose gold oval sunglasses", "#d7a08c", "#c76d7e", "solid", "Metal", 60],
+  ["Yellow-tint hexagon glasses", "#c9a24a", "#f2c94c", "solid", "Metal", 55],
+  ["Black hexagon sunglasses", "#151517", "#1a1b1e", "solid", "Metal", 55],
+  ["Orange sport shades", "#141416", "#ff7a1a", "solid", "Polycarbonate", 65],
+  ["Oversized black sunglasses", "#141416", "#3a2a20", "solid", "Acetate", 60],
 ]);
 
 /** Everything Threads sells. (Flip-flops and Crocs were dropped from the shop; the other pieces keep their numbers.) */

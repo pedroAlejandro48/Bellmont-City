@@ -1,3 +1,4 @@
+import { NpcOutfit } from "./Outfit";
 import { ATMS } from "./places";
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
@@ -563,6 +564,7 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
 /** One NPC: the same body as a player's (posed for walking or standing), and its ragdoll for when it is hit. */
 const NpcView = memo(function NpcView({ npc, state }: { npc: Npc; state: GameState }) {
   const rig = useBodyRig();
+  const ragParts = useRef<THREE.Group[]>([]);
   const subject = useMemo<RagdollSubject>(() => ({
     accident: () => npc.accident,
     pos: npc.pos,
@@ -640,6 +642,7 @@ const NpcView = memo(function NpcView({ npc, state }: { npc: Npc; state: GameSta
   });
   return <>
     <CharacterBody rig={rig} color={npc.color} />
-    <RagdollBody subject={subject} color={npc.color} />
+    <NpcOutfit rig={rig} color={npc.color} id={npc.body.id} ragdoll={() => ragParts.current} />
+    <RagdollBody subject={subject} color={npc.color} onMeshes={(m) => { ragParts.current = m; }} />
   </>;
 });

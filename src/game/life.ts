@@ -60,6 +60,8 @@ export type Life = {
   /** Clothes (clothes.ts piece numbers): everything owned (one entry a piece, repeats for more than one), and what's
    * worn now. */
   wardrobe: number[];
+  /** The free starter outfit has been chosen (asked once, before the first game). */
+  starter: boolean;
   wearing: number[];
   bikePaint: string | null;
   /** The last game day of a gym workout (one a day). */
@@ -85,7 +87,7 @@ export function newLife(day = 1): Life {
     bank: 300, loan: 0, credit: 650, xp: 0,
     skills: { fitness: 0, riding: 0, work: 0, charm: 0 },
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], wearing: [], bikePaint: null, workoutDay: 0, inventory: newInventory(), closet: [], kitchen: newKitchen(), moon: newMoonBond(), applied: {}, hired: [],
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, wearing: [], bikePaint: null, workoutDay: 0, inventory: newInventory(), closet: [], kitchen: newKitchen(), moon: newMoonBond(), applied: {}, hired: [],
   };
 }
 
@@ -117,6 +119,7 @@ export function readLife(value: unknown, day = 1): Life {
     // (Outfit colours are gone: everyone is back to their own colour; clothes are worn over it.)
     outfit: null,
     wardrobe: ownedClothes(v),
+    starter: v["starter"] === true,
     // (Only what you own: something being tried on in a fitting room when the game closed is never kept.)
     wearing: Array.isArray(v["wearing"]) ? (v["wearing"] as unknown[]).filter((n): n is number => typeof n === "number" && !!pieceByN(n) && ownedClothes(v).includes(n)).slice(0, 12) : [],
     bikePaint: typeof v["bikePaint"] === "string" && /^#[0-9a-f]{6}$/i.test(v["bikePaint"]) ? v["bikePaint"] : null,

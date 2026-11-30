@@ -1,4 +1,5 @@
 import { MoonTalk } from "@/components/MoonTalk";
+import { StarterOutfit } from "@/components/StarterOutfit";
 import { Stairs } from "./Stairs";
 import { Hospital } from "./Hospital";
 import { Gym } from "./Gym";
@@ -397,7 +398,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <OrderMenu state={state} />
       <MiniMap state={state} />
       <Toasts state={state} />
-      <Phone state={state} /><ShopPanel state={state} /><AptPanels state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} />
+      <Phone state={state} /><ShopPanel state={state} /><AptPanels state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
       {dead && (

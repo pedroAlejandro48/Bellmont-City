@@ -1186,3 +1186,25 @@
 1238|+60 forme · +20 XP.
 1239|prendre un chariot
 1240|prendre le chariot
+1241|Choisis ta tenue gratuite
+1242|Ces vêtements sont à toi. Tu porteras ce que tu choisis à partir de maintenant ; tu peux te changer dans ton placard ou en acheter d'autres chez Threads.
+1243|Homme
+1244|Femme
+1245|Bas
+1246|Veste
+1247|Chaussures
+1248|T-shirt
+1249|Short
+1250|Pantalon
+1251|Avec veste
+1252|Sans veste
+1253|Baskets
+1254|Bottes
+1255|Porter ça
+1256|Ces vêtements sont à toi. Tu porteras ce que tu choisis à partir de maintenant ; tu peux te changer dans ton placard ou en acheter d'autres au magasin Threads.
+1257|T-shirts
+1258|Pulls
+1259|Jupes
+1260|Robes
+1261|Vestes et sweats (touche à nouveau pour l'enlever)
+1262|Sandales

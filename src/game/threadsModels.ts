@@ -3,6 +3,7 @@
 // cart, and the shopping bag.
 import * as THREE from "three";
 import { pieceByN, type Piece } from "./clothes";
+import { glassesByN, glassesModel } from "./glasses";
 import { clothMaterial, displayFootwear, displayHat } from "./clothes3d";
 
 /** A garment's outline, flat, hanging from its hanger's hook at (0, 0): its front faces +z. Sizes in metres. */
@@ -96,6 +97,7 @@ export function hangerGeometry() {
 export function smallModel(p: Piece): THREE.Object3D {
   if (p.slot === "shoes") return displayFootwear(p);
   if (p.slot === "hat") return displayHat(p);
+  if (p.slot === "glasses") { const g = glassesByN(p.n); return g ? glassesModel(g) : new THREE.Group(); }
   const g = new THREE.Group(), m = clothMaterial(p, [2, 2]);
   if (p.slot === "tie") {
     // A tie hanging over its bar: the narrow end up over the bar and down behind, the blade hanging in front.

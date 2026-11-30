@@ -1186,3 +1186,25 @@
 1238|+60 Fitness · +20 XP.
 1239|du einen Wagen nimmst
 1240|du den Wagen nimmst
+1241|Wähle dein kostenloses Outfit
+1242|Diese Kleidung gehört dir. Du trägst ab jetzt, was du wählst, und kannst dich im Kleiderschrank umziehen oder bei Threads mehr kaufen.
+1243|Herren
+1244|Damen
+1245|Unterteil
+1246|Jacke
+1247|Schuhe
+1248|Shirt
+1249|Shorts
+1250|Hose
+1251|Mit Jacke
+1252|Ohne Jacke
+1253|Schuhe
+1254|Stiefel
+1255|Das anziehen
+1256|Diese Kleidung gehört dir. Du trägst ab jetzt, was du wählst, und kannst dich im Kleiderschrank umziehen oder im Threads-Laden mehr kaufen.
+1257|Shirts
+1258|Pullover
+1259|Röcke
+1260|Kleider
+1261|Jacken und Hoodies (nochmal tippen zum Ausziehen)
+1262|Sandalen

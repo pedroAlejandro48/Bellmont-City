@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { BodyRig } from "./CharacterBody";
+import { genderOfColor, npcOutfit } from "./npcOutfits";
 import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, type Dressed, type SegKey } from "./clothes3d";
 
 type Worn = { dressed: Dressed; holders: THREE.Object3D[] };
@@ -33,7 +34,7 @@ function skinOf(o: THREE.Object3D | null): THREE.Material | undefined {
   return m;
 }
 
-export function Outfit({ rig, worn, ragdoll }: { rig: BodyRig; worn: () => readonly number[]; ragdoll?: () => readonly (THREE.Object3D | null)[] }) {
+export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => readonly number[]; ragdoll?: () => readonly (THREE.Object3D | null)[]; low?: boolean }) {
   const key = useRef<string | null>(null), onBody = useRef<Worn | null>(null), onRagdoll = useRef<Worn | null>(null), ragdollKey = useRef<string>("");
   useEffect(() => () => { detach(onBody.current); detach(onRagdoll.current); onBody.current = onRagdoll.current = null; key.current = null; }, []);
   useFrame(() => {
@@ -41,7 +42,7 @@ export function Outfit({ rig, worn, ragdoll }: { rig: BodyRig; worn: () => reado
     if (!rig.root.current) return;
     if (k !== key.current) {
       key.current = k; detach(onBody.current); detach(onRagdoll.current); onRagdoll.current = null; ragdollKey.current = "";
-      const dressed = buildOutfit(list, skinOf(rig.torso.current));
+      const dressed = buildOutfit(list, skinOf(rig.torso.current), { low: !!low });
       onBody.current = { dressed, holders: attach(dressed, (s) => rig[s].current, () => 0) };
       // In heels the body's own feet tip toe-down inside the shoes (Player lifts the body by the heel).
       const th = footPitch(list);
@@ -55,7 +56,7 @@ export function Outfit({ rig, worn, ragdoll }: { rig: BodyRig; worn: () => reado
     const rk = `${k}|${parts.length}`;
     if (parts.length && rk !== ragdollKey.current) {
       ragdollKey.current = rk; detach(onRagdoll.current);
-      const dressed = buildOutfit(list, skinOf(parts[1] ?? null));
+      const dressed = buildOutfit(list, skinOf(parts[1] ?? null), { low: !!low });
       onRagdoll.current = { dressed, holders: attach(dressed, (s) => parts[RAGDOLL_SEG[s].part], (s) => RAGDOLL_SEG[s].dy) };
     }
     const b = onBody.current;
@@ -66,4 +67,11 @@ export function Outfit({ rig, worn, ragdoll }: { rig: BodyRig; worn: () => reado
       for (const s of r.dressed.skirts) fitSkirt(s, p[0], [{ thigh: p[3], shin: p[4], ragdoll: true }, { thigh: p[5], shin: p[6], ragdoll: true }]);
   }, 0.6);
   return null;
+}
+
+/** An NPC's or worker's clothes: their look from the shared pool (by gender and id), drawn at NPC resolution. */
+export function NpcOutfit({ rig, color, id, ragdoll }: { rig: BodyRig; color: string; id: number; ragdoll?: () => readonly (THREE.Object3D | null)[] }) {
+  const worn = npcOutfit(genderOfColor(color), id);
+  if ((globalThis as { __noNpcOutfit?: boolean }).__noNpcOutfit) return null;
+  return <Outfit rig={rig} worn={() => worn} low {...(ragdoll ? { ragdoll } : {})} />;
 }
