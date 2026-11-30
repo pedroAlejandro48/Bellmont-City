@@ -9,7 +9,7 @@
 // segment's length, so the same garment goes on either.
 import * as THREE from "three";
 import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
-import { ARM_SEG, LEG_MAP, LEG_SEG, SLEEVE_MAP, TORSO_MAP, neckStripY, outerHemOf, outerGap, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
+import { ARM_SEG, LEG_MAP, LEG_SEG, SLEEVE_MAP, TIE_BAND, TORSO_MAP, neckStripY, outerHemOf, outerGap, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
 import { GLASSES_ON, glassesByN, glassesModel } from "./glasses";
 import { pieceByN, wornBySlot, type Pattern, type Piece } from "./clothes";
 
@@ -228,6 +228,12 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
     const shell = torsoShell(r, grow, y0); owned.push(shell); putS(asMesh(shell, mat));
     if (skin && (top || outer)) { const under = torsoShell(r - 0.004, grow, y0); owned.push(under); putS(asMesh(under, skin)); }
     if (painted.neck) { const n = neckTube(grow); owned.push(n); put("torso", asMesh(n, mat)); }
+    // A tie off a dress shirt: its band round the neck, pressed on the neck itself (the neck is 0.07 round), in its
+    // own cloth, running into the knot.
+    if (by.tie && top?.kind !== "dressShirt") {
+      const g = new THREE.CylinderGeometry(0.0712, 0.0712, TIE_BAND[1] - TIE_BAND[0], 32, 1, true), m = solid(by.tie.color, 0.6);
+      owned.push(g); const band = asMesh(g, m); band.position.y = (TIE_BAND[0] + TIE_BAND[1]) / 2; put("torso", band);
+    }
     // Trousers: their seat closed underneath at the crotch (between the legs, where the shell stops).
     if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(asMesh(g, mat)); }
     // With nothing worn over the waist, the waistband's top edge is closed in to the body, so you never see down

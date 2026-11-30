@@ -400,18 +400,16 @@ function paintSleeve(A: Sheet, p: Piece, end: number, cuffKind: "shirtCuff" | "r
 }
 
 // ---------- the tie ----------
+/** The tie's band round the neck (real heights, bottom and top) when there's no dress-shirt collar over it; the
+ * knot's top is level with its top. */
+export const TIE_BAND = [0.598, 0.624] as const;
 function paintTie(T: Sheet, p: Piece, underCollar: boolean) {
   const c = p.color, f = cloth(T, p, 0.07), edge = shade(c, -0.4), hi = shade(c, 0.25);
-  // Not under a dress shirt's collar (another top, or none): the tie's band shows all round the neck, in its own
-  // colour, running into the knot.
-  if (!underCollar) {
-    const s0 = neckStripY(0.598), s1 = neckStripY(0.626);
-    T.round(() => T.fill([[-BACK, s0], [BACK, s0], [BACK, s1], [-BACK, s1]], f));
-    T.line([[-BACK, s0], [BACK, s0]], edge, 1.5); T.line([[-BACK, s1], [BACK, s1]], edge, 1.5);
-  }
+  // (Off a dress shirt, its band round the neck is its own skin-tight ring: clothes3d tieBand.)
+  void underCollar;
   // The knot (a good size, so it shows): on the neck band's front (the strip) and just below it on the shell,
   // between the collar's points.
-  const k0 = neckStripY(0.635), k1 = neckStripY(0.58);
+  const k0 = neckStripY(TIE_BAND[1]), k1 = neckStripY(0.58);
   T.fill([[-0.032, k0], [0.032, k0], [0.022, k1], [-0.022, k1]], f, edge, 2);
   T.fill([[-0.027, 0.645], [0.027, 0.645], [0.017, 0.592], [-0.017, 0.592]], f, edge, 2);
   T.line([[-0.011, 0.64], [0.005, 0.6]], hi, 2);

@@ -71,7 +71,7 @@ export function RestaurantInteraction({ state, city }: { state: GameState; city:
         if (nearDoorOutside(lx, lz)) { door = { room: r, open: businessOpen(r, hours) }; break; }
       }
       if (door) {
-        const [x, z] = toWorld(door.room.frame, 0, 0.45);
+        const [x, z] = toWorld(door.room.frame, 0, 0);
         const [cx, cz] = toWorld(door.room.frame, 0, 0);
         Object.assign(p, { visible: true, x, y: SIDEWALK_H + 1.05, z, box: aimBox(cx, SIDEWALK_H, cz, 2 * LEAF, DOOR_H, 0.35, door.room.frame.rot), label: door.open ? undefined : (() => { const bh = businessHours(door!.room); return bh ? `CLOSED · OPENS ${clockHour(bh.opens)}` : "CLOSED"; })() });
       }
@@ -79,7 +79,7 @@ export function RestaurantInteraction({ state, city }: { state: GameState; city:
       const [lx, lz] = toLocal(room.frame, state.pos.x, state.pos.z), yaw = localYaw(room.frame, state.rotY);
       if (nearDoorInside(lx, lz)) {
         inDoor = room;
-        const [x, z] = toWorld(room.frame, 0, -0.45), [cx, cz] = toWorld(room.frame, 0, 0);
+        const [x, z] = toWorld(room.frame, 0, 0), [cx, cz] = [x, z];
         Object.assign(p, { visible: true, x, y: SIDEWALK_H + 1.05, z, box: aimBox(cx, SIDEWALK_H, cz, 2 * LEAF, DOOR_H, 0.35, room.frame.rot) });
       } else {
         let best = Infinity;
@@ -94,7 +94,7 @@ export function RestaurantInteraction({ state, city }: { state: GameState; city:
         const c = found ? room.items[found.index] : null;
         if (c) {
           const [x, z] = toWorld(room.frame, c.x - c.f[0] * CHAIR.back, c.z - c.f[1] * CHAIR.back);
-          Object.assign(p, { visible: true, x, y: SIDEWALK_H + (state.level?.y ?? 0) + 1.1, z, box: chairBox(room, c) });
+          Object.assign(p, { visible: true, x, y: SIDEWALK_H + (state.level?.y ?? 0) + 0.62, z, box: chairBox(room, c) });
         }
       }
     }

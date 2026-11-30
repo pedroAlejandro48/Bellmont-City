@@ -322,7 +322,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         const total = items.current.reduce((a, it) => a + (GROCERY_PRICE[it.kind] ?? 1), 0);
         let action: (() => void) | null = null;
         if (nearDoorInside(lx, lz)) {
-          [p.x, p.z] = world(0, -0.45); p.y = SIDEWALK_H + 1.05; p.visible = true; p.label = n ? "E  LEAVE (PUT ITEMS BACK)" : "E  LEAVE"; p.box = lbox(0, 0, 2 * LEAF, DOOR_H, 0.35);
+          [p.x, p.z] = world(0, 0); p.y = SIDEWALK_H + 1.05; p.visible = true; p.label = n ? "E  LEAVE (PUT ITEMS BACK)" : "E  LEAVE"; p.box = lbox(0, 0, 2 * LEAF, DOOR_H, 0.35);
           action = () => { if (n) toast(state, "You put everything back", "info"); items.current = []; state.groceryBasket = []; start(returnBasket([lx, lz], yaw, pile, !!state.groceryBag), "return"); };
         } else if (atTill && n > 0) {
           [p.x, p.z] = world(spots.basket[0], spots.basket[2]); p.y = SIDEWALK_H + 1.0; p.visible = true; p.label = "E"; p.box = tillBox();

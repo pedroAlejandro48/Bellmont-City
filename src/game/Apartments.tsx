@@ -1724,25 +1724,25 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         const stand: [number, number] = [dx - 0.45, wz + INNER_WALL - 0.72];
         const walkTo = makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, 0, { basket: false, bag: !!state.groceryBag })]);
         if (mine && holdingKey) {
-          show(dx - 0.5, wz - 0.1, 1.05, unlocked ? "E  LOCK" : "E  LOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
+          show(dx - 0.5, wz + INNER_WALL / 2, 1.05, unlocked ? "E  LOCK" : "E  LOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
           act = () => { move.current = { kind: "keyIn", t0: now, keyT: KEY.walk + KEY.reach + KEY.turn + KEY.back, lockOnly: true, plan: walkTo }; state.keys.clear(); };
         } else if (unlocked) {
-          show(dx - 0.5, wz - 0.1, 1.05, "E  UNLOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
+          show(dx - 0.5, wz + INNER_WALL / 2, 1.05, "E  UNLOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
           act = () => {
             // (Whatever's in your hands comes with you. No key: straight to pushing it open.)
             move.current = { kind: "keyIn", t0: now, keyT: KEY.walk, plan: walkTo }; state.keys.clear();
           };
         } else {
-          show(dx - 0.5, wz - 0.1, 1.05, "LOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
+          show(dx - 0.5, wz + INNER_WALL / 2, 1.05, "LOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
           act = () => toast(state, mine ? "It's locked" : "It's locked", "info", mine ? "Take out your key (its number) and press E to unlock it." : "Whoever lives here has locked it.");
         };
       } else if (mine && heldKind(state) === "key" && lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL)) {
         // Inside, the key out: it locks (or unlocks) the door from in here — a reach to the knob, a turn.
         const unlocked = !!state.life.home?.unlocked, stand: [number, number] = [dx - 0.45, wz + INNER_WALL + 0.72];
-        show(dx - 0.5, wz + 0.1, 1.05, unlocked ? "E  LOCK" : "E  LOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
+        show(dx - 0.5, wz + INNER_WALL / 2, 1.05, unlocked ? "E  LOCK" : "E  LOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
         act = () => { move.current = { kind: "keyIn", t0: now, keyT: KEY.walk + KEY.reach + KEY.turn + KEY.back, lockOnly: true, inside: true, plan: makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, Math.PI, { basket: false, bag: !!state.groceryBag })]) }; state.keys.clear(); };
       } else if (lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL)) {
-        show(dx - 0.5, wz + 0.1, 1.05, "E  OUT", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
+        show(dx - 0.5, wz + INNER_WALL / 2, 1.05, "E  OUT", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
         act = () => {
           // Opening it from inside unlocks it: once out, it stays unlocked until it's locked again with the key.
           if (mine && state.life.home && !state.life.home.unlocked) { state.life.home.unlocked = true; }
@@ -1783,7 +1783,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       } else if (use && doorSide(floor, "bathroom", lx, lz) && sees(floor.hinged.bathroom.ox - 0.5, floor.hinged.bathroom.oz)) {
         // The bathroom door (kept shut): pushed open going in, pulled open coming out.
         const F = floor.hinged.bathroom, [u, v] = doorSide(floor, "bathroom", lx, lz)!, fyaw = state.rotY - floor.frame.rot - F.theta;
-        show(F.ox - 0.5, F.oz + (v < 0 ? -0.1 : 0.1), 1.05, v < 0 ? "E  BATHROOM" : "E  OUT", hingedBox(F));
+        show(F.ox - 0.5 * Math.cos(F.theta), F.oz + 0.5 * Math.sin(F.theta), 1.05, v < 0 ? "E  BATHROOM" : "E  OUT", hingedBox(F));
         act = () => {
           move.current = v < 0 ? { kind: "push", which: "bathroom", t0: now, plan: null, from: [u, v], fromYaw: fyaw } : { kind: "pull", which: "bathroom", t0: now, plan: null, from: [-u, v], fromYaw: -fyaw };
           state.keys.clear();
@@ -1791,7 +1791,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       } else if (use && bedroomSide(floor, lx, lz) && sees(floor.divX, (floor.bedroomDoor[0] + floor.bedroomDoor[1]) / 2)) {
         // The bedroom door (kept shut): pushed open going in, pulled open coming out.
         const F = floor.hinged.bedroom, [u, v] = bedroomSide(floor, lx, lz)!, fyaw = state.rotY - floor.frame.rot - F.theta;
-        const [px, pz] = [F.ox + -0.5 * Math.cos(F.theta) + (v < 0 ? -0.2 : 0.2) * Math.sin(F.theta), F.oz + 0.5 * Math.sin(F.theta) + (v < 0 ? -0.2 : 0.2) * Math.cos(F.theta)];
+        const [px, pz] = [F.ox - 0.5 * Math.cos(F.theta), F.oz + 0.5 * Math.sin(F.theta)];
         show(px, pz, 1.05, v < 0 ? "E  BEDROOM" : "E  OUT", hingedBox(F));
         act = () => {
           move.current = v < 0 ? { kind: "push", which: "bedroom", t0: now, plan: null, from: [u, v], fromYaw: fyaw } : { kind: "pull", which: "bedroom", t0: now, plan: null, from: [-u, v], fromYaw: -fyaw };
@@ -1821,7 +1821,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         act = () => { if (state.thrBags.length) { putAwayBags(state); return; } if (!needFreeHands(state, "changing your clothes")) return; move.current = { kind: "closet", phase: "open", t0: now, plan: makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, c.rot + Math.PI, { basket: false, bag: !!state.groceryBag })]) }; state.keys.clear(); };
       } else if (use && chairNear(floor, lx, lz, state.takenChairs) !== null && sees(floor.items[chairNear(floor, lx, lz, state.takenChairs)!]!.x, floor.items[chairNear(floor, lx, lz, state.takenChairs)!]!.z, 1.3)) {
         const idx = chairNear(floor, lx, lz, state.takenChairs)!, c = floor.items[idx]!;
-        show(c.x, c.z, 1.1, "E  SIT", [c.x, c.z, 0.46, 0.97, 0.46]);
+        show(c.x, c.z, 0.62, "E  SIT", [c.x, c.z, 0.46, 0.97, 0.46]);
         act = () => {
           const plan = planSit(floor, idx, lx, lz, state.rotY - floor.frame.rot);
           if (plan) { state.seat = { room: floor.key, plan, phase: "sit", startedAt: now }; state.keys.clear(); state.jumpQueued = false; }
