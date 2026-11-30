@@ -11,10 +11,8 @@ function Bone({ len, mat, r = 0.075 }: { len: number; mat: THREE.Material; r?: n
   );
 }
 
-/** The trunk's shape: its capsule (r 0.16) squeezed across (sx) and front to back (sz) — clothes over it use the same. */
-export const TORSO_SHAPE = { sx: 0.9, sz: 0.64 };
-/** The shoulder line (a capsule across at the torso's 0.55) and where the arms hang from it (x ±arm). */
-export const SHOULDER = { r: 0.07, len: 0.22, arm: 0.18 };
+import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
+export { SHOULDER, TORSO_SHAPE };
 
 export const BODY_PARTS = ["root", "hips", "torso", "head", "thighL", "shinL", "thighR", "shinR", "armL", "foreL", "armR", "foreR"] as const;
 export type BodyRig = Record<(typeof BODY_PARTS)[number], RefObject<THREE.Group | null>>;

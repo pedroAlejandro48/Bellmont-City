@@ -1,0 +1,67 @@
+// The catalog viewer's bundle (built on its own: vite.viewer.config.ts): pictures of a character wearing each piece,
+// and a viewer you can turn by dragging.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { CLOTHES, type Piece } from "../game/clothes";
+import { makeFigure } from "./figure";
+
+/** What a piece is shown with: alone, except a tie (on a white shirt), a suit jacket (with its trousers, a white shirt,
+ * a tie and black shoes), other jackets and coats (over a white tee), a belt (on jeans). */
+export function outfitFor(n: number): number[] {
+  const p = CLOTHES.find((c) => c.n === n)!;
+  if (p.kind === "tie") return [51, n];
+  if (p.kind === "suitJacket") return [51, n, 61 + (n - 67), 262, 101];
+  if (p.kind === "jacket" && /blazer/i.test(p.name)) return [51, n, 63, 264, 101];
+  if (p.slot === "outer") return [p.section === "women" ? 107 : 1, n];
+  if (p.kind === "belt") return [p.section === "women" ? 147 : 21, n];
+  return [n];
+}
+
+function stage(w: number, h: number, canvas?: HTMLCanvasElement) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, ...(canvas ? { canvas } : {}) });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.setSize(w, h, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight("#ffffff", "#8a8f98", 1.6));
+  const sun = new THREE.DirectionalLight("#ffffff", 2.2); sun.position.set(1.5, 3, 2.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.camera.left = sun.shadow.camera.bottom = -1.2; sun.shadow.camera.right = sun.shadow.camera.top = 1.2; scene.add(sun);
+  const fill = new THREE.DirectionalLight("#ffffff", 0.7); fill.position.set(-2, 1.5, -1.5); scene.add(fill);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(0.7, 40), new THREE.ShadowMaterial({ opacity: 0.18 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  const camera = new THREE.PerspectiveCamera(30, w / h, 0.05, 20);
+  return { renderer, scene, camera };
+}
+/** Frames the figure: the whole body, or a closer look at what the piece covers. */
+function frame(p: Piece, camera: THREE.PerspectiveCamera, angle = 0.35, close = false) {
+  const upper = p.slot === "top" || p.slot === "outer" || p.slot === "dress" && p.shape.length !== "maxi";
+  const focus = close ? [1.3, 1.9] : p.slot === "hat" ? [1.75, 0.9] : p.slot === "shoes" || p.slot === "socks" ? [0.4, 1.7] : p.slot === "tie" ? [1.35, 1.2]
+    : p.slot === "belt" ? [0.95, 1.4] : upper ? [1.22, 2.3] : p.slot === "bottom" || p.slot === "dress" ? [0.72, 2.7] : [0.95, 3.7];
+  const [y, dist] = focus as [number, number];
+  camera.position.set(Math.sin(angle) * dist, y + 0.08, Math.cos(angle) * dist); camera.lookAt(0, y, 0);
+  return y;
+}
+
+let shared: ReturnType<typeof stage> | null = null;
+/** A picture (data URL) of a character wearing piece n, seen from `angle`. */
+export function picture(n: number, w = 300, h = 400, angle = 0.35, close = false): string {
+  shared ??= stage(w, h);
+  const { renderer, scene, camera } = shared;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  const p = CLOTHES.find((c) => c.n === n)!, fig = makeFigure(outfitFor(n));
+  scene.add(fig.root); frame(p, camera, angle, close);
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL("image/png");
+  scene.remove(fig.root); fig.dispose();
+  return url;
+}
+/** A live viewer on `canvas`: drag to turn round the character, pinch or wheel to come closer. */
+export function view(canvas: HTMLCanvasElement, n: number): () => void {
+  const r = canvas.getBoundingClientRect(), { renderer, scene, camera } = stage(r.width, r.height, canvas);
+  const p = CLOTHES.find((c) => c.n === n)!, fig = makeFigure(outfitFor(n));
+  scene.add(fig.root);
+  const y = frame(p, camera);
+  const controls = new OrbitControls(camera, canvas); controls.target.set(0, y, 0); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 5; controls.enablePan = false; controls.update();
+  let raf = 0;
+  const tick = () => { raf = requestAnimationFrame(tick); const b = canvas.getBoundingClientRect(); if (Math.abs(b.width - r.width) > 1 || Math.abs(b.height - r.height) > 1) { r.width = b.width; r.height = b.height; renderer.setSize(b.width, b.height, false); camera.aspect = b.width / b.height; camera.updateProjectionMatrix(); } controls.update(); renderer.render(scene, camera); };
+  tick();
+  return () => { cancelAnimationFrame(raf); controls.dispose(); fig.dispose(); renderer.dispose(); };
+}
+export const pieces = CLOTHES.map((p) => ({ n: p.n, name: p.name, section: p.section, kind: p.kind, price: p.price }));

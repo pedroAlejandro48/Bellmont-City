@@ -23,6 +23,7 @@ function detach(w: Worn | null) {
   if (!w) return;
   for (const h of w.holders) h.parent?.remove(h);
   for (const s of w.dressed.skirts) s.mesh.geometry.dispose();
+  w.dressed.dispose();
 }
 
 export function Outfit({ rig, worn, ragdoll }: { rig: BodyRig; worn: () => readonly number[]; ragdoll?: () => readonly (THREE.Object3D | null)[] }) {
