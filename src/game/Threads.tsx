@@ -5,7 +5,7 @@
 // (the curtain drawn back, in, the curtain shut, trying things on in front of the mirror, out again); the checkout
 // (the clerk takes the pieces out of the cart last-in-first-out into bags, four to a bag, and puts the bags in the
 // cart); leaving with the bags in your hands. Other players' carts are drawn where they push them.
-import { useFrame } from "@react-three/fiber";
+import { useThree, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -60,6 +60,9 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   const clerkColor = useMemo(() => bodyColor(npcGender(state.worldSeed, 4242)), [state.worldSeed]);
   const clerk = useBodyRig(), payItem = useRef<THREE.Group>(null), payBag = useRef<THREE.Group>(null);
   const [near, setNear] = useState(false), [fitRoom, setFitRoom] = useState<number | null>(null);
+  // Fitting rooms close enough to see into: their mirrors are live (any curtain), the rest just glass.
+  const [mirrors, setMirrors] = useState("");
+  const camera = useThree((t) => t.camera);
   const curtainK = useRef<number[]>([]), hideCurtain = useRef<number | null>(null), layFrom = useRef<[number, number, number]>([0, 0, 0]);
   const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }), []);
   const models = useMemo(() => ({ cart: cartModel(), line: Array.from({ length: 4 }, () => cartModel()), carried: [new THREE.Group(), new THREE.Group()], peers: Array.from({ length: 4 }, () => cartModel()), held: [bagModel(), bagModel()], counter: [0, 1].map(() => bagModel()), payBag: bagModel() }), []);
@@ -381,19 +384,19 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         const atTill = Math.min(Math.hypot(bx - T.service.x, bz - T.service.z), Math.hypot(cart.x - T.service.x, cart.z - T.service.z)) < 1.2 && cart.items.length > 0;
         if (wall && !pick && chosenI < 0) {
           const [x, z] = W(wall.mid[0], wall.mid[2]);
-          Object.assign(prompt.current, { visible: true, x, y: Y(wall.mid[1] + 0.35), z, label: "E" });
+          Object.assign(prompt.current, { visible: true, x, y: Y(wall.mid[1] - 0.35), z, label: "E" });
           if (state.interactQueued) { state.interactQueued = false; state.thrPicker = { wall: wall.wall, ns: wall.ns }; state.uiLock = "thrPicker"; state.keys.clear(); }
         } else if (atTill && chosenI < 0) {
           const [x, z] = W(T.counter.x, T.counter.z);
-          Object.assign(prompt.current, { visible: true, x, y: Y(1.4), z, label: "E" });
+          Object.assign(prompt.current, { visible: true, x, y: Y(1.0), z, label: "E" });
           if (state.interactQueued) { state.interactQueued = false; thr.checkout = true; }
         } else if (room && chosenI < 0) {
           const [x, z] = W(room.x, room.curtainZ);
-          Object.assign(prompt.current, { visible: true, x, y: Y(1.6), z, label: "E" });
+          Object.assign(prompt.current, { visible: true, x, y: Y(1.1), z, label: "E" });
           if (state.interactQueued) { state.interactQueued = false; startFit(room, true); }
         } else if (pick) {
           const s = T.slots[pick.i]!, g = gripOf(s), [x, z] = W(g[0], g[2]), pc = pieceByN(s.n)!;
-          Object.assign(prompt.current, { visible: true, x, y: Y(g[1] + 0.3), z, label: `E  ${SIGN_NAME}${pc.name}` });
+          Object.assign(prompt.current, { visible: true, x, y: Y(g[1] + (s.kind === "hang" ? -0.3 : 0.08)), z, label: `E  ${SIGN_NAME}${pc.name}` });
           if (state.interactQueued) {
             state.interactQueued = false;
             if (!cartFits(cart.items, s.n)) toast(state, "Your cart is full", "warn", "Eight pieces a cart (four pairs of socks count as one).");
@@ -427,11 +430,11 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       const room = chosenI >= 0 ? undefined : T.rooms.find((r) => Math.hypot(lx - r.x, lz - (r.curtainZ + FIT_FRONT)) < 1.1 && sees(r.x, r.curtainZ) && !state.thrPeers.some((q) => q.fit === r.i));
       if (wall && !pick) {
         const [x, z] = W(wall.mid[0], wall.mid[2]);
-        Object.assign(prompt.current, { visible: true, x, y: Y(wall.mid[1] + 0.35), z, label: "E" });
+        Object.assign(prompt.current, { visible: true, x, y: Y(wall.mid[1] - 0.35), z, label: "E" });
         if (state.interactQueued) { state.interactQueued = false; state.thrPicker = { wall: wall.wall, ns: wall.ns }; state.uiLock = "thrPicker"; state.keys.clear(); }
       } else if (cart && cartNear && chosenI < 0) {
         const [x, z] = W(cart.x, cart.z);
-        Object.assign(prompt.current, { visible: true, x, y: Y(1.35), z, label: "E" });
+        Object.assign(prompt.current, { visible: true, x, y: Y(0.9), z, label: "E" });
         if (state.interactQueued) {
           state.interactQueued = false;
           const hand = thr.carry.right !== null ? "right" : thr.carry.left !== null ? "left" : null;
@@ -442,18 +445,18 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         }
       } else if (chosenI < 0 && !cart && hEnd && Math.hypot(lx - hEnd[0], lz - hEnd[1]) < 1.3 && sees(hEnd[0], hEnd[1])) {
         const [x, z] = W(hEnd[0], hEnd[1]);
-        Object.assign(prompt.current, { visible: true, x, y: Y(1.25), z, label: "E" });
+        Object.assign(prompt.current, { visible: true, x, y: Y(0.95), z, label: "E" });
         if (state.interactQueued) {
           state.interactQueued = false;
           if (needFreeHands(state, "taking a cart")) { const e = T.line[T.line.length - 1]!; thr.cart = { x: e.x, z: e.z, yaw: 0, v: 0, items: [], bags: [], held: false }; thr.take = { t0: now, from: [lx, lz, yawL] }; }
         }
       } else if (room) {
         const [x, z] = W(room.x, room.curtainZ);
-        Object.assign(prompt.current, { visible: true, x, y: Y(1.6), z, label: "E" });
+        Object.assign(prompt.current, { visible: true, x, y: Y(1.1), z, label: "E" });
         if (state.interactQueued) { state.interactQueued = false; startFit(room, false); }
       } else if (pick && freeHand) {
         const s = T.slots[pick.i]!, g = gripOf(s), [x, z] = W(g[0], g[2]), pc = pieceByN(s.n)!;
-        Object.assign(prompt.current, { visible: true, x, y: Y(g[1] + 0.3), z, label: `E  ${SIGN_NAME}${pc.name}` });
+        Object.assign(prompt.current, { visible: true, x, y: Y(g[1] + (s.kind === "hang" ? -0.3 : 0.08)), z, label: `E  ${SIGN_NAME}${pc.name}` });
         if (state.interactQueued) {
           state.interactQueued = false;
           // (The hand on the piece's side if it's free.)
@@ -543,7 +546,8 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   }
   /** The fitting rooms' curtains: a free one half drawn, someone else's shut; the mirror shows only while you're in. */
   function drawFit(fit: GameState["thr"]["fit"]) {
-    if (!T) return;
+    if (!T || !layout) return;
+    { const [cx, cz] = toLocal(layout.frame, camera.position.x, camera.position.z), m = T.rooms.filter((r) => Math.hypot(cx - r.x, cz - (r.curtainZ + 0.4)) < 3.2).map((r) => r.i).join(","); if (m !== mirrors) setMirrors(m); }
     T.rooms.forEach((_, i) => { if (fit && fit.room === i && fit.phase !== "back") return; curtainK.current[i] = state.thrPeers.some((q) => q.fit === i) ? 0 : CURTAIN_FREE; });
     const want = fit && fit.phase !== "back" ? fit.room : null;
     if (want !== fitRoom) setFitRoom(want);
@@ -706,7 +710,8 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       </group>)}
       {(["men", "women"] as const).map((sec) => <SectionSign key={sec} word={sec === "men" ? "MEN" : "WOMEN"} x={(sec === "men" ? -1 : 1) * 7.2} z={layout.bounds.minZ + 0.03} />)}
       {T.line.map((c, k) => <primitive key={`line${k}`} object={models.line[k]!} position={[c.x, 0, c.z]} />)}
-      {fitRoom !== null && <FitMirror x={T.rooms[fitRoom]!.x} z={T.rooms[fitRoom]!.mirrorZ} />}
+      {/* Every fitting room's mirror is a real one whenever you're in the store (curtains open or shut); yours in full. */}
+      {near && T.rooms.filter((r) => r.i === fitRoom || mirrors.split(",").includes(String(r.i))).map((r) => <FitMirror key={r.i} x={r.x} z={r.mirrorZ} full={fitRoom === r.i} />)}
     </group>}
     <group ref={cartG} visible={false}><primitive object={models.cart} /><group ref={inCart} /></group>
     <group ref={inHand} visible={false} />
@@ -745,8 +750,8 @@ function SectionSign({ word, x, z }: { word: string; x: number; z: number }) {
 const SIGN_BACK = new THREE.MeshStandardMaterial({ color: "#2b2b2e", roughness: 0.6 });
 
 /** The mirror in the fitting room you're in: a real reflection (only that one, only while you're in it). */
-function FitMirror({ x, z }: { x: number; z: number }) {
-  const reflector = useMemo(() => { const lo = quality().detail < 1; return new Reflector(new THREE.PlaneGeometry(0.56, 1.76), { textureWidth: lo ? 256 : 512, textureHeight: lo ? 800 : 1600, color: 0xd8dfe3, clipBias: 0.003 }); }, []);
+function FitMirror({ x, z, full }: { x: number; z: number; full: boolean }) {
+  const reflector = useMemo(() => { const lo = quality().detail < 1 || !full; return new Reflector(new THREE.PlaneGeometry(0.56, 1.76), { textureWidth: lo ? 256 : 512, textureHeight: lo ? 800 : 1600, color: 0xd8dfe3, clipBias: 0.003 }); }, [full]);
   useEffect(() => () => { reflector.getRenderTarget().dispose(); reflector.dispose(); }, [reflector]);
   return <primitive object={reflector} position={[x, 1.15, z + 0.045]} />;
 }

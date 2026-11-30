@@ -237,7 +237,7 @@ export class KitchenRun {
     // A full plate in hand, facing a place at the table: Q puts it down there.
     if ((["left", "right"] as const).some((x) => !!h[x] && isDish(h[x]!.ware) && !!h[x]!.food)) {
       const p = this.facedPlace(c);
-      if (p) return { at: [p.at[0], p.at[1] + 0.35, p.at[2]], label: "Q  PUT THE PLATE HERE", act: null };
+      if (p) return { at: [p.at[0], p.at[1] + 0.06, p.at[2]], label: "Q  PUT THE PLATE HERE", act: null };
     }
     // Near enough, and facing it (E works only on the thing you look at).
     const sees = (t: readonly number[]) => { const dx = t[0]! - c.lx, dz = t[2]! - c.lz, d = Math.hypot(dx, dz); return d < 0.25 || (Math.sin(c.yaw) * dx + Math.cos(c.yaw) * dz) / d >= Math.cos(1.05); };
@@ -253,7 +253,7 @@ export class KitchenRun {
       const empty = s.heldTrash ?? (slotEmpty !== null ? (s.life.inventory[slotEmpty] as EmptyKind) : null) ?? s.heldTrashL;
       if (empty) {
         const what = trashShape(empty) === "can" ? "CAN" : "BOTTLE", hand = s.heldTrash || slotEmpty !== null ? "right" : "left";
-        return { at: [K.trash[0], 1.05, K.trash[2]], label: `E  THROW THE EMPTY ${what} AWAY`, act: () => {
+        return { at: [K.trash[0], 0.55, K.trash[2]], label: `E  THROW THE EMPTY ${what} AWAY`, act: () => {
           this.go(c, tossInBin(fl, from, c.yaw, this.carry(s), hand), (e) => {
             if (e !== "tossed") return;
             if (hand === "left") s.heldTrashL = null;
@@ -263,7 +263,7 @@ export class KitchenRun {
         } };
       }
       const burnt = (["right", "left"] as const).find((x) => h[x]?.burnt && h[x]?.food);
-      if (burnt) return { at: [K.trash[0], 1.05, K.trash[2]], label: "E  THROW THE BURNT FOOD AWAY", act: () => {
+      if (burnt) return { at: [K.trash[0], 0.55, K.trash[2]], label: "E  THROW THE BURNT FOOD AWAY", act: () => {
         if (burnt === "left") { const r = h.right; h.right = h.left; h.left = r; }
         this.go(c, dumpInBin(fl, from, c.yaw, this.carry(s)), (e) => { if (e === "dumped" && h.right) h.right = { ware: h.right.ware, food: null, dirty: true }; }, ["bin"]);
       } };
@@ -277,13 +277,13 @@ export class KitchenRun {
     if (near(K.ovenStand, 1.15, K.burners[0]!.map((v, i) => (v + K.burners[1]![i]!) / 2)) && dStove <= dTo(K.sinkStand) + 0.05) {
       // One person at the stove at a time (both burners).
       const mid = K.burners.reduce((a2, b2) => [a2[0] + b2[0] / K.burners.length, 0, a2[2] + b2[2] / K.burners.length], [0, 0, 0] as [number, number, number]);
-      if ([0, 1].some((i) => claimed(`stove${i}`))) return { at: [mid[0], 1.25, mid[2]], label: "SOMEONE'S AT THE STOVE", act: null };
+      if ([0, 1].some((i) => claimed(`stove${i}`))) return { at: [mid[0], 0.95, mid[2]], label: "SOMEONE'S AT THE STOVE", act: null };
       // Each burner has its own E, over it; only one shows: the one nearest the middle of the view — in first person
       // where the camera looks, else where the character faces. That one is what E does.
       const look = s.firstPerson ? s.camYaw + Math.PI - c.fl.frame.rot : c.yaw, lx2 = Math.sin(look), lz2 = Math.cos(look);
       const off = (i: number) => { const bp = K.burners[i]!, dx = bp[0] - c.lx, dz = bp[2] - c.lz, d = Math.hypot(dx, dz) || 1; return Math.acos(Math.max(-1, Math.min(1, (dx * lx2 + dz * lz2) / d))); };
       const bi = off(0) <= off(1) ? 0 : 1, bp = K.burners[bi]!;
-      const at: [number, number, number] = [bp[0], 1.2, bp[2]];
+      const at: [number, number, number] = [bp[0], 0.95, bp[2]];
       const st = states[bi];
       // Done there: take it off.
       if (st === "burnt" || st === "ready") {
@@ -323,7 +323,7 @@ export class KitchenRun {
     }
     // ---- the sink ----
     if (near(K.sinkStand, 0.75, K.basin)) {
-      const at: [number, number, number] = [K.basin[0], 1.3, K.basin[2]];
+      const at: [number, number, number] = [K.basin[0], 0.92, K.basin[2]];
       // One at a time at the sink (whoever's washing up does all of it).
       if (claimed("sink")) return { at, label: "SOMEONE'S AT THE SINK", act: null };
       this.lastStand = K.sinkStand;
@@ -351,7 +351,7 @@ export class KitchenRun {
     }
     // ---- the counter beside the sink ----
     if (near(K.rackStand, 0.7, K.rack)) {
-      const at: [number, number, number] = [K.rack[0], 1.25, K.rack[2]];
+      const at: [number, number, number] = [K.rack[0], 0.95, K.rack[2]];
       if (claimed("rack")) return { at, label: "SOMEONE'S AT THE COUNTER", act: null };
       this.lastStand = K.rackStand;
       // New plates, bowls, cups, glasses and silverware from the shop: with none here yet, E puts them away; with

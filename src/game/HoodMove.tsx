@@ -9,6 +9,7 @@ import type { BodyRig } from "./CharacterBody";
 import { pieceByN, type Piece } from "./clothes";
 import { HOOD_DOWN_ANGLE, HOOD_PIVOT, hoodUpModel } from "./clothes3d";
 import type { GameState } from "./state";
+import { serverNow } from "@/lib/serverTime";
 
 export const wearsHoodie = (worn: readonly number[]) => worn.some((n) => pieceByN(n)?.kind === "hoodie");
 const hoodieOf = (worn: readonly number[]) => worn.map((n) => pieceByN(n)).find((p): p is Piece => p?.kind === "hoodie");
@@ -27,6 +28,32 @@ function solve(armPos: THREE.Vector3, target: THREE.Vector3, pole: THREE.Vector3
 }
 type Pose = { a: THREE.Quaternion; f: THREE.Quaternion };
 const T = [0.8, 0.9, 0.8], TOTAL = T[0]! + T[1]! + T[2]!, START = -3.3;
+/** Where the raised hood is `t` seconds into pulling it up (TOTAL − t pushing it down): its angle and how far out. */
+export function hoodShow(t: number): { a: number; k: number } {
+  const st = t < T[0]! ? 0 : t < T[0]! + T[1]! ? 1 : 2, t0 = st === 0 ? 0 : st === 1 ? T[0]! : T[0]! + T[1]!, k = smoother((t - t0) / T[st]!);
+  return st === 0 ? { a: START, k: 0 } : st === 1 ? { a: START * (1 - ease(k)), k } : { a: 0, k: 1 };
+}
+export const HOOD_TOTAL = TOTAL;
+/** The hood as it's shared in a room (presence `hood`): "u"/"d" and the server time the pull started. */
+export const hoodWire = (s: GameState) => (s.hoodMove ? `${s.hoodMove.up ? "u" : "d"}${s.hoodMove.at}` : s.hoodUp ? "u0" : "d0");
+
+/** Another player's hood: up or down as their wire says, swinging over (their arms come with their pose). */
+export function RemoteHood({ rig, worn, wire }: { rig: BodyRig; worn: () => readonly number[]; wire: () => string | undefined }) {
+  const built = useRef<{ n: number; pivot: THREE.Group } | null>(null);
+  const drop = () => { const b = built.current; if (b) { b.pivot.parent?.remove(b.pivot); b.pivot.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); } built.current = null; };
+  useEffect(() => drop, []);
+  useFrame(() => {
+    const sh = rig.armL.current?.parent, hoodie = hoodieOf(worn());
+    if (!sh || !hoodie) { if (built.current) drop(); return; }
+    if (!built.current || built.current.n !== hoodie.n) { drop(); const { group } = hoodUpModel(hoodie), pivot = new THREE.Group(); pivot.position.set(...HOOD_PIVOT); pivot.add(group); sh.add(pivot); built.current = { n: hoodie.n, pivot }; }
+    const w = wire() ?? "d0", up = w[0] === "u", at = Number(w.slice(1)) || 0;
+    const el = at ? Math.min(TOTAL, Math.max(0, (serverNow() - at) / 1000)) : TOTAL, sh2 = hoodShow(up ? el : TOTAL - el);
+    const p = built.current.pivot; p.rotation.x = sh2.a; p.visible = sh2.k > 0.001; p.scale.setScalar(0.55 + 0.45 * Math.min(1, sh2.k * 1.8));
+    rig.torso.current?.traverse((o) => { if (o.name === "hoodDown") o.visible = sh2.k < 0.3; });
+  }, 0.65);
+  return null;
+}
+
 const smoother = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (6 * x - 15) + 10));
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 

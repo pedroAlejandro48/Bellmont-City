@@ -449,7 +449,7 @@ export function Food({ state }: { state: GameState }) {
     <EatenFood state={state} live={live} byKey={byKey} />
     <Diners state={state} live={live} byKey={byKey} staffAt={staffAt} />
     <Bins />
-    <InteractionPrompt state={state} sample={() => { const b = binSign.current; return b ? { visible: true, x: b.x, y: floorHeight(b.x, b.z) + BIN.h + 0.45, z: b.z, time: state.simulationTime, label: "E" } : { visible: false, x: 0, y: 0, z: 0, time: 0 }; }} />
+    <InteractionPrompt state={state} sample={() => { const b = binSign.current; return b ? { visible: true, x: b.x, y: floorHeight(b.x, b.z) + BIN.h + 0.1, z: b.z, time: state.simulationTime, label: "E" } : { visible: false, x: 0, y: 0, z: 0, time: 0 }; }} />
   </>;
 }
 

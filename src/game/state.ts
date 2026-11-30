@@ -250,7 +250,7 @@ export type GameState = {
   seatOccupants: Map<number, string>;
   interactQueued: boolean;
   /** A hoodie's hood: up over the head or not, and the pull (E with nothing else to do) while it's moving. */
-  hoodUp: boolean; hoodMove: { t0: number; up: boolean } | null;
+  hoodUp: boolean; hoodMove: { t0: number; up: boolean; at: number } | null;
   avatar: AvatarRig;
   /** The character's colour (from the account's gender; white for guests). */
   bodyColor: string;

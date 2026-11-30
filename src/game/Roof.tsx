@@ -154,7 +154,7 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
     if (lvl.floor === APT_FLOORS) {
       // In front of the ladder, facing it.
       if (Math.hypot(lx - plan.ladX, lz - outZ(plan, 0.62)) < 0.8 && facesAt(yaw, lx, lz, plan.ladX, plan.wallZ, 0.9)) {
-        show(plan.ladX, 1.45, outZ(plan, 0.25), handsBusy(state) ? "HANDS FULL" : "E  CLIMB UP");
+        show(plan.ladX, 1.2, outZ(plan, 0.1), handsBusy(state) ? "HANDS FULL" : "E  CLIMB UP");
         if (state.interactQueued) { state.interactQueued = false; start("up"); }
       }
       return;
@@ -179,7 +179,7 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
     if (!onRoof(plan, lx, lz)) { state.level = null; state.interior = null; return; }
     // At the hatch's edge, facing it: down.
     if (Math.hypot(lx - plan.ladX, lz - outZ(plan, -0.35)) < 0.75 && facesAt(yaw, lx, lz, plan.ladX, outZ(plan, 0.45), 0.9)) {
-      show(plan.ladX, 0.9, outZ(plan, 0.1), handsBusy(state) ? "HANDS FULL" : "E  CLIMB DOWN");
+      show(plan.ladX, 0.3, outZ(plan, 0.1), handsBusy(state) ? "HANDS FULL" : "E  CLIMB DOWN");
       if (state.interactQueued) { state.interactQueued = false; start("down"); }
     }
   }, -0.67);

@@ -396,7 +396,7 @@ export function InventoryWorld({ state }: { state: GameState }) {
       let best: GameState["groundItems"][number] | null = null, bd = 1.0;
       for (const g of state.groundItems) { const d = Math.hypot(g.x - state.pos.x, g.z - state.pos.z); if (d < bd) { bd = d; best = g; } }
       if (!best) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
-      return { visible: true, x: best.x, y: (best.y ?? floorHeight(best.x, best.z)) + 0.45, z: best.z, time: state.simulationTime, label: `E  ${isTrashKind(best.kind) ? (trashShape(best.kind) === "can" ? "EMPTY CAN" : "EMPTY BOTTLE") : best.kind === "groceryBag" ? "GROCERIES" : itemInfo(best.kind).name.toUpperCase()}` };
+      return { visible: true, x: best.x, y: (best.y ?? floorHeight(best.x, best.z)) + 0.12, z: best.z, time: state.simulationTime, label: `E  ${isTrashKind(best.kind) ? (trashShape(best.kind) === "can" ? "EMPTY CAN" : "EMPTY BOTTLE") : best.kind === "groceryBag" ? "GROCERIES" : itemInfo(best.kind).name.toUpperCase()}` };
     }} />
   </>;
 }

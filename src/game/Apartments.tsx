@@ -1654,7 +1654,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
 
     // ---------- E: what can be done here ----------
     const pr = prompt.current; pr.visible = false; pr.label = undefined;
-    if (bedPrompt && floor) { const [bx, bz] = toW(floor.bed.x, floor.bed.z); Object.assign(pr, { visible: true, x: bx, y: yNow + 1.5, z: bz, label: bedPrompt }); }
+    if (bedPrompt && floor) { const [bx, bz] = toW(floor.bed.x, floor.bed.z); Object.assign(pr, { visible: true, x: bx, y: yNow + 0.6, z: bz, label: bedPrompt }); }
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __aptPrompt?: () => string | undefined }).__aptPrompt = () => (pr.visible ? pr.label : undefined);
     if (eRide || move.current || kr.busy || press.current || state.ladder || state.ladderPrompt || state.accident || state.health <= 0 || sleeping.current) { if (eRide || move.current || kr.busy || press.current) state.interactQueued = false; return; }
     // Calling the car (to this floor); the label says where it is.
@@ -1684,14 +1684,14 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     let act: (() => void) | null = null;
     // In the elevator (doors open or not): E for the floor buttons.
     if (insideCar && L0 && bHere && state.uiLock !== "elevator") {
-      show(L0.bounds.minX + SHAFT_WALL + 0.12, L0.bounds.minZ + SHAFT - 0.35, 1.5, "E  FLOORS");
+      show(L0.bounds.minX + SHAFT_WALL + 0.12, L0.bounds.minZ + SHAFT - 0.35, 1.2, "E  FLOORS");
       if (state.interactQueued) { state.interactQueued = false; state.uiLock = "elevator"; const c = lift().car(bHere); state.liftView = { b: bHere, floor: carFloor(c), dir: carDir(c), stops: [...c.stops] }; state.keys.clear(); }
       return;
     }
     if (lobby) {
       const L = lobby.layout, [lx, lz] = toLocal(L.frame, p.x, p.z), ex = L.bounds.minX + SHAFT / 2, ez = L.bounds.minZ + SHAFT;
       if (Math.abs(lx - ex) < 1.1 && lz - ez > 0 && lz - ez < 1.6 && facesAt(state.rotY - L.frame.rot, lx, lz, ex, ez)) {
-        show(ex, ez + 0.3, 2.2, liftLabel(aptKey(lobby.b), 1));
+        show(ex + LIFT_DOOR / 2 + 0.3, ez + 0.06, 1.15, liftLabel(aptKey(lobby.b), 1));
         act = () => { const [bx, bz] = toW(ex + LIFT_DOOR / 2 + 0.3, ez + 0.03), [ox, oz] = toW(ex + LIFT_DOOR / 2 + 0.3, ez + 1.03); callLift(aptKey(lobby.b), 1, [bx, yNow + 1.15, bz], [ox - bx, oz - bz]); };
       }
     } else if (floor && lvl) {
@@ -1707,7 +1707,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         show(kp.at[0], kp.at[2], kp.at[1], kp.label);
         if (kp.act) act = kp.act;
       } else if (Math.abs(lx - ex) < 1.1 && lz - hz0 > 0 && lz - hz0 < 1.5 && sees(ex, hz0)) {
-        show(ex, hz0 + 0.3, 2.2, liftLabel(lvl.building, lvl.floor));
+        show(ex + LIFT_DOOR / 2 + 0.3, hz0 + 0.06, 1.15, liftLabel(lvl.building, lvl.floor));
         act = () => { const [bx, bz] = toW(ex + LIFT_DOOR / 2 + 0.3, hz0 + 0.03), [ox, oz] = toW(ex + LIFT_DOOR / 2 + 0.3, hz0 + 1.03); callLift(lvl.building, lvl.floor, [bx, yNow + 1.15, bz], [ox - bx, oz - bz]); };
       } else if (lx > dx - 1.7 && lx < dx + 0.3 && lz < wz && lz > wz - 1.4 && sees(dx - 0.5, wz)) {
         // At the apartment's door, in the hallway. The key (its number) locks or unlocks it; unlocked, anyone
@@ -1718,25 +1718,25 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         const stand: [number, number] = [dx - 0.45, wz + INNER_WALL - 0.72];
         const walkTo = makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, 0, { basket: false, bag: !!state.groceryBag })]);
         if (mine && holdingKey) {
-          show(dx - 0.5, wz - 0.1, 2.1, unlocked ? "E  LOCK" : "E  LOCKED");
+          show(dx - 0.5, wz - 0.1, 1.05, unlocked ? "E  LOCK" : "E  LOCKED");
           act = () => { move.current = { kind: "keyIn", t0: now, keyT: KEY.walk + KEY.reach + KEY.turn + KEY.back, lockOnly: true, plan: walkTo }; state.keys.clear(); };
         } else if (unlocked) {
-          show(dx - 0.5, wz - 0.1, 2.1, "E  UNLOCKED");
+          show(dx - 0.5, wz - 0.1, 1.05, "E  UNLOCKED");
           act = () => {
             // (Whatever's in your hands comes with you. No key: straight to pushing it open.)
             move.current = { kind: "keyIn", t0: now, keyT: KEY.walk, plan: walkTo }; state.keys.clear();
           };
         } else {
-          show(dx - 0.5, wz - 0.1, 2.1, "LOCKED");
+          show(dx - 0.5, wz - 0.1, 1.05, "LOCKED");
           act = () => toast(state, mine ? "It's locked" : "It's locked", "info", mine ? "Take out your key (its number) and press E to unlock it." : "Whoever lives here has locked it.");
         };
       } else if (mine && heldKind(state) === "key" && lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL)) {
         // Inside, the key out: it locks (or unlocks) the door from in here — a reach to the knob, a turn.
         const unlocked = !!state.life.home?.unlocked, stand: [number, number] = [dx - 0.45, wz + INNER_WALL + 0.72];
-        show(dx - 0.5, wz + 0.3, 2.1, unlocked ? "E  LOCK" : "E  LOCKED");
+        show(dx - 0.5, wz + 0.1, 1.05, unlocked ? "E  LOCK" : "E  LOCKED");
         act = () => { move.current = { kind: "keyIn", t0: now, keyT: KEY.walk + KEY.reach + KEY.turn + KEY.back, lockOnly: true, inside: true, plan: makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, Math.PI, { basket: false, bag: !!state.groceryBag })]) }; state.keys.clear(); };
       } else if (lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL)) {
-        show(dx - 0.5, wz + 0.3, 2.1, "E  OUT");
+        show(dx - 0.5, wz + 0.1, 1.05, "E  OUT");
         act = () => {
           // Opening it from inside unlocks it: once out, it stays unlocked until it's locked again with the key.
           if (mine && state.life.home && !state.life.home.unlocked) { state.life.home.unlocked = true; }
@@ -1747,7 +1747,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         };
       } else if (use && switchNear(floor, lx, lz, yawL)) {
         const which = switchNear(floor, lx, lz, yawL)!, sw = lightSwitches(floor)[which], lt = lightsOf(floor.key);
-        show(sw.x, sw.z, 1.45, lt[which] ? "E  LIGHT OFF" : "E  LIGHT ON");
+        show(sw.x, sw.z, 1.25, lt[which] ? "E  LIGHT OFF" : "E  LIGHT ON");
         act = () => {
           // A reach to the switch and a flick.
           const yaw0 = yawL, at: [number, number] = [lx, lz], to: [number, number, number] = [sw.x, 1.2, sw.z];
@@ -1763,21 +1763,21 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         const B = floor.bath;
         const busyAt = what === "sink" ? "bath-sink" : what;
         if (takenHere().has(busyAt)) {
-          show(what === "sink" ? B.sink.x : what === "toilet" ? B.toilet.x : (B.shower.x0 + B.shower.x1) / 2, what === "sink" ? B.sink.z : what === "toilet" ? B.toilet.z : B.shower.curtainZ, 1.5, "SOMEONE'S THERE");
+          show(what === "sink" ? B.sink.x : what === "toilet" ? B.toilet.x : (B.shower.x0 + B.shower.x1) / 2, what === "sink" ? B.sink.z : what === "toilet" ? B.toilet.z : B.shower.curtainZ, 1.0, "SOMEONE'S THERE");
         } else if (what === "sink") {
-          show(B.sink.x, B.sink.z, 1.5, "E  WASH HANDS");
+          show(B.sink.x, B.sink.z, 0.9, "E  WASH HANDS");
           act = () => { if (!needFreeHands(state, "washing your hands")) return; move.current = { kind: "wash", t0: now, plan: makePlan([walkSeg(from, fromYaw, washStand(floor), Math.PI / 2, carry)]) }; state.keys.clear(); };
         } else if (what === "toilet") {
-          show(B.toilet.x, B.toilet.z, 1.3, "E  USE TOILET");
+          show(B.toilet.x, B.toilet.z, 0.5, "E  USE TOILET");
           act = () => { if (!needFreeHands(state, "using the toilet")) return; move.current = { kind: "toilet", t0: now, plan: makePlan([walkSeg(from, fromYaw, B.toilet.front, Math.PI / 2, carry)]) }; state.keys.clear(); };
         } else {
-          show((B.shower.x0 + B.shower.x1) / 2, B.shower.curtainZ, 2.2, "E  SHOWER");
+          show((B.shower.x0 + B.shower.x1) / 2, B.shower.curtainZ, 1.1, "E  SHOWER");
           act = () => { if (!needFreeHands(state, "showering")) return; move.current = { kind: "shower", t0: now, plan: makePlan([walkSeg(from, fromYaw, showerSpots(floor).out, 0, carry)]) }; state.keys.clear(); };
         }
       } else if (use && doorSide(floor, "bathroom", lx, lz) && sees(floor.hinged.bathroom.ox - 0.5, floor.hinged.bathroom.oz)) {
         // The bathroom door (kept shut): pushed open going in, pulled open coming out.
         const F = floor.hinged.bathroom, [u, v] = doorSide(floor, "bathroom", lx, lz)!, fyaw = state.rotY - floor.frame.rot - F.theta;
-        show(F.ox - 0.5, F.oz + (v < 0 ? -0.35 : 0.25), 2.1, v < 0 ? "E  BATHROOM" : "E  OUT");
+        show(F.ox - 0.5, F.oz + (v < 0 ? -0.1 : 0.1), 1.05, v < 0 ? "E  BATHROOM" : "E  OUT");
         act = () => {
           move.current = v < 0 ? { kind: "push", which: "bathroom", t0: now, plan: null, from: [u, v], fromYaw: fyaw } : { kind: "pull", which: "bathroom", t0: now, plan: null, from: [-u, v], fromYaw: -fyaw };
           state.keys.clear();
@@ -1786,13 +1786,13 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         // The bedroom door (kept shut): pushed open going in, pulled open coming out.
         const F = floor.hinged.bedroom, [u, v] = bedroomSide(floor, lx, lz)!, fyaw = state.rotY - floor.frame.rot - F.theta;
         const [px, pz] = [F.ox + -0.5 * Math.cos(F.theta) + (v < 0 ? -0.2 : 0.2) * Math.sin(F.theta), F.oz + 0.5 * Math.sin(F.theta) + (v < 0 ? -0.2 : 0.2) * Math.cos(F.theta)];
-        show(px, pz, 2.1, v < 0 ? "E  BEDROOM" : "E  OUT");
+        show(px, pz, 1.05, v < 0 ? "E  BEDROOM" : "E  OUT");
         act = () => {
           move.current = v < 0 ? { kind: "push", which: "bedroom", t0: now, plan: null, from: [u, v], fromYaw: fyaw } : { kind: "pull", which: "bedroom", t0: now, plan: null, from: [-u, v], fromYaw: -fyaw };
           state.keys.clear();
         };
       } else if (mine && Math.hypot(lx - floor.spots.bed[0], lz - floor.spots.bed[1]) < 1.2 && sees(floor.bed.x, floor.bed.z, 1.25)) {
-        show(floor.bed.x, floor.bed.z, 1.2, "E  SLEEP");
+        show(floor.bed.x, floor.bed.z, 0.6, "E  SLEEP");
         act = () => {
           // Only at night: from 9 PM to 5 AM.
           if (!canSleepAt(timeInfo(state.elapsed).hours)) { toast(state, "Not tired enough yet", "info", "You can go to bed between 9 PM and 5 AM."); return; }
@@ -1801,9 +1801,9 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
           state.keys.clear();
         };
       } else if (use && Math.hypot(lx - floor.spots.fridge[0], lz - floor.spots.fridge[1]) < 1.0 && sees(fridgeAt.x, fridgeAt.z) && takenHere().has("fridge")) {
-        show(floor.spots.fridge[0] + 0.5, floor.spots.fridge[1], 2.0, "SOMEONE'S AT THE FRIDGE");
+        show(floor.spots.fridge[0] + 0.5, floor.spots.fridge[1], 1.0, "SOMEONE'S AT THE FRIDGE");
       } else if (use && Math.hypot(lx - floor.spots.fridge[0], lz - floor.spots.fridge[1]) < 1.0 && sees(fridgeAt.x, fridgeAt.z)) {
-        show(floor.spots.fridge[0] + 0.5, floor.spots.fridge[1], 2.0, "E  FRIDGE");
+        show(floor.spots.fridge[0] + 0.5, floor.spots.fridge[1], 1.0, "E  FRIDGE");
         act = () => {
           const fz = floor.furniture.find((f) => f.type === "fridge")!, stand: [number, number] = [floor.spots.fridge[0], floor.spots.fridge[1] - 0.05];
           move.current = { kind: "fridge", phase: "open", t0: now, plan: makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, fz.rot + Math.PI, { basket: false, bag: !!state.groceryBag })]) };
@@ -1811,18 +1811,18 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         };
       } else if (mine && closetNear(floor, lx, lz) && sees(closetNear(floor, lx, lz)!.x, closetNear(floor, lx, lz)!.z)) {
         const c = closetNear(floor, lx, lz)!, stand: [number, number] = [c.x + Math.sin(c.rot) * (c.d / 2 + 0.62), c.z + Math.cos(c.rot) * (c.d / 2 + 0.62)];
-        show(c.x, c.z + 0.4, 2.2, "E  CLOSET");
+        show(c.x, c.z + 0.3, 1.05, "E  CLOSET");
         act = () => { if (state.thrBags.length) { putAwayBags(state); return; } if (!needFreeHands(state, "changing your clothes")) return; move.current = { kind: "closet", phase: "open", t0: now, plan: makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, c.rot + Math.PI, { basket: false, bag: !!state.groceryBag })]) }; state.keys.clear(); };
       } else if (use && chairNear(floor, lx, lz, state.takenChairs) !== null && sees(floor.items[chairNear(floor, lx, lz, state.takenChairs)!]!.x, floor.items[chairNear(floor, lx, lz, state.takenChairs)!]!.z, 1.3)) {
         const idx = chairNear(floor, lx, lz, state.takenChairs)!, c = floor.items[idx]!;
-        show(c.x - c.f[0] * CHAIR.back, c.z - c.f[1] * CHAIR.back, 1.5, "E  SIT");
+        show(c.x, c.z, 0.62, "E  SIT");
         act = () => {
           const plan = planSit(floor, idx, lx, lz, state.rotY - floor.frame.rot);
           if (plan) { state.seat = { room: floor.key, plan, phase: "sit", startedAt: now }; state.keys.clear(); state.jumpQueued = false; }
         };
       } else if (use && seatNear(floor, lx, lz) && sees(seatNear(floor, lx, lz)!.x, seatNear(floor, lx, lz)!.z, 1.3)) {
         const st = seatNear(floor, lx, lz)!;
-        show(st.x, st.z, 1.3, "E  SIT");
+        show(st.x, st.z, 0.55, "E  SIT");
         act = () => { move.current = { kind: "sit", phase: "down", t0: now, seat: st, plan: makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, st.approach, st.yaw, { basket: false, bag: !!state.groceryBag })]) }; state.keys.clear(); };
       }
     }

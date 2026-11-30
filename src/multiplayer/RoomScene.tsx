@@ -1,4 +1,5 @@
 import { useLiveName } from "@/platform/liveNames";
+import { RemoteHood, hoodWire } from "@/game/HoodMove";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -81,6 +82,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   }, [state, channel]);
   const lastSent = useRef({ at: 0, body: "" });
   const lastHeld = useRef({ at: 0, body: "" });
+  const lastHood = useRef("");
   const lastWear = useRef("");
   const lastHitAt = useRef(Date.now());
   // Until this player first moves, someone found standing on their spawn point (whose position arrived late) and who
@@ -122,6 +124,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       // What this player is wearing (clothes' piece numbers), when it changes.
       const wear = state.life.wearing.join(",");
       if (wear !== lastWear.current) { lastWear.current = wear; void channel.presence({ wear }).catch(() => {}); }
+      // The hood: up or down, and when a pull started (others play the same swing).
+      const hood = hoodWire(state);
+      if (hood !== lastHood.current) { lastHood.current = hood; void channel.presence({ hood }).catch(() => {}); }
     }
     // Take in new poses, drop players who left, and hand their bodies to the local collision.
     const present = new Set<string>();
@@ -252,6 +257,7 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
     <RemoteHeld id={id} remotes={remotes} body={body} />
     <RagdollMeshes mat={ragdollMat} groupRef={(i, el) => { rig.current.ragdoll[i] = el; }} />
     <Outfit rig={body} worn={() => wornOf(remotes.get(id)?.presence?.["wear"])} ragdoll={() => rig.current.ragdoll} />
+    <RemoteHood rig={body} worn={() => wornOf(remotes.get(id)?.presence?.["wear"])} wire={() => { const h = remotes.get(id)?.presence?.["hood"]; return typeof h === "string" ? h : undefined; }} />
     <group ref={(el) => { rig.current.scooter = el; }}>
       <ScooterModel state={look} headlight={false} frontRef={(el) => { rig.current.front = el; }} />
     </group>

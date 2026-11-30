@@ -261,7 +261,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         const ps = pileSpot(pile), unpaid = (["left", "right"] as const).filter((sd) => state.storeHands[sd] && !state.storeHands[sd]!.paid);
         const svc = layout.service, atTill = Math.hypot(lx - svc.x, lz - svc.z) < 0.75;
         if (Math.hypot(lx - ps.stand[0], lz - ps.stand[1]) < 1.3 && facesAt(yaw, lx, lz, pile.x, pile.z)) {
-          const [x, z] = world(pile.x, pile.z); Object.assign(p, { visible: true, x, y: SIDEWALK_H + 1.0, z, label: "E  TAKE A BASKET" });
+          const [x, z] = world(pile.x, pile.z); Object.assign(p, { visible: true, x, y: SIDEWALK_H + 0.6, z, label: "E  TAKE A BASKET" });
           if (state.interactQueued) {
             state.interactQueued = false;
             // Things taken by hand go back where they came from first (one walk), then the basket; the player picks
@@ -282,16 +282,16 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
           }
         } else if (atTill && unpaid.length) {
           // At the till with things in the hands: E, the checkout tab (what's in them, prices, the total; pay there).
-          [p.x, p.z] = world(spots.meet[0], spots.meet[2]); p.y = SIDEWALK_H + 1.4; p.visible = true; p.label = "E";
+          [p.x, p.z] = world(spots.meet[0], spots.meet[2]); p.y = SIDEWALK_H + 1.0; p.visible = true; p.label = "E";
           if (state.interactQueued) { state.interactQueued = false; state.shop = "grocery"; state.keys.clear(); }
         } else {
           const src = state.firstPerson ? aimedSrc(lx, lz) : srcs.find((sr) => Math.hypot(lx - sr.stand[0], lz - sr.stand[1]) < 1.25 && facesAt(yaw, lx, lz, sr.take[0], sr.take[2]));
           // A free hand takes one (no basket): the right first, then the left. Both full: nothing more.
           const hand = !state.storeHands.right && handFree(state, "right") ? "right" : !state.storeHands.left && handFree(state, "left") ? "left" : null;
           // (Both hands full, no basket: nothing more until a hand's free.)
-          if (src && !hand) { const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.45, z, label: "YOUR HANDS ARE FULL" }); if (state.interactQueued) state.interactQueued = false; }
+          if (src && !hand) { const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: "YOUR HANDS ARE FULL" }); if (state.interactQueued) state.interactQueued = false; }
           if (src && hand) {
-            const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.45, z, label: `E  ${SIGN_NAME}${itemInfo(src.kind).name}` });
+            const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: `E  ${SIGN_NAME}${itemInfo(src.kind).name}` });
             if (state.interactQueued) { state.interactQueued = false; start(makePlan(handSegs([lx, lz], yaw, src, hand, !!state.groceryBag)), "handPick", { src, hand }); }
           }
         }
@@ -317,10 +317,10 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         const total = items.current.reduce((a, it) => a + (GROCERY_PRICE[it.kind] ?? 1), 0);
         let action: (() => void) | null = null;
         if (nearDoorInside(lx, lz)) {
-          [p.x, p.z] = world(0, -0.45); p.y = SIDEWALK_H + 2.05; p.visible = true; p.label = n ? "E  LEAVE (PUT ITEMS BACK)" : "E  LEAVE";
+          [p.x, p.z] = world(0, -0.45); p.y = SIDEWALK_H + 1.05; p.visible = true; p.label = n ? "E  LEAVE (PUT ITEMS BACK)" : "E  LEAVE";
           action = () => { if (n) toast(state, "You put everything back", "info"); items.current = []; state.groceryBasket = []; start(returnBasket([lx, lz], yaw, pile, !!state.groceryBag), "return"); };
         } else if (atTill && n > 0) {
-          [p.x, p.z] = world(spots.basket[0], spots.basket[2]); p.y = SIDEWALK_H + 1.5; p.visible = true; p.label = "E";
+          [p.x, p.z] = world(spots.basket[0], spots.basket[2]); p.y = SIDEWALK_H + 1.0; p.visible = true; p.label = "E";
           // E: the checkout tab (what's in the basket, prices, the total): take things out, then pay from there.
           action = () => { state.shop = "grocery"; state.keys.clear(); };
         }
@@ -346,13 +346,13 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         }
         if (action) { /* (the door, or the till) */ } else if (src && n < BASKET_MAX && isCandy(src.kind) && items.current.filter((i) => isCandy(i.kind)).length >= freeSlots(state.life.inventory)) {
           // Candy goes into the inventory once paid for: no more than there's room for.
-          const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.45, z, label: "NO ROOM IN YOUR INVENTORY" });
+          const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: "NO ROOM IN YOUR INVENTORY" });
         } else if (src && n < BASKET_MAX) {
           const [x, z] = world(src.take[0], src.take[2]);
-          Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.45, z, label: `E  ${SIGN_NAME}${itemInfo(src.kind).name}` });
+          Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: `E  ${SIGN_NAME}${itemInfo(src.kind).name}` });
           // (The left hand takes it off the shelf: it must be free, or carrying the grocery bag.)
           action = () => { if (heldIn(state, "left") && !state.groceryBag) { const m = handsFullMessage("left"); toast(state, m.title, "warn", m.body); return; } start(pickItem([lx, lz], yaw, src, !!state.groceryBag), "pick", { src }); };
-        } else if (src && n >= BASKET_MAX) { const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.45, z, label: "BASKET FULL" }); }
+        } else if (src && n >= BASKET_MAX) { const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: "BASKET FULL" }); }
         if (state.interactQueued && action) { state.interactQueued = false; action(); }
       }
       // At the counter, on the customer's side, with nothing to pay for (a basket or not): the register's panel (the

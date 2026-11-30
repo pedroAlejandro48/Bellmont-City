@@ -226,6 +226,6 @@ export function Scooter({ state }: { state: GameState }) {
   });
   return <>
     <group ref={root}><ScooterModel state={state} frontRef={(el) => { front.current = el; }} /></group>
-    <InteractionPrompt state={state} sample={() => ({ visible: state.scooter.promptVisible, x: state.scooter.pos.x, y: state.scooter.pos.y + 1.8, z: state.scooter.pos.z, time: state.simulationTime })} />
+    <InteractionPrompt state={state} sample={() => ({ visible: state.scooter.promptVisible, x: state.scooter.pos.x, y: state.scooter.pos.y + 0.65, z: state.scooter.pos.z, time: state.simulationTime })} />
   </>;
 }

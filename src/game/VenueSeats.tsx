@@ -109,7 +109,7 @@ export function VenueSeats({ state }: { state: GameState }) {
       }
       if (best) {
         const [wx, wz] = toWorld(room.frame, best.x, best.z);
-        Object.assign(pr, { visible: true, x: wx, y: p.y + 1.05, z: wz, label: "E  SIT" });
+        Object.assign(pr, { visible: true, x: wx, y: p.y + 0.55, z: wz, label: "E  SIT" });
         if (state.interactQueued) {
           state.interactQueued = false;
           const [ax, az] = toWorld(room.frame, best.ax, best.az);
