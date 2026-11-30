@@ -26,7 +26,8 @@ function stage(w: number, h: number, canvas?: HTMLCanvasElement) {
   return { renderer, scene, camera };
 }
 /** Frames the figure: the whole body, or a closer look at what the piece covers. */
-function frame(p: Piece, camera: THREE.PerspectiveCamera, angle = 0.35, close = false) {
+function frame(p: Piece | null, camera: THREE.PerspectiveCamera, angle = 0.35, close = false) {
+  if (!p) { camera.position.set(Math.sin(angle) * 3.7, 1.03, Math.cos(angle) * 3.7); camera.lookAt(0, 0.95, 0); return 0.95; }
   const upper = p.slot === "top" || p.slot === "outer" && p.shape.length !== "knee" || p.slot === "dress" && p.shape.length !== "maxi";
   const focus = close ? [1.3, 1.9] : p.slot === "hat" ? [1.75, 0.9] : p.slot === "shoes" || p.slot === "socks" ? [0.4, 1.7] : p.slot === "tie" ? [1.35, 1.2]
     : p.slot === "belt" ? [0.95, 1.4] : upper ? [1.22, 2.3] : p.slot === "bottom" || p.slot === "dress" ? [0.72, 2.7] : [0.95, 3.7];
@@ -38,11 +39,12 @@ function frame(p: Piece, camera: THREE.PerspectiveCamera, angle = 0.35, close = 
 
 let shared: ReturnType<typeof stage> | null = null;
 /** A picture (data URL) of a character wearing piece n, seen from `angle`. */
-export function picture(n: number, w = 300, h = 400, angle = 0.35, close = false): string {
+export function picture(n: number | number[], w = 300, h = 400, angle = 0.35, close = false): string {
   shared ??= stage(w, h);
   const { renderer, scene, camera } = shared;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-  const p = CLOTHES.find((c) => c.n === n)!, fig = makeFigure(outfitFor(n));
+  // (A list is a whole look: those pieces together, the whole body in view.)
+  const p = Array.isArray(n) ? null : CLOTHES.find((c) => c.n === n)!, fig = makeFigure(Array.isArray(n) ? n : outfitFor(n));
   scene.add(fig.root); frame(p, camera, angle, close);
   renderer.render(scene, camera);
   const url = renderer.domElement.toDataURL("image/png");
@@ -50,9 +52,10 @@ export function picture(n: number, w = 300, h = 400, angle = 0.35, close = false
   return url;
 }
 /** A live viewer on `canvas`: drag to turn round the character, pinch or wheel to come closer. */
-export function view(canvas: HTMLCanvasElement, n: number): () => void {
+export function view(canvas: HTMLCanvasElement, n: number | number[]): () => void {
   const r = canvas.getBoundingClientRect(), { renderer, scene, camera } = stage(r.width, r.height, canvas);
-  const p = CLOTHES.find((c) => c.n === n)!, fig = makeFigure(outfitFor(n));
+  // (A list is a whole look: those pieces together, the whole body in view.)
+  const p = Array.isArray(n) ? null : CLOTHES.find((c) => c.n === n)!, fig = makeFigure(Array.isArray(n) ? n : outfitFor(n));
   scene.add(fig.root);
   const y = frame(p, camera);
   const controls = new OrbitControls(camera, canvas); controls.target.set(0, y, 0); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 5; controls.enablePan = false; controls.update();
