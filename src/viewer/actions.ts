@@ -50,7 +50,14 @@ export function hoodAction(f: Figure, hoodie: Piece) {
   const { L, R, sh } = armsOf(f), { group, rims } = hoodUpModel(hoodie);
   const pivot = new THREE.Group(); pivot.position.set(...HOOD_PIVOT); pivot.add(group); sh.add(pivot);
   const downParts: THREE.Object3D[] = []; f.root.traverse((o) => { if (o.name === "hoodDown") downParts.push(o); });
-  const show = (a: number) => { pivot.rotation.x = a; pivot.visible = a > HOOD_DOWN_ANGLE + 0.001; for (const o of downParts) o.visible = !pivot.visible; };
+  // The hood swings out from further back than where it lies (tucked in behind the back, mostly inside the trunk),
+  // growing to full size as it comes out, the hood lying on the back still showing until it's well on its way.
+  const START = -3.3;
+  const show = (a: number, k = a > HOOD_DOWN_ANGLE + 0.001 ? 1 : 0) => {
+    pivot.rotation.x = a; pivot.visible = k > 0.001;
+    const sc = 0.55 + 0.45 * Math.min(1, k * 1.8); pivot.scale.setScalar(sc);
+    for (const o of downParts) o.visible = k < 0.3;
+  };
   const rimAt = (i: 0 | 1, a: number) => rims[i].clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), a).add(pivot.position);
   // The two held poses, worked out once: each arm's upper and lower rotation.
   type Pose = { a: THREE.Quaternion; f: THREE.Quaternion };
@@ -59,24 +66,32 @@ export function hoodAction(f: Figure, hoodie: Piece) {
     const s = arm.side, back = rimAt(i as 0 | 1, 0); 
     return [
       { a: arm.restA.clone(), f: arm.restF.clone() },
+      // (Out by the side of the head, so the hands go round it, never across the face.)
+      solve(arm, new THREE.Vector3(s * 0.24, 0.2, 0.0), new THREE.Vector3(s * 0.2, 0.2, 1)),
       // Behind the neck, over the shoulder: elbow up in front, close in.
       solve(arm, new THREE.Vector3(s * 0.085, 0.13, -0.075), new THREE.Vector3(s * 0.2, 0.2, 1)),
       // At the side of the head where the hood's edge is once it's up.
+      solve(arm, new THREE.Vector3(s * 0.23, 0.24, -0.04), new THREE.Vector3(s * 0.2, 0.0, 1)),
       solve(arm, new THREE.Vector3(s * Math.min(0.13, Math.abs(back.x)), back.y, Math.max(0.02, back.z)), new THREE.Vector3(s * 0.2, -0.4, 1)),
     ] as Pose[];
   });
   const T = [0.8, 0.9, 0.8], total = T[0]! + T[1]! + T[2]!;
   const smoother = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (6 * x - 15) + 10));
+  // Poses: 0 rest, 1 by the side of the head (passed near, not stopped at), 2 behind the neck, 3 out by the ear
+  // (passed near), 4 at the sides of the head. Each stage is a smooth curve through its middle pose.
+  const curve = (A: Pose, M: Pose, B: Pose, k: number, out: { a: THREE.Quaternion; f: THREE.Quaternion }) => {
+    const qa1 = A.a.clone().slerp(M.a, k), qa2 = M.a.clone().slerp(B.a, k), qf1 = A.f.clone().slerp(M.f, k), qf2 = M.f.clone().slerp(B.f, k);
+    out.a.copy(qa1.slerp(qa2, k)); out.f.copy(qf1.slerp(qf2, k));
+  };
   const pose = (t: number) => {
     const st = t < T[0]! ? 0 : t < T[0]! + T[1]! ? 1 : 2, t0 = st === 0 ? 0 : st === 1 ? T[0]! : T[0]! + T[1]!, k = smoother((t - t0) / T[st]!);
-    const from = st, to = st === 2 ? 0 : st + 1;
     ([L, R] as const).forEach((arm, i) => {
-      const P = poses[i]!, A = P[from]!, B = P[to]!;
-      arm.arm.quaternion.copy(A.a).slerp(B.a, k);
-      arm.fore.quaternion.copy(A.f).slerp(B.f, k);
+      const P = poses[i]!, out = { a: arm.arm.quaternion, f: arm.fore.quaternion };
+      if (st === 0) curve(P[0]!, P[1]!, P[2]!, k, out);
+      else if (st === 1) curve(P[2]!, P[3]!, P[4]!, k, out);
+      else { const mid = { a: P[4]!.a.clone().slerp(P[0]!.a, 0.5), f: P[0]!.f.clone() }; curve(P[4]!, mid, P[0]!, k, out); }
     });
-    show(st === 0 ? HOOD_DOWN_ANGLE : st === 1 ? HOOD_DOWN_ANGLE * (1 - k) + 0.0 : 0);
-    if (st === 1 && k === 0) show(HOOD_DOWN_ANGLE);
+    if (st === 0) show(START, 0); else if (st === 1) show(START * (1 - k), k); else show(0, 1);
   };
   let up = false, start = -1;
   show(HOOD_DOWN_ANGLE);
