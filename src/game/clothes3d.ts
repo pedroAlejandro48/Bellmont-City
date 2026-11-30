@@ -234,6 +234,14 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       const g = new THREE.CylinderGeometry(0.0712, 0.0712, TIE_BAND[1] - TIE_BAND[0], 32, 1, true), m = solid(by.tie.color, 0.6);
       owned.push(g); const band = asMesh(g, m); band.position.y = (TIE_BAND[0] + TIE_BAND[1]) / 2; put("torso", band);
     }
+    // A skirt or a dress: a flat platform right under the trunk's layer, in its colour, closing the bottom of the
+    // trunk so nothing shows up under it.
+    const over = bottom?.kind === "skirt" ? bottom : top?.slot === "dress" ? top : null;
+    if (over) {
+      const g = new THREE.CircleGeometry(r + 0.002, 36), m = solid(over.color, 0.8);
+      g.rotateX(Math.PI / 2); g.translate(0, y0 + 0.002, 0); owned.push(g);
+      const plat = asMesh(g, m); plat.material = m; putS(plat);
+    }
     // Trousers: their seat closed underneath at the crotch (between the legs, where the shell stops).
     if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(asMesh(g, mat)); }
     // With nothing worn over the waist, the waistband's top edge is closed in to the body, so you never see down
