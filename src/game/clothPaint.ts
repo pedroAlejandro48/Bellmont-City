@@ -154,17 +154,18 @@ export function paintOutfit(w: Worn): Painted {
   const T = torsoSheet(), A = sleeveSheet(), L = legSheet();
   let arms = false, legs = false, seat = false, neck = false;
   const bottom = w.dress ? undefined : w.bottom, top = w.dress ?? w.top;
-  // 1) Socks, then trousers/shorts (legs and seat), the skirt's waistband.
+  // 1) Socks; trousers/shorts (legs and seat) — under the top, or over it when it's tucked in; the skirt's waistband.
+  const tuck = !!top && !!bottom && tucked(top) && bottom.kind !== "skirt";
+  const trousers = () => { if (bottom && bottom.kind !== "skirt") { paintTrousers(T, L, bottom); legs = true; seat = true; } };
   if (w.socks) { paintSocks(L, w.socks); legs = true; }
-  if (bottom && bottom.kind !== "skirt") { paintTrousers(T, L, bottom); legs = true; seat = true; }
+  if (!tuck) trousers();
   if (bottom?.kind === "skirt") paintWaistband(T, bottom);
-  // 2) A belt goes on the waistband (a top that isn't tucked covers it).
-  const beltOn = w.belt && bottom && bottom.kind !== "skirt";
-  if (beltOn && top && tucked(top)) {/* drawn after the top */} else if (beltOn) paintBelt(T, w.belt!);
-  // 3) The top (or the dress's bodice), the tie over it.
+  // 2) The top (or the dress's bodice) and the tie over it; then a tucked-in top's trousers go over its hem.
   if (top) { const r = paintTop(T, A, top, !!bottom && tucked(top)); arms ||= r.arms; neck ||= r.neck; }
-  if (beltOn && top && tucked(top)) paintBelt(T, w.belt!);
   if (w.tie) { paintTie(T, w.tie); neck = true; }
+  if (tuck) trousers();
+  // 3) A belt on the waistband (an untucked top covers it).
+  if (w.belt && bottom && bottom.kind !== "skirt" && (tuck || !top || !!top.shape.crop)) paintBelt(T, w.belt);
   // 4) The outer piece over it all.
   if (w.outer) { const r = paintOuter(T, A, w.outer, top ?? null); arms ||= r.arms; neck ||= r.neck; }
   return { torso: T.cv, sleeve: arms ? A.cv : null, leg: legs ? L.cv : null, roughTop: roughOf(w.outer ?? top), roughLegs: roughOf(bottom ?? w.socks), arms, legs, seat, neck };
@@ -406,12 +407,13 @@ function paintTie(T: Sheet, p: Piece) {
   T.line([[-0.008, 0.64], [0.004, 0.61]], hi, 2);
   T.line([[-0.03, k0], [0.03, k0]], edge, 1.5);
   // The blade: widening down the shirt front to its point at the waist.
-  const blade: Pt[] = [[-0.013, 0.6], [0.013, 0.6], [0.04, 0.24], [0, 0.195], [-0.04, 0.24]];
+  // (Its point stops just above the trousers' waistband.)
+  const blade: Pt[] = [[-0.013, 0.6], [0.013, 0.6], [0.042, 0.15], [0, 0.1], [-0.042, 0.15]];
   T.fill(blade, f, edge, 2);
   // A soft fold down the middle and a dimple under the knot.
-  T.line([[0, 0.585], [0, 0.22]], shade(c, -0.12), 1.4);
+  T.line([[0, 0.585], [0, 0.125]], shade(c, -0.12), 1.4);
   T.line([[-0.004, 0.592], [0.004, 0.592]], edge, 2);
-  T.line([[-0.03, 0.27], [-0.012, 0.52]], hi, 1.5);
+  T.line([[-0.03, 0.2], [-0.012, 0.52]], hi, 1.5);
 }
 
 // ---------- outerwear ----------
