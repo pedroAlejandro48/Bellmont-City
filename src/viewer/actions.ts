@@ -24,20 +24,7 @@ function reach(a: Arm, target: THREE.Vector3, w: number, pole?: THREE.Vector3) {
   const pl = (pole ?? new THREE.Vector3(a.side * 0.5, -0.6, 0.6)).clone().normalize();
   let n = new THREE.Vector3().crossVectors(dir, pl);
   if (n.lengthSq() < 1e-6) n = new THREE.Vector3(1, 0, 0); else n.normalize();
-  let u = dir.clone().applyAxisAngle(n, A);
-  // The elbow never points back or straight out to the side: seen from above it stays within 45° of straight ahead
-  // (out to its own side only). If the bend would put it elsewhere, the bend's plane is turned about the
-  // shoulder–hand line until it's back inside that range.
-  const okElbow = (e: THREE.Vector3) => { const h = Math.hypot(e.x, e.z); return h < 0.04 || (e.z >= 0 && e.x * a.side >= -0.15 * h && e.z >= Math.abs(e.x) * 0.98); };
-  if (!okElbow(u)) {
-    let best = u, bestScore = -Infinity;
-    for (let i = 0; i < 72; i++) {
-      const cand = dir.clone().applyAxisAngle(n, A).applyAxisAngle(dir, (i / 72) * Math.PI * 2);
-      const h = Math.hypot(cand.x, cand.z), score = (okElbow(cand) ? 10 : 0) + cand.z / Math.max(0.05, h) - cand.y * 0.3;
-      if (score > bestScore) { bestScore = score; best = cand; }
-    }
-    u = best;
-  }
+  const u = dir.clone().applyAxisAngle(n, A);
   const elbow = p0.clone().addScaledVector(u, UPPER);
   const qa = new THREE.Quaternion().setFromUnitVectors(DOWN, u);
   const wDir = target.clone().sub(elbow).normalize().applyQuaternion(qa.clone().invert());
@@ -53,35 +40,43 @@ function restHand(a: Arm) {
 const lerp3 = (a: THREE.Vector3, b: THREE.Vector3, t: number) => a.clone().lerp(b, t);
 
 /**
- * The hood, as one timeline played forward to pull it up and backward to push it down (E toggles):
- *  1. the hands come up in front of the body and over the shoulders to the hood's edges behind the neck, elbows
- *     forward and about 45° out;
- *  2. the arms carry the hood forward over the head, the hands on its edges;
- *  3. the hands come forward and down in front of the body back to the sides, the elbows back where they were.
+ * The hood, as one timeline played forward to pull it up and backward to push it down (E toggles). The arms move
+ * between three fixed poses, blended smoothly (no solving along the way, so nothing jumps):
+ *  1. rest → hands on the hood's edges behind the neck (arms up in front, elbows forward and in);
+ *  2. → hands at the sides of the head, the hood carried forward over it with them;
+ *  3. → back down to rest, the hands coming forward and down in front of the body.
  */
 export function hoodAction(f: Figure, hoodie: Piece) {
   const { L, R, sh } = armsOf(f), { group, rims } = hoodUpModel(hoodie);
   const pivot = new THREE.Group(); pivot.position.set(...HOOD_PIVOT); pivot.add(group); sh.add(pivot);
   const downParts: THREE.Object3D[] = []; f.root.traverse((o) => { if (o.name === "hoodDown") downParts.push(o); });
   const show = (a: number) => { pivot.rotation.x = a; pivot.visible = a > HOOD_DOWN_ANGLE + 0.001; for (const o of downParts) o.visible = !pivot.visible; };
-  // (A hand can only get so far behind the neck: where the hood's edge lies further back, the hand holds the part of
-  // it it can reach.)
-  const rimAt = (i: 0 | 1, a: number) => { const v = rims[i].clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), a).add(pivot.position); v.z = Math.max(v.z, -0.1); v.y = Math.max(v.y, 0.05); return v; };
-  const T1 = 0.9, T2 = 0.95, T3 = 0.85, total = T1 + T2 + T3;
-  const arms = [[L, 0 as const, restHand(L)], [R, 1 as const, restHand(R)]] as const;
-  const way = (pts: THREE.Vector3[]) => new THREE.CatmullRomCurve3(pts, false, "centripetal");
-  const routes = arms.map(([arm, i, rest]) => ({
-    up: way([rest, new THREE.Vector3(arm.side * 0.17, -0.12, 0.2), new THREE.Vector3(arm.side * 0.16, 0.14, 0.18), rimAt(i, HOOD_DOWN_ANGLE)]),
-    down: way([rimAt(i, 0), new THREE.Vector3(arm.side * 0.17, 0.1, 0.3), new THREE.Vector3(arm.side * 0.17, -0.2, 0.24), rest]),
-  }));
+  const rimAt = (i: 0 | 1, a: number) => rims[i].clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), a).add(pivot.position);
+  // The two held poses, worked out once: each arm's upper and lower rotation.
+  type Pose = { a: THREE.Quaternion; f: THREE.Quaternion };
+  const solve = (arm: Arm, target: THREE.Vector3, pole: THREE.Vector3): Pose => { reach(arm, target, 1, pole); const r = { a: arm.arm.quaternion.clone(), f: arm.fore.quaternion.clone() }; arm.arm.quaternion.copy(arm.restA); arm.fore.quaternion.copy(arm.restF); return r; };
+  const poses = ([L, R] as const).map((arm, i) => {
+    const s = arm.side, back = rimAt(i as 0 | 1, 0); 
+    return [
+      { a: arm.restA.clone(), f: arm.restF.clone() },
+      // Behind the neck, over the shoulder: elbow up in front, close in.
+      solve(arm, new THREE.Vector3(s * 0.085, 0.13, -0.075), new THREE.Vector3(s * 0.2, 0.2, 1)),
+      // At the side of the head where the hood's edge is once it's up.
+      solve(arm, new THREE.Vector3(s * Math.min(0.13, Math.abs(back.x)), back.y, Math.max(0.02, back.z)), new THREE.Vector3(s * 0.2, -0.4, 1)),
+    ] as Pose[];
+  });
+  const T = [0.8, 0.9, 0.8], total = T[0]! + T[1]! + T[2]!;
+  const smoother = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (6 * x - 15) + 10));
   const pose = (t: number) => {
-    const angle = t < T1 ? HOOD_DOWN_ANGLE : t < T1 + T2 ? HOOD_DOWN_ANGLE * (1 - ease((t - T1) / T2)) : 0;
-    show(t <= T1 ? HOOD_DOWN_ANGLE : angle);
-    const w = Math.min(seg01(t, 0, 0.3), 1 - seg01(t, total - 0.3, total));
-    arms.forEach(([arm, i], k) => {
-      const tgt = t < T1 ? routes[k]!.up.getPoint(ease(t / T1)) : t < T1 + T2 ? rimAt(i, angle) : routes[k]!.down.getPoint(ease((t - T1 - T2) / T3));
-      reach(arm, tgt, w, new THREE.Vector3(arm.side * 0.7, 0.15, 0.7));
+    const st = t < T[0]! ? 0 : t < T[0]! + T[1]! ? 1 : 2, t0 = st === 0 ? 0 : st === 1 ? T[0]! : T[0]! + T[1]!, k = smoother((t - t0) / T[st]!);
+    const from = st, to = st === 2 ? 0 : st + 1;
+    ([L, R] as const).forEach((arm, i) => {
+      const P = poses[i]!, A = P[from]!, B = P[to]!;
+      arm.arm.quaternion.copy(A.a).slerp(B.a, k);
+      arm.fore.quaternion.copy(A.f).slerp(B.f, k);
     });
+    show(st === 0 ? HOOD_DOWN_ANGLE : st === 1 ? HOOD_DOWN_ANGLE * (1 - k) + 0.0 : 0);
+    if (st === 1 && k === 0) show(HOOD_DOWN_ANGLE);
   };
   let up = false, start = -1;
   show(HOOD_DOWN_ANGLE);
@@ -92,48 +87,47 @@ export function hoodAction(f: Figure, hoodie: Piece) {
       if (start < 0) return;
       const t = Math.min(total, now() - start);
       pose(up ? total - t : t);
-      if (t >= total) { up = !up; start = -1; show(up ? 0 : HOOD_DOWN_ANGLE); reach(L, arms[0][2], 0); reach(R, arms[1][2], 0); }
+      if (t >= total) { up = !up; start = -1; show(up ? 0 : HOOD_DOWN_ANGLE); for (const arm of [L, R]) { arm.arm.quaternion.copy(arm.restA); arm.fore.quaternion.copy(arm.restF); } }
     },
     dispose() { sh.remove(pivot); },
   };
 }
 
-/** Glasses: E brings them up in the right hand and sets them on the face; E again takes them off (gone from the hand
- * once it's back down). */
+/**
+ * Glasses: two movements between two fixed arm poses, blended smoothly. Putting them on: they appear in the right
+ * hand, which comes up to the face (elbow tucked in at the side, the upper arm lifting a little) and sets them there,
+ * then goes back down. Taking them off is the same: up to the face, then down with them in the hand, where they're
+ * gone once it's at rest.
+ */
 export function glassesAction(f: Figure, g: Glasses, startOn = false) {
   const { R, sh } = armsOf(f), model = glassesModel(g);
   sh.add(model);
   const head = f.seg.head.position, onFace = new THREE.Vector3(head.x + GLASSES_ON[0], head.y + GLASSES_ON[1], head.z + GLASSES_ON[2]);
   // (The right hand holds the right side of the frame, by the hinge.)
   const grip = new THREE.Vector3(-0.145, -0.012, -0.01);
-  const rest = restHand(R), inFront = onFace.clone().add(new THREE.Vector3(-0.02, -0.03, 0.24)), low = new THREE.Vector3(-0.07, -0.26, 0.24);
+  reach(R, onFace.clone().add(grip), 1, new THREE.Vector3(-0.15, -1, 0.35));
+  const face = { a: R.arm.quaternion.clone(), f: R.fore.quaternion.clone() }, rest = { a: R.restA.clone(), f: R.restF.clone() };
+  R.arm.quaternion.copy(rest.a); R.fore.quaternion.copy(rest.f);
+  const hand = () => new THREE.Vector3(0, -LOWER, 0).applyQuaternion(R.fore.quaternion).add(new THREE.Vector3(0, -UPPER, 0)).applyQuaternion(R.arm.quaternion).add(R.arm.position);
+  const blend = (k: number) => { R.arm.quaternion.copy(rest.a).slerp(face.a, k); R.fore.quaternion.copy(rest.f).slerp(face.f, k); };
+  blend(1); const handAtFace = hand(); blend(0);
+  // Glasses in the hand: where the hand is, less the grip, nudged so they land exactly on the face; tipped a little
+  // while carried low.
+  const inHand = (k: number) => { model.visible = true; model.position.copy(hand()).sub(grip).add(onFace.clone().sub(handAtFace.clone().sub(grip)).multiplyScalar(k)); model.rotation.set(-0.7 * (1 - k), 0, 0); };
+  const smoother = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (6 * x - 15) + 10));
+  const T = 0.9;
   let on = startOn, start = -1;
-  const place = (p: THREE.Vector3, tilt = 0) => { model.position.copy(p); model.rotation.set(tilt, 0, 0); };
-  if (on) place(onFace); else model.visible = false;
-  // The path the glasses take from the resting hand to the face (0..1 along it).
-  const path = (k: number) => k < 0.35 ? lerp3(rest.clone().sub(grip), low, ease(k / 0.35)) : k < 0.75 ? lerp3(low, inFront, ease((k - 0.35) / 0.4)) : lerp3(inFront, onFace, ease((k - 0.75) / 0.25));
-  const T = { carry: 1.5, back: 0.75 }, total = T.carry + T.back;
-  // (The elbow stays down and a little out, the hand coming up in front.)
-  const POLE = new THREE.Vector3(-0.3, -0.8, 0.6);
+  if (on) { model.position.copy(onFace); } else model.visible = false;
   return {
     press() { if (start >= 0) return; start = now(); },
     label: () => (start >= 0 ? "…" : on ? "Take the glasses off" : "Put the glasses on"),
     update() {
       if (start < 0) return;
-      const t = now() - start;
-      if (!on) {
-        // Put on: they appear in the hand, go up to the face, the hand lets go and goes back down.
-        model.visible = true;
-        const k = Math.min(1, t / T.carry), p = path(k);
-        if (t < T.carry) { place(p, (1 - k) * -0.9); reach(R, p.clone().add(grip), 1, POLE); }
-        else { place(onFace); reach(R, lerp3(onFace.clone().add(grip), rest, seg01(t, T.carry, total)), 1 - seg01(t, T.carry + T.back * 0.6, total), POLE); }
-        if (t >= total) { on = true; start = -1; reach(R, rest, 0); }
-      } else {
-        // Take off: the hand comes up to them, takes them down, and they're gone from it at the bottom.
-        if (t < T.back) { reach(R, lerp3(rest, onFace.clone().add(grip), seg01(t, 0, T.back)), seg01(t, 0, T.back * 0.4), POLE); }
-        else { const k = 1 - Math.min(1, (t - T.back) / T.carry), p = path(k); place(p, (1 - k) * -0.9); reach(R, p.clone().add(grip), 1, POLE); }
-        if (t >= total) { on = false; start = -1; model.visible = false; reach(R, rest, 0); }
-      }
+      const t = now() - start, up = t < T, k = up ? smoother(t / T) : smoother(1 - (t - T) / T);
+      blend(k);
+      // Putting on: carried up, then left on the face. Taking off: left on the face going up, carried down.
+      if (on ? !up : up) inHand(k); else { model.visible = true; model.position.copy(onFace); model.rotation.set(0, 0, 0); }
+      if (t >= 2 * T) { on = !on; start = -1; blend(0); model.visible = on; if (on) { model.position.copy(onFace); model.rotation.set(0, 0, 0); } }
     },
     dispose() { sh.remove(model); },
   };
