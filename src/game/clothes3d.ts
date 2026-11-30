@@ -116,11 +116,21 @@ const isOpenFront = (p: Piece) => outerGap(p) > 0 || p.kind === "cardigan";
 function dropSeeThrough(g: THREE.BufferGeometry, cv: HTMLCanvasElement) {
   const ctx = cv.getContext("2d")!, W = cv.width, H = cv.height, px = ctx.getImageData(0, 0, W, H).data;
   const uv = g.attributes["uv"] as THREE.BufferAttribute, keep: number[] = [];
-  for (let t = 0; t < uv.count; t += 3) {
-    let u = (uv.getX(t) + uv.getX(t + 1) + uv.getX(t + 2)) / 3, v = (uv.getY(t) + uv.getY(t + 1) + uv.getY(t + 2)) / 3;
+  // (A triangle stays only if every corner, its middle and the cloth a little round them are all painted: a
+  // triangle reaching into an opening would stand out inside it as a jagged scrap.)
+  const opaque = (u: number, v: number) => {
     u = ((u % 1) + 1) % 1;
-    const x = Math.min(W - 1, Math.floor(u * W)), y = Math.min(H - 1, Math.floor((1 - v) * H));
-    if (px[(y * W + x) * 4 + 3]! >= 128) keep.push(t);
+    const x = Math.min(W - 1, Math.max(0, Math.floor(u * W))), y = Math.min(H - 1, Math.max(0, Math.floor((1 - v) * H)));
+    return px[(y * W + x) * 4 + 3]! >= 128;
+  };
+  const M = 10 / W, MV = 10 / H;
+  for (let t = 0; t < uv.count; t += 3) {
+    const us = [uv.getX(t), uv.getX(t + 1), uv.getX(t + 2)], vs = [uv.getY(t), uv.getY(t + 1), uv.getY(t + 2)];
+    const pts: [number, number][] = [[(us[0]! + us[1]! + us[2]!) / 3, (vs[0]! + vs[1]! + vs[2]!) / 3]];
+    for (let k = 0; k < 3; k++) pts.push([us[k]!, vs[k]!]);
+    let ok = true;
+    for (const [u, v] of pts) { if (!opaque(u, v) || !opaque(u + M, v) || !opaque(u - M, v) || !opaque(u, v + MV) || !opaque(u, v - MV)) { ok = false; break; } }
+    if (ok) keep.push(t);
   }
   const pos = g.attributes["position"] as THREE.BufferAttribute, P: number[] = [], U: number[] = [];
   for (const t of keep) for (let k = 0; k < 3; k++) { P.push(pos.getX(t + k), pos.getY(t + k), pos.getZ(t + k)); U.push(uv.getX(t + k), uv.getY(t + k)); }

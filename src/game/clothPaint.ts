@@ -432,10 +432,11 @@ export function outerOpening(p: Piece): Pt[] | null {
   const coat = p.kind === "coat", knit = p.kind === "cardigan", open = isOpenOuter(p);
   const tailOn = p.shape.length === "thigh" || p.shape.length === "knee", low = tailOn ? TORSO_MAP.y0 : hem;
   const btnY = coat ? 0.24 : suit ? 0.2 : 0.22;
-  if (coat && lapel && /trench|overcoat|wool coat/i.test(p.name)) return [[-0.085, 0.67], [0.085, 0.67], [0.05, 0.36], [0.05, low - 0.01], [-0.05, low - 0.01], [-0.05, 0.36]];
+  if (coat && lapel && /trench|overcoat|wool coat/i.test(p.name)) return [[-0.05, 0.67], [0.05, 0.67], [0.05, 0.36], [0.05, low - 0.01], [-0.05, low - 0.01], [-0.05, 0.36]];
   // (Below the button the fronts nearly meet, parting a little toward the hem.)
-  if (lapel) return [[-0.075, 0.67], [0.075, 0.67], [0.004, btnY], [0.012, btnY - 0.12], [0.03, hem - 0.01], [-0.03, hem - 0.01], [-0.012, btnY - 0.12], [-0.004, btnY]];
-  if (knit) return [[-0.075, 0.67], [0.075, 0.67], [0.006, 0.28], [0.006, hem - 0.01], [-0.006, hem - 0.01], [-0.006, 0.28]];
+  // (Narrow at the top, so the cloth runs right up to the neck between the collar and the lapels.)
+  if (lapel) return [[-0.048, 0.67], [0.048, 0.67], [0.004, btnY], [0.012, btnY - 0.12], [0.03, hem - 0.01], [-0.03, hem - 0.01], [-0.012, btnY - 0.12], [-0.004, btnY]];
+  if (knit) return [[-0.05, 0.67], [0.05, 0.67], [0.006, 0.28], [0.006, hem - 0.01], [-0.006, hem - 0.01], [-0.006, 0.28]];
   if (open) return [[-0.04, 0.67], [0.04, 0.67], [0.045, low - 0.01], [-0.045, low - 0.01]];
   return null;
 }
