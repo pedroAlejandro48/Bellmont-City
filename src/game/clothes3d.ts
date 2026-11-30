@@ -363,12 +363,23 @@ export function hoodUpModel(p: Piece): { group: THREE.Group; rims: [THREE.Vector
   const shellG = new THREE.SphereGeometry(R, 40, 24, Math.PI / 2 + open, Math.PI * 2 - 2 * open, 0, th);
   const outer = new THREE.Mesh(shellG, cloth), inner = new THREE.Mesh(new THREE.SphereGeometry(R - 0.006, 40, 24, Math.PI / 2 + open, Math.PI * 2 - 2 * open, 0, th), lining);
   outer.position.copy(c); inner.position.copy(c);
-  // Down from the hood round the neck to the collar, open at the front the same.
-  const lowR = R * Math.sin(th), lowY = c.y + R * Math.cos(th), neckH = lowY - 0.0;
-  const drape = new THREE.Mesh(new THREE.CylinderGeometry(lowR, 0.105, neckH, 40, 1, true, open, Math.PI * 2 - 2 * open), cloth);
-  drape.position.set(c.x, lowY - neckH / 2, c.z);
-  const drapeIn = new THREE.Mesh(new THREE.CylinderGeometry(lowR - 0.006, 0.099, neckH, 40, 1, true, open, Math.PI * 2 - 2 * open), lining);
-  drapeIn.position.copy(drape.position);
+  // Down from the hood round the neck and on into the hoodie: a long piece, open at the front the same, that rounds
+  // in at its bottom (no hard edge) — when the hood is up its lower part is hidden inside the hoodie's body; while
+  // it swings it reads as the hood coming out of the hoodie.
+  const lowR = R * Math.sin(th), lowY = c.y + R * Math.cos(th);
+  const prof = (inset: number) => {
+    const pts: THREE.Vector2[] = [], N = 14, drop = 0.24;
+    for (let i = 0; i <= N; i++) {
+      const k = i / N, y = lowY - drop * k;
+      // Narrowing to the neck, then rounding in to a closed end.
+      const r = (lowR + (0.1 - lowR) * Math.min(1, k * 2.2)) * (k < 0.7 ? 1 : Math.cos(((k - 0.7) / 0.3) * Math.PI * 0.5) ** 0.6) - inset;
+      pts.push(new THREE.Vector2(Math.max(0.002, r), y));
+    }
+    return pts;
+  };
+  const drape = new THREE.Mesh(new THREE.LatheGeometry(prof(0), 40, open, Math.PI * 2 - 2 * open), cloth);
+  const drapeIn = new THREE.Mesh(new THREE.LatheGeometry(prof(0.006), 40, open, Math.PI * 2 - 2 * open), lining);
+  drape.position.set(c.x, 0, c.z); drapeIn.position.copy(drape.position);
   // The rolled edge round the face opening.
   const edgePts: THREE.Vector3[] = [];
   for (let i = 0; i <= 24; i++) { const t = i / 24, thetaE = t * th, phi = Math.PI / 2 + open; edgePts.push(new THREE.Vector3(-R * Math.cos(phi) * Math.sin(thetaE), R * Math.cos(thetaE), R * Math.sin(phi) * Math.sin(thetaE)).add(c)); }
