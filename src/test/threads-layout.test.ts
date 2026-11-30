@@ -9,7 +9,7 @@ describe("Threads layout", () => {
     expect(shown.size).toBe(CLOTHES.length);
     for (const s of T.slots) {
       const p = CLOTHES[s.n - 1]!;
-      if (p.section === "men") expect(s.x).toBeLessThan(-2);
+      if (p.section === "men" || p.section === "ties") expect(s.x).toBeLessThan(-2);
       if (p.section === "women") expect(s.x).toBeGreaterThan(2);
     }
   });
