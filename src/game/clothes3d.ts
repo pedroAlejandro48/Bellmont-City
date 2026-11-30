@@ -258,11 +258,11 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   // body's own shape (and the foot tipped with it in heels), so they're paint, not a layer, under any shoes.
   if (painted.sock && by.socks) {
     const mat = layerMat(painted.sock, 0.85); owned.push(mat, mat.map!);
-    const footMat = solid(by.socks.color, 0.85), th = heelPitch(heelOf(by.shoes).h), skin = 0.075 + 0.0015;
+    const footMat = solid(by.socks.color, 0.85), th = footPitchOf(by.shoes), skin = 0.075 + 0.0015;
     const high = by.socks.shape.height === "thigh";
     for (const s of ["L", "R"] as const) {
       const right = s === "R", sh = limbUV(LEG_MAP, LEG_SEG, right), tg = limbUV(LEG_MAP, 0, right);
-      const gs = mapped(new THREE.CylinderGeometry(skin, skin, SEG.shin - 0.03, 20, 4, true), sh, mtx([0, -(SEG.shin - 0.03) / 2 - 0.005, 0]));
+      const gs = mapped(new THREE.CylinderGeometry(skin, skin, -ANKLE_Y + 0.004, 20, 4, true), sh, mtx([0, ANKLE_Y / 2 - 0.002, 0]));
       owned.push(gs); put(`shin${s}`, asMesh(gs, mat));
       // (The ankle's round end, so no skin shows between the leg and the foot.)
       put(`shin${s}`, mesh(G("ankleCup", () => new THREE.SphereGeometry(0.0767, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), footMat, [0, ANKLE_Y, 0]));
@@ -411,7 +411,7 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
 // ---------- heels ----------
 /**
  * How high a shoe's heel is (m) and its look: women's heels and most of their boots stand on slim heels; men's boots
- * and dress shoes on low square ones. A heel lifts the whole body that much and tips the foot toe-down (heelPitch).
+ * and dress shoes on low square ones. A heel lifts the whole body that much and tips the foot toe-down (footPitchOf).
  */
 export function heelOf(p: Piece | undefined): { h: number; square: boolean } {
   if (!p) return { h: 0, square: false };
@@ -427,23 +427,21 @@ export function heelOf(p: Piece | undefined): { h: number; square: boolean } {
 }
 /** Where the shin's round end sits (its bottom cap's centre, shin frame): shoes and socks close round it. */
 const ANKLE_Y = -0.441;
-/** The lowest point of a shoe's sole (ankle frame) with the foot tipped toe-down by th. */
-function soleLow(th: number) {
-  const c = Math.cos(th), s = Math.sin(th);
-  let low = Infinity;
-  for (let z = -0.069; z <= 0.189; z += 0.004) {
-    const cap = z < 0.005 ? (0.005 - z) / 0.074 : z > 0.115 ? (z - 0.115) / 0.074 : 0, y = -0.066 * Math.sqrt(Math.max(0, 1 - cap * cap));
-    low = Math.min(low, y * c - z * s);
-  }
-  return low;
+/** A heeled shoe's foot: its capsule's radius (its depth under the foot's line) and half its length. */
+const footShape = (p: Piece) => p.kind === "boots" ? { rr: 0.082, hl: 0.065 } : p.kind === "dressShoes" ? { rr: 0.0747, hl: 0.065 } : p.kind === "sneakers" ? { rr: 0.0736, hl: 0.065 } : { rr: 0.0713, hl: 0.06 };
+/**
+ * How far a shoe tips the foot toe-down: exactly enough that the lowest point of its toe stands on the same floor as
+ * its heel (h below where a flat shoe's sole stands). The foot turns about the ankle; the toe's lowest point is its
+ * front end's round bottom, (0.06 + half its length) along the foot and its radius below.
+ */
+export function footPitchOf(p: Piece | undefined) {
+  const h = heelOf(p).h;
+  if (!p || h <= 0) return 0;
+  const { rr, hl } = footShape(p);
+  return Math.asin(Math.max(0, Math.min(0.95, (h + 0.066 - rr) / (0.06 + hl))));
 }
-/** How far the foot tips in a heel h high: just enough that the toe of the sole meets the same floor as the heel. */
-export const heelPitch = (h: number) => {
-  if (h <= 0) return 0;
-  let a = 0, b = 1.3;
-  for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (soleLow(m) > -0.066 - h) a = m; else b = m; }
-  return (a + b) / 2;
-};
+/** The worn shoes' foot tip (for the body's own feet in them). */
+export const footPitch = (worn: readonly number[]) => footPitchOf(wornBySlot(worn).shoes);
 /** The worn shoes' heel (what Player lifts the body by). */
 export const heelLift = (worn: readonly number[]) => heelOf(wornBySlot(worn).shoes).h;
 
@@ -451,25 +449,27 @@ export const heelLift = (worn: readonly number[]) => heelOf(wornBySlot(worn).sho
 function shoe(p: Piece): THREE.Object3D[] {
   const parts = shoeParts(p), { h, square } = heelOf(p);
   if (h <= 0) return parts;
-  // Tipped toe-down about the ankle, the toe still on the floor (the body is lifted h); a heel under the back from
-  // the floor up to the sole.
-  const th = heelPitch(h), y = -SEG.shin, pitched = new THREE.Group();
+  // Tipped toe-down about the ankle, the toe's lowest point on the floor (the body is lifted h); a heel under the back
+  // from that same floor up into the shoe.
+  const th = footPitchOf(p), y = -SEG.shin, pitched = new THREE.Group();
   pitched.position.set(0, y, 0); pitched.rotation.x = th;
   const upright: THREE.Object3D[] = [];
   // (A boot's shaft stays with the shin: only what's at the foot tips.)
   for (const o of parts) { if (o.position.y > y + 0.03 || o.userData["upright"]) { upright.push(o); continue; } o.position.y -= y; pitched.add(o); }
-  // The heel: from the floor (where the toe stands too) up into the back of the sole, shaped as a heel is — a wide
-  // rounded block on men's shoes and boots, tapering to a slim heel (or a block) on women's — and the same colour as
-  // the sole or the shoe, so it reads as part of it.
-  const c = Math.cos(th), sn = Math.sin(th), floor = -0.066 - h;
-  const at = (zl: number, yl: number) => [yl * c - zl * sn, yl * sn + zl * c] as const;
-  const [topY, topZ] = at(0.03, -0.06), hh = topY - floor + 0.012;
+  // The heel stands under the back of the foot: its bottom on the floor, its top inside the shoe's heel (the back
+  // end's round bottom), narrower than the shoe there and rounded into it at the top, so nothing sticks out.
+  const { rr, hl } = footShape(p), c = Math.cos(th), sn = Math.sin(th), floor = -0.066 - h;
+  const backZ = (0.06 - hl + 0.025) * c, backBottom = -(0.06 - hl + 0.025) * sn - rr * 0.92;
+  const topY = backBottom + 0.025, hh = topY - floor;
   const block = square || /block|boot|cowgirl|Chelsea/i.test(p.name) || p.kind === "boots";
-  const rTop = square ? 0.052 : block ? 0.034 : 0.026, rBot = square ? 0.048 : block ? 0.029 : 0.009;
-  const heelColor = square || p.kind === "boots" ? shade(p.color, -0.35) : shade(p.color, -0.08);
+  const rTop = square ? 0.05 : block ? 0.033 : 0.024, rBot = square ? 0.046 : block ? 0.028 : 0.008;
+  const heelColor = square || p.kind === "boots" ? shade(p.color, -0.35) : shade(p.color, -0.06);
+  const hm = solid(heelColor, p.pattern === "leather" || p.pattern === "satin" ? 0.4 : 0.6);
   const heelG = G(`heel${rTop}|${rBot}|${hh.toFixed(3)}`, () => new THREE.CylinderGeometry(rTop, rBot, hh, 24, 1));
-  const heel = mesh(heelG, solid(heelColor, 0.45), [0, y + floor + hh / 2, topZ - (block ? 0.0 : 0.01)], [block ? 0 : -0.12, 0, 0], [square ? 1.3 : 1.1, 1, square ? 1.0 : 1.15]);
-  return [pitched, heel, ...upright];
+  const sx = square ? 1.25 : 1, heel = mesh(heelG, hm, [0, y + floor + hh / 2, backZ], [0, 0, 0], [sx, 1, 1]);
+  // (A rounded top where it meets the shoe, the same width, hidden inside the shoe but softening the join.)
+  const join = mesh(G(`heelJoin${rTop}`, () => new THREE.SphereGeometry(rTop, 20, 10)), hm, [0, y + topY, backZ], [0, 0, 0], [sx, 0.6, 1]);
+  return [pitched, heel, join, ...upright];
 }
 function shoeParts(p: Piece): THREE.Object3D[] {
   const m = clothMat(p, [1, 1]), y = -SEG.shin, out: THREE.Object3D[] = [];
@@ -487,7 +487,7 @@ function shoeParts(p: Piece): THREE.Object3D[] {
       break;
     case "boots": {
       const shaft = p.shape.height === "high" ? 0.36 : 0.16;
-      out.push(foot(0.082, 0.13), sole(0.024, 1.08));
+      out.push(foot(0.082, 0.13));
       out.push(mesh(tube(0.088, 0.09, shaft), m, [0, y + shaft / 2, 0]));
       if (/cow(boy|girl)/.test(p.name)) {
         // Western boots: a pointed toe, a scalloped top and stitched patterns up the shaft.
@@ -511,7 +511,7 @@ function shoeParts(p: Piece): THREE.Object3D[] {
       out.push(foot(0.08, 0.13), sole(0.02));
       break;
     case "dressShoes":
-      out.push(foot(0.077, 0.13, 1.0, 0.97), sole(0.012, 0.92));
+      out.push(foot(0.077, 0.13, 1.0, 0.97));
       break;
     case "heels": {
       // (No separate sole: a heeled shoe's thin sole is just its own underside.)

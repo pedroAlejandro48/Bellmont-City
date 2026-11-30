@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { BodyRig } from "./CharacterBody";
-import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, heelPitch, type Dressed, type SegKey } from "./clothes3d";
+import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, type Dressed, type SegKey } from "./clothes3d";
 
 type Worn = { dressed: Dressed; holders: THREE.Object3D[] };
 
@@ -37,7 +37,7 @@ export function Outfit({ rig, worn, ragdoll }: { rig: BodyRig; worn: () => reado
       const dressed = buildOutfit(list);
       onBody.current = { dressed, holders: attach(dressed, (s) => rig[s].current, () => 0) };
       // In heels the body's own feet tip toe-down inside the shoes (Player lifts the body by the heel).
-      const th = heelPitch(heelLift(list));
+      const th = footPitch(list);
       for (const shin of [rig.shinL.current, rig.shinR.current]) {
         const f = shin?.children.find((c) => c.name === "foot");
         if (f) { f.position.set(0, -0.46 - 0.06 * Math.sin(th), 0.06 * Math.cos(th)); f.rotation.x = Math.PI / 2 + th; }

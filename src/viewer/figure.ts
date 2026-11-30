@@ -2,7 +2,7 @@
 // for the clothes catalog's pictures and 3D viewer, outside the game.
 import * as THREE from "three";
 import { SHOULDER, TORSO_SHAPE } from "../game/bodyShape";
-import { buildOutfit, fitSkirt, heelLift, heelPitch, type SegKey } from "../game/clothes3d";
+import { buildOutfit, fitSkirt, heelLift, footPitch, type SegKey } from "../game/clothes3d";
 
 export type Figure = { root: THREE.Group; seg: Record<SegKey, THREE.Group>; dispose(): void };
 
@@ -36,7 +36,7 @@ export function makeFigure(worn: readonly number[], colorIn?: string): Figure {
   // The clothes.
   const dressed = buildOutfit(worn);
   for (const [k, objs] of Object.entries(dressed.parts) as [SegKey, THREE.Object3D[]][]) for (const o of objs) seg[k].add(o);
-  const lift = heelLift(worn), th = heelPitch(lift);
+  const lift = heelLift(worn), th = footPitch(worn);
   root.position.y = lift;
   for (const s of ["L", "R"] as const) { const f = seg[`shin${s}`].children.find((c) => c.name === "foot"); if (f) { f.position.set(0, -0.46 - 0.06 * Math.sin(th), 0.06 * Math.cos(th)); f.rotation.x = Math.PI / 2 + th; } }
   root.updateMatrixWorld(true);
