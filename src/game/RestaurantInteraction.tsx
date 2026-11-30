@@ -1,3 +1,4 @@
+import { aimBox, rayBox, type AimBox } from "./aim";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -6,7 +7,7 @@ import type { GameState, Script, WorldReach } from "./state";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { OPENER_PASS, doorState, type DoorUse, type Leaf } from "./doors";
 import {
-  CHAIR, ENTER, LEAVE, LOBBY, enterLead, leaveLead, OUTSIDE, SIT, behindChair, enterPose, leavePose, localYaw, makeRoom, nearDoorInside, nearDoorOutside,
+  CHAIR, DOOR_H, LEAF, ENTER, LEAVE, LOBBY, enterLead, leaveLead, OUTSIDE, SIT, behindChair, enterPose, leavePose, localYaw, makeRoom, nearDoorInside, nearDoorOutside,
   planSit, planWalkThrough, roomKey, sitPose, toLocal, walkThroughPose, toWorld, worldYaw, type Frame, type Pose, type Reach, type Room,
 } from "./restaurantRoom";
 
@@ -17,7 +18,7 @@ import {
 export function RestaurantInteraction({ state, city }: { state: GameState; city: City }) {
   // Every room with a door: the restaurants and the venues (shops, hospital, police).
   const here = useMemo(() => city.buildings.filter((b) => openGroundFloor(b)), [city]);
-  const prompt = useRef({ visible: false, x: 0, y: 0, z: 0, label: undefined as string | undefined });
+  const prompt = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string | undefined; box?: AimBox | null }>({ visible: false, x: 0, y: 0, z: 0, label: undefined as string | undefined });
   const last = useRef<{ x: number; z: number; walk: number } | null>(null);
   /** This player's door uses (shared in a room), and a door it is waiting on to finish closing. */
   const mine = useRef<DoorUse[]>([]);
@@ -59,7 +60,7 @@ export function RestaurantInteraction({ state, city }: { state: GameState; city:
 
     // What the player could use right now.
     const p = prompt.current;
-    p.visible = false; p.label = undefined;
+    p.visible = false; p.label = undefined; p.box = null;
     let door: { room: Room; open: boolean } | null = null, inDoor: Room | null = null, chair: { room: Room; index: number } | null = null;
     const inter = state.interior, room = inter ? state.rooms.get(inter.key) ?? null : null;
     if (!inter && !busy) {
@@ -71,26 +72,29 @@ export function RestaurantInteraction({ state, city }: { state: GameState; city:
       }
       if (door) {
         const [x, z] = toWorld(door.room.frame, 0, 0.45);
-        Object.assign(p, { visible: true, x, y: SIDEWALK_H + 1.05, z, label: door.open ? undefined : (() => { const bh = businessHours(door!.room); return bh ? `CLOSED · OPENS ${clockHour(bh.opens)}` : "CLOSED"; })() });
+        const [cx, cz] = toWorld(door.room.frame, 0, 0);
+        Object.assign(p, { visible: true, x, y: SIDEWALK_H + 1.05, z, box: aimBox(cx, SIDEWALK_H, cz, 2 * LEAF, DOOR_H, 0.35, door.room.frame.rot), label: door.open ? undefined : (() => { const bh = businessHours(door!.room); return bh ? `CLOSED · OPENS ${clockHour(bh.opens)}` : "CLOSED"; })() });
       }
     } else if (inter?.phase === "inside" && room && !(room as { upper?: number }).upper && !state.seat && !state.accident) {
       const [lx, lz] = toLocal(room.frame, state.pos.x, state.pos.z), yaw = localYaw(room.frame, state.rotY);
       if (nearDoorInside(lx, lz)) {
         inDoor = room;
-        const [x, z] = toWorld(room.frame, 0, -0.45);
-        Object.assign(p, { visible: true, x, y: SIDEWALK_H + 1.05, z });
+        const [x, z] = toWorld(room.frame, 0, -0.45), [cx, cz] = toWorld(room.frame, 0, 0);
+        Object.assign(p, { visible: true, x, y: SIDEWALK_H + 1.05, z, box: aimBox(cx, SIDEWALK_H, cz, 2 * LEAF, DOOR_H, 0.35, room.frame.rot) });
       } else {
         let best = Infinity;
         room.items.forEach((it, index) => {
           if (it.kind !== "chair" || state.takenChairs.has(`${room.key}#${index}`) || !behindChair(it, lx, lz, yaw)) return;
-          const d = Math.hypot(it.x - lx, it.z - lz);
+          // (First person: the chair the dot is on.)
+          let d = Math.hypot(it.x - lx, it.z - lz);
+          if (state.firstPerson) { const t = rayBox(chairBox(room, it)); if (t === null) return; d = t; }
           if (d < best) { best = d; chair = { room, index }; }
         });
         const found = chair as { room: Room; index: number } | null;
         const c = found ? room.items[found.index] : null;
         if (c) {
           const [x, z] = toWorld(room.frame, c.x - c.f[0] * CHAIR.back, c.z - c.f[1] * CHAIR.back);
-          Object.assign(p, { visible: true, x, y: SIDEWALK_H + 0.62, z });
+          Object.assign(p, { visible: true, x, y: SIDEWALK_H + (state.level?.y ?? 0) + 1.1, z, box: chairBox(room, c) });
         }
       }
     }
@@ -212,4 +216,10 @@ export function RestaurantInteraction({ state, city }: { state: GameState; city:
   }, -0.6);
 
   return <InteractionPrompt state={state} sample={() => ({ ...prompt.current, time: state.simulationTime })} />;
+}
+
+/** A chair's whole shape (seat to the top of its back), for the first-person dot. */
+function chairBox(room: Room, it: { x: number; z: number }): AimBox {
+  const [x, z] = toWorld(room.frame, it.x, it.z);
+  return aimBox(x, SIDEWALK_H, z, CHAIR.half * 2, CHAIR.backTop, CHAIR.half * 2, room.frame.rot);
 }

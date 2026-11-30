@@ -164,7 +164,7 @@ export function paintOutfit(w: Worn): Painted {
   if (bottom?.kind === "skirt") paintWaistband(T, bottom);
   // 2) The top (or the dress's bodice) and the tie over it; then a tucked-in top's trousers go over its hem.
   if (top) { const r = paintTop(T, A, top, !!bottom && tucked(top)); arms ||= r.arms; neck ||= r.neck; }
-  if (w.tie) { paintTie(T, w.tie); neck = true; }
+  if (w.tie) { paintTie(T, w.tie, top?.kind === "dressShirt"); neck = true; }
   if (tuck) trousers();
   // 3) A belt on the waistband (an untucked top covers it).
   if (w.belt && bottom && bottom.kind !== "skirt" && (tuck || !top || !!top.shape.crop)) paintBelt(T, w.belt);
@@ -400,17 +400,25 @@ function paintSleeve(A: Sheet, p: Piece, end: number, cuffKind: "shirtCuff" | "r
 }
 
 // ---------- the tie ----------
-function paintTie(T: Sheet, p: Piece) {
+function paintTie(T: Sheet, p: Piece, underCollar: boolean) {
   const c = p.color, f = cloth(T, p, 0.07), edge = shade(c, -0.4), hi = shade(c, 0.25);
-  // The knot: on the neck band's front (the strip) and just below it on the shell, between the collar's points.
-  const k0 = neckStripY(0.63), k1 = neckStripY(0.582);
-  T.fill([[-0.024, k0], [0.024, k0], [0.016, k1], [-0.016, k1]], f, edge, 2);
-  T.fill([[-0.02, 0.645], [0.02, 0.645], [0.014, 0.6], [-0.014, 0.6]], f, edge, 2);
-  T.line([[-0.008, 0.64], [0.004, 0.61]], hi, 2);
-  T.line([[-0.03, k0], [0.03, k0]], edge, 1.5);
+  // Not under a dress shirt's collar (another top, or none): the tie's band shows all round the neck, in its own
+  // colour, running into the knot.
+  if (!underCollar) {
+    const s0 = neckStripY(0.598), s1 = neckStripY(0.626);
+    T.round(() => T.fill([[-BACK, s0], [BACK, s0], [BACK, s1], [-BACK, s1]], f));
+    T.line([[-BACK, s0], [BACK, s0]], edge, 1.5); T.line([[-BACK, s1], [BACK, s1]], edge, 1.5);
+  }
+  // The knot (a good size, so it shows): on the neck band's front (the strip) and just below it on the shell,
+  // between the collar's points.
+  const k0 = neckStripY(0.635), k1 = neckStripY(0.58);
+  T.fill([[-0.032, k0], [0.032, k0], [0.022, k1], [-0.022, k1]], f, edge, 2);
+  T.fill([[-0.027, 0.645], [0.027, 0.645], [0.017, 0.592], [-0.017, 0.592]], f, edge, 2);
+  T.line([[-0.011, 0.64], [0.005, 0.6]], hi, 2);
+  T.line([[-0.04, k0], [0.04, k0]], edge, 1.5);
   // The blade: widening down the shirt front to its point at the waist.
   // (Its point stops just above the trousers' waistband.)
-  const blade: Pt[] = [[-0.013, 0.6], [0.013, 0.6], [0.042, 0.15], [0, 0.1], [-0.042, 0.15]];
+  const blade: Pt[] = [[-0.016, 0.594], [0.016, 0.594], [0.042, 0.15], [0, 0.1], [-0.042, 0.15]];
   T.fill(blade, f, edge, 2);
   // A soft fold down the middle and a dimple under the knot.
   T.line([[0, 0.585], [0, 0.125]], shade(c, -0.12), 1.4);

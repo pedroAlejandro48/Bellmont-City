@@ -163,7 +163,9 @@ export function returnBasket(from: [number, number], fromYaw: number, pile: Fixt
 }
 
 // ---------- picking from a crate or the shelf ----------
-export type Source = { kind: ItemKind; stand: [number, number]; yaw: number; take: [number, number, number]; fixture: number };
+/** `box`: the crate or shelf section itself (room frame: middle x, z, width, height, depth, turn) — what the dot
+ * must be on in first person. */
+export type Source = { kind: ItemKind; stand: [number, number]; yaw: number; take: [number, number, number]; fixture: number; box: [number, number, number, number, number, number] };
 /** The crates (each one fruit) and the water on the shelf: where one stands to take from each. */
 export function sources(layout: VenueLayout): Source[] {
   const out: Source[] = [];
@@ -171,7 +173,7 @@ export function sources(layout: VenueLayout): Source[] {
     if (f.type === "crate" && f.tag && f.tag in GROCERY_PRICE) {
       // A crate along the left wall faces +x: stand in front of it, facing it.
       const fx = Math.sin(f.rot), fz = Math.cos(f.rot);
-      out.push({ kind: f.tag as ItemKind, stand: [f.x + fx * (f.d / 2 + 0.5), f.z + fz * (f.d / 2 + 0.5)], yaw: f.rot + Math.PI, take: [f.x + fx * 0.04, 0.5, f.z + fz * 0.04], fixture: i });
+      out.push({ kind: f.tag as ItemKind, stand: [f.x + fx * (f.d / 2 + 0.5), f.z + fz * (f.d / 2 + 0.5)], yaw: f.rot + Math.PI, take: [f.x + fx * 0.04, 0.5, f.z + fz * 0.04], fixture: i, box: [f.x, f.z, f.w, 0.62, f.d, f.rot] });
     }
     if (f.type === "shelf" && (f.tag === "pantry" || f.tag === "kitchenware")) {
       // A section for each thing on either face: stand in front of it (on that face's side), facing it.
@@ -179,7 +181,7 @@ export function sources(layout: VenueLayout): Source[] {
       for (const sec of shelfSections(f.tag, f.w)) {
         const u = (sec.u0 + sec.u1) / 2, fx = Math.sin(f.rot) * sec.side, fz = Math.cos(f.rot) * sec.side;
         const cx = f.x + ax * u, cz = f.z + az * u;
-        out.push({ kind: sec.kind as ItemKind, stand: [cx + fx * (f.d / 2 + 0.5), cz + fz * (f.d / 2 + 0.5)], yaw: Math.atan2(-fx, -fz), take: [cx + fx * 0.15, 1.08, cz + fz * 0.15], fixture: i });
+        out.push({ kind: sec.kind as ItemKind, stand: [cx + fx * (f.d / 2 + 0.5), cz + fz * (f.d / 2 + 0.5)], yaw: Math.atan2(-fx, -fz), take: [cx + fx * 0.15, 1.08, cz + fz * 0.15], fixture: i, box: [cx + fx * f.d / 4, cz + fz * f.d / 4, sec.u1 - sec.u0, 1.7, f.d / 2, f.rot] });
       }
     }
     if (f.type === "shelf" && f.tag === "bottles") {
@@ -188,7 +190,7 @@ export function sources(layout: VenueLayout): Source[] {
       DRINK_SHELF.forEach((kind, k) => {
         const u = drinkSection(f.w, k);
         const cx = f.x + ax * u, cz = f.z + az * u;
-        out.push({ kind, stand: [cx + fx * (f.d / 2 + 0.5), cz + fz * (f.d / 2 + 0.5)], yaw: f.rot + Math.PI, take: [cx + fx * 0.15, 1.12, cz + fz * 0.15], fixture: i });
+        out.push({ kind, stand: [cx + fx * (f.d / 2 + 0.5), cz + fz * (f.d / 2 + 0.5)], yaw: f.rot + Math.PI, take: [cx + fx * 0.15, 1.12, cz + fz * 0.15], fixture: i, box: [cx, cz, f.w / DRINK_SHELF.length, 1.9, f.d, f.rot] });
       });
     }
   });

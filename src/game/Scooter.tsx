@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
+import { footBox } from "./aim";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { Headlight } from "./Headlight";
 import * as THREE from "three";
@@ -226,6 +227,6 @@ export function Scooter({ state }: { state: GameState }) {
   });
   return <>
     <group ref={root}><ScooterModel state={state} frontRef={(el) => { front.current = el; }} /></group>
-    <InteractionPrompt state={state} sample={() => ({ visible: state.scooter.promptVisible, x: state.scooter.pos.x, y: state.scooter.pos.y + 0.65, z: state.scooter.pos.z, time: state.simulationTime })} />
+    <InteractionPrompt state={state} sample={() => ({ visible: state.scooter.promptVisible, x: state.scooter.pos.x, y: state.scooter.pos.y + 0.65, z: state.scooter.pos.z, time: state.simulationTime, box: footBox(scooterFootprint(state.scooter.pos.x, state.scooter.pos.z, state.scooter.yaw, state.scooter.fallen, state.scooter.fallSide), state.scooter.pos.y, state.scooter.fallen ? 0.55 : 1.2) })} />
   </>;
 }

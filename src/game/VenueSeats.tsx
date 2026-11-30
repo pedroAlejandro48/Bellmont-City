@@ -1,3 +1,4 @@
+import { aimBox, rayBox, type AimBox } from "./aim";
 // Sitting down in the venues: the apartment lobbies' sofa and armchairs, the police station's benches, the
 // hospital's waiting couches. Up to a free seat, facing it: E sits (walk to just in front of it, turn, lower onto
 // it, the hands on the knees); E, Space or walking off stands up again. The body is the player's own, so others in
@@ -39,7 +40,7 @@ export function leaveVenueSeat(state: GameState) { state.venueSeatLeave = true; 
 
 export function VenueSeats({ state }: { state: GameState }) {
   const sit = useRef<Sitting | null>(null), own = useRef(false);
-  const prompt = useRef({ visible: false, x: 0, y: 0, z: 0, time: 0, label: undefined as string | undefined });
+  const prompt = useRef({ visible: false, x: 0, y: 0, z: 0, time: 0, label: undefined as string | undefined, box: null as AimBox | null });
   const cache = useRef(new Map<string, VenueSeat[]>());
   const seatsOf = (room: VenueLayout) => { let s = cache.current.get(room.key); if (!s) { s = venueSeats(room.fixtures); cache.current.set(room.key, s); } return s; };
 
@@ -97,8 +98,11 @@ export function VenueSeats({ state }: { state: GameState }) {
       state.venueSeatLeave = false;
       // A free seat right ahead (its front spot within reach, the player facing roughly toward it).
       const [lx, lz] = toLocal(room.frame, p.x, p.z), ly = state.rotY - room.frame.rot;
-      let best: VenueSeat | null = null, bestD = 1.1;
+      let best: VenueSeat | null = null, bestD = state.firstPerson ? Infinity : 1.1;
+      const boxOf = (seat: VenueSeat) => { const [wx, wz] = toWorld(room.frame, seat.x, seat.z); return aimBox(wx, p.y, wz, 0.62, 0.95, 0.62, worldYaw(room.frame, seat.yaw)); };
       for (const seat of seatsOf(room)) {
+        // (First person: the seat the dot is on, within a couple of steps.)
+        if (state.firstPerson) { if (Math.hypot(lx - seat.ax, lz - seat.az) > 1.8) continue; const t = rayBox(boxOf(seat)); if (t === null || t >= bestD) continue; const [wx, wz] = toWorld(room.frame, seat.x, seat.z); if (state.others.some((o) => Math.hypot(o.x - wx, o.z - wz) < 0.45)) continue; best = seat; bestD = t; continue; }
         const d = Math.hypot(lx - seat.ax, lz - seat.az);
         if (d > bestD) continue;
         const toward = Math.atan2(seat.x - lx, seat.z - lz), off = Math.abs(Math.atan2(Math.sin(toward - ly), Math.cos(toward - ly)));
@@ -109,7 +113,7 @@ export function VenueSeats({ state }: { state: GameState }) {
       }
       if (best) {
         const [wx, wz] = toWorld(room.frame, best.x, best.z);
-        Object.assign(pr, { visible: true, x: wx, y: p.y + 0.55, z: wz, label: "E  SIT" });
+        Object.assign(pr, { visible: true, x: wx, y: p.y + 0.55, z: wz, label: "E  SIT", box: boxOf(best) });
         if (state.interactQueued) {
           state.interactQueued = false;
           const [ax, az] = toWorld(room.frame, best.ax, best.az);

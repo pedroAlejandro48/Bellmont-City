@@ -693,7 +693,10 @@ function hat(p: Piece): THREE.Object3D[] {
     case "cap": case "snapback": case "trucker":
       return [mesh(sphere(0.15, true), m, [0, 0.03, 0], [0, 0, 0], [1, 0.75, 1]), mesh(G("brim", () => new THREE.CylinderGeometry(0.1, 0.1, 0.012, 20, 1, false, -Math.PI / 2, Math.PI)), p.shape.style === "snapback" ? m2 : m, [0, 0.03, 0.12], [0.1, 0, 0], [1, 1, 1.1]), mesh(sphere(0.014), m2, [0, 0.145, 0])]
         .concat(p.shape.style === "trucker" ? [mesh(sphere(0.152, true), solid(p.color2 ?? "#2d6fb5", 0.8), [0, 0.031, -0.004], [0, Math.PI, 0], [1, 0.74, 0.5])] : []);
-    case "beanie": return [mesh(sphere(0.155, true), m, [0, 0.05, 0], [0, 0, 0], [1, 1.05, 1]), mesh(tube(0.158, 0.158, 0.06), m, [0, 0.065, 0])];
+    // A beanie hugs the head (a sphere of 0.14 round the head's middle): a cap of that sphere 9 mm out, from the top
+    // of the head down to where it sits, and the folded cuff round its bottom following the head's curve.
+    case "beanie": return [mesh(G("beanieCap", () => new THREE.SphereGeometry(0.149, 24, 14, 0, Math.PI * 2, 0, Math.acos(0.03 / 0.149))), m),
+      mesh(tube(0.129, 0.155, 0.06), m, [0, 0.06, 0])];
     case "bucket": {
       // Sitting a little higher on the head and tipped back (the brim's front up a little).
       const g = new THREE.Group(); g.position.set(0, 0.035, -0.01); g.rotation.x = -0.16;
@@ -710,7 +713,9 @@ function hat(p: Piece): THREE.Object3D[] {
     // (Crown, band and brim all meet at the crown's base: the brim lies flat there, so nothing shows between them.)
     case "sun": return [mesh(sphere(0.15, true), m, [0, 0.03, 0], [0, 0, 0], [1, 0.8, 1]), mesh(tube(0.153, 0.153, 0.03), m2, [0, 0.047, 0]), mesh(G("sunBrim", () => new THREE.CylinderGeometry(0.36, 0.36, 0.01, 32)), m, [0, 0.03, 0])];
     case "beret": return [mesh(sphere(0.17), m, [0.02, 0.09, -0.01], [0, 0, 0.18], [1, 0.38, 1])];
-    case "visor": return [mesh(tube(0.152, 0.152, 0.05), m, [0, 0.05, 0]), mesh(G("visorBrim", () => new THREE.CylinderGeometry(0.11, 0.11, 0.012, 20, 1, false, -Math.PI / 2, Math.PI)), m2, [0, 0.03, 0.13], [0.12, 0, 0])];
+    // (The band is a solid ring with an inside face too, so its far half shows from outside — an open tube's
+    // inside faces away and vanishes, as on the store's table.)
+    case "visor": return [mesh(G("visorBand", () => new THREE.LatheGeometry([new THREE.Vector2(0.158, -0.025), new THREE.Vector2(0.158, 0.025), new THREE.Vector2(0.151, 0.025), new THREE.Vector2(0.151, -0.025), new THREE.Vector2(0.158, -0.025)].reverse(), 32)), m, [0, 0.05, 0]), mesh(G("visorBrim", () => new THREE.CylinderGeometry(0.11, 0.11, 0.012, 20, 1, false, -Math.PI / 2, Math.PI)), m2, [0, 0.03, 0.13], [0.12, 0, 0])];
     default: return [];
   }
 }

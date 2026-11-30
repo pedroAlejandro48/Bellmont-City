@@ -1,5 +1,6 @@
 import { useFrame } from "@react-three/fiber";
-import { BENCH_SEATS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, nearestBenchSeat, canInteractScooter } from "./config";
+import { aimBox } from "./aim";
+import { floorHeight, BENCH_SEATS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, nearestBenchSeat, canInteractScooter } from "./config";
 import type { GameState } from "./state";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { wearsHoodie } from "./HoodMove";
@@ -34,6 +35,6 @@ export function BenchInteraction({ state }: { state: GameState }) {
   }, -0.5);
   return <InteractionPrompt state={state} sample={() => {
     const seat = !state.bench && pickupNearby() ? null : candidate();
-    return { visible: !!seat && !state.scooter.riding && !state.scooter.action && !state.accident && state.health > 0 && (!state.bench || state.bench.phase === "seated"), x: seat?.x ?? 0, y: 0.6, z: seat?.z ?? 0, time: state.simulationTime };
+    return { visible: !!seat && !state.scooter.riding && !state.scooter.action && !state.accident && state.health > 0 && (!state.bench || state.bench.phase === "seated"), x: seat?.x ?? 0, y: 0.6, z: seat?.z ?? 0, time: state.simulationTime, box: seat ? aimBox(seat.x, floorHeight(seat.x, seat.z), seat.z, 1.2, 0.95, 0.7, seat.yaw) : null };
   }} />;
 }

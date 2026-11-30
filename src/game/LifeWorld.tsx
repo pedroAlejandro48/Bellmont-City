@@ -9,6 +9,7 @@ import { venueService } from "./venueRoom";
 import { Storefronts } from "./Storefronts";
 import * as THREE from "three";
 import { SIDEWALK_H, floorHeight, timeInfo, generateCity } from "./config";
+import { aimBox } from "./aim";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { STOP_REACH, jobInteract, nearBuskSpot, startBusking, stopBusking } from "./jobs";
 import { skillLevel } from "./life";
@@ -151,11 +152,11 @@ export function LifeWorld({ state }: { state: GameState }) {
     <InteractionPrompt state={state} sample={() => {
       const p = state.pos, hide = state.accident || state.health <= 0 || state.home || state.bench || state.script && !state.busking;
       const job = state.job;
-      if (!hide && job) { const s = job.stage === "pickup" ? job.from : job.to; if (Math.hypot(s[0] - p.x, s[1] - p.z) < STOP_REACH) return { visible: true, x: s[0], y: 1.0, z: s[1], time: state.simulationTime, label: job.stage === "pickup" ? "E  PICK UP" : "E  DROP OFF" }; }
+      if (!hide && job) { const s = job.stage === "pickup" ? job.from : job.to; if (Math.hypot(s[0] - p.x, s[1] - p.z) < STOP_REACH) return { visible: true, x: s[0], y: 1.0, z: s[1], time: state.simulationTime, box: aimBox(s[0], floorHeight(s[0], s[1]), s[1], 1.0, 2.1, 1.0), label: job.stage === "pickup" ? "E  PICK UP" : "E  DROP OFF" }; }
       if (hide || state.scooter.riding) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
       const atm = ATMS.find((a) => near(state, a.x, a.z, ATM_REACH));
-      if (atm) return { visible: true, x: atm.x, y: 1.2, z: atm.z, time: state.simulationTime, label: "E  ATM" };
-      if (nearBuskSpot(state) && !state.job) return { visible: true, x: BUSK_SPOT.x, y: 0.4, z: BUSK_SPOT.z, time: state.simulationTime, label: state.busking ? "E  STOP" : "E  PLAY" };
+      if (atm) return { visible: true, x: atm.x, y: 1.2, z: atm.z, time: state.simulationTime, box: aimBox(atm.x, floorHeight(atm.x, atm.z), atm.z, ATM_SIZE.w, ATM_SIZE.h, ATM_SIZE.d, atm.yaw), label: "E  ATM" };
+      if (nearBuskSpot(state) && !state.job) return { visible: true, x: BUSK_SPOT.x, y: 0.4, z: BUSK_SPOT.z, time: state.simulationTime, box: aimBox(BUSK_SPOT.x, floorHeight(BUSK_SPOT.x, BUSK_SPOT.z), BUSK_SPOT.z, 1.4, 0.9, 1.4), label: state.busking ? "E  STOP" : "E  PLAY" };
       return { visible: false, x: 0, y: 0, z: 0, time: 0 };
     }} />
   </>;

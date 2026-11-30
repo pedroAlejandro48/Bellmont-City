@@ -363,7 +363,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
           <div ref={actionsRow} className="hud-actions relative flex items-center gap-2 sm:gap-3">
             {/* (Saving happens on its own, all the time: nothing to show.) */}
             {Actions && <Actions />}
-            <Button disabled={dead} onClick={onSignOut} className="pointer-events-auto h-8 px-3 text-xs sm:h-9 sm:px-4 sm:text-sm">
+            <Button data-no-multitap disabled={dead} onClick={onSignOut} className="pointer-events-auto h-8 px-3 text-xs sm:h-9 sm:px-4 sm:text-sm">
               {exitLabel}
             </Button>
           </div>

@@ -1,3 +1,4 @@
+import { aimBox, rayBox, type AimBox } from "./aim";
 import { handFree, handsFullMessage } from "./handsHeld";
 // The inventory in play: taking things out and putting them away (number keys), storing carried water, using
 // (F: eat, drink), putting down (Q) and picking up again. Animations read `state.invAct`.
@@ -183,11 +184,27 @@ function tableNear(state: GameState): { x: number; z: number; y: number } | null
   return best;
 }
 
+/** A thing on the ground as a box (its whole shape, for the first-person dot). */
+export function groundAimBox(g: GameState["groundItems"][number]): AimBox {
+  const y0 = g.y ?? floorHeight(g.x, g.z), bag = g.kind === "groceryBag";
+  return aimBox(g.x, y0, g.z, bag ? 0.36 : 0.16, bag ? 0.42 : 0.24, bag ? 0.3 : 0.16);
+}
+/** What E picks up: in first person the thing the dot is on (within reach); else the nearest within 1 m. */
+export function groundTarget(state: GameState): GameState["groundItems"][number] | null {
+  let best: GameState["groundItems"][number] | null = null, bd = 1.0;
+  if (state.firstPerson) {
+    bd = Infinity;
+    for (const g of state.groundItems) { if (Math.hypot(g.x - state.pos.x, g.z - state.pos.z) > 1.6) continue; const t = rayBox(groundAimBox(g)); if (t !== null && t < bd) { bd = t; best = g; } }
+    return best;
+  }
+  for (const g of state.groundItems) { const d = Math.hypot(g.x - state.pos.x, g.z - state.pos.z) + Math.max(0, Math.abs((g.y ?? 0) - (state.level?.y ?? 0)) - 1.0) * 10; if (d < bd) { bd = d; best = g; } }
+  return best;
+}
+
 /** E near something lying on the ground: squat and pick it up (into the inventory, or trash into the hand). */
 export function pickUpNear(state: GameState) {
   if (busy(state)) return false;
-  let best: GameState["groundItems"][number] | null = null, bd = 1.0;
-  for (const g of state.groundItems) { const d = Math.hypot(g.x - state.pos.x, g.z - state.pos.z) + Math.max(0, Math.abs((g.y ?? 0) - (state.level?.y ?? 0)) - 1.0) * 10; if (d < bd) { bd = d; best = g; } }
+  const best = groundTarget(state);
   if (!best) return false;
   // Can't take it (hand or inventory full): the press is left for something else (eating what's in the hand).
   const trash = isTrashKind(best.kind);

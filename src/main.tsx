@@ -1,4 +1,5 @@
 import { InstallApp, listenForInstall } from "@/components/InstallApp";
+import { multiTouchTaps } from "./lib/multiTouchTap";
 import { guardBackButton } from "@/lib/backGuard";
 import { loadLang } from "@/i18n";
 import { watchNotifications } from "@/platform/push";
@@ -114,6 +115,7 @@ const idle = (f: () => void, timeout: number) => { if (typeof window.requestIdle
 if (!backgroundPage()) idle(() => startCityBackdrop(), 600);
 listenForInstall();
 guardBackButton();
+multiTouchTaps();
 watchForUpdates();
 // The Windows app: Ctrl + R refreshes the game (as its refresh button's tip says).
 if (appKind() === "windows") window.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && (e.key === "r" || e.key === "R")) { e.preventDefault(); location.reload(); } });

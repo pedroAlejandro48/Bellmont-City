@@ -1,3 +1,4 @@
+import { aimBox, type AimBox } from "./aim";
 // Up to the roof of an apartment building and down again (see roof.ts): E at the ladder on the top floor climbs it
 // (the camera behind and under the climber, following up the ladder, back to its place before the top), E at the
 // hatch on the roof climbs down (turned round first; the camera above, following down through the hatch). The roof
@@ -26,7 +27,7 @@ const smooth = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c 
 export function RoofAccess({ state, city }: { state: GameState; city: City }) {
   const byKey = useMemo(() => new Map(city.buildings.filter((b) => b.venue === "apartments").map((b) => [aptKey(b), b])), [city]);
   const plans = useRef(new Map<string, { plan: RoofPlan; room: Room & { roof: true; walls: [] } }>());
-  const prompt = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string }>({ visible: false, x: 0, y: 0, z: 0 });
+  const prompt = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string; box?: AimBox | null }>({ visible: false, x: 0, y: 0, z: 0 });
   const from = useRef<{ x: number; z: number; yaw: number } | null>(null);
   const own = useRef(false);
   /** Falling through the hatch: the camera follows behind and above, down through the hatch after the body. */
@@ -139,7 +140,7 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
 
     const { plan, room } = of(b), f = room.frame;
     const [lx, lz] = toLocal(f, state.pos.x, state.pos.z), yaw = state.rotY - f.rot;
-    const show = (x: number, y: number, z: number, label: string) => { const [wx, wz] = toWorld(f, x, z); Object.assign(pr, { visible: true, x: wx, y: lvl.y + y, z: wz, label }); state.ladderPrompt = true; };
+    const show = (x: number, y: number, z: number, label: string, box?: AimBox) => { const [wx, wz] = toWorld(f, x, z); Object.assign(pr, { visible: true, x: wx, y: lvl.y + y, z: wz, label, box: box ?? null }); state.ladderPrompt = true; };
     const start = (dir: "up" | "down") => {
       if (!needFreeHands(state, "climbing the ladder")) return;
       from.current = { x: state.pos.x, z: state.pos.z, yaw: state.rotY };
@@ -154,7 +155,7 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
     if (lvl.floor === APT_FLOORS) {
       // In front of the ladder, facing it.
       if (Math.hypot(lx - plan.ladX, lz - outZ(plan, 0.62)) < 0.8 && facesAt(yaw, lx, lz, plan.ladX, plan.wallZ, 0.9)) {
-        show(plan.ladX, 1.2, outZ(plan, 0.1), handsBusy(state) ? "HANDS FULL" : "E  CLIMB UP");
+        { const [bx, bz] = toWorld(f, plan.ladX, (plan.wallZ + outZ(plan, 0.22)) / 2); show(plan.ladX, 1.2, outZ(plan, 0.1), handsBusy(state) ? "HANDS FULL" : "E  CLIMB UP", aimBox(bx, lvl.y, bz, 0.6, 3.0, Math.abs(outZ(plan, 0.22) - plan.wallZ), f.rot)); }
         if (state.interactQueued) { state.interactQueued = false; start("up"); }
       }
       return;

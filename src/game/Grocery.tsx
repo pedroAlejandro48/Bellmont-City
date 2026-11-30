@@ -1,5 +1,5 @@
 import { NpcOutfit } from "./Outfit";
-import { rayGap } from "./aim";
+import { aimBox, rayBox, type AimBox } from "./aim";
 import { npcGender } from "./pedestrians";
 import { SIGN_NAME } from "./InteractionPrompt";
 import { facesAt } from "./Apartments";
@@ -22,7 +22,7 @@ import { isCandy } from "./pantry";
 import { GroceryBagModel, ItemModel, useLooks, type Looks } from "./InventoryWorld";
 import { lifeEvent } from "./lifeRuntime";
 import { spend } from "./life";
-import { ENTER, LEAVE, enterLead, enterPose, leaveLead, leavePose, nearDoorInside, toLocal, toWorld, worldYaw, type Reach } from "./restaurantRoom";
+import { DOOR_H, LEAF, ENTER, LEAVE, enterLead, enterPose, leaveLead, leavePose, nearDoorInside, toLocal, toWorld, worldYaw, type Reach } from "./restaurantRoom";
 import { toast, type GameState, type Script } from "./state";
 import { venueLayout, type VenueLayout } from "./venueRoom";
 import { bodyColor } from "@/platform/account";
@@ -111,15 +111,20 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
   const world = (x: number, z: number) => toWorld(f, x, z);
   /** First person: the crate or shelf section the dot is on (within a couple of steps). */
   const aimedSrc = (lx: number, lz: number) => {
-    let best: (typeof srcs)[number] | undefined, gap = 0.28;
+    let best: (typeof srcs)[number] | undefined, near = Infinity;
     for (const sr of srcs) {
       if (Math.hypot(lx - sr.stand[0], lz - sr.stand[1]) > 2) continue;
-      const [x, z] = world(sr.take[0], sr.take[2]), g = rayGap(x, SIDEWALK_H + sr.take[1], z);
-      if (g && g.gap < gap) { gap = g.gap; best = sr; }
+      const t = rayBox(srcBox(sr));
+      if (t !== null && t < near) { near = t; best = sr; }
     }
     return best;
   };
+  /** A crate or shelf section's whole shape (world). */
+  const srcBox = (sr: { box: [number, number, number, number, number, number] }) => { const [x, z] = world(sr.box[0], sr.box[1]); return aimBox(x, SIDEWALK_H, z, sr.box[2], sr.box[3], sr.box[4], worldYaw(f, sr.box[5])); };
+  const lbox = (cx: number, cz: number, w: number, h: number, d: number, rot = 0) => { const [x, z] = world(cx, cz); return aimBox(x, SIDEWALK_H, z, w, h, d, worldYaw(f, rot)); };
   const yawOf = (y: number) => worldYaw(f, y);
+  /** The checkout counter's whole shape. */
+  const tillBox = () => { const c = layout.fixtures.find((x) => x.type === "checkout"); return c ? lbox(c.x, c.z, c.w, 1.0, c.d, c.rot) : null; };
   const pile = useMemo(() => layout.fixtures.find((x) => x.type === "baskets")!, [layout]);
   const srcs = useMemo(() => sources(layout), [layout]);
   // Everyone's walks here go round the shelves, crates and counter.
@@ -151,7 +156,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
   const shopperRig = useBodyRig();
   const shopperBasket = useRef<THREE.Group>(null), shopperBag = useRef<THREE.Group>(null), shopperItem = useRef<THREE.Group>(null);
   const tmp = useMemo(() => new THREE.Vector3(), []);
-  const promptRef = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string | undefined }>({ visible: false, x: 0, y: 0, z: 0 });
+  const promptRef = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string | undefined; box?: AimBox | null }>({ visible: false, x: 0, y: 0, z: 0 });
 
   const local = () => toLocal(f, state.pos.x, state.pos.z);
   const inside = () => state.interior?.phase === "inside" && state.interior.key === layout.key;
@@ -253,7 +258,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
     else if (ownScript.current) { state.foodScript = null; ownScript.current = false; }
 
     // ---- E in the store ----
-    const p = promptRef.current; p.visible = false; p.label = undefined;
+    const p = promptRef.current; p.visible = false; p.label = undefined; p.box = null;
     if (there && !me.plan && !state.accident && state.health > 0) {
       const [lx, lz] = local(), yaw = state.rotY - f.rot;
       // No basket yet: E at the pile by the door takes one (nothing can be picked without one).
@@ -261,7 +266,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         const ps = pileSpot(pile), unpaid = (["left", "right"] as const).filter((sd) => state.storeHands[sd] && !state.storeHands[sd]!.paid);
         const svc = layout.service, atTill = Math.hypot(lx - svc.x, lz - svc.z) < 0.75;
         if (Math.hypot(lx - ps.stand[0], lz - ps.stand[1]) < 1.3 && facesAt(yaw, lx, lz, pile.x, pile.z)) {
-          const [x, z] = world(pile.x, pile.z); Object.assign(p, { visible: true, x, y: SIDEWALK_H + 0.6, z, label: "E  TAKE A BASKET" });
+          const [x, z] = world(pile.x, pile.z); Object.assign(p, { visible: true, x, y: SIDEWALK_H + 0.75, z, label: "E  TAKE A BASKET", box: lbox(pile.x, pile.z, pile.w, 0.62, pile.d, pile.rot) });
           if (state.interactQueued) {
             state.interactQueued = false;
             // Things taken by hand go back where they came from first (one walk), then the basket; the player picks
@@ -282,16 +287,16 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
           }
         } else if (atTill && unpaid.length) {
           // At the till with things in the hands: E, the checkout tab (what's in them, prices, the total; pay there).
-          [p.x, p.z] = world(spots.meet[0], spots.meet[2]); p.y = SIDEWALK_H + 1.0; p.visible = true; p.label = "E";
+          [p.x, p.z] = world(spots.meet[0], spots.meet[2]); p.y = SIDEWALK_H + 1.0; p.visible = true; p.label = "E"; p.box = tillBox();
           if (state.interactQueued) { state.interactQueued = false; state.shop = "grocery"; state.keys.clear(); }
         } else {
           const src = state.firstPerson ? aimedSrc(lx, lz) : srcs.find((sr) => Math.hypot(lx - sr.stand[0], lz - sr.stand[1]) < 1.25 && facesAt(yaw, lx, lz, sr.take[0], sr.take[2]));
           // A free hand takes one (no basket): the right first, then the left. Both full: nothing more.
           const hand = !state.storeHands.right && handFree(state, "right") ? "right" : !state.storeHands.left && handFree(state, "left") ? "left" : null;
           // (Both hands full, no basket: nothing more until a hand's free.)
-          if (src && !hand) { const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: "YOUR HANDS ARE FULL" }); if (state.interactQueued) state.interactQueued = false; }
+          if (src && !hand) { const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: "YOUR HANDS ARE FULL", box: srcBox(src) }); if (state.interactQueued) state.interactQueued = false; }
           if (src && hand) {
-            const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: `E  ${SIGN_NAME}${itemInfo(src.kind).name}` });
+            const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: `E  ${SIGN_NAME}${itemInfo(src.kind).name}`, box: srcBox(src) });
             if (state.interactQueued) { state.interactQueued = false; start(makePlan(handSegs([lx, lz], yaw, src, hand, !!state.groceryBag)), "handPick", { src, hand }); }
           }
         }
@@ -317,10 +322,10 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         const total = items.current.reduce((a, it) => a + (GROCERY_PRICE[it.kind] ?? 1), 0);
         let action: (() => void) | null = null;
         if (nearDoorInside(lx, lz)) {
-          [p.x, p.z] = world(0, -0.45); p.y = SIDEWALK_H + 1.05; p.visible = true; p.label = n ? "E  LEAVE (PUT ITEMS BACK)" : "E  LEAVE";
+          [p.x, p.z] = world(0, -0.45); p.y = SIDEWALK_H + 1.05; p.visible = true; p.label = n ? "E  LEAVE (PUT ITEMS BACK)" : "E  LEAVE"; p.box = lbox(0, 0, 2 * LEAF, DOOR_H, 0.35);
           action = () => { if (n) toast(state, "You put everything back", "info"); items.current = []; state.groceryBasket = []; start(returnBasket([lx, lz], yaw, pile, !!state.groceryBag), "return"); };
         } else if (atTill && n > 0) {
-          [p.x, p.z] = world(spots.basket[0], spots.basket[2]); p.y = SIDEWALK_H + 1.0; p.visible = true; p.label = "E";
+          [p.x, p.z] = world(spots.basket[0], spots.basket[2]); p.y = SIDEWALK_H + 1.0; p.visible = true; p.label = "E"; p.box = tillBox();
           // E: the checkout tab (what's in the basket, prices, the total): take things out, then pay from there.
           action = () => { state.shop = "grocery"; state.keys.clear(); };
         }
@@ -349,7 +354,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
           const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: "NO ROOM IN YOUR INVENTORY" });
         } else if (src && n < BASKET_MAX) {
           const [x, z] = world(src.take[0], src.take[2]);
-          Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: `E  ${SIGN_NAME}${itemInfo(src.kind).name}` });
+          Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: `E  ${SIGN_NAME}${itemInfo(src.kind).name}`, box: srcBox(src) });
           // (The left hand takes it off the shelf: it must be free, or carrying the grocery bag.)
           action = () => { if (heldIn(state, "left") && !state.groceryBag) { const m = handsFullMessage("left"); toast(state, m.title, "warn", m.body); return; } start(pickItem([lx, lz], yaw, src, !!state.groceryBag), "pick", { src }); };
         } else if (src && n >= BASKET_MAX) { const [x, z] = world(src.take[0], src.take[2]); Object.assign(p, { visible: true, x, y: SIDEWALK_H + src.take[1] + 0.12, z, label: "BASKET FULL" }); }

@@ -7,7 +7,7 @@ import { handWorld } from "./arms";
 import { canInteractScooter, floorHeight, nearestBenchSeat } from "./config";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { ITEMS, emptyBase, isEmptyKind, isTrashKind, itemInfo, trashShape, type ItemKind } from "./inventory";
-import { INV_TIME, USE_SECONDS, dropHeld, heldKind, pickUpNear, stepInventory, consumeHeld, inHandUse } from "./invRuntime";
+import { INV_TIME, USE_SECONDS, dropHeld, groundAimBox, groundTarget, heldKind, pickUpNear, stepInventory, consumeHeld, inHandUse } from "./invRuntime";
 import type { GameState } from "./state";
 
 export type Thing = ItemKind | "bottle" | "can" | "mealFood" | "mealDrink";
@@ -393,10 +393,9 @@ export function InventoryWorld({ state }: { state: GameState }) {
     </group>
     <InteractionPrompt state={state} sample={() => {
       if (state.invAct || state.scooter.riding || state.accident) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
-      let best: GameState["groundItems"][number] | null = null, bd = 1.0;
-      for (const g of state.groundItems) { const d = Math.hypot(g.x - state.pos.x, g.z - state.pos.z); if (d < bd) { bd = d; best = g; } }
+      const best = groundTarget(state);
       if (!best) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
-      return { visible: true, x: best.x, y: (best.y ?? floorHeight(best.x, best.z)) + 0.12, z: best.z, time: state.simulationTime, label: `E  ${isTrashKind(best.kind) ? (trashShape(best.kind) === "can" ? "EMPTY CAN" : "EMPTY BOTTLE") : best.kind === "groceryBag" ? "GROCERIES" : itemInfo(best.kind).name.toUpperCase()}` };
+      return { visible: true, x: best.x, y: (best.y ?? floorHeight(best.x, best.z)) + (best.kind === "groceryBag" ? 0.5 : 0.32), z: best.z, time: state.simulationTime, box: groundAimBox(best), label: `E  ${isTrashKind(best.kind) ? (trashShape(best.kind) === "can" ? "EMPTY CAN" : "EMPTY BOTTLE") : best.kind === "groceryBag" ? "GROCERIES" : itemInfo(best.kind).name.toUpperCase()}` };
     }} />
   </>;
 }

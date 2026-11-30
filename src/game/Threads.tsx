@@ -15,7 +15,7 @@ import { BODY_PARTS, CharacterBody, useBodyRig, type BodyRig } from "./Character
 import { bodyColor } from "@/platform/account";
 import { npcGender } from "./pedestrians";
 import { NpcOutfit } from "./Outfit";
-import { rayGap } from "./aim";
+import { aimBox, aimRay, rayBox, type AimBox } from "./aim";
 import { Outfit } from "./Outfit";
 import { BAG_ITEMS, CLOTHES, pieceByN, roomTaken, wear, type Piece } from "./clothes";
 import { SIDEWALK_H, cameraRelativeVelocity, circleBoxPush, timeInfo, type City, type SolidBox } from "./config";
@@ -27,7 +27,7 @@ import { quality } from "./quality";
 import { INTERIOR_REACH } from "./Restaurants";
 import { nearDoorInside, toLocal, toWorld, worldYaw, type Frame } from "./restaurantRoom";
 import { toast, type GameState, type WorldReach } from "./state";
-import { BAGGING, CART, EXIT, ITEM, PAY, bagsOf, payAt, COPIES, COPY_GAP, CURTAIN_FREE, FIT_FRONT, PICK, PICK_T, PULL_M, TAKE, cartBox, cartFits, curtainEdge, fitInPose, fitOutPose, handleEnds, nudgeCart, pusherAt, slideCart, stackY, steerCart, threadsLayout, type FitPose, type FittingRoom, type Slot } from "./threads";
+import { BAGGING, CART, COUNTER, SOCK_PAIR_H, SOCK_STACK, EXIT, ITEM, PAY, bagsOf, payAt, COPIES, COPY_GAP, CURTAIN_FREE, FIT_FRONT, PICK, PICK_T, PULL_M, TAKE, cartBox, cartFits, curtainEdge, fitInPose, fitOutPose, handleEnds, nudgeCart, pusherAt, slideCart, stackY, steerCart, threadsLayout, type FitPose, type FittingRoom, type Slot } from "./threads";
 import { bagModel, cartModel, foldsInCart, garmentGeometry, garmentMaterial, hangerGeometry, smallModel } from "./threadsModels";
 import { venueLayout } from "./venueRoom";
 
@@ -53,7 +53,9 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   const b = useMemo(() => city.buildings.find((x) => x.venue === "clothing"), [city]);
   const layout = useMemo(() => (b ? venueLayout(b) : null), [b]);
   const T = useMemo(() => (layout ? threadsLayout(layout.bounds, layout.windowSide) : null), [layout]);
-  const prompt = useRef({ visible: false, x: 0, y: 0, z: 0, label: "E" as string | undefined });
+  const prompt = useRef({ visible: false, x: 0, y: 0, z: 0, label: "E" as string | undefined, box: null as AimBox | null });
+  /** Each loose piece's (shoes, socks, hats, belts, ties, glasses) whole shape in the store's frame, from its model. */
+  const slotBoxes = useMemo(() => new Map<Slot, THREE.Box3>(), []);
   const own = useRef(false), cartG = useRef<THREE.Group>(null), inCart = useRef<THREE.Group>(null), inHand = useRef<THREE.Group>(null), all = useRef<THREE.Group>(null);
   const curtains = useRef<(THREE.Group | null)[]>([]), peerCarts = useRef<(THREE.Group | null)[]>([]), bagsHeld = useRef<(THREE.Group | null)[]>([]);
   const shown = useRef({ cart: "", hand: "" }), peerShown = useRef<string[]>([]);
@@ -96,12 +98,14 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     // Shoes, socks, belts and hats: built as their models, then baked into one mesh (vertex colours).
     const loose = new THREE.Group();
     // (Glasses keep their see-through lenses: drawn as they are, not baked.)
-    for (const s of T.slots.filter((x) => x.kind === "glasses")) { const o = smallModel(pieceByN(s.n)!); o.position.set(s.x, s.y, s.z); o.rotation.y = s.yaw; group.add(o); }
+    for (const s of T.slots.filter((x) => x.kind === "glasses")) { const o = smallModel(pieceByN(s.n)!); o.position.set(s.x, s.y, s.z); o.rotation.y = s.yaw; o.updateMatrixWorld(true); slotBoxes.set(s, new THREE.Box3().setFromObject(o)); group.add(o); }
     for (const s of T.slots.filter((x) => x.kind !== "hang" && x.kind !== "glasses")) {
-      const pc = pieceByN(s.n)!, o = smallModel(pc);
+      const pc = pieceByN(s.n)!, o = s.kind === "socks" ? sockStack(pc) : smallModel(pc);
       // (Baking keeps a material's colour, not its pattern picture: a patterned part takes the piece's own colour.)
       o.traverse((m) => { const mesh = m as THREE.Mesh, mat = mesh.material as THREE.MeshStandardMaterial | undefined; if (mesh.isMesh && mat?.map) mesh.material = new THREE.MeshStandardMaterial({ color: pc.color }); });
       o.position.set(s.x, s.y, s.z); o.rotation.y = s.yaw;
+      // (Its whole shape, in the store's frame: what the first-person dot must be on.)
+      o.updateMatrixWorld(true); slotBoxes.set(s, new THREE.Box3().setFromObject(o));
       loose.add(o);
     }
     const merged = mergeColored(loose);
@@ -126,7 +130,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     if (dNear && now - nearSince.current > 2.5 && T.rooms.length) { const r0 = T.rooms[0]!, [mx, mz] = toWorld(f, r0.x, r0.mirrorZ); warmMirrors(gl, scene, camera, v.c.set(mx, SIDEWALK_H + 1.15, mz), "store"); }
     // (…and again once the view is close to a fitting room, with what's in sight then.)
     if (dNear && T.rooms.length) { const [cx, cz] = toLocal(f, camera.position.x, camera.position.z); const r1 = T.rooms.find((r) => Math.hypot(cx - r.x, cz - (r.curtainZ + 0.4)) < 6); if (r1) { const [mx, mz] = toWorld(f, r1.x, r1.mirrorZ); warmMirrors(gl, scene, camera, v.c.set(mx, SIDEWALK_H + 1.15, mz), "room"); } }
-    prompt.current.visible = false;
+    prompt.current.visible = false; prompt.current.box = null;
     const inside = state.interior?.key === layout.key && state.interior.phase === "inside";
     const W = (x: number, z: number) => toWorld(f, x, z), Y = (y: number) => SIDEWALK_H + y;
     const wbox = (x: number, z: number, yaw: number): SolidBox => { const [bx, bz] = W(x, z); return { x: bx, z: bz, hx: cartBox.hx, hz: cartBox.hz, yaw: worldYaw(f, yaw) }; };
@@ -393,15 +397,15 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
           if (state.interactQueued) { state.interactQueued = false; state.thrPicker = { wall: wall.wall, ns: wall.ns }; state.uiLock = "thrPicker"; state.keys.clear(); }
         } else if (atTill && chosenI < 0) {
           const [x, z] = W(T.counter.x, T.counter.z);
-          Object.assign(prompt.current, { visible: true, x, y: Y(1.0), z, label: "E" });
+          Object.assign(prompt.current, { visible: true, x, y: Y(1.0), z, label: "E", box: lbox(T.counter.x, T.counter.z, T.counter.w, COUNTER.top, T.counter.d) });
           if (state.interactQueued) { state.interactQueued = false; thr.checkout = true; }
         } else if (room && chosenI < 0) {
           const [x, z] = W(room.x, room.curtainZ);
-          Object.assign(prompt.current, { visible: true, x, y: Y(1.1), z, label: "E" });
+          Object.assign(prompt.current, { visible: true, x, y: Y(1.1), z, label: "E", box: roomBox(room) });
           if (state.interactQueued) { state.interactQueued = false; startFit(room, true); }
         } else if (pick) {
           const s = T.slots[pick.i]!, g = gripOf(s), [x, z] = W(g[0], g[2]), pc = pieceByN(s.n)!;
-          Object.assign(prompt.current, { visible: true, x, y: Y(g[1] + (s.kind === "hang" ? -0.3 : 0.08)), z, label: `E  ${SIGN_NAME}${pc.name}` });
+          Object.assign(prompt.current, { visible: true, x, y: Y(g[1] + (s.kind === "hang" ? -0.3 : 0.08)), z, label: `E  ${SIGN_NAME}${pc.name}`, box: slotBox(s) });
           if (state.interactQueued) {
             state.interactQueued = false;
             if (!cartFits(cart.items, s.n)) toast(state, "Your cart is full", "warn", "Eight pieces a cart (four pairs of socks count as one).");
@@ -439,7 +443,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         if (state.interactQueued) { state.interactQueued = false; state.thrPicker = { wall: wall.wall, ns: wall.ns }; state.uiLock = "thrPicker"; state.keys.clear(); }
       } else if (cart && cartNear && chosenI < 0) {
         const [x, z] = W(cart.x, cart.z);
-        Object.assign(prompt.current, { visible: true, x, y: Y(0.9), z, label: "E" });
+        Object.assign(prompt.current, { visible: true, x, y: Y(1.15), z, label: "E", box: lbox(cart.x, cart.z, cartBox.hx * 2, 1.0, cartBox.hz * 2, cart.yaw) });
         if (state.interactQueued) {
           state.interactQueued = false;
           const hand = thr.carry.right !== null ? "right" : thr.carry.left !== null ? "left" : null;
@@ -450,18 +454,19 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         }
       } else if (chosenI < 0 && !cart && hEnd && Math.hypot(lx - hEnd[0], lz - hEnd[1]) < 1.3 && sees(hEnd[0], hEnd[1])) {
         const [x, z] = W(hEnd[0], hEnd[1]);
-        Object.assign(prompt.current, { visible: true, x, y: Y(0.95), z, label: "E" });
+        const ln = T.fixtures.find((q) => q.type === "cartLane");
+        Object.assign(prompt.current, { visible: true, x, y: Y(1.15), z, label: "E", box: ln ? lbox(ln.x, ln.z, ln.w, 1.0, ln.d) : null });
         if (state.interactQueued) {
           state.interactQueued = false;
           if (needFreeHands(state, "taking a cart")) { const e = T.line[T.line.length - 1]!; thr.cart = { x: e.x, z: e.z, yaw: 0, v: 0, items: [], bags: [], held: false }; thr.take = { t0: now, from: [lx, lz, yawL] }; }
         }
       } else if (room) {
         const [x, z] = W(room.x, room.curtainZ);
-        Object.assign(prompt.current, { visible: true, x, y: Y(1.1), z, label: "E" });
+        Object.assign(prompt.current, { visible: true, x, y: Y(1.1), z, label: "E", box: roomBox(room) });
         if (state.interactQueued) { state.interactQueued = false; startFit(room, false); }
       } else if (pick && freeHand) {
         const s = T.slots[pick.i]!, g = gripOf(s), [x, z] = W(g[0], g[2]), pc = pieceByN(s.n)!;
-        Object.assign(prompt.current, { visible: true, x, y: Y(g[1] + (s.kind === "hang" ? -0.3 : 0.08)), z, label: `E  ${SIGN_NAME}${pc.name}` });
+        Object.assign(prompt.current, { visible: true, x, y: Y(g[1] + (s.kind === "hang" ? -0.3 : 0.08)), z, label: `E  ${SIGN_NAME}${pc.name}`, box: slotBox(s) });
         if (state.interactQueued) {
           state.interactQueued = false;
           // (The hand on the piece's side if it's free.)
@@ -526,11 +531,11 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   function nearestSlot(x: number, z: number, fx: number, fz: number, reach: number) {
     // First person: the piece the dot is on (within a couple of steps).
     if (state.firstPerson && layout) {
-      let hit: { i: number; d: number } | null = null, gap = 0.16;
+      let hit: { i: number; d: number } | null = null, near = Infinity;
       T!.slots.forEach((s, i) => {
         const g = gripOf(s); if (Math.hypot(g[0] - x, g[2] - z) > 2) return;
-        const [wx, wz] = toWorld(layout.frame, g[0], g[2]), r = rayGap(wx, SIDEWALK_H + g[1] - (s.kind === "hang" ? 0.25 : 0), wz);
-        if (r && r.gap < gap) { gap = r.gap; hit = { i, d: r.along }; }
+        const t = rayBox(slotBox(s));
+        if (t !== null && t < near) { near = t; hit = { i, d: t }; }
       });
       return hit as { i: number; d: number } | null;
     }
@@ -543,9 +548,21 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     });
     return best as { i: number; d: number } | null;
   }
+  /** A box in the store's frame (footprint middle, width, height, depth, turn; from the floor) in the world. */
+  function lbox(cx: number, cz: number, w: number, h: number, d: number, rot = 0, y0 = 0): AimBox {
+    const [x, z] = toWorld(layout!.frame, cx, cz); return aimBox(x, SIDEWALK_H + y0, z, w, h, d, worldYaw(layout!.frame, rot));
+  }
+  /** A fitting room's front (its curtain, floor to rod). */
+  function roomBox(r: { x: number; w: number; curtainZ: number }): AimBox { return lbox(r.x, r.curtainZ - 0.1, r.w, 2.2, 0.3); }
+  /** A piece's whole shape: a loose one's from its model; a hanging one, the garments on its hanger (all copies). */
+  function slotBox(s: Slot): AimBox {
+    const b = slotBoxes.get(s);
+    if (b) { const c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3()); return lbox(c.x, c.z, z.x, z.y, z.z, 0, b.min.y); }
+    return lbox(s.x, s.z, RACK_FIT, 0.78, (COPIES - 1) * COPY_GAP + 0.1, s.yaw, s.y - 0.8);
+  }
   /** Where a hand takes a piece: a hanging one by its front copy's hanger hook; the rest where they sit. */
   function gripOf(s: Slot): [number, number, number] {
-    if (s.kind === "socks") return [s.x, s.y + 0.01, s.z];
+    if (s.kind === "socks") return [s.x, s.y + SOCK_STACK * SOCK_PAIR_H, s.z];
     if (s.kind !== "hang") return [s.x, s.y + 0.08, s.z];
     const k = (COPIES - 1) / 2;
     return [s.x + Math.sin(s.yaw) * k * COPY_GAP, s.y - 0.04, s.z + Math.cos(s.yaw) * k * COPY_GAP];
@@ -705,7 +722,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     });
   }, 0.5);
 
-  if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1" && layout && T) (window as unknown as { __thr?: unknown }).__thr = { key: layout.key, w: (x: number, z: number) => toWorld(layout.frame, x, z), T, ws: layout.windowSide, frame: layout.frame };
+  if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1" && layout && T) (window as unknown as { __thr?: unknown }).__thr = { key: layout.key, w: (x: number, z: number) => toWorld(layout.frame, x, z), T, ws: layout.windowSide, frame: layout.frame, slotBox, hit: (b: AimBox) => rayBox(b), ray: aimRay, piece: pieceByN };
   if (!layout || !T) return null;
   const f = layout.frame;
   return <group ref={all}>
@@ -754,6 +771,13 @@ function SectionSign({ word, x, z }: { word: string; x: number; z: number }) {
   </group>;
 }
 const SIGN_BACK = new THREE.MeshStandardMaterial({ color: "#2b2b2e", roughness: 0.6 });
+
+/** A stack of the same socks: SOCK_STACK pairs, each on the one below. */
+function sockStack(p: Piece): THREE.Group {
+  const g = new THREE.Group();
+  for (let k = 0; k < SOCK_STACK; k++) { const o = smallModel(p); o.position.y = k * SOCK_PAIR_H; g.add(o); }
+  return g;
+}
 
 /** The mirror in the fitting room you're in: a real reflection (only that one, only while you're in it). */
 function FitMirror({ x, z, full }: { x: number; z: number; full: boolean }) {
