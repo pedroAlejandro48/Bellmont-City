@@ -424,6 +424,30 @@ function zipper(T: Sheet, a: number, yTop: number, yBot: number, col = "#2b2d31"
   for (let y = yBot; y < yTop; y += 0.008) T.line([[a - 0.004, y], [a + 0.004, y]], shade(col, 0.4), 1.2);
 }
 
+/** An outer piece's front opening on the trunk's drawing (a closed outline in its `a`/`y` metres), or null when done
+ * up: a V to the button for lapelled ones, a narrow V for cardigans, a straight gap for open zips, a wide V then a
+ * gap on long coats. */
+export function outerOpening(p: Piece): Pt[] | null {
+  const hem = outerHem(p), lapel = p.shape.neck === "lapel", suit = p.kind === "suitJacket" || p.kind === "jacket" && /blazer/i.test(p.name);
+  const coat = p.kind === "coat", knit = p.kind === "cardigan", open = isOpenOuter(p);
+  const tailOn = p.shape.length === "thigh" || p.shape.length === "knee", low = tailOn ? TORSO_MAP.y0 : hem;
+  const btnY = coat ? 0.24 : suit ? 0.2 : 0.22;
+  if (coat && lapel && /trench|overcoat|wool coat/i.test(p.name)) return [[-0.085, 0.67], [0.085, 0.67], [0.05, 0.36], [0.05, low - 0.01], [-0.05, low - 0.01], [-0.05, 0.36]];
+  // (Below the button the fronts nearly meet, parting a little toward the hem.)
+  if (lapel) return [[-0.075, 0.67], [0.075, 0.67], [0.004, btnY], [0.012, btnY - 0.12], [0.03, hem - 0.01], [-0.03, hem - 0.01], [-0.012, btnY - 0.12], [-0.004, btnY]];
+  if (knit) return [[-0.075, 0.67], [0.075, 0.67], [0.006, 0.28], [0.006, hem - 0.01], [-0.006, hem - 0.01], [-0.006, 0.28]];
+  if (open) return [[-0.04, 0.67], [0.04, 0.67], [0.045, low - 0.01], [-0.045, low - 0.01]];
+  return null;
+}
+/** How far an outer piece's opening reaches from the front's middle at height y (m round the trunk; 0 = closed). */
+export function openingHalf(p: Piece, y: number) {
+  const o = outerOpening(p);
+  if (!o) return 0;
+  const edge = o.filter(([a]) => a > 0).sort((u, v) => v[1] - u[1]);
+  for (let i = 0; i < edge.length - 1; i++) { const [a0, y0] = edge[i]!, [a1, y1] = edge[i + 1]!; if (y <= y0 && y >= y1) return a0 + (a1 - a0) * ((y0 - y) / Math.max(1e-6, y0 - y1)); }
+  return 0;
+}
+
 function paintOuter(Under: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: boolean; neck: boolean } {
   // (Drawn on a sheet of its own and laid over what's under it, so its front opening can be cut clean at the end —
   // through every band, hem and collar drawn across it — without cutting what's worn underneath.)
@@ -440,13 +464,7 @@ function paintOuter(Under: Sheet, A: Sheet, p: Piece, under: Piece | null): { ar
   const bodyPath = (): Pt[] => [[-BACK - 0.02, low], [BACK + 0.02, low], [BACK + 0.02, 0.645], [-BACK - 0.02, 0.645]];
   T.g.save();
   // Clip away the opening so the layer under it shows.
-  let opening: Pt[] | null = null;
-  const btnY = coat ? 0.24 : suit ? 0.2 : 0.22;
-  // (Below the button the fronts nearly meet, parting a little toward the hem.)
-  if (lapel) opening = [[-0.075, 0.67], [0.075, 0.67], [0.004, btnY], [0.012, btnY - 0.12], [0.03, hem - 0.01], [-0.03, hem - 0.01], [-0.012, btnY - 0.12], [-0.004, btnY]];
-  else if (knit) opening = [[-0.075, 0.67], [0.075, 0.67], [0.006, 0.28], [0.006, hem - 0.01], [-0.006, hem - 0.01], [-0.006, 0.28]];
-  else if (open) opening = [[-0.04, 0.67], [0.04, 0.67], [0.045, low - 0.01], [-0.045, low - 0.01]];
-  if (coat && lapel && /trench|overcoat|wool coat/i.test(p.name)) opening = [[-0.085, 0.67], [0.085, 0.67], [0.05, 0.36], [0.05, low - 0.01], [-0.05, low - 0.01], [-0.05, 0.36]];
+  const opening = outerOpening(p), btnY = coat ? 0.24 : suit ? 0.2 : 0.22;
   T.path(bodyPath());
   if (opening) { T.g.moveTo(T.X(opening[0]![0]), T.Y(opening[0]![1])); for (const [a, y] of opening.slice(1)) T.g.lineTo(T.X(a), T.Y(y)); T.g.closePath(); }
   T.g.fillStyle = f; T.g.fill("evenodd");

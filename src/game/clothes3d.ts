@@ -112,6 +112,21 @@ function mapped(g: THREE.BufferGeometry, uvAt: (x: number, y: number, z: number)
 }
 /** An outer piece worn open at the front. */
 const isOpenFront = (p: Piece) => outerGap(p) > 0 || p.kind === "cardigan";
+/** The geometry without the triangles whose middle falls on a see-through part of the drawing. */
+function dropSeeThrough(g: THREE.BufferGeometry, cv: HTMLCanvasElement) {
+  const ctx = cv.getContext("2d")!, W = cv.width, H = cv.height, px = ctx.getImageData(0, 0, W, H).data;
+  const uv = g.attributes["uv"] as THREE.BufferAttribute, keep: number[] = [];
+  for (let t = 0; t < uv.count; t += 3) {
+    let u = (uv.getX(t) + uv.getX(t + 1) + uv.getX(t + 2)) / 3, v = (uv.getY(t) + uv.getY(t + 1) + uv.getY(t + 2)) / 3;
+    u = ((u % 1) + 1) % 1;
+    const x = Math.min(W - 1, Math.floor(u * W)), y = Math.min(H - 1, Math.floor((1 - v) * H));
+    if (px[(y * W + x) * 4 + 3]! >= 128) keep.push(t);
+  }
+  const pos = g.attributes["position"] as THREE.BufferAttribute, P: number[] = [], U: number[] = [];
+  for (const t of keep) for (let k = 0; k < 3; k++) { P.push(pos.getX(t + k), pos.getY(t + k), pos.getZ(t + k)); U.push(uv.getX(t + k), uv.getY(t + k)); }
+  const out = new THREE.BufferGeometry(); out.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); out.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); out.computeVertexNormals();
+  g.dispose(); return out;
+}
 /** The same geometry without the triangles whose middle `drop` picks. */
 function dropTris(g: THREE.BufferGeometry, drop: (x: number, y: number, z: number) => boolean) {
   const pos = g.attributes["position"] as THREE.BufferAttribute, uv = g.attributes["uv"] as THREE.BufferAttribute, P: number[] = [], U: number[] = [];
@@ -183,15 +198,10 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     const bareShoulders = !outer && !!top && (top.shape.sleeve ?? (top.slot === "dress" ? "none" : "short")) === "none";
     if ((top || outer) && !bareShoulders) {
       const sr = SHOULDER.r + 0.014 + grow * 0.5;
-      // (Only the bit right behind a V-neck, a scoop or an open front is left out, so that opening shows the neck
-      // and chest instead of the shoulder line's cloth; everywhere else it covers the shoulders whole.)
-      const opens = [top?.shape.neck, outer && isOpenFront(outer) ? "v" : undefined].some((n) => n === "v" || n === "scoop" || n === "halter");
-      const openOuter = !!outer && isOpenFront(outer);
-      const wTop = openOuter ? 0.1 : top?.shape.neck === "scoop" || top?.shape.neck === "halter" ? 0.074 : 0.056;
-      const vOpen = top?.shape.neck === "v" && !(outer && isOpenFront(outer));
-      const vHalf = (y: number) => vOpen ? 0.058 * Math.max(0, Math.min(1, (y - 0.46) / 0.185)) + 0.008 : (y > (openOuter ? 0.555 : 0.6) ? 0 : wTop * Math.max(0, Math.min(1, (y - (openOuter ? 0.38 : 0.46)) / 0.13)) + 0.004);
+      // (Exactly the bits that would show through a see-through part of the drawing — a V-neck, a scoop, an open
+      // front — are left out, so nothing of it shows inside the opening; everywhere else it covers the shoulders.)
       const caps = mapped(new THREE.CapsuleGeometry(sr, SHOULDER.len, 12, 40, 12), torsoUV, mtx([0, 0.55, 0], [0, 0, Math.PI / 2], [1, 1, 0.9]));
-      const g = opens ? dropTris(caps, (x, y, z) => z > 0.02 && Math.abs(x) < vHalf(y)) : caps; owned.push(g);
+      const g = dropSeeThrough(caps, painted.torso); owned.push(g);
       put("torso", asMesh(g, mat));
     }
   }
@@ -459,8 +469,9 @@ function shoe(p: Piece): THREE.Object3D[] {
   // The heel stands under the back of the foot: its bottom on the floor, its top inside the shoe's heel (the back
   // end's round bottom), narrower than the shoe there and rounded into it at the top, so nothing sticks out.
   const { rr, hl } = footShape(p), c = Math.cos(th), sn = Math.sin(th), floor = -0.066 - h;
-  const backZ = (0.06 - hl + 0.025) * c, backBottom = -(0.06 - hl + 0.025) * sn - rr * 0.92;
-  const topY = backBottom + 0.025, hh = topY - floor;
+  // (Under the back of the heel: a little behind the round back end's middle, where the foot's own heel is.)
+  const back = p.kind === "heels" ? 0.002 : 0.016, zl = 0.06 - hl - back, depth = Math.sqrt(Math.max(0, rr * rr - back * back)) * 0.92;
+  const backZ = -depth * sn + zl * c, topY = -depth * c - zl * sn + 0.022, hh = topY - floor;
   const block = square || /block|boot|cowgirl|Chelsea/i.test(p.name) || p.kind === "boots";
   const rTop = square ? 0.05 : block ? 0.033 : 0.024, rBot = square ? 0.046 : block ? 0.028 : 0.008;
   const heelColor = square || p.kind === "boots" ? shade(p.color, -0.35) : shade(p.color, -0.06);
