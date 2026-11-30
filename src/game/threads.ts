@@ -8,7 +8,7 @@ export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number };
 /** A straight hanging bar: from (x0, z0) to (x1, z1) at height y; garments hang across it, five of a piece in a row. */
 export type Bar = { x0: number; z0: number; x1: number; z1: number; y: number };
 /** One piece's place: its bar, where along it (the middle of its five), and the way it faces (yaw of its front). */
-export type Slot = { n: number; x: number; z: number; y: number; yaw: number; kind: "hang" | "shelf" | "table" | "peg" | "stand" | "glasses" };
+export type Slot = { n: number; x: number; z: number; y: number; yaw: number; kind: "hang" | "shelf" | "table" | "peg" | "stand" | "glasses" | "socks" };
 export type FittingRoom = { i: number; section: "men" | "women"; x: number; z0: number; z1: number; w: number; curtainZ: number; stand: [number, number]; mirrorZ: number };
 export type ThreadsLayout = {
   bars: Bar[]; slots: Slot[]; rooms: FittingRoom[];
@@ -44,6 +44,12 @@ export const EXIT = { nest: 1.1, bags: 1.0 };
 /** The tie stand: on the men's side, between the front window and the men's double rails, facing into the room;
  * its bar at `bar` m. */
 export const TIE_STAND = { x: -7.4, z: -0.6, w: 1.9, bar: 1.55 };
+/** The sock table: on the women's side by the front window, across from the tie stand; a stack per kind. */
+/** The shoe wall's shelves (heights of their tops): 0.6 m apart, more than the tallest boots (0.53 m). */
+export const SHOE_SHELVES = [0.12, 0.72, 1.32, 1.92], SHOE_WALL_H = 2.25;
+/** How tall a shoe stands, roughly (for putting the tall ones on the bottom shelf). */
+const shoeTall = (p: Piece) => (/knee-high|cowboy|cowgirl|rain boots/i.test(p.name) ? 3 : p.kind === "boots" ? 2 : p.kind === "heels" ? 1 : 0);
+export const SOCK_TABLE = { x: 7.4, z: -0.9, w: 1.6, d: 0.7, top: 0.78 }, SOCK_PAIR_H = 0.055;
 /** The glasses wall: against the back wall, between the two sides' fitting rooms; four shelves of five. */
 export const GLASSES_WALL = { w: 3.2, d: 0.32, shelves: [0.95, 1.2, 1.45, 1.7] };
 /** The cart line: one row of nested carts left of the door. */
@@ -87,7 +93,7 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
     add("shoeWall", (sx0 + sx1) / 2, minZ + 0.25, 0, shoeW, 0.45, true);
     // Pieces in order: the wall first, then the rails (bar by bar).
     const list = CLOTHES.filter((p) => p.section === section);
-    const hanging = list.filter(hangs), shoes = list.filter((p) => p.slot === "shoes"), small = list.filter((p) => p.slot === "socks" || p.slot === "belt");
+    const hanging = list.filter(hangs), shoes = list.filter((p) => p.slot === "shoes"), small = list.filter((p) => p.slot === "belt");
     // Spread over every bar of this side (none left empty, none overfilled): each bar takes a share by its length,
     // its pieces evenly along it — in catalogue order, the wall first, then the rails.
     const myBars = bars.slice(bars.length - 9), lens = myBars.map((b) => Math.hypot(b.x1 - b.x0, b.z1 - b.z0)), total = lens.reduce((a, b) => a + b, 0);
@@ -103,13 +109,14 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
       }
       void L;
     });
-    // Shoes on the shoe wall's four shelves, side on, toes into the room.
-    const perShelf = Math.ceil(shoes.length / 4), pitch = shoeW / perShelf;
-    shoes.forEach((p, i) => {
+    // Shoes on the shoe wall's four shelves (SHOE_SHELVES, far enough apart for knee-high boots), side on, toes into
+    // the room; the tallest on the lowest shelf.
+    const perShelf = Math.ceil(shoes.length / SHOE_SHELVES.length), pitch = shoeW / perShelf;
+    [...shoes].sort((a, b) => shoeTall(b) - shoeTall(a)).forEach((p, i) => {
       const shelf = Math.floor(i / perShelf), k = i % perShelf;
-      slots.push({ n: p.n, x: Math.min(sx0, sx1) + pitch * (k + 0.5), z: minZ + 0.28, y: 0.32 + shelf * 0.42, yaw: 0, kind: "shelf" });
+      slots.push({ n: p.n, x: Math.min(sx0, sx1) + pitch * (k + 0.5), z: minZ + 0.28, y: SHOE_SHELVES[shelf]! + 0.008, yaw: 0, kind: "shelf" });
     });
-    // Socks and belts on a pegboard by the shoe wall, at the end of the side wall.
+    // Belts on a pegboard by the shoe wall, at the end of the side wall.
     const px = sg * (hw - 0.05), pz = backFree + 0.35;
     add("pegboard", px, pz, sg * -Math.PI / 2, 1.3, 0.06, false);
     small.forEach((p, i) => slots.push({ n: p.n, x: px - sg * 0.06, z: pz + 0.5 - (i % 5) * 0.25, y: 1.55 - Math.floor(i / 5) * 0.45, yaw: sg * -Math.PI / 2, kind: "peg" }));
@@ -137,6 +144,11 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
   const gl = CLOTHES.filter((p) => p.section === "glasses"), gz = minZ + GLASSES_WALL.d / 2;
   add("glassesWall", 0, gz, 0, GLASSES_WALL.w, GLASSES_WALL.d, true);
   gl.forEach((p, i) => { const row = Math.floor(i / 5), k = i % 5; slots.push({ n: p.n, x: -GLASSES_WALL.w / 2 + 0.36 + k * ((GLASSES_WALL.w - 0.72) / 4), z: gz + 0.06, y: GLASSES_WALL.shelves[row]! + 0.035, yaw: 0, kind: "glasses" }); });
+  // Socks on a table on the women's side by the front window (across from the ties): a stack of pairs per kind —
+  // ankle, crew, knee, thigh-high — side by side, each pair lying folded on the one below.
+  const socks = CLOTHES.filter((p) => p.slot === "socks"), kinds = ["ankle", "crew", "knee", "thigh"] as const;
+  add("sockTable", SOCK_TABLE.x, SOCK_TABLE.z, 0, SOCK_TABLE.w, SOCK_TABLE.d, true);
+  kinds.forEach((h, c) => socks.filter((p) => p.shape.height === h).forEach((p, k) => slots.push({ n: p.n, x: SOCK_TABLE.x - SOCK_TABLE.w / 2 + (c + 0.5) * (SOCK_TABLE.w / kinds.length), z: SOCK_TABLE.z + 0.05, y: SOCK_TABLE.top + 0.03 + k * SOCK_PAIR_H, yaw: 0, kind: "socks" })));
   // The carts: two lanes on the left of the door, the checkout on its right.
   const line = Array.from({ length: LINE.n }, (_, k) => ({ x: LINE.x, z: LINE.z0 - k * LINE.gap }));
   add("cartLane", LINE.x, LINE.z0 - (LINE.n - 1) * LINE.gap / 2, 0, 1.0, (LINE.n - 1) * LINE.gap + CART.len + 0.3, false);
@@ -144,6 +156,9 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
   // window, customers facing it from the room.
   const counter = { x: COUNTER.x, z: COUNTER.z, w: COUNTER.w, d: COUNTER.d };
   add("thrCounter", counter.x, counter.z, 0, counter.w, counter.d, true);
+  // Low side panels from each end of the counter back to the front wall: nobody walks round behind it.
+  const back = counter.z + counter.d / 2, wallZ = b.maxZ;
+  if (wallZ > back) for (const sx of [-1, 1]) add("counterSide", counter.x + sx * (counter.w / 2 - 0.04), (back + wallZ) / 2, 0, 0.08, wallZ - back + 0.02, true);
   const cFront = counter.z - counter.d / 2, top = COUNTER.top;
   const service = { x: counter.x + 0.35, z: cFront - 0.5, yaw: 0 };
   return {

@@ -1211,3 +1211,4 @@
 1263|Óculos
 1264|Calçados femininos
 1265|Calçados masculinos
+1266|Meias

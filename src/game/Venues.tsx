@@ -18,7 +18,7 @@ import { canvas, groundY, makeBlankWall, tex } from "./textures";
 import { LIFT_DOOR, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
 import { DRINK_SHELF, drinkSection } from "./groceryRun";
 import type { ItemKind } from "./inventory";
-import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND, GLASSES_WALL, RAIL2_BARS } from "./threads";
+import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND, GLASSES_WALL, RAIL2_BARS, SOCK_TABLE, SHOE_SHELVES, SHOE_WALL_H } from "./threads";
 
 const FH = BUILDING_ENTRANCE.floorHeight;
 
@@ -386,13 +386,18 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       <mesh position={[-w / 2 + 0.06, 1.7, -0.3]} material={m.steel}>{box([0.05, 0.02, 0.1])}</mesh>
     </group>;
     case "shoeWall": return <group>
-      <mesh position={[0, 1.0, -d / 2 + 0.02]} material={m.wood}>{box([w, 2.0, 0.04])}</mesh>
-      {[0.3, 0.72, 1.14, 1.56].map((y) => <mesh key={y} position={[0, y, 0]} material={m.white}>{box([w, 0.025, d - 0.04])}</mesh>)}
-      {[-1, 1].map((sx) => <mesh key={sx} position={[sx * (w / 2 - 0.015), 1.0, 0]} material={m.wood}>{box([0.03, 2.0, d])}</mesh>)}
+      <mesh position={[0, SHOE_WALL_H / 2, -d / 2 + 0.02]} material={m.wood}>{box([w, SHOE_WALL_H, 0.04])}</mesh>
+      {SHOE_SHELVES.map((y) => <mesh key={y} position={[0, y - 0.0125, 0]} material={m.white}>{box([w, 0.025, d - 0.04])}</mesh>)}
+      {[-1, 1].map((sx) => <mesh key={sx} position={[sx * (w / 2 - 0.015), SHOE_WALL_H / 2, 0]} material={m.wood}>{box([0.03, SHOE_WALL_H, d])}</mesh>)}
     </group>;
     case "pegboard": return <group>
       <mesh position={[0, 1.25, 0]} material={m.solid("#efe7d8", 0.9)}>{box([w, 1.3, 0.03])}</mesh>
       {Array.from({ length: 10 }, (_, k) => <mesh key={k} position={[-w / 2 + 0.15 + (k % 5) * 0.25, 1.62 - Math.floor(k / 5) * 0.45, 0.06]} rotation-x={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.005, 0.005, 0.12, 6]} /></mesh>)}
+    </group>;
+    case "sockTable": return <group>
+      <mesh position={[0, SOCK_TABLE.top - 0.03, 0]} material={m.wood} castShadow receiveShadow>{box([w, 0.06, d])}</mesh>
+      <mesh position={[0, (SOCK_TABLE.top - 0.06) / 2, 0]} material={m.solid("#3a2d22", 0.8)}>{box([w - 0.16, SOCK_TABLE.top - 0.06, d - 0.16])}</mesh>
+      <mesh position={[0, SOCK_TABLE.top + 0.09, -d / 2 + 0.03]} material={m.solid("#d6455d", 0.5)}>{box([0.5, 0.16, 0.02])}</mesh>
     </group>;
     case "hatTable": return <group>
       <mesh position={[0, HAT_TABLE.top - 0.03, 0]} material={m.wood} castShadow>{box([w, 0.06, d])}</mesh>
@@ -410,6 +415,10 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       {[-w / 2, 0, w / 2].map((x) => <mesh key={x} position={[x, 0.3, 0]} material={m.steel}>{box([0.03, 0.03, d])}</mesh>)}
     </group>;
     case "thrCounter": return <ThreadsCounter w={w} d={d} m={m} />;
+    case "counterSide": return <group>
+      <mesh position={[0, 0.46, 0]} material={m.solid("#f3efe8", 0.7)} castShadow receiveShadow>{box([w, 0.88, d])}</mesh>
+      <mesh position={[0, 0.9, 0]} material={m.solid("#6b4630", 0.45)} castShadow>{box([w + 0.04, 0.04, d])}</mesh>
+    </group>;
     case "glassesWall": return <group>
       {/* A white wall unit with glass shelves and a mirror strip; GLASSES on a red band at the top. */}
       <mesh position={[0, 1.1, -d / 2 + 0.02]} material={m.solid("#f3f0ea", 0.6)} receiveShadow>{box([w, 2.2, 0.04])}</mesh>
@@ -469,7 +478,7 @@ function ThreadsCounter({ w, d, m }: { w: number; d: number; m: VMats }) {
     <group position={[-w / 2 + 0.42, top, 0.06]}>
       <mesh position={[0, 0.02, 0]} material={dark}>{box([0.2, 0.04, 0.16])}</mesh>
       <mesh position={[0, 0.14, 0]} material={m.steel}><cylinderGeometry args={[0.015, 0.015, 0.22, 8]} /></mesh>
-      <group position={[0, 0.27, 0.02]} rotation-x={0.25}>
+      <group position={[0, 0.27, 0.02]} rotation-x={-0.25}>
         <mesh material={dark}>{box([0.34, 0.24, 0.025])}</mesh>
         <mesh position={[0, 0, 0.014]} material={m.screen}><planeGeometry args={[0.3, 0.2]} /></mesh>
       </group>

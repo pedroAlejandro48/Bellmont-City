@@ -1211,3 +1211,4 @@
 1263|Lunettes
 1264|Chaussures femme
 1265|Chaussures homme
+1266|Chaussettes

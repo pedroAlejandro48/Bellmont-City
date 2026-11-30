@@ -9,6 +9,7 @@ import { useThree, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+import { warmMirrors } from "./mirrorWarm";
 import { POLES, handWorld, reachArm } from "./arms";
 import { BODY_PARTS, CharacterBody, useBodyRig, type BodyRig } from "./CharacterBody";
 import { bodyColor } from "@/platform/account";
@@ -61,8 +62,8 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   const clerk = useBodyRig(), payItem = useRef<THREE.Group>(null), payBag = useRef<THREE.Group>(null);
   const [near, setNear] = useState(false), [fitRoom, setFitRoom] = useState<number | null>(null);
   // Fitting rooms close enough to see into: their mirrors are live (any curtain), the rest just glass.
-  const [mirrors, setMirrors] = useState("");
-  const camera = useThree((t) => t.camera);
+  const [mirrors, setMirrors] = useState(""), nearSince = useRef(-1);
+  const camera = useThree((t) => t.camera), gl = useThree((t) => t.gl), scene = useThree((t) => t.scene);
   const curtainK = useRef<number[]>([]), hideCurtain = useRef<number | null>(null), layFrom = useRef<[number, number, number]>([0, 0, 0]);
   const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }), []);
   const models = useMemo(() => ({ cart: cartModel(), line: Array.from({ length: 4 }, () => cartModel()), carried: [new THREE.Group(), new THREE.Group()], peers: Array.from({ length: 4 }, () => cartModel()), held: [bagModel(), bagModel()], counter: [0, 1].map(() => bagModel()), payBag: bagModel() }), []);
@@ -101,7 +102,8 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       // (Baking keeps a material's colour, not its pattern picture: a patterned part takes the piece's own colour.)
       o.traverse((m) => { const mesh = m as THREE.Mesh, mat = mesh.material as THREE.MeshStandardMaterial | undefined; if (mesh.isMesh && mat?.map) mesh.material = new THREE.MeshStandardMaterial({ color: pc.color }); });
       o.position.set(s.x, s.y, s.z); o.rotation.y = s.yaw;
-      if (s.kind === "shelf") o.scale.setScalar(1);
+      // (Socks lie folded on their stack.)
+      if (s.kind === "socks") { o.rotation.set(Math.PI / 2, s.yaw, 0); o.position.y = s.y + 0.03; o.position.z = s.z + 0.1; }
       loose.add(o);
     }
     const merged = mergeColored(loose);
@@ -121,6 +123,11 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     const f = layout.frame, now = state.simulationTime, thr = state.thr, p = state.pos, dt = Math.min(0.1, raw);
     const dNear = Math.hypot(p.x - f.ox, p.z - f.oz) < INTERIOR_REACH * quality().detail + 15;
     if (dNear !== near) setNear(dNear);
+    // (Near the store, the fitting-room mirrors' shaders are built ahead, so opening a curtain doesn't freeze.)
+    if (!dNear) nearSince.current = -1; else if (nearSince.current < 0) nearSince.current = now;
+    if (dNear && now - nearSince.current > 2.5 && T.rooms.length) { const r0 = T.rooms[0]!, [mx, mz] = toWorld(f, r0.x, r0.mirrorZ); warmMirrors(gl, scene, camera, v.c.set(mx, SIDEWALK_H + 1.15, mz), "store"); }
+    // (…and again once the view is close to a fitting room, with what's in sight then.)
+    if (dNear && T.rooms.length) { const [cx, cz] = toLocal(f, camera.position.x, camera.position.z); const r1 = T.rooms.find((r) => Math.hypot(cx - r.x, cz - (r.curtainZ + 0.4)) < 6); if (r1) { const [mx, mz] = toWorld(f, r1.x, r1.mirrorZ); warmMirrors(gl, scene, camera, v.c.set(mx, SIDEWALK_H + 1.15, mz), "room"); } }
     prompt.current.visible = false;
     const inside = state.interior?.key === layout.key && state.interior.phase === "inside";
     const W = (x: number, z: number) => toWorld(f, x, z), Y = (y: number) => SIDEWALK_H + y;
@@ -505,7 +512,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
 
   /** The nearest piece within `reach` of (x, z) and not behind (facing fx, fz). */
   /** Which wall a piece is on, if it's on one of the walls picked from a list in third person (shoes, glasses). */
-  function wallOf(s: Slot) { return s.kind === "glasses" ? "glasses" : s.kind === "shelf" ? `shoes:${pieceByN(s.n)!.section}` : null; }
+  function wallOf(s: Slot) { return s.kind === "glasses" ? "glasses" : s.kind === "socks" ? "socks" : s.kind === "shelf" ? `shoes:${pieceByN(s.n)!.section}` : null; }
   /** The wall within reach ahead (third person): its key, middle and pieces. */
   function nearestWall(x: number, z: number, fx: number, fz: number, reach: number) {
     let best: { wall: string; d: number } | null = null;

@@ -18,11 +18,11 @@ export function WallPicker({ state }: { state: GameState }) {
     return () => window.removeEventListener("keydown", key, true);
   });
   if (!pk) return null;
-  const title = pk.wall === "glasses" ? "Glasses" : pk.wall === "shoes:women" ? "Women's shoes" : "Men's shoes";
+  const title = pk.wall === "glasses" ? "Glasses" : pk.wall === "socks" ? "Socks" : pk.wall === "shoes:women" ? "Women's shoes" : "Men's shoes";
   const take = (n: number) => { state.thrPickN = n; close(); };
   return <div className="wall-pick-back" role="dialog" aria-label={title} onClick={close}>
     <div className="wall-pick" onClick={(e) => e.stopPropagation()}>
-      <div className="wall-pick-head"><h2>{title}</h2><button type="button" className="phone-close" onClick={close} aria-label="Close">✕</button></div>
+      <div className="wall-pick-head"><h2>{title}</h2><button type="button" className="wall-pick-close" onClick={close} aria-label="Close">✕</button></div>
       <div className="wall-pick-grid">
         {pk.ns.map((n) => { const p = pieceByN(n); if (!p) return null; return <button key={n} type="button" className="wall-pick-card" onClick={() => take(n)}>
           <span className="wall-pick-pic" dangerouslySetInnerHTML={{ __html: clothSvg(p, 96) }} />

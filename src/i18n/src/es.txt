@@ -1264,3 +1264,4 @@
 1263|Gafas
 1264|Zapatos de mujer
 1265|Zapatos de hombre
+1266|Calcetines
