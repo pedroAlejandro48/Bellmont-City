@@ -140,6 +140,7 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     else if (n === "collar" || n === "lapel") {
       const cm = clothMat(p, [1, 1]);
       if (!opts.open) put("torso", mesh(shirtCollar(), cm));
+      else if (opts.suit) put("torso", mesh(suitCollar(), cm));
       if (n === "lapel") for (const sd of [-1, 1]) putS(lapel(r, grow, sd, clothMat(p, [1, 1], shade(p.color, -0.12)), !!opts.suit));
     }
     if (n === "zip" || opts.open === false) {/* (closed) */}
@@ -150,7 +151,8 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     const s = top.shape, sleeve = top.slot === "dress" ? (s.sleeve ?? "none") : (s.sleeve ?? "short");
     chestR = torsoLayer(top, 0, { sleeve, down: s.crop ? 0.3 : top.slot === "dress" ? 0.06 : 0.0, neck: s.neck });
     // Buttons down a shirt's placket; a print on a graphic tee's chest.
-    if (top.kind === "dressShirt" || top.kind === "polo") for (let i = 0; i < (top.kind === "polo" ? 2 : 5); i++) putS(mesh(sphere(0.008), solid(shade(top.color, -0.3)), [0, 0.52 - i * 0.09, chestR + 0.004]));
+    // (A tie covers a dress shirt's buttons.)
+    if ((top.kind === "dressShirt" && !by.tie) || top.kind === "polo") for (let i = 0; i < (top.kind === "polo" ? 2 : 5); i++) putS(mesh(sphere(0.008), solid(shade(top.color, -0.3)), [0, 0.52 - i * 0.09, chestR + 0.004]));
     if (top.shape.print) putS(printPlane(top, chestR));
   }
   if (outer) {
@@ -221,7 +223,7 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   }
   if (by.hat) for (const o of hat(by.hat)) put("head", o);
   // A tie: knotted at the collar, down the shirt's front (over the shirt, under a jacket).
-  if (by.tie) for (const o of tie(by.tie)) putS(o);
+  if (by.tie) { const t = tie(by.tie); putS(t.blade); put("torso", t.knot); }
   if (shaped.length) { const g = new THREE.Group(); g.scale.set(TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz); for (const o of shaped) g.add(o); put("torso", g); }
   return { parts, skirts };
 }
@@ -234,24 +236,29 @@ function backYoke(r: number) {
 /** A shirt collar: one piece round the neck — the band standing up round it (meeting at the front), turned down over
  * itself all the way round and lying on the shoulders at the back, its two points coming down and out at the front. */
 function shirtCollar() {
-  return G("shirtCollar", () => {
-    const S = 40, gap = 0.34, pos: number[] = [], uv: number[] = [], idx: number[] = [];
-    // Rows from the band's foot up to the fold, then down the turned part to its edge.
-    const rows = 4;
+  // (Low on the neck: the band only 4 cm tall, so most of the neck still shows above it.)
+  return collarGeo("shirtCollar", [[0.077, 0.58], [0.078, 0.622], [0.083, 0.629], [0.098, 0.597]], 0.34, 1);
+}
+/** A suit jacket's collar: the same height as a shirt's, just outside it (so it covers the shirt's at the back and
+ * sides), its ends meeting the tops of the lapels at the front. */
+function suitCollar() {
+  return collarGeo("suitCollar", [[0.087, 0.572], [0.089, 0.628], [0.096, 0.637], [0.114, 0.592]], Math.PI * 0.62, 0.25);
+}
+/** A collar round the neck from rows [radius, height] (the band's foot, its top, the fold, the turned edge), open by
+ * `gap` at the front; `points` brings the turned edge down into points at the front. */
+function collarGeo(key: string, rows: [number, number][], gap: number, points: number) {
+  return G(key, () => {
+    const S = 40, n = rows.length, pos: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let j = 0; j <= S; j++) {
       const a = gap / 2 + (j / S) * (Math.PI * 2 - gap), d = Math.min(a, Math.PI * 2 - a), sd = a < Math.PI ? 1 : -1;
-      // f: 1 at the front edge, 0 from ~50° round to the back (the points).
-      const f = Math.max(0, Math.min(1, 1 - (d - gap / 2) / 0.85)), ff = f * f;
-      const ring: [number, number, number][] = [
-        [0.077, 0.592, a],
-        [0.078, 0.668, a],
-        [0.083, 0.676, a],
-        // The turned edge: lying on the shoulders at the back, dropping into a point at the front, spread outward.
-        [0.098 + 0.012 * ff, 0.62 - 0.065 * ff, a + sd * 0.42 * ff],
-      ];
-      ring.forEach(([r, y, b], i) => { pos.push(Math.sin(b) * r, y, Math.cos(b) * r); uv.push(j / S, i / (rows - 1)); });
+      // f: 1 at the front edge, 0 from ~50° round (the points).
+      const f = Math.max(0, Math.min(1, 1 - (d - gap / 2) / 0.85)), ff = f * f * points;
+      rows.forEach(([r, y], i) => {
+        const last = i === n - 1, rr = last ? r + 0.012 * ff : r, yy = last ? y - 0.065 * ff : y, b = last ? a + sd * 0.42 * ff : a;
+        pos.push(Math.sin(b) * rr, yy, Math.cos(b) * rr); uv.push(j / S, i / (n - 1));
+      });
     }
-    for (let j = 0; j < S; j++) for (let i = 0; i < rows - 1; i++) { const a = j * rows + i, b = a + rows; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    for (let j = 0; j < S; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + n; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
   });
 }
@@ -306,9 +313,9 @@ function lapel(r: number, grow: number, sd: number, m: THREE.Material, suit: boo
 }
 /** A tie: the knot at the collar and the blade down the middle of the shirt's front to the waist, pointed at the
  * tip, lying on the shirt (its surface plus a few millimetres). */
-function tie(p: Piece): THREE.Object3D[] {
+function tie(p: Piece): { blade: THREE.Object3D; knot: THREE.Object3D } {
   const m = clothMat(p, [1, 4]), r = R.torso + 0.016, N = 12, pos: number[] = [], uv: number[] = [], idx: number[] = [];
-  const top = 0.53, tip = 0.17;
+  const top = 0.575, tip = 0.17;
   for (let i = 0; i <= N; i++) {
     const k = i / N, y = top + (tip - top) * k, w = 0.016 + 0.024 * k, z = surfaceAt(r, 0, y) + 0.005;
     pos.push(-w, y, z, w, y, z); uv.push(0, k, 1, k);
@@ -318,8 +325,9 @@ function tie(p: Piece): THREE.Object3D[] {
   idx.push(last - 2, last - 1, last);
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   const blade = new THREE.Mesh(g, m); blade.castShadow = true;
-  const knot = mesh(G("tieKnot", () => new THREE.CylinderGeometry(0.02, 0.013, 0.04, 10)), m, [0, 0.55, surfaceAt(r, 0, 0.55) + 0.008], [0.35, 0, 0], [1, 1, 0.6]);
-  return [blade, knot];
+  // The knot at the collar's height, between its two points (in the neck's own round space, not the trunk's).
+  const knot = mesh(G("tieKnot2", () => new THREE.CylinderGeometry(0.03, 0.019, 0.055, 12)), m, [0, 0.6, 0.086], [0.3, 0, 0], [1, 1, 0.7]);
+  return { blade, knot };
 }
 
 /** A top's body: a lathe round the torso's axis from the hem (y0) up — straight down the trunk, then rounding in over
