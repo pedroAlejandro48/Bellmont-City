@@ -345,9 +345,40 @@ function hoodDown(p: Piece, r: number, grow: number): THREE.Object3D[] {
   const cloth = p.pattern === "colorblock" ? new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.85, side: THREE.DoubleSide }) : clothMat(p, [2, 2]);
   const dark = new THREE.MeshStandardMaterial({ color: shadeHex(p.color, -0.45), roughness: 0.95, side: THREE.DoubleSide }), seamM = solid(shadeHex(p.color, -0.25), 0.9);
   const out = [new THREE.Mesh(outerG, cloth), new THREE.Mesh(liningG, dark), new THREE.Mesh(foldG, cloth), new THREE.Mesh(rimG, cloth), new THREE.Mesh(seamG, seamM)];
-  for (const o of out) { o.castShadow = true; o.receiveShadow = true; }
+  for (const o of out) { o.castShadow = true; o.receiveShadow = true; o.name = "hoodDown"; }
   return out;
 }
+/**
+ * A hood pulled up over the head, as a group whose origin is its pivot at the back of the neck (shoulder-line frame:
+ * the head's middle is 0.25 above the shoulder line). Turning it about x from HOOD_DOWN_ANGLE to 0 swings it from
+ * lying on the back up and over the head. `rims` are the points either side of the face opening a hand holds.
+ */
+export const HOOD_PIVOT: [number, number, number] = [0, 0.06, -0.075];
+export const HOOD_DOWN_ANGLE = -2.55;
+export function hoodUpModel(p: Piece): { group: THREE.Group; rims: [THREE.Vector3, THREE.Vector3] } {
+  const g = new THREE.Group(), c = new THREE.Vector3(0, 0.25 - HOOD_PIVOT[1], -0.012 - HOOD_PIVOT[2]);
+  const open = 1.0, th = 0.66 * Math.PI, R = 0.168;
+  const cloth = p.pattern === "colorblock" ? new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.85, side: THREE.FrontSide }) : clothMat(p, [2, 2]);
+  const lining = new THREE.MeshStandardMaterial({ color: shadeHex(p.color, -0.45), roughness: 0.95, side: THREE.BackSide });
+  const shellG = new THREE.SphereGeometry(R, 40, 24, Math.PI / 2 + open, Math.PI * 2 - 2 * open, 0, th);
+  const outer = new THREE.Mesh(shellG, cloth), inner = new THREE.Mesh(new THREE.SphereGeometry(R - 0.006, 40, 24, Math.PI / 2 + open, Math.PI * 2 - 2 * open, 0, th), lining);
+  outer.position.copy(c); inner.position.copy(c);
+  // Down from the hood round the neck to the collar, open at the front the same.
+  const lowR = R * Math.sin(th), lowY = c.y + R * Math.cos(th), neckH = lowY - 0.0;
+  const drape = new THREE.Mesh(new THREE.CylinderGeometry(lowR, 0.105, neckH, 40, 1, true, open, Math.PI * 2 - 2 * open), cloth);
+  drape.position.set(c.x, lowY - neckH / 2, c.z);
+  const drapeIn = new THREE.Mesh(new THREE.CylinderGeometry(lowR - 0.006, 0.099, neckH, 40, 1, true, open, Math.PI * 2 - 2 * open), lining);
+  drapeIn.position.copy(drape.position);
+  // The rolled edge round the face opening.
+  const edgePts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 24; i++) { const t = i / 24, thetaE = t * th, phi = Math.PI / 2 + open; edgePts.push(new THREE.Vector3(-R * Math.cos(phi) * Math.sin(thetaE), R * Math.cos(thetaE), R * Math.sin(phi) * Math.sin(thetaE)).add(c)); }
+  const edgeR: THREE.Vector3[] = edgePts.map((v) => new THREE.Vector3(-v.x, v.y, v.z)).reverse();
+  const edge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...edgeR, ...edgePts.slice(1)]), 60, 0.007, 6), cloth);
+  for (const o of [outer, inner, drape, drapeIn, edge]) { o.castShadow = true; o.receiveShadow = true; g.add(o); }
+  const rim = (sd: number) => { const thetaE = 0.56 * Math.PI, phi = Math.PI / 2 + open; return new THREE.Vector3(sd * -R * Math.cos(phi) * Math.sin(thetaE), R * Math.cos(thetaE), R * Math.sin(phi) * Math.sin(thetaE)).add(c); };
+  return { group: g, rims: [rim(1), rim(-1)] };
+}
+
 /** The trunk layer's radius at height y (before it's squeezed). */
 function surfaceRadius(r: number, grow: number, y: number) {
   const prof = shellProfile(r, -0.2, grow);

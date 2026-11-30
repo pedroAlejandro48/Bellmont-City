@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CLOTHES, type Piece } from "../game/clothes";
+import { GLASSES, glassesByN } from "../game/glasses";
+import { glassesAction, hoodAction } from "./actions";
 import { makeFigure } from "./figure";
 
 /** What a piece is shown with: on its own, except a tie (on a white shirt) and a belt (on jeans). */
@@ -51,17 +53,39 @@ export function picture(n: number | number[], w = 300, h = 400, angle = 0.35, cl
   scene.remove(fig.root); fig.dispose();
   return url;
 }
-/** A live viewer on `canvas`: drag to turn round the character, pinch or wheel to come closer. */
-export function view(canvas: HTMLCanvasElement, n: number | number[], color?: string): () => void {
+/** What the viewer's E does: pull a hoodie's hood up and down, or put glasses on and take them off. */
+export type Action = { hood: true } | { glasses: number };
+type Viewer = (() => void) & { press?: () => void; label?: () => string };
+/** A live viewer on `canvas`: drag to turn round the character, pinch or wheel to come closer; with an action, E
+ * (or the returned press) plays it. */
+export function view(canvas: HTMLCanvasElement, n: number | number[], color?: string, action?: Action): Viewer {
   const r = canvas.getBoundingClientRect(), { renderer, scene, camera } = stage(r.width, r.height, canvas);
   // (A list is a whole look: those pieces together, the whole body in view.)
   const p = Array.isArray(n) ? null : CLOTHES.find((c) => c.n === n)!, fig = makeFigure(Array.isArray(n) ? n : outfitFor(n), color);
   scene.add(fig.root);
-  const y = frame(p, camera);
+  let y = frame(p, camera);
+  const act = action && "hood" in action ? hoodAction(fig, CLOTHES.find((c) => (Array.isArray(n) ? n : [n]).includes(c.n) && c.kind === "hoodie")!)
+    : action ? glassesAction(fig, glassesByN(action.glasses)!) : null;
+  if (action && "glasses" in action) { camera.position.set(0.45, 1.68, 1.95); y = 1.5; camera.lookAt(0, y, 0); }
   const controls = new OrbitControls(camera, canvas); controls.target.set(0, y, 0); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 5; controls.enablePan = false; controls.update();
   let raf = 0;
-  const tick = () => { raf = requestAnimationFrame(tick); const b = canvas.getBoundingClientRect(); if (Math.abs(b.width - r.width) > 1 || Math.abs(b.height - r.height) > 1) { r.width = b.width; r.height = b.height; renderer.setSize(b.width, b.height, false); camera.aspect = b.width / b.height; camera.updateProjectionMatrix(); } controls.update(); renderer.render(scene, camera); };
+  const tick = () => { raf = requestAnimationFrame(tick); const b = canvas.getBoundingClientRect(); if (Math.abs(b.width - r.width) > 1 || Math.abs(b.height - r.height) > 1) { r.width = b.width; r.height = b.height; renderer.setSize(b.width, b.height, false); camera.aspect = b.width / b.height; camera.updateProjectionMatrix(); } act?.update(); controls.update(); renderer.render(scene, camera); };
   tick();
-  return () => { cancelAnimationFrame(raf); controls.dispose(); fig.dispose(); renderer.dispose(); };
+  const stop: Viewer = () => { cancelAnimationFrame(raf); controls.dispose(); act?.dispose(); fig.dispose(); renderer.dispose(); };
+  if (act) { stop.press = () => act.press(); stop.label = () => act.label(); }
+  return stop;
 }
+/** A picture of a character wearing glasses g (close on the head). */
+export function glassesPicture(gn: number, w = 300, h = 400, color?: string): string {
+  shared ??= stage(w, h);
+  const { renderer, scene, camera } = shared;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  const fig = makeFigure([1], color), act = glassesAction(fig, glassesByN(gn)!, true);
+  scene.add(fig.root); camera.position.set(0.14, 1.79, 0.78); camera.lookAt(0, 1.74, 0);
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL("image/png");
+  scene.remove(fig.root); act.dispose(); fig.dispose();
+  return url;
+}
+export const glasses = GLASSES.map((g) => ({ n: g.n, name: g.name, price: g.price }));
 export const pieces = CLOTHES.map((p) => ({ n: p.n, name: p.name, section: p.section, kind: p.kind, price: p.price }));
