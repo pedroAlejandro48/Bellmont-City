@@ -130,7 +130,7 @@ function cloth(s: Sheet, p: Piece, tileM = 0.12, color?: string): string | Canva
 
 // ---------- what an outfit paints ----------
 export type Painted = {
-  torso: HTMLCanvasElement; sleeve: HTMLCanvasElement | null; leg: HTMLCanvasElement | null;
+  torso: HTMLCanvasElement; sleeve: HTMLCanvasElement | null; leg: HTMLCanvasElement | null; sock: HTMLCanvasElement | null;
   /** The upper layer's shine (the outermost piece's), and the lower's. */
   roughTop: number; roughLegs: number;
   /** Whether anything is painted on the arms / legs / the seat (so the meshes are made). */
@@ -157,7 +157,9 @@ export function paintOutfit(w: Worn): Painted {
   // 1) Socks; trousers/shorts (legs and seat) — under the top, or over it when it's tucked in; the skirt's waistband.
   const tuck = !!top && !!bottom && tucked(top) && bottom.kind !== "skirt";
   const trousers = () => { if (bottom && bottom.kind !== "skirt") { paintTrousers(T, L, bottom); legs = true; seat = true; } };
-  if (w.socks) { paintSocks(L, w.socks); legs = true; }
+  // (Socks are drawn on their own sheet, laid right on the skin: clothes3d puts it on skin-tight shins and feet.)
+  let sock: HTMLCanvasElement | null = null;
+  if (w.socks) { const K = legSheet(); paintSocks(K, w.socks); sock = K.cv; }
   if (!tuck) trousers();
   if (bottom?.kind === "skirt") paintWaistband(T, bottom);
   // 2) The top (or the dress's bodice) and the tie over it; then a tucked-in top's trousers go over its hem.
@@ -168,7 +170,7 @@ export function paintOutfit(w: Worn): Painted {
   if (w.belt && bottom && bottom.kind !== "skirt" && (tuck || !top || !!top.shape.crop)) paintBelt(T, w.belt);
   // 4) The outer piece over it all.
   if (w.outer) { const r = paintOuter(T, A, w.outer, top ?? null); arms ||= r.arms; neck ||= r.neck; }
-  return { torso: T.cv, sleeve: arms ? A.cv : null, leg: legs ? L.cv : null, roughTop: roughOf(w.outer ?? top), roughLegs: roughOf(bottom ?? w.socks), arms, legs, seat, neck };
+  return { torso: T.cv, sleeve: arms ? A.cv : null, leg: legs ? L.cv : null, sock, roughTop: roughOf(w.outer ?? top), roughLegs: roughOf(bottom), arms, legs, seat, neck };
 }
 
 // ---------- lower body ----------
@@ -300,7 +302,7 @@ function placketButtons(T: Sheet, c: string, from: number, to: number, n: number
 function paintTop(T: Sheet, A: Sheet, p: Piece, tuck: boolean): { arms: boolean; neck: boolean } {
   const c = p.color, f = cloth(T, p, p.pattern === "stripes" ? 0.09 : 0.12), edge = ink(c), isDress = p.slot === "dress";
   let neck = false;
-  const hem = isDress ? 0.04 : tuck ? 0.04 : p.shape.crop ? 0.3 : -0.02;
+  const hem = isDress ? 0.0 : tuck ? 0.04 : p.shape.crop ? 0.3 : -0.02;
   // The body of it, all round, from the hem to the top of the shoulders.
   T.band(hem, 0.645, f);
   if (p.pattern === "colorblock") T.band(hem, 0.2, p.color2 ?? shade(c, -0.3));
@@ -356,7 +358,7 @@ function paintTop(T: Sheet, A: Sheet, p: Piece, tuck: boolean): { arms: boolean;
   if (/pocket tee/i.test(p.name)) T.fill([[0.06, 0.45], [0.12, 0.45], [0.12, 0.37], [0.06, 0.37]], f, edge, 1.5);
   if (p.shape.print) paintPrint(T, p);
   if (/wrap/i.test(p.name)) { T.curve([[-0.075, 0.645], [-0.02, 0.5], [0.08, 0.33], [0.14, 0.1]], edge, 2.5); T.fill([[0.12, 0.1], [0.2, 0.1], [0.19, 0.06], [0.13, 0.06]], f, edge, 1.5); }
-  if (isDress) { T.line([[-BACK, 0.06], [BACK, 0.06]], edge, 1.5); T.line([[-0.1, 0.06], [-0.11, 0.3]], shade(c, -0.12), 1.2); T.line([[0.1, 0.06], [0.11, 0.3]], shade(c, -0.12), 1.2); }
+  if (isDress) { T.line([[-0.1, 0.06], [-0.11, 0.3]], shade(c, -0.12), 1.2); T.line([[0.1, 0.06], [0.11, 0.3]], shade(c, -0.12), 1.2); }
   // Sleeveless: the armholes (the shoulders bare round each side).
   const sl = sleeveEnd(p);
   if (sl === 0 && nk !== "halter") for (const s of [-1, 1]) {
@@ -574,7 +576,7 @@ function paintOuter(Under: Sheet, A: Sheet, p: Piece, under: Piece | null): { ar
 
 /** A skirt, a dress's skirt or a coat's tail on its own canvas: `len` m down from the waist, round `circ` m. */
 export function paintSkirt(p: Piece, len: number, circ: number, coat: boolean): HTMLCanvasElement {
-  const S = skirtSheet(len, circ), c = p.color, f = cloth(S, p, coat ? 0.12 : 0.13), edge = ink(coat ? c : c, coat ? 0.45 : 0.35);
+  const S = skirtSheet(len, circ), c = p.color, f = cloth(S, p, 0.12), edge = ink(c, coat ? 0.45 : 0.35);
   S.g.fillStyle = f; S.g.fillRect(0, 0, S.W, S.H);
   // Soft folds hanging down, darker toward the hem.
   for (let a = -circ / 2; a < circ / 2; a += circ / 14) S.curve([[a, len * 0.25], [a + 0.005, len * 0.6], [a, len]], shade(c, -0.12), 1.4);
@@ -583,7 +585,7 @@ export function paintSkirt(p: Piece, len: number, circ: number, coat: boolean): 
   if (/tiered/i.test(p.name)) for (const k of [0.33, 0.66]) { S.line([[-circ, len * k], [circ, len * k]], edge, 2); S.band(len * k, len * k + 0.02, shade(c, -0.08)); }
   if (p.shape.fit === "pencil" && !coat) S.round(() => S.line([[circ / 2, len * 0.7], [circ / 2, len]], edge, 2));
   if (p.pattern === "denim") { S.line([[0, 0], [0, len]], "#d39a3c", 1.5, [4, 3]); S.line([[-1, len - 0.02], [1, len - 0.02]], "#d39a3c", 1.5, [4, 3]); }
-  if (coat) S.sideShade(0, len, 0.14);
+  S.sideShade(0, len, coat ? 0.14 : 0.12);
   if (coat) {
     // The coat's front carries on from the trunk's (the same place round the body): its two edges with the gap between
     // them (or done up down the middle), the vent behind.

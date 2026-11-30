@@ -230,9 +230,11 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   // ---- skirts, a dress's skirt, a long coat's tail ----
   if (bottom?.kind === "skirt") {
     const s = bottom.shape, len = s.length === "maxi" ? 0.76 : s.length === "midi" ? 0.58 : 0.26;
-    skirts.push(makeSkirt(bottom, R.torso + 0.02, len, 0.06, s.fit ?? "a-line", put, false, owned));
+    // (Like a coat's tail: it starts as the trunk's own layer, same size and shape, right over the waistband drawn
+    // on it, so the band and the skirt are one piece; it only rounds out lower down.)
+    skirts.push(makeSkirt(bottom, R.torso + 0.016 + 0.004, len + 0.02, 0.04, s.fit ?? "a-line", put, false, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.85 }));
   }
-  if (by.dress) { const s = by.dress.shape; skirts.push(makeSkirt(by.dress, R.torso + 0.026, s.length === "maxi" ? 0.84 : 0.34, 0.06, s.fit ?? "a-line", put, false, owned)); }
+  if (by.dress) { const s = by.dress.shape; skirts.push(makeSkirt(by.dress, R.torso + 0.016 + 0.004, (s.length === "maxi" ? 0.84 : 0.34) + 0.03, 0.03, s.fit ?? "a-line", put, false, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.85 })); }
   // A long coat's tail: the trunk's own layer carried on down from its hem — same size and shape where they meet,
   // the drawing continuing — so it reads as one piece; it only rounds out lower down to make room for the legs.
   if (outer && (outer.shape.length === "thigh" || outer.shape.length === "knee")) {
@@ -243,7 +245,21 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   if (outer?.kind === "hoodie") for (const o of hoodDown(outer, R.torso + 0.016 + grow, grow)) put("torso", o);
 
   // ---- socks over the feet, shoes, hat ----
-  if (by.socks) { const m = clothMat(by.socks, [2, 2]); for (const L of ["L", "R"] as const) put(`shin${L}`, mesh(capsule(0.074, 0.1), m, [0, -SEG.shin, 0.06], [Math.PI / 2, 0, 0])); }
+  // Socks: drawn on the skin itself — the shin (and thigh, for thigh-highs) and the foot, each only a hair over the
+  // body's own shape (and the foot tipped with it in heels), so they're paint, not a layer, under any shoes.
+  if (painted.sock && by.socks) {
+    const mat = layerMat(painted.sock, 0.85); owned.push(mat, mat.map!);
+    const footMat = solid(by.socks.color, 0.85), th = heelPitch(heelOf(by.shoes).h), skin = 0.075 + 0.0015;
+    const high = by.socks.shape.height === "thigh";
+    for (const s of ["L", "R"] as const) {
+      const right = s === "R", sh = limbUV(LEG_MAP, LEG_SEG, right), tg = limbUV(LEG_MAP, 0, right);
+      const gs = mapped(new THREE.CylinderGeometry(skin, skin, SEG.shin - 0.01, 20, 4, true), sh, mtx([0, -(SEG.shin - 0.01) / 2 - 0.005, 0]));
+      owned.push(gs); put(`shin${s}`, asMesh(gs, mat));
+      if (high) { const gt = mapped(new THREE.CylinderGeometry(skin, skin, LEG_SEG, 20, 4, true), tg, mtx([0, -LEG_SEG / 2, 0])); owned.push(gt); put(`thigh${s}`, asMesh(gt, mat)); }
+      const foot = mesh(capsule(0.0715, 0.1), footMat, [0, -SEG.shin - 0.06 * Math.sin(th), 0.06 * Math.cos(th)], [Math.PI / 2 + th, 0, 0]);
+      put(`shin${s}`, foot);
+    }
+  }
   if (by.shoes) for (const L of ["L", "R"] as const) for (const o of shoe(by.shoes)) put(`shin${L}`, o);
   if (by.hat) for (const o of hat(by.hat)) put("head", o);
   if (shaped.length) { const g = new THREE.Group(); g.scale.set(TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz); for (const o of shaped) g.add(o); put("torso", g); }
@@ -325,10 +341,14 @@ function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string
   // Its place on its drawing: round it (front in the middle) and down from the waist.
   const pos0 = g.attributes["position"] as THREE.BufferAttribute, uv = g.attributes["uv"] as THREE.BufferAttribute;
   for (let i = 0; i < pos0.count; i++) { const k = i % (segs + 1); uv.setXY(i, k / segs + 0.5, 1 - (top - pos0.getY(i)) / len); }
-  if (shape) for (let i = 0; i < pos0.count; i++) { const k = (top - pos0.getY(i)) / len, e = k * k; pos0.setX(i, pos0.getX(i) * shape.sx); pos0.setZ(i, pos0.getZ(i) * (shape.sz0 + (shape.sz1 - shape.sz0) * e)); }
+  // (Shaped like the trunk where it starts, and its flare eased in, so it leaves the waist without a step.)
+  if (shape) for (let i = 0; i < pos0.count; i++) {
+    const k = (top - pos0.getY(i)) / len, e = k * k, lin = rTop + flare * k, eased = rTop + flare * e, f = eased / lin;
+    pos0.setX(i, pos0.getX(i) * shape.sx * f); pos0.setZ(i, pos0.getZ(i) * (shape.sz0 + (shape.sz1 - shape.sz0) * e) * f);
+  }
   const mat = layerMat(paintSkirt(p, len, 2 * Math.PI * rTop, coat), roughOfPiece(p)); owned.push(mat, mat.map!);
   const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true;
-  if (fit === "pleated") { const pos = g.attributes["position"] as THREE.BufferAttribute; for (let i = 0; i < pos.count; i++) { const a = Math.atan2(pos.getZ(i), pos.getX(i)), k = 1 + 0.035 * Math.sign(Math.sin(a * 12)); pos.setX(i, pos.getX(i) * k); pos.setZ(i, pos.getZ(i) * k); } }
+  if (fit === "pleated") { const pos = g.attributes["position"] as THREE.BufferAttribute; for (let i = 0; i < pos.count; i++) { const a = Math.atan2(pos.getZ(i), pos.getX(i)), k = 1 + 0.035 * Math.tanh(Math.sin(a * 12 + 0.26) * 3) * Math.min(1, Math.max(0, (top - pos.getY(i)) / 0.1)); pos.setX(i, pos.getX(i) * k); pos.setZ(i, pos.getZ(i) * k); } }
   put("hips", m);
   return { mesh: m, base: Float32Array.from((g.attributes["position"] as THREE.BufferAttribute).array as Float32Array), rings, segs, top, len };
 }
@@ -359,7 +379,7 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
     // (Right under its top edge it keeps its own shape, so it meets what it hangs from without a step; the push for
     // the legs comes in over the first 15 cm.)
     let r = r0;
-    const fade = Math.min(1, Math.max(0, (sk.top - by) / 0.15));
+    const fade = Math.min(1, Math.max(0, (sk.top - by) / 0.22));
     for (const [a, b] of segs) {
       // Where this segment crosses the ring's height (if it does), pushed out along the ring's direction.
       const lo = Math.min(a.y, b.y) - 0.04, hi = Math.max(a.y, b.y) + 0.04;
@@ -495,8 +515,13 @@ function hat(p: Piece): THREE.Object3D[] {
     case "cap": case "snapback": case "trucker":
       return [mesh(sphere(0.15, true), m, [0, 0.03, 0], [0, 0, 0], [1, 0.75, 1]), mesh(G("brim", () => new THREE.CylinderGeometry(0.1, 0.1, 0.012, 20, 1, false, -Math.PI / 2, Math.PI)), p.shape.style === "snapback" ? m2 : m, [0, 0.03, 0.12], [0.1, 0, 0], [1, 1, 1.1]), mesh(sphere(0.014), m2, [0, 0.145, 0])]
         .concat(p.shape.style === "trucker" ? [mesh(sphere(0.152, true), solid(p.color2 ?? "#2d6fb5", 0.8), [0, 0.031, -0.004], [0, Math.PI, 0], [1, 0.74, 0.5])] : []);
-    case "beanie": return [mesh(sphere(0.155, true), m, [0, 0.02, 0], [0, 0, 0], [1, 1.05, 1]), mesh(tube(0.158, 0.158, 0.06), m, [0, 0.035, 0])];
-    case "bucket": return [mesh(G("bucketTop", () => new THREE.CylinderGeometry(0.12, 0.155, 0.12, 20)), m, [0, 0.08, 0]), mesh(G("bucketBrim", () => new THREE.CylinderGeometry(0.16, 0.23, 0.05, 24, 1, true)), m, [0, 0.0, 0])];
+    case "beanie": return [mesh(sphere(0.155, true), m, [0, 0.05, 0], [0, 0, 0], [1, 1.05, 1]), mesh(tube(0.158, 0.158, 0.06), m, [0, 0.065, 0])];
+    case "bucket": {
+      // Sitting a little higher on the head and tipped back (the brim's front up a little).
+      const g = new THREE.Group(); g.position.set(0, 0.035, -0.01); g.rotation.x = -0.16;
+      g.add(mesh(G("bucketTop", () => new THREE.CylinderGeometry(0.12, 0.155, 0.12, 20)), m, [0, 0.08, 0]), mesh(G("bucketBrim", () => new THREE.CylinderGeometry(0.16, 0.23, 0.05, 24, 1, true)), m, [0, 0.0, 0]));
+      return [g];
+    }
     case "fedora": return [mesh(G("fedoraTop", () => new THREE.CylinderGeometry(0.12, 0.15, 0.15, 20)), m, [0, 0.11, 0]), mesh(tube(0.152, 0.152, 0.03), m2, [0, 0.05, 0]),
       mesh(G("brim0.25", () => new THREE.CylinderGeometry(0.25, 0.25, 0.012, 28)), m, [0, 0.035, 0])];
     case "cowboy": return [mesh(G("cowboyTop", () => new THREE.CylinderGeometry(0.115, 0.152, 0.16, 24)), m, [0, 0.115, 0], [0, 0, 0], [1, 1, 1.12]),
@@ -504,7 +529,8 @@ function hat(p: Piece): THREE.Object3D[] {
       mesh(G("cowboyDent", () => new THREE.CylinderGeometry(0.02, 0.02, 0.17, 10)), m2, [0, 0.196, 0], [Math.PI / 2, 0, 0], [1, 1, 0.9]),
       mesh(tube(0.153, 0.153, 0.03), m2, [0, 0.05, 0], [0, 0, 0], [1, 1, 1.12]),
       mesh(G("cowboyBrim", cowboyBrim), m, [0, 0.03, 0])];
-    case "sun": return [mesh(sphere(0.15, true), m, [0, 0.03, 0], [0, 0, 0], [1, 0.8, 1]), mesh(tube(0.152, 0.152, 0.03), m2, [0, 0.06, 0]), mesh(G("sunBrim", () => new THREE.CylinderGeometry(0.36, 0.36, 0.01, 32)), m, [0, 0.03, 0], [0.08, 0, 0])];
+    // (Crown, band and brim all meet at the crown's base: the brim lies flat there, so nothing shows between them.)
+    case "sun": return [mesh(sphere(0.15, true), m, [0, 0.03, 0], [0, 0, 0], [1, 0.8, 1]), mesh(tube(0.153, 0.153, 0.03), m2, [0, 0.047, 0]), mesh(G("sunBrim", () => new THREE.CylinderGeometry(0.36, 0.36, 0.01, 32)), m, [0, 0.03, 0])];
     case "beret": return [mesh(sphere(0.17), m, [0.02, 0.09, -0.01], [0, 0, 0.18], [1, 0.38, 1])];
     case "visor": return [mesh(tube(0.152, 0.152, 0.05), m, [0, 0.05, 0]), mesh(G("visorBrim", () => new THREE.CylinderGeometry(0.11, 0.11, 0.012, 20, 1, false, -Math.PI / 2, Math.PI)), m2, [0, 0.03, 0.13], [0.12, 0, 0])];
     default: return [];
