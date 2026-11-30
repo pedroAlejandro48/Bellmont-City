@@ -313,7 +313,7 @@ function paintTop(T: Sheet, A: Sheet, p: Piece, tuck: boolean): { arms: boolean;
   const nk = p.shape.neck ?? "crew";
   // (The opening is cut only down the chest's front, up to where the cloth turns in over the shoulders: above that
   // the band round the base of the neck stays, so the shoulders are never holed.)
-  if (nk === "v") { T.cut([[-0.058, 0.605], [0.058, 0.605], [0, 0.46]]); T.line([[-0.058, 0.603], [0, 0.46], [0.058, 0.603]], edge, 3); T.line([[-0.058, 0.603], [0.058, 0.603]], edge, 2); }
+  if (nk === "v") { T.cut([[-0.056, 0.66], [0.056, 0.66], [0, 0.46]]); T.line([[-0.052, 0.645], [0, 0.46], [0.052, 0.645]], edge, 3); }
   else if (nk === "scoop") { T.cut([[-0.075, 0.605], [-0.07, 0.56], [-0.045, 0.51], [0, 0.495], [0.045, 0.51], [0.07, 0.56], [0.075, 0.605]], true); T.curve([[-0.075, 0.603], [-0.07, 0.56], [-0.045, 0.513], [0, 0.498], [0.045, 0.513], [0.07, 0.56], [0.075, 0.603]], edge, 3); T.line([[-0.075, 0.603], [0.075, 0.603]], edge, 2); }
   else if (nk === "halter") {
     // Bare shoulders and back: only the front panel up to a band round the neck.

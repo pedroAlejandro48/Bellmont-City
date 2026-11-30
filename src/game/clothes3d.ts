@@ -178,7 +178,8 @@ export function buildOutfit(worn: readonly number[]): Dressed {
       // and chest instead of the shoulder line's cloth; everywhere else it covers the shoulders whole.)
       const opens = [top?.shape.neck, outer && isOpenFront(outer) ? "v" : undefined].some((n) => n === "v" || n === "scoop" || n === "halter");
       const wTop = outer && isOpenFront(outer) || top?.shape.neck === "scoop" || top?.shape.neck === "halter" ? 0.074 : 0.056;
-      const vHalf = (y: number) => (y > 0.6 ? 0 : wTop * Math.max(0, Math.min(1, (y - 0.46) / 0.13)) + 0.004);
+      const vOpen = top?.shape.neck === "v" && !(outer && isOpenFront(outer));
+      const vHalf = (y: number) => vOpen ? 0.058 * Math.max(0, Math.min(1, (y - 0.46) / 0.185)) + 0.008 : (y > 0.6 ? 0 : wTop * Math.max(0, Math.min(1, (y - 0.46) / 0.13)) + 0.004);
       const caps = mapped(new THREE.CapsuleGeometry(sr, SHOULDER.len, 12, 40, 12), torsoUV, mtx([0, 0.55, 0], [0, 0, Math.PI / 2], [1, 1, 0.9]));
       const g = opens ? dropTris(caps, (x, y, z) => z > 0.02 && Math.abs(x) < vHalf(y)) : caps; owned.push(g);
       put("torso", asMesh(g, mat));
