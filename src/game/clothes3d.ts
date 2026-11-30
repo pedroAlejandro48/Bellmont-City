@@ -399,10 +399,14 @@ export function hoodUpModel(p: Piece): { group: THREE.Group; rims: [THREE.Vector
   // (On the sphere: up one side along its edge, round over the forehead, down the other side.)
   const at = (ang: number, y: number) => { const rr = Math.sqrt(Math.max(0, R * R - y * y)); return new THREE.Vector3(Math.sin(ang) * rr, y, Math.cos(ang) * rr).add(c); };
   const yLow = R * Math.cos(th), edgePts: THREE.Vector3[] = [];
+  // (Below the head it carries on down the front edges of the piece round the neck, into the hoodie.)
+  const neckEdge = (ang: number) => prof(0).filter((_, i, a) => i > 0 && i < a.length * 0.72).map((v) => new THREE.Vector3(Math.sin(ang) * v.x + c.x, v.y, Math.cos(ang) * v.x + c.z));
+  edgePts.push(...neckEdge(-open).reverse());
   for (let i = 0; i <= 14; i++) edgePts.push(at(-open, yLow + (FTOP - yLow) * (i / 14)));
   for (let i = 1; i < 24; i++) { const ang = -open + 2 * open * (i / 24); edgePts.push(at(ang, topAt(ang))); }
   for (let i = 0; i <= 14; i++) edgePts.push(at(open, FTOP + (yLow - FTOP) * (i / 14)));
-  const edge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edgePts, false, "catmullrom", 0.1), 120, 0.007, 6), cloth);
+  edgePts.push(...neckEdge(open));
+  const edge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edgePts, false, "catmullrom", 0.1), 200, 0.007, 6), cloth);
   for (const o of [outer, inner, drape, drapeIn, edge]) { o.castShadow = true; o.receiveShadow = true; g.add(o); }
   const rim = (sd: number) => at(sd * open, -0.03);
   return { group: g, rims: [rim(1), rim(-1)] };
