@@ -361,9 +361,10 @@ export function hoodUpModel(p: Piece): { group: THREE.Group; rims: [THREE.Vector
   const cloth = p.pattern === "colorblock" ? new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.85, side: THREE.FrontSide }) : clothMat(p, [2, 2]);
   const lining = new THREE.MeshStandardMaterial({ color: shadeHex(p.color, -0.45), roughness: 0.95, side: THREE.BackSide });
   // The face opening: its sides run round the head as before (within `open` of straight ahead), and across the top
-  // it's cut off level at the forehead instead of coming to a point.
-  const FTOP = 0.085;
-  const inFace = (x: number, y: number, z: number) => Math.abs(Math.atan2(x, z)) < open && y < FTOP;
+  // it's a round arch over the forehead instead of coming to a point.
+  const FTOP = 0.05, ARCH = 0.065;
+  const topAt = (ang: number) => FTOP + ARCH * Math.sqrt(Math.max(0, 1 - (ang / open) ** 2));
+  const inFace = (x: number, y: number, z: number) => { const ang = Math.atan2(x, z); return Math.abs(ang) < open && y < topAt(ang); };
   const cap = (r: number) => {
     const g = new THREE.SphereGeometry(r, 96, 56, 0, Math.PI * 2, 0, th).toNonIndexed(), pos = g.attributes["position"] as THREE.BufferAttribute, P: number[] = [];
     for (let t = 0; t < pos.count; t += 3) {
@@ -395,11 +396,11 @@ export function hoodUpModel(p: Piece): { group: THREE.Group; rims: [THREE.Vector
   const drapeIn = new THREE.Mesh(new THREE.LatheGeometry(prof(0.006), 40, open, Math.PI * 2 - 2 * open), lining);
   drape.position.set(c.x, 0, c.z); drapeIn.position.copy(drape.position);
   // The rolled edge round the face opening.
-  // (On the sphere: up one side along its edge, level across the forehead, down the other side.)
+  // (On the sphere: up one side along its edge, round over the forehead, down the other side.)
   const at = (ang: number, y: number) => { const rr = Math.sqrt(Math.max(0, R * R - y * y)); return new THREE.Vector3(Math.sin(ang) * rr, y, Math.cos(ang) * rr).add(c); };
   const yLow = R * Math.cos(th), edgePts: THREE.Vector3[] = [];
   for (let i = 0; i <= 14; i++) edgePts.push(at(-open, yLow + (FTOP - yLow) * (i / 14)));
-  for (let i = 1; i < 12; i++) edgePts.push(at(-open + 2 * open * (i / 12), FTOP));
+  for (let i = 1; i < 24; i++) { const ang = -open + 2 * open * (i / 24); edgePts.push(at(ang, topAt(ang))); }
   for (let i = 0; i <= 14; i++) edgePts.push(at(open, FTOP + (yLow - FTOP) * (i / 14)));
   const edge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edgePts, false, "catmullrom", 0.1), 120, 0.007, 6), cloth);
   for (const o of [outer, inner, drape, drapeIn, edge]) { o.castShadow = true; o.receiveShadow = true; g.add(o); }
