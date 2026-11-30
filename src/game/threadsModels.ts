@@ -100,7 +100,10 @@ export function smallModel(p: Piece): THREE.Object3D {
   if (p.slot === "tie") {
     // A tie hanging over its bar: the narrow end up over the bar and down behind, the blade hanging in front.
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.5, 0.006), m); blade.position.set(0, -0.26, 0.006); g.add(blade);
-    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.053, 0.006, 4, 1, false, Math.PI / 4), m); tip.rotation.x = Math.PI / 2; tip.scale.set(1, 1, 0.75); tip.position.set(0, -0.51, 0.006); g.add(tip);
+    // (The blade ends in a pointed tip: a triangle under its bottom edge, as wide as the blade.)
+    const tri = new THREE.Shape(); tri.moveTo(-0.0375, 0); tri.lineTo(0.0375, 0); tri.lineTo(0, -0.05); tri.closePath();
+    const tipGeo = new THREE.ExtrudeGeometry(tri, { depth: 0.006, bevelEnabled: false }); tipGeo.translate(0, 0, -0.003);
+    const tip = new THREE.Mesh(tipGeo, m); tip.position.set(0, -0.51, 0.006); g.add(tip);
     const back = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 0.005), m); back.position.set(0, -0.16, -0.006); g.add(back);
     return g;
   }

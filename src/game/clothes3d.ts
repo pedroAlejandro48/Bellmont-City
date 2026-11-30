@@ -115,7 +115,12 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     // shoulder for an open one (open at the front of the neck), close to the body so the shoulders stay square.
     const sr = SHOULDER.r + 0.014 + grow * 0.5;
     if (!opts.open) put("torso", mesh(capsule(sr, SHOULDER.len), m, [0, 0.55, 0], [0, 0, Math.PI / 2], [1, 1, 0.9]));
-    else for (const sd of [-1, 1]) put("torso", mesh(capsule(sr, 0.06), m, [sd * (SHOULDER.len / 2 - 0.015), 0.55, -0.008], [0, 0, Math.PI / 2], [1, 1, 0.86]));
+    else {
+      for (const sd of [-1, 1]) put("torso", mesh(capsule(sr, 0.06), m, [sd * (SHOULDER.len / 2 - 0.015), 0.55, -0.008], [0, 0, Math.PI / 2], [1, 1, 0.86]));
+      // (And straight across the back between them, over the top to the front of the neck's base, so the back runs
+      // straight up to the collar instead of dipping in a V between the two shoulders.)
+      put("torso", mesh(backYoke(sr), m, [0, 0.55, -0.008], [0, 0, Math.PI / 2], [1, 1, 0.86]));
+    }
     // Sleeves: from the shoulder (a ball over the joint) down the arm; long ones over the elbow to the wrist.
     if (opts.sleeve !== "none") for (const s of ["L", "R"] as const) {
       put(`arm${s}`, mesh(sphere(R.arm + 0.022 + grow), m));
@@ -134,9 +139,9 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     else if (n === "turtle") put("torso", mesh(tube(0.08, 0.085, 0.1), m, [0, 0.64, 0]));
     else if (n === "collar" || n === "lapel") {
       const cm = clothMat(p, [1, 1]);
-      if (!opts.open) for (const s of [-1, 1]) put("torso", mesh(box(0.08, 0.012, 0.11), cm, [s * 0.06, 0.6, 0.06], [0.6, s * 0.5, s * 0.35]));
+      if (!opts.open) put("torso", mesh(shirtCollar(), cm));
       if (n === "lapel") for (const sd of [-1, 1]) putS(lapel(r, grow, sd, clothMat(p, [1, 1], shade(p.color, -0.12)), !!opts.suit));
-    } else if (!opts.open && (n === "crew" || n === "scoop" || n === "v" || !n)) put("torso", mesh(ring(0.085, 0.012), m, [0, 0.6, 0.01], [Math.PI / 2 - 0.25, 0, 0]));
+    }
     if (n === "zip" || opts.open === false) {/* (closed) */}
     return r;
   };
@@ -221,9 +226,40 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   return { parts, skirts };
 }
 
+/** The back half of the shoulder line's cylinder (axis along local y, turned across by the caller), from just in
+ * front of the top round the back to underneath: an open top's yoke between its two shoulder caps. */
+function backYoke(r: number) {
+  return G(`yoke${r}`, () => new THREE.CylinderGeometry(r, r, SHOULDER.len - 0.03, 20, 1, true, Math.PI * 0.42, Math.PI * 1.08));
+}
+/** A shirt collar: one piece round the neck — the band standing up round it (meeting at the front), turned down over
+ * itself all the way round and lying on the shoulders at the back, its two points coming down and out at the front. */
+function shirtCollar() {
+  return G("shirtCollar", () => {
+    const S = 40, gap = 0.34, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    // Rows from the band's foot up to the fold, then down the turned part to its edge.
+    const rows = 4;
+    for (let j = 0; j <= S; j++) {
+      const a = gap / 2 + (j / S) * (Math.PI * 2 - gap), d = Math.min(a, Math.PI * 2 - a), sd = a < Math.PI ? 1 : -1;
+      // f: 1 at the front edge, 0 from ~50° round to the back (the points).
+      const f = Math.max(0, Math.min(1, 1 - (d - gap / 2) / 0.85)), ff = f * f;
+      const ring: [number, number, number][] = [
+        [0.077, 0.592, a],
+        [0.078, 0.668, a],
+        [0.083, 0.676, a],
+        // The turned edge: lying on the shoulders at the back, dropping into a point at the front, spread outward.
+        [0.098 + 0.012 * ff, 0.62 - 0.065 * ff, a + sd * 0.42 * ff],
+      ];
+      ring.forEach(([r, y, b], i) => { pos.push(Math.sin(b) * r, y, Math.cos(b) * r); uv.push(j / S, i / (rows - 1)); });
+    }
+    for (let j = 0; j < S; j++) for (let i = 0; i < rows - 1; i++) { const a = j * rows + i, b = a + rows; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  });
+}
 /** The profile of a top's body (radius by height, from the hem `y0` up to the neck). */
 function shellProfile(r: number, y0: number, grow: number): [number, number][] {
-  return [[r + 0.004, y0], [r + 0.002, (y0 + 0.4) / 2], [r, 0.4], [r * 0.97, 0.45], [r * 0.88, 0.5], [r * 0.72, 0.55], [r * 0.52, 0.59], [0.082 + grow * 0.6, 0.615]];
+  // (Full width up to the shoulder line, then turning in sharply to the neck, so the back runs straight up to the
+  // collar instead of doming up in a point between the shoulders.)
+  return [[r + 0.004, y0], [r + 0.002, (y0 + 0.4) / 2], [r, 0.4], [r, 0.48], [r * 0.97, 0.53], [r * 0.88, 0.57], [r * 0.7, 0.6], [r * 0.5, 0.615], [0.08 + grow * 0.6, 0.625]];
 }
 /** How wide an open jacket's front opening is at height y (radians round the body): narrow where it buttons, widening
  * up the chest into a V that's open right to the neck. */
