@@ -6,7 +6,8 @@ import { buildOutfit, fitSkirt, heelLift, heelPitch, type SegKey } from "../game
 
 export type Figure = { root: THREE.Group; seg: Record<SegKey, THREE.Group>; dispose(): void };
 
-export function makeFigure(worn: readonly number[], color = (globalThis as { __body?: string }).__body ?? "#8fa6c4"): Figure {
+export function makeFigure(worn: readonly number[], colorIn?: string): Figure {
+  const color = colorIn ?? (globalThis as { __body?: string }).__body ?? "#8fa6c4";
   const body = new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), headMat = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
   const cap = (r: number, len: number) => new THREE.CapsuleGeometry(r, Math.max(0.01, len), 6, 14);
   const bone = (g: THREE.Group, len: number, r: number) => { const m = new THREE.Mesh(cap(r, len - r * 0.5), body); m.position.y = -len / 2; m.castShadow = true; g.add(m); };

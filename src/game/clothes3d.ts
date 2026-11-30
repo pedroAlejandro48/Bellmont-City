@@ -172,7 +172,16 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     const y0 = Math.min(...lows);
     const shell = torsoShell(r, grow, y0); owned.push(shell); putS(asMesh(shell, mat));
     if (painted.neck) { const n = neckTube(grow); owned.push(n); put("torso", asMesh(n, mat)); }
-    if (top || outer) {
+    // Trousers: their seat closed underneath at the crotch (between the legs, where the shell stops).
+    if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(asMesh(g, mat)); }
+    // With nothing worn over the waist, the waistband's top edge is closed in to the body, so you never see down
+    // inside trousers or a skirt.
+    if (bottom && !top && !outer) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(R.torso - 0.006, r + 0.004, 40, 1), solid(shadeHex(bottom.color, -0.12), 0.85));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.094; ring.castShadow = true; owned.push(ring.geometry); putS(ring);
+    }
+    const bareShoulders = !outer && !!top && (top.shape.sleeve ?? (top.slot === "dress" ? "none" : "short")) === "none";
+    if ((top || outer) && !bareShoulders) {
       const sr = SHOULDER.r + 0.014 + grow * 0.5;
       // (Only the bit right behind a V-neck, a scoop or an open front is left out, so that opening shows the neck
       // and chest instead of the shoulder line's cloth; everywhere else it covers the shoulders whole.)
@@ -232,9 +241,9 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     const s = bottom.shape, len = s.length === "maxi" ? 0.76 : s.length === "midi" ? 0.58 : 0.26;
     // (Like a coat's tail: it starts as the trunk's own layer, same size and shape, right over the waistband drawn
     // on it, so the band and the skirt are one piece; it only rounds out lower down.)
-    skirts.push(makeSkirt(bottom, R.torso + 0.016 + 0.004, len + 0.02, 0.04, s.fit ?? "a-line", put, false, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.85 }));
+    skirts.push(makeSkirt(bottom, R.torso + 0.016 + 0.004, len + 0.02, 0.04, s.fit ?? "a-line", put, false, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.76 }));
   }
-  if (by.dress) { const s = by.dress.shape; skirts.push(makeSkirt(by.dress, R.torso + 0.016 + 0.004, (s.length === "maxi" ? 0.84 : 0.34) + 0.03, 0.03, s.fit ?? "a-line", put, false, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.85 })); }
+  if (by.dress) { const s = by.dress.shape; skirts.push(makeSkirt(by.dress, R.torso + 0.016 + 0.004, (s.length === "maxi" ? 0.84 : 0.34) + 0.03, 0.03, s.fit ?? "a-line", put, false, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.76 })); }
   // A long coat's tail: the trunk's own layer carried on down from its hem — same size and shape where they meet,
   // the drawing continuing — so it reads as one piece; it only rounds out lower down to make room for the legs.
   if (outer && (outer.shape.length === "thigh" || outer.shape.length === "knee")) {
@@ -253,8 +262,10 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     const high = by.socks.shape.height === "thigh";
     for (const s of ["L", "R"] as const) {
       const right = s === "R", sh = limbUV(LEG_MAP, LEG_SEG, right), tg = limbUV(LEG_MAP, 0, right);
-      const gs = mapped(new THREE.CylinderGeometry(skin, skin, SEG.shin - 0.01, 20, 4, true), sh, mtx([0, -(SEG.shin - 0.01) / 2 - 0.005, 0]));
+      const gs = mapped(new THREE.CylinderGeometry(skin, skin, SEG.shin - 0.03, 20, 4, true), sh, mtx([0, -(SEG.shin - 0.03) / 2 - 0.005, 0]));
       owned.push(gs); put(`shin${s}`, asMesh(gs, mat));
+      // (The ankle's round end, so no skin shows between the leg and the foot.)
+      put(`shin${s}`, mesh(G("ankleCup", () => new THREE.SphereGeometry(0.0767, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), footMat, [0, ANKLE_Y, 0]));
       if (high) { const gt = mapped(new THREE.CylinderGeometry(skin, skin, LEG_SEG, 20, 4, true), tg, mtx([0, -LEG_SEG / 2, 0])); owned.push(gt); put(`thigh${s}`, asMesh(gt, mat)); }
       const foot = mesh(capsule(0.0715, 0.1), footMat, [0, -SEG.shin - 0.06 * Math.sin(th), 0.06 * Math.cos(th)], [Math.PI / 2 + th, 0, 0]);
       put(`shin${s}`, foot);
@@ -335,7 +346,7 @@ function shellProfile(r: number, y0: number, grow: number): [number, number][] {
 function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string, put: (k: SegKey, o: THREE.Object3D) => void, coat: boolean, owned: { dispose(): void }[], shape?: { sx: number; sz0: number; sz1: number }): Skirt {
   const rings = 10, segs = 32;
   // (Hanging nearly straight: only a slight widening to the hem.)
-  const flare = fit === "pencil" || fit === "straight" ? 0.015 : fit === "flared" ? 0.07 : fit === "pleated" ? 0.05 : 0.035;
+  const flare = fit === "pencil" || fit === "straight" ? 0.008 : fit === "flared" ? 0.045 : fit === "pleated" ? 0.03 : 0.02;
   const g = new THREE.CylinderGeometry(rTop, rTop + flare, len, segs, rings, true);
   g.translate(0, top - len / 2, 0);
   // Its place on its drawing: round it (front in the middle) and down from the waist.
@@ -372,7 +383,8 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
     segs.push([hip, knee], [knee, ankle]);
   }
   const pos = sk.mesh.geometry.attributes["position"] as THREE.BufferAttribute, base = sk.base;
-  const LEG = 0.1;
+  // (A bare leg's thickness; a skirt only bulges out where a leg actually pushes it.)
+  const LEG = 0.082;
   for (let i = 0; i < pos.count; i++) {
     const bx = base[i * 3]!, by = base[i * 3 + 1]!, bz = base[i * 3 + 2]!;
     const r0 = Math.hypot(bx, bz) || 1e-4, dx = bx / r0, dz = bz / r0;
@@ -387,7 +399,7 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
       const k = Math.abs(b.y - a.y) < 1e-4 ? 0 : Math.max(0, Math.min(1, (by - a.y) / (b.y - a.y)));
       tmpB.lerpVectors(a, b, k);
       const along = tmpB.x * dx + tmpB.z * dz, side = Math.abs(tmpB.x * -dz + tmpB.z * dx);
-      if (side < LEG + 0.04) r = Math.max(r, r0 + (along + Math.sqrt(Math.max(0, (LEG + 0.04) ** 2 - side * side)) + 0.01 - r0) * fade);
+      if (side < LEG + 0.02) r = Math.max(r, r0 + (along + Math.sqrt(Math.max(0, (LEG + 0.02) ** 2 - side * side)) + 0.008 - r0) * fade);
     }
     pos.setXYZ(i, dx * r, by, dz * r);
   }
@@ -413,7 +425,25 @@ export function heelOf(p: Piece | undefined): { h: number; square: boolean } {
   if (/Chelsea/.test(p.name)) return { h: 0.035, square: true };
   return { h: 0.055, square: false };
 }
-export const heelPitch = (h: number) => Math.asin(Math.min(0.9, h / 0.2));
+/** Where the shin's round end sits (its bottom cap's centre, shin frame): shoes and socks close round it. */
+const ANKLE_Y = -0.441;
+/** The lowest point of a shoe's sole (ankle frame) with the foot tipped toe-down by th. */
+function soleLow(th: number) {
+  const c = Math.cos(th), s = Math.sin(th);
+  let low = Infinity;
+  for (let z = -0.069; z <= 0.189; z += 0.004) {
+    const cap = z < 0.005 ? (0.005 - z) / 0.074 : z > 0.115 ? (z - 0.115) / 0.074 : 0, y = -0.066 * Math.sqrt(Math.max(0, 1 - cap * cap));
+    low = Math.min(low, y * c - z * s);
+  }
+  return low;
+}
+/** How far the foot tips in a heel h high: just enough that the toe of the sole meets the same floor as the heel. */
+export const heelPitch = (h: number) => {
+  if (h <= 0) return 0;
+  let a = 0, b = 1.3;
+  for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (soleLow(m) > -0.066 - h) a = m; else b = m; }
+  return (a + b) / 2;
+};
 /** The worn shoes' heel (what Player lifts the body by). */
 export const heelLift = (worn: readonly number[]) => heelOf(wornBySlot(worn).shoes).h;
 
@@ -427,10 +457,18 @@ function shoe(p: Piece): THREE.Object3D[] {
   pitched.position.set(0, y, 0); pitched.rotation.x = th;
   const upright: THREE.Object3D[] = [];
   // (A boot's shaft stays with the shin: only what's at the foot tips.)
-  for (const o of parts) { if (o.position.y > y + 0.03) { upright.push(o); continue; } o.position.y -= y; pitched.add(o); }
-  const heelTop = -0.0825 * Math.cos(th) + 0.05 * Math.sin(th), floor = -0.0825 - h, hh = heelTop - floor;
-  const hw = square ? 0.075 : 0.026, hd = square ? 0.07 : 0.03;
-  const heel = mesh(box(hw, hh, hd), solid(square ? "#2a2420" : shade(p.color, -0.2), 0.45), [0, y + floor + hh / 2, square ? -0.03 : -0.045]);
+  for (const o of parts) { if (o.position.y > y + 0.03 || o.userData["upright"]) { upright.push(o); continue; } o.position.y -= y; pitched.add(o); }
+  // The heel: from the floor (where the toe stands too) up into the back of the sole, shaped as a heel is — a wide
+  // rounded block on men's shoes and boots, tapering to a slim heel (or a block) on women's — and the same colour as
+  // the sole or the shoe, so it reads as part of it.
+  const c = Math.cos(th), sn = Math.sin(th), floor = -0.066 - h;
+  const at = (zl: number, yl: number) => [yl * c - zl * sn, yl * sn + zl * c] as const;
+  const [topY, topZ] = at(0.03, -0.06), hh = topY - floor + 0.012;
+  const block = square || /block|boot|cowgirl|Chelsea/i.test(p.name) || p.kind === "boots";
+  const rTop = square ? 0.052 : block ? 0.034 : 0.026, rBot = square ? 0.048 : block ? 0.029 : 0.009;
+  const heelColor = square || p.kind === "boots" ? shade(p.color, -0.35) : shade(p.color, -0.08);
+  const heelG = G(`heel${rTop}|${rBot}|${hh.toFixed(3)}`, () => new THREE.CylinderGeometry(rTop, rBot, hh, 24, 1));
+  const heel = mesh(heelG, solid(heelColor, 0.45), [0, y + floor + hh / 2, topZ - (block ? 0.0 : 0.01)], [block ? 0 : -0.12, 0, 0], [square ? 1.3 : 1.1, 1, square ? 1.0 : 1.15]);
   return [pitched, heel, ...upright];
 }
 function shoeParts(p: Piece): THREE.Object3D[] {
@@ -438,8 +476,9 @@ function shoeParts(p: Piece): THREE.Object3D[] {
   const soleC = p.kind === "dressShoes" || p.kind === "heels" ? "#1a1a1d" : /cow(boy|girl)/.test(p.name) ? "#5a3a20" : p.kind === "boots" ? "#2a2420" : p.kind === "sandals" ? (p.name.includes("platform") ? p.color2 ?? "#c9a26a" : "#6a4a2e") : "#f1f0ec";
   const foot = (r: number, len: number, sx = 1, sy = 1) => mesh(capsule(r, len), m, [0, y, 0.06], [Math.PI / 2, 0, 0], [sx, 1, sy]);
   // The sole: the foot's own shape (a flattened capsule just under and round it), never a slab or a platform.
+  // (It sits at the very bottom of the shoe and a little narrower, so only its edge shows under it.)
   const sole = (thick: number, wide = 1.04, mat: THREE.Material = solid(soleC, 0.75)) =>
-    mesh(capsule(0.074, 0.11), mat, [0, y - 0.066 + thick * 0.5, 0.06], [Math.PI / 2, 0, 0], [wide, 1, Math.max(0.12, thick / 0.148)]);
+    mesh(capsule(0.074, 0.11), mat, [0, y - 0.072 + thick * 0.5, 0.06], [Math.PI / 2, 0, 0], [wide * 0.88, 1, Math.max(0.12, thick / 0.148)]);
   switch (p.kind) {
     case "sneakers":
       out.push(foot(0.08, 0.13, 1.05, 0.92), sole(/Chunky|platform/i.test(p.name) ? 0.04 : 0.026, 1.08));
@@ -452,7 +491,6 @@ function shoeParts(p: Piece): THREE.Object3D[] {
       out.push(mesh(tube(0.088, 0.09, shaft), m, [0, y + shaft / 2, 0]));
       if (/cow(boy|girl)/.test(p.name)) {
         // Western boots: a pointed toe, a scalloped top and stitched patterns up the shaft.
-        out.push(mesh(G("westernToe", () => new THREE.ConeGeometry(0.07, 0.12, 14)), m, [0, y - 0.01, 0.2], [Math.PI / 2, 0, 0], [1, 1, 0.55]));
         const st = solid(p.color2 ?? "#c9a26a", 0.6);
         for (const sd of [-1, 1]) out.push(mesh(ring(0.035, 0.004, Math.PI * 1.4), st, [sd * 0.09, y + 0.2, 0], [0, sd * Math.PI / 2, 0]));
         for (const sd of [-1, 1]) out.push(mesh(box(0.05, 0.05, 0.012), m, [sd * 0.05, y + shaft + 0.01, 0.05], [0, 0, 0]));
@@ -473,12 +511,21 @@ function shoeParts(p: Piece): THREE.Object3D[] {
       out.push(foot(0.08, 0.13), sole(0.02));
       break;
     case "dressShoes":
-      out.push(foot(0.077, 0.13, 1.0, 0.97), sole(0.016, 1.02));
+      out.push(foot(0.077, 0.13, 1.0, 0.97), sole(0.012, 0.92));
       break;
     case "heels": {
-      out.push(foot(0.075, 0.12, 0.97, 0.95), sole(0.01, 0.98));
+      // (No separate sole: a heeled shoe's thin sole is just its own underside.)
+      out.push(foot(0.075, 0.12, 0.97, 0.95));
       break;
     }
+  }
+  // Round the back and sides of the ankle (the shin's round end), so no skin pokes through where the leg meets the
+  // shoe. It stays with the leg, not tipped with the foot.
+  if (p.kind === "sneakers" || p.kind === "dressShoes" || p.kind === "heels") {
+    // (A low collar up from it gives the shoe a clean, level top edge.)
+    const cup = mesh(G("shoeCup", () => new THREE.SphereGeometry(0.0785, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), m, [0, ANKLE_Y, 0]);
+    const collar = mesh(G("shoeCollar", () => new THREE.CylinderGeometry(0.0785, 0.0785, 0.02, 24, 1, true)), m, [0, ANKLE_Y + 0.01, 0]);
+    cup.userData["upright"] = true; collar.userData["upright"] = true; out.push(cup, collar);
   }
   return out;
 }

@@ -39,12 +39,12 @@ function frame(p: Piece | null, camera: THREE.PerspectiveCamera, angle = 0.35, c
 
 let shared: ReturnType<typeof stage> | null = null;
 /** A picture (data URL) of a character wearing piece n, seen from `angle`. */
-export function picture(n: number | number[], w = 300, h = 400, angle = 0.35, close = false): string {
+export function picture(n: number | number[], w = 300, h = 400, angle = 0.35, close = false, color?: string): string {
   shared ??= stage(w, h);
   const { renderer, scene, camera } = shared;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   // (A list is a whole look: those pieces together, the whole body in view.)
-  const p = Array.isArray(n) ? null : CLOTHES.find((c) => c.n === n)!, fig = makeFigure(Array.isArray(n) ? n : outfitFor(n));
+  const p = Array.isArray(n) ? null : CLOTHES.find((c) => c.n === n)!, fig = makeFigure(Array.isArray(n) ? n : outfitFor(n), color);
   scene.add(fig.root); frame(p, camera, angle, close);
   renderer.render(scene, camera);
   const url = renderer.domElement.toDataURL("image/png");
@@ -52,10 +52,10 @@ export function picture(n: number | number[], w = 300, h = 400, angle = 0.35, cl
   return url;
 }
 /** A live viewer on `canvas`: drag to turn round the character, pinch or wheel to come closer. */
-export function view(canvas: HTMLCanvasElement, n: number | number[]): () => void {
+export function view(canvas: HTMLCanvasElement, n: number | number[], color?: string): () => void {
   const r = canvas.getBoundingClientRect(), { renderer, scene, camera } = stage(r.width, r.height, canvas);
   // (A list is a whole look: those pieces together, the whole body in view.)
-  const p = Array.isArray(n) ? null : CLOTHES.find((c) => c.n === n)!, fig = makeFigure(Array.isArray(n) ? n : outfitFor(n));
+  const p = Array.isArray(n) ? null : CLOTHES.find((c) => c.n === n)!, fig = makeFigure(Array.isArray(n) ? n : outfitFor(n), color);
   scene.add(fig.root);
   const y = frame(p, camera);
   const controls = new OrbitControls(camera, canvas); controls.target.set(0, y, 0); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 5; controls.enablePan = false; controls.update();
