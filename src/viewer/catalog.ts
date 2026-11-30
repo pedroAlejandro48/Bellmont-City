@@ -5,14 +5,10 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CLOTHES, type Piece } from "../game/clothes";
 import { makeFigure } from "./figure";
 
-/** What a piece is shown with: alone, except a tie (on a white shirt), a suit jacket (with its trousers, a white shirt,
- * a tie and black shoes), other jackets and coats (over a white tee), a belt (on jeans). */
+/** What a piece is shown with: on its own, except a tie (on a white shirt) and a belt (on jeans). */
 export function outfitFor(n: number): number[] {
   const p = CLOTHES.find((c) => c.n === n)!;
   if (p.kind === "tie") return [51, n];
-  if (p.kind === "suitJacket") return [51, n, 61 + (n - 67), 262, 101];
-  if (p.kind === "jacket" && /blazer/i.test(p.name)) return [51, n, 63, 264, 101];
-  if (p.slot === "outer") return [p.section === "women" ? 107 : 1, n];
   if (p.kind === "belt") return [p.section === "women" ? 147 : 21, n];
   return [n];
 }
@@ -31,11 +27,12 @@ function stage(w: number, h: number, canvas?: HTMLCanvasElement) {
 }
 /** Frames the figure: the whole body, or a closer look at what the piece covers. */
 function frame(p: Piece, camera: THREE.PerspectiveCamera, angle = 0.35, close = false) {
-  const upper = p.slot === "top" || p.slot === "outer" || p.slot === "dress" && p.shape.length !== "maxi";
+  const upper = p.slot === "top" || p.slot === "outer" && p.shape.length !== "knee" || p.slot === "dress" && p.shape.length !== "maxi";
   const focus = close ? [1.3, 1.9] : p.slot === "hat" ? [1.75, 0.9] : p.slot === "shoes" || p.slot === "socks" ? [0.4, 1.7] : p.slot === "tie" ? [1.35, 1.2]
     : p.slot === "belt" ? [0.95, 1.4] : upper ? [1.22, 2.3] : p.slot === "bottom" || p.slot === "dress" ? [0.72, 2.7] : [0.95, 3.7];
-  const [y, dist] = focus as [number, number];
-  camera.position.set(Math.sin(angle) * dist, y + 0.08, Math.cos(angle) * dist); camera.lookAt(0, y, 0);
+  const ov = (globalThis as { __frame?: [number, number, number] }).__frame;
+  const [y, dist] = (ov ?? focus) as [number, number];
+  camera.position.set(Math.sin(angle) * dist, y + (ov ? ov[2] : 0.08), Math.cos(angle) * dist); camera.lookAt(0, y, 0);
   return y;
 }
 

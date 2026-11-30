@@ -9,7 +9,7 @@
 // segment's length, so the same garment goes on either.
 import * as THREE from "three";
 import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
-import { ARM_SEG, LEG_MAP, LEG_SEG, SLEEVE_MAP, TORSO_MAP, neckStripY, paintOutfit, paintSkirt } from "./clothPaint";
+import { ARM_SEG, LEG_MAP, LEG_SEG, SLEEVE_MAP, TORSO_MAP, neckStripY, outerHemOf, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
 import { pieceByN, wornBySlot, type Pattern, type Piece } from "./clothes";
 
 /** The rig's segments: limbs (length, the body's own radius), the torso, the head, the hips. */
@@ -110,6 +110,17 @@ function mapped(g: THREE.BufferGeometry, uvAt: (x: number, y: number, z: number)
   out.computeVertexNormals();
   return out;
 }
+/** The same geometry without the triangles whose middle `drop` picks. */
+function dropTris(g: THREE.BufferGeometry, drop: (x: number, y: number, z: number) => boolean) {
+  const pos = g.attributes["position"] as THREE.BufferAttribute, uv = g.attributes["uv"] as THREE.BufferAttribute, P: number[] = [], U: number[] = [];
+  for (let t = 0; t < pos.count; t += 3) {
+    const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3, cy = (pos.getY(t) + pos.getY(t + 1) + pos.getY(t + 2)) / 3, cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
+    if (drop(cx, cy, cz)) continue;
+    for (let k = 0; k < 3; k++) { P.push(pos.getX(t + k), pos.getY(t + k), pos.getZ(t + k)); U.push(uv.getX(t + k), uv.getY(t + k)); }
+  }
+  const out = new THREE.BufferGeometry(); out.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); out.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); out.computeVertexNormals();
+  g.dispose(); return out;
+}
 const around = (x: number, z: number) => 0.5 + Math.atan2(x, z) / (Math.PI * 2);
 const clampV = (v: number) => Math.max(0.001, Math.min(0.999, v));
 const torsoV = (y: number) => clampV((y - TORSO_MAP.y0) / (TORSO_MAP.y1 - TORSO_MAP.y0));
@@ -123,8 +134,8 @@ const mtx = (pos: [number, number, number], rot: [number, number, number] = [0, 
   new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...scale));
 
 /** The trunk's layer: straight down the trunk, then turning in over the shoulders to the neck (the profile below). */
-function torsoShell(r: number, grow: number) {
-  const pts = shellProfile(r, -0.14, grow).map(([x, y]) => new THREE.Vector2(x, y));
+function torsoShell(r: number, grow: number, y0: number) {
+  const pts = shellProfile(r, y0, grow).map(([x, y]) => new THREE.Vector2(x, y));
   return mapped(new THREE.LatheGeometry(pts, 40), torsoUV);
 }
 /** The band round the neck (collars, turtlenecks, the hood's rim) on its own strip of the drawing. */
@@ -153,15 +164,19 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   if (top || outer || bottom || by.tie || by.belt) {
     const mat = layerMat(painted.torso, painted.roughTop); owned.push(mat, mat.map!);
     const r = R.torso + 0.016 + grow;
-    const shell = torsoShell(r, grow); owned.push(shell); putS(asMesh(shell, mat));
+    // (It goes only as far down as something worn reaches: trousers stop just above the crotch, where the legs
+    // take over, so they part front and back like real trousers.)
+    const lows = [top ? (top.slot === "dress" ? 0.0 : -0.04) : 1, outer ? outerHemOf(outer) - 0.015 : 1, bottom && bottom.kind !== "skirt" ? -0.035 : 1, bottom?.kind === "skirt" ? 0.0 : 1, by.belt ? 0.04 : 1, by.tie ? 0.15 : 1];
+    const y0 = Math.min(...lows);
+    const shell = torsoShell(r, grow, y0); owned.push(shell); putS(asMesh(shell, mat));
     if (painted.neck) { const n = neckTube(grow); owned.push(n); put("torso", asMesh(n, mat)); }
     if (top || outer) {
       const sr = SHOULDER.r + 0.014 + grow * 0.5;
-      const g = mapped(new THREE.CapsuleGeometry(sr, SHOULDER.len, 6, 16), torsoUV, mtx([0, 0.55, 0], [0, 0, Math.PI / 2], [1, 1, 0.9])); owned.push(g);
+      // (Its middle front is left out: the trunk's layer covers the body there, and a V-neck or an open jacket
+      // must show through it.)
+      const g = dropTris(mapped(new THREE.CapsuleGeometry(sr, SHOULDER.len, 6, 16), torsoUV, mtx([0, 0.55, 0], [0, 0, Math.PI / 2], [1, 1, 0.9])), (x, _y, z) => z > 0.01 && Math.abs(x) < 0.13); owned.push(g);
       put("torso", asMesh(g, mat));
     }
-    // Trousers close under the seat.
-    if (painted.seat) { const g = mapped(new THREE.CircleGeometry(r, 32), torsoUV, mtx([0, -0.07, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(asMesh(g, mat)); }
   }
   // ---- sleeves: a ball over the shoulder, down the upper arm, over the elbow to the wrist ----
   if (painted.sleeve) {
@@ -189,7 +204,12 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     const rt = R.thigh + 0.013 + wide * 0.6, rs = R.shin + 0.014 + wide * 0.6;
     for (const s of ["L", "R"] as const) {
       const right = s === "R", th = limbUV(LEG_MAP, 0, right), sh = limbUV(LEG_MAP, LEG_SEG, right);
-      const gt = [mapped(new THREE.CapsuleGeometry(rt, LEG_SEG - rt * 0.4, 6, 20), th, mtx([0, -LEG_SEG / 2, 0]))];
+      // The thigh: fuller at the top (up into the seat, where the trunk's layer stops), narrowing to the knee.
+      const rTop = bottom && bottom.kind !== "skirt" ? Math.max(rt + 0.008, 0.098) : rt;
+      const gt = [
+        mapped(new THREE.SphereGeometry(rTop, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), th, mtx([0, 0, 0], [0, 0, 0], [1, 0.75, 1])),
+        mapped(new THREE.CylinderGeometry(rTop, rt, LEG_SEG, 20, 6, true), th, mtx([0, -LEG_SEG / 2, 0])),
+      ];
       const gs = [
         mapped(new THREE.SphereGeometry(rs + 0.002, 20, 14), sh),
         mapped(new THREE.CylinderGeometry(rs, rs + 0.002 + flare, SEG.shin - 0.02, 20, 6, true), sh, mtx([0, -(SEG.shin - 0.02) / 2, 0])),
@@ -205,8 +225,14 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     skirts.push(makeSkirt(bottom, R.torso + 0.02, len, 0.06, s.fit ?? "a-line", put, false, owned));
   }
   if (by.dress) { const s = by.dress.shape; skirts.push(makeSkirt(by.dress, R.torso + 0.026, s.length === "maxi" ? 0.84 : 0.34, 0.06, s.fit ?? "a-line", put, false, owned)); }
-  if (outer && (outer.shape.length === "thigh" || outer.shape.length === "knee"))
-    skirts.push(makeSkirt(outer, R.torso + 0.016 + grow + 0.012, outer.shape.length === "knee" ? 0.62 : 0.32, -0.04, "straight", put, true, owned));
+  // A long coat's tail: the trunk's own layer carried on down from its hem — same size and shape where they meet,
+  // the drawing continuing — so it reads as one piece; it only rounds out lower down to make room for the legs.
+  if (outer && (outer.shape.length === "thigh" || outer.shape.length === "knee")) {
+    const r = R.torso + 0.016 + grow, hem = outerHemOf(outer) - 0.015;
+    skirts.push(makeSkirt(outer, r + 0.004, outer.shape.length === "knee" ? 0.6 : 0.3, hem + 0.012, "straight", put, true, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.75 }));
+  }
+  // A hood lying down on the back.
+  if (outer?.kind === "hoodie") for (const o of hoodDown(outer, R.torso + 0.016 + grow, grow)) put("torso", o);
 
   // ---- socks over the feet, shoes, hat ----
   if (by.socks) { const m = clothMat(by.socks, [2, 2]); for (const L of ["L", "R"] as const) put(`shin${L}`, mesh(capsule(0.074, 0.1), m, [0, -SEG.shin, 0.06], [Math.PI / 2, 0, 0])); }
@@ -215,6 +241,60 @@ export function buildOutfit(worn: readonly number[]): Dressed {
   if (shaped.length) { const g = new THREE.Group(); g.scale.set(TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz); for (const o of shaped) g.add(o); put("torso", g); }
   void top;
   return { parts, skirts, dispose: () => { for (const o of owned) o.dispose(); } };
+}
+
+/**
+ * A hood lying down on the back, the way one falls when it's pushed off the head: its rim a soft roll round the base of
+ * the neck from one side to the other; from that rim its inside (the lining) slopes out and down to the crown's fold;
+ * from the fold the hood's back lies on the upper back, close to it, narrowing to a rounded point between the
+ * shoulder blades, with the seam that joins its two halves down the middle. Built on the trunk's own squeezed surface.
+ */
+function hoodDown(p: Piece, r: number, grow: number): THREE.Object3D[] {
+  const NT = 28, NS = 16, sx = TORSO_SHAPE.sx, sz = TORSO_SHAPE.sz;
+  const backZ = (x: number, y: number) => { const R = surfaceRadius(r, grow, y), k = Math.min(0.97, Math.abs(x) / (R * sx)); return -sz * R * Math.sqrt(1 - k * k); };
+  // The crown's fold (the top edge of what lies on the back) and how the hood narrows below it.
+  const FOLD_Y = 0.585, LEN = 0.25, W = 0.112;
+  const width = (s: number) => W * Math.pow(Math.cos(Math.min(1, s) * Math.PI * 0.5), 0.7) + 0.004;
+  const lift = (t: number, s: number) => (0.006 + 0.05 * Math.pow(1 - s, 1.8)) * Math.pow(Math.max(0, 1 - t * t), 0.35) + 0.004;
+  const back = (t: number, s: number, inset = 0): [number, number, number] => {
+    const y = FOLD_Y - LEN * s, x = t * width(s);
+    return [x, y, backZ(x, y) - lift(t, s) + inset];
+  };
+  // The rim round the neck: an ellipse a little out from the neck, from the side of the neck round the back.
+  const rim = (t: number): [number, number, number] => { const a = t * Math.PI * 0.56; return [Math.sin(a) * 0.105, 0.628 - 0.012 * t * t, -Math.cos(a) * 0.088]; };
+  const surface = (f: (i: number, j: number) => [number, number, number], ni: number, nj: number, uvK = 2) => {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let j = 0; j <= nj; j++) for (let i = 0; i <= ni; i++) { pos.push(...f(i, j)); uv.push((i / ni) * uvK, (j / nj) * uvK); }
+    for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) { const a = j * (ni + 1) + i, b2 = a + ni + 1; idx.push(a, b2, a + 1, b2, b2 + 1, a + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  };
+  const tOf = (i: number) => -1 + (2 * i) / NT;
+  // The hood's back lying on the body, from the fold down to its point.
+  const outerG = surface((i, j) => back(tOf(i), j / NS), NT, NS);
+  // The lining: from the rim out and down to the fold, a hollow you look into from above and behind.
+  // (Rim → down into the hood's hollow, close to the back → up the inside of the crown to the fold.)
+  const liningG = surface((i, j) => {
+    const t = tOf(i), u = j / 12, R = rim(t), F = back(t * 0.96, 0, 0.004);
+    const deep = 1 - Math.abs(t) * 0.6, bx = t * width(0.3) * 0.9, by = FOLD_Y - 0.07 * deep, B: [number, number, number] = [bx, by, backZ(bx, by) - 0.006];
+    const q = (A: [number, number, number], C: [number, number, number], k: number): [number, number, number] => [A[0] + (C[0] - A[0]) * k, A[1] + (C[1] - A[1]) * k, A[2] + (C[2] - A[2]) * k];
+    return u < 0.5 ? q(R, B, Math.sin((u / 0.5) * Math.PI * 0.5)) : q(B, F, 1 - Math.cos(((u - 0.5) / 0.5) * Math.PI * 0.5));
+  }, NT, 12, 1);
+  // The fold itself: a soft rounded lip along the crown's top edge, and the roll of the rim round the neck.
+  const curve = (f: (t: number) => [number, number, number]) => new THREE.CatmullRomCurve3(Array.from({ length: 21 }, (_, k) => new THREE.Vector3(...f(-1 + k / 10))));
+  const foldG = new THREE.TubeGeometry(curve((t) => back(t * 0.95, 0)), 40, 0.009, 6);
+  const rimG = new THREE.TubeGeometry(curve(rim), 40, 0.008, 6);
+  const seamG = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 12 }, (_, k) => { const [x, y, z] = back(0, 0.02 + (k / 11) * 0.95); return new THREE.Vector3(x, y, z - 0.0015); })), 20, 0.0022, 4);
+  const cloth = p.pattern === "colorblock" ? new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.85, side: THREE.DoubleSide }) : clothMat(p, [2, 2]);
+  const dark = new THREE.MeshStandardMaterial({ color: shadeHex(p.color, -0.45), roughness: 0.95, side: THREE.DoubleSide }), seamM = solid(shadeHex(p.color, -0.25), 0.9);
+  const out = [new THREE.Mesh(outerG, cloth), new THREE.Mesh(liningG, dark), new THREE.Mesh(foldG, cloth), new THREE.Mesh(rimG, cloth), new THREE.Mesh(seamG, seamM)];
+  for (const o of out) { o.castShadow = true; o.receiveShadow = true; }
+  return out;
+}
+/** The trunk layer's radius at height y (before it's squeezed). */
+function surfaceRadius(r: number, grow: number, y: number) {
+  const prof = shellProfile(r, -0.2, grow);
+  for (let i = 0; i < prof.length - 1; i++) { const [ra, ya] = prof[i]!, [rb, yb] = prof[i + 1]!; if (y <= yb) return ra + (rb - ra) * ((y - ya) / (yb - ya)); }
+  return prof[prof.length - 1]![0];
 }
 
 /** The profile of a top's body (radius by height, from the hem `y0` up to the neck). */
@@ -228,7 +308,7 @@ function shellProfile(r: number, y0: number, grow: number): [number, number][] {
  * A skirt (or a dress's, a coat's): a flared tube from the waist (hips frame) down `len`, its rings reshaped every
  * frame (fitSkirt) to stay outside both legs, whatever they do.
  */
-function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string, put: (k: SegKey, o: THREE.Object3D) => void, coat: boolean, owned: { dispose(): void }[]): Skirt {
+function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string, put: (k: SegKey, o: THREE.Object3D) => void, coat: boolean, owned: { dispose(): void }[], shape?: { sx: number; sz0: number; sz1: number }): Skirt {
   const rings = 10, segs = 32;
   // (Hanging nearly straight: only a slight widening to the hem.)
   const flare = fit === "pencil" || fit === "straight" ? 0.015 : fit === "flared" ? 0.07 : fit === "pleated" ? 0.05 : 0.035;
@@ -237,6 +317,7 @@ function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string
   // Its place on its drawing: round it (front in the middle) and down from the waist.
   const pos0 = g.attributes["position"] as THREE.BufferAttribute, uv = g.attributes["uv"] as THREE.BufferAttribute;
   for (let i = 0; i < pos0.count; i++) { const k = i % (segs + 1); uv.setXY(i, k / segs + 0.5, 1 - (top - pos0.getY(i)) / len); }
+  if (shape) for (let i = 0; i < pos0.count; i++) { const k = (top - pos0.getY(i)) / len, e = k * k; pos0.setX(i, pos0.getX(i) * shape.sx); pos0.setZ(i, pos0.getZ(i) * (shape.sz0 + (shape.sz1 - shape.sz0) * e)); }
   const mat = layerMat(paintSkirt(p, len, 2 * Math.PI * rTop, coat), roughOfPiece(p)); owned.push(mat, mat.map!);
   const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true;
   if (fit === "pleated") { const pos = g.attributes["position"] as THREE.BufferAttribute; for (let i = 0; i < pos.count; i++) { const a = Math.atan2(pos.getZ(i), pos.getX(i)), k = 1 + 0.035 * Math.sign(Math.sin(a * 12)); pos.setX(i, pos.getX(i) * k); pos.setZ(i, pos.getZ(i) * k); } }
@@ -267,7 +348,10 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   for (let i = 0; i < pos.count; i++) {
     const bx = base[i * 3]!, by = base[i * 3 + 1]!, bz = base[i * 3 + 2]!;
     const r0 = Math.hypot(bx, bz) || 1e-4, dx = bx / r0, dz = bz / r0;
+    // (Right under its top edge it keeps its own shape, so it meets what it hangs from without a step; the push for
+    // the legs comes in over the first 15 cm.)
     let r = r0;
+    const fade = Math.min(1, Math.max(0, (sk.top - by) / 0.15));
     for (const [a, b] of segs) {
       // Where this segment crosses the ring's height (if it does), pushed out along the ring's direction.
       const lo = Math.min(a.y, b.y) - 0.04, hi = Math.max(a.y, b.y) + 0.04;
@@ -275,7 +359,7 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
       const k = Math.abs(b.y - a.y) < 1e-4 ? 0 : Math.max(0, Math.min(1, (by - a.y) / (b.y - a.y)));
       tmpB.lerpVectors(a, b, k);
       const along = tmpB.x * dx + tmpB.z * dz, side = Math.abs(tmpB.x * -dz + tmpB.z * dx);
-      if (side < LEG + 0.04) r = Math.max(r, along + Math.sqrt(Math.max(0, (LEG + 0.04) ** 2 - side * side)) + 0.01);
+      if (side < LEG + 0.04) r = Math.max(r, r0 + (along + Math.sqrt(Math.max(0, (LEG + 0.04) ** 2 - side * side)) + 0.01 - r0) * fade);
     }
     pos.setXYZ(i, dx * r, by, dz * r);
   }

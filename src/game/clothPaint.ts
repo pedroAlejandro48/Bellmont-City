@@ -19,6 +19,8 @@ export const SLEEVE_MAP = { W: 256, H: 512, circ: 2 * Math.PI * 0.085, d0: -0.1,
 export const LEG_MAP = { W: 512, H: 1024, circ: 2 * Math.PI * 0.1, d0: -0.1, d1: 0.95 };
 export const SKIRT_MAP = { W: 1024, H: 512 };
 /** Where the arm's and leg's segments meet (the elbow and the knee), down the limb from its top joint. */
+/** An outer piece's hem, up the trunk. */
+export const outerHemOf = (p: Piece) => outerHem(p);
 export const ARM_SEG = 0.3, LEG_SEG = 0.46;
 
 const BACK = TORSO_MAP.circ / 2;
@@ -144,7 +146,9 @@ const sleeveEnd = (p: Piece) => { const s = p.shape.sleeve ?? (p.slot === "dress
 const tucked = (p: Piece) => p.kind === "dressShirt" || p.kind === "blouse";
 /** An outer piece's hem, up the trunk. */
 const outerHem = (p: Piece) => p.kind === "suitJacket" || p.shape.neck === "lapel" ? -0.12 : p.shape.crop ? 0.3 : -0.06;
-const isOpenOuter = (p: Piece) => !!p.shape.open || p.kind === "cardigan" || p.kind === "jacket" && p.shape.neck === "lapel" || p.kind === "coat" || p.kind === "suitJacket";
+const isOpenOuter = (p: Piece) => !!p.shape.open || p.kind === "cardigan" || p.kind === "jacket" && p.shape.neck === "lapel" || p.kind === "coat" || p.kind === "suitJacket" || /field jacket/i.test(p.name);
+/** How far apart an outer piece's two front edges hang at its hem (m round the trunk from the middle; 0 = done up). */
+export const outerGap = (p: Piece) => p.kind === "coat" ? 0.05 : p.shape.neck === "lapel" ? 0.03 : isOpenOuter(p) && p.kind !== "cardigan" ? 0.045 : 0;
 
 export function paintOutfit(w: Worn): Painted {
   const T = torsoSheet(), A = sleeveSheet(), L = legSheet();
@@ -195,8 +199,8 @@ function paintTrousers(T: Sheet, L: Sheet, p: Piece) {
     } else for (const a of [-0.2, -0.09, 0.09, 0.2, BACK - 0.07, -BACK + 0.07, BACK]) T.round(() => T.fill([[a - 0.007, WT + 0.004], [a + 0.007, WT + 0.004], [a + 0.007, WB - 0.012], [a - 0.007, WB - 0.012]], f, ln, 1.5));
     if (!jog) {
       // The fly: a J of stitching left of the middle, the button (or rivet) on the band.
-      T.curve([[0.0, WB], [0.028, WB - 0.005], [0.03, -0.02], [0.01, -0.045], [0, -0.05]], stitch, jeans ? 2.5 : 1.6, jeans ? [5, 4] : undefined);
-      T.line([[0, WB], [0, -0.055]], ln, 2);
+      T.curve([[0.0, WB], [0.028, WB - 0.005], [0.03, -0.0], [0.012, -0.025], [0, -0.03]], stitch, jeans ? 2.5 : 1.6, jeans ? [5, 4] : undefined);
+      T.line([[0, WB], [0, TORSO_MAP.y0]], ln, 2);
       T.dot(0, (WB + WT) / 2, 0.009, jeans ? "#b9b2a0" : shade(c, -0.35), ln);
       // Front pockets: a curve (jeans) or a slant (chinos/dress) down each hip.
       for (const s of [-1, 1]) {
@@ -214,12 +218,10 @@ function paintTrousers(T: Sheet, L: Sheet, p: Piece) {
         if (jeans) T.curve([[BACK - 0.15, WB - 0.01], [BACK, 0.035], [BACK + 0.15, WB - 0.01]], ln, 1.5);
         T.line([[BACK, WB], [BACK, TORSO_MAP.y0]], ln, 1.5);
       });
-      // Crotch seam in front.
-      T.line([[0, -0.055], [0, TORSO_MAP.y0]], ln, 1.5);
     }
   }
   // The legs.
-  const len = p.kind === "shorts" ? (p.shape.length === "mini" ? 0.13 : 0.26) : LEG_MAP.d1 - 0.04;
+  const len = p.kind === "shorts" ? (p.shape.length === "mini" ? 0.13 : cargo ? 0.37 : 0.26) : LEG_MAP.d1 - 0.04;
   const lf = cloth(L, p, jeans ? 0.08 : 0.14);
   L.g.fillStyle = lf; L.g.fillRect(0, 0, L.W, L.Y(len));
   const lc = ink(c);
@@ -423,7 +425,9 @@ function paintOuter(T: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: 
   let neck = false;
   // Front edges and the opening (what's under shows inside it): a V to the button for lapelled ones, a narrow V for
   // cardigans, a straight gap for an open zip hoodie.
-  const bodyPath = (): Pt[] => [[-BACK - 0.02, hem], [BACK + 0.02, hem], [BACK + 0.02, 0.645], [-BACK - 0.02, 0.645]];
+  // (A long coat's trunk is painted on down past its hem, under where its tail starts, so the two meet with no gap.)
+  const tailOn = p.shape.length === "thigh" || p.shape.length === "knee", low = tailOn ? TORSO_MAP.y0 : hem;
+  const bodyPath = (): Pt[] => [[-BACK - 0.02, low], [BACK + 0.02, low], [BACK + 0.02, 0.645], [-BACK - 0.02, 0.645]];
   T.g.save();
   // Clip away the opening so the layer under it shows.
   let opening: Pt[] | null = null;
@@ -431,8 +435,8 @@ function paintOuter(T: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: 
   // (Below the button the fronts nearly meet, parting a little toward the hem.)
   if (lapel) opening = [[-0.075, 0.67], [0.075, 0.67], [0.004, btnY], [0.012, btnY - 0.12], [0.03, hem - 0.01], [-0.03, hem - 0.01], [-0.012, btnY - 0.12], [-0.004, btnY]];
   else if (knit) opening = [[-0.075, 0.67], [0.075, 0.67], [0.006, 0.28], [0.006, hem - 0.01], [-0.006, hem - 0.01], [-0.006, 0.28]];
-  else if (open) opening = [[-0.04, 0.67], [0.04, 0.67], [0.045, hem - 0.01], [-0.045, hem - 0.01]];
-  if (coat && lapel && /trench|overcoat|wool coat/i.test(p.name)) opening = [[-0.085, 0.67], [0.085, 0.67], [0.03, 0.36], [0.03, hem - 0.01], [-0.03, hem - 0.01], [-0.03, 0.36]];
+  else if (open) opening = [[-0.04, 0.67], [0.04, 0.67], [0.045, low - 0.01], [-0.045, low - 0.01]];
+  if (coat && lapel && /trench|overcoat|wool coat/i.test(p.name)) opening = [[-0.085, 0.67], [0.085, 0.67], [0.05, 0.36], [0.05, low - 0.01], [-0.05, low - 0.01], [-0.05, 0.36]];
   T.path(bodyPath());
   if (opening) { T.g.moveTo(T.X(opening[0]![0]), T.Y(opening[0]![1])); for (const [a, y] of opening.slice(1)) T.g.lineTo(T.X(a), T.Y(y)); T.g.closePath(); }
   T.g.fillStyle = f; T.g.fill("evenodd");
@@ -441,9 +445,10 @@ function paintOuter(T: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: 
   if (p.pattern === "quilted") for (let y = hem + 0.06; y < 0.64; y += 0.075) { T.line([[-BACK, y], [BACK, y]], shade(c, -0.3), 2); T.g.save(); const gr = T.g.createLinearGradient(0, T.Y(y + 0.075), 0, T.Y(y)); gr.addColorStop(0, "rgba(255,255,255,0.0)"); gr.addColorStop(0.5, "rgba(255,255,255,0.18)"); gr.addColorStop(1, "rgba(0,0,0,0.12)"); T.g.fillStyle = gr; T.g.globalCompositeOperation = "source-atop"; T.g.fillRect(0, T.Y(Math.min(0.645, y + 0.075)), T.W, 0.075 * T.ky); T.g.restore(); }
   if (p.pattern === "colorblock" && p.kind === "hoodie") { T.g.save(); T.g.globalCompositeOperation = "source-atop"; T.g.fillStyle = p.color2 ?? shade(c, -0.3); T.g.fillRect(0, T.Y(0.2), T.W, T.Y(hem) - T.Y(0.2)); T.g.restore(); }
   if (p.pattern === "colorblock" && p.kind === "jacket" && /windbreaker/i.test(p.name)) { T.g.save(); T.g.globalCompositeOperation = "source-atop"; T.g.fillStyle = p.color2 ?? "#f4f4f2"; T.g.fillRect(0, T.Y(0.42), T.W, 0.1 * T.ky); T.g.restore(); }
-  T.sideShade(hem, 0.645, 0.14);
+  T.sideShade(low, 0.645, 0.14);
   // Hem line, back seam, shoulder seams.
-  T.line([[-BACK, hem + 0.003], [BACK, hem + 0.003]], edge, 2);
+  const tail = p.shape.length === "thigh" || p.shape.length === "knee";
+  if (!tail) T.line([[-BACK, hem + 0.003], [BACK, hem + 0.003]], edge, 2);
   T.round(() => T.line([[BACK, 0.62], [BACK, hem]], shade(c, -0.2), 1.2));
   for (const s of [-1, 1]) T.line([[s * 0.13, 0.63], [s * 0.3, 0.6]], shade(c, -0.2), 1.4);
 
@@ -498,16 +503,7 @@ function paintOuter(T: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: 
     for (let i = 0; i < 5; i++) T.dot(-0.012, 0.27 - i * 0.07, 0.008, shade(c, -0.4));
     T.band(hem, hem + 0.045, shade(c, -0.08));
   } else if (p.kind === "hoodie") {
-    // The hood folded down at the back (its lining showing at the top), drawstrings, the kangaroo pocket, rib hem.
-    T.round(() => {
-      const hp: Pt[] = [[BACK - 0.2, 0.645], [BACK + 0.2, 0.645], [BACK + 0.17, 0.5], [BACK + 0.1, 0.4], [BACK, 0.37], [BACK - 0.1, 0.4], [BACK - 0.17, 0.5]];
-      T.smooth(hp, true); T.g.fillStyle = shade(c, -0.07); T.g.fill(); T.g.strokeStyle = edge; T.g.lineWidth = 2; T.g.stroke();
-      T.line([[BACK, 0.37], [BACK, 0.5]], edge, 1.5);
-    });
-    T.round(() => T.fill([[-BACK, NECK_STRIP.y0], [BACK, NECK_STRIP.y0], [BACK, neckStripY(0.65)], [-BACK, neckStripY(0.65)]], shade(c, -0.07)));
-    T.cut([[-0.07, NECK_STRIP.y1 + 0.01], [0.07, NECK_STRIP.y1 + 0.01], [0.05, NECK_STRIP.y0 - 0.002], [-0.05, NECK_STRIP.y0 - 0.002]]);
-    T.line([[-BACK, neckStripY(0.65)], [BACK, neckStripY(0.65)]], edge, 2);
-    neck = true;
+    // (The hood is a shape of its own, lying on the back: clothes3d hoodDown.) Drawstrings, the kangaroo pocket, rib hem.
     const ph = p.shape.crop ? 0.32 : 0.05;
     if (!p.shape.open) {
       T.fill([[-0.12, ph + 0.17], [0.12, ph + 0.17], [0.15, ph], [-0.15, ph]], f, edge, 2);
@@ -532,8 +528,9 @@ function paintOuter(T: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: 
       T.band(hem, hem + 0.05, rib); for (let a = -BACK; a < BACK; a += 0.01) T.line([[a, hem], [a, hem + 0.05]], shade(rib, -0.2), 1);
       neck = true;
     }
-    if (zip) zipper(T, 0, 0.645, hem, p.pattern === "leather" ? "#9aa0a8" : "#2b2d31");
-    else placketButtons(T, c, 0.6, hem + 0.03, 6, edge);
+    if (open) { for (const s of [-1, 1]) { T.line([[s * 0.04, 0.645], [s * 0.045, hem]], edge, 2.2); if (zip) zipper(T, s * 0.047, 0.62, hem, "#2b2d31"); } }
+    else if (zip) zipper(T, 0, 0.645, hem, p.pattern === "leather" ? "#9aa0a8" : "#2b2d31");
+    else if (!open) placketButtons(T, c, 0.6, hem + 0.03, 6, edge);
     if (/denim/i.test(p.name)) {
       // Denim jacket: chest pockets with pointed flaps and buttons, the yoke seams, orange stitching.
       for (const s of [-1, 1]) {
@@ -568,7 +565,7 @@ function paintOuter(T: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: 
 
 /** A skirt, a dress's skirt or a coat's tail on its own canvas: `len` m down from the waist, round `circ` m. */
 export function paintSkirt(p: Piece, len: number, circ: number, coat: boolean): HTMLCanvasElement {
-  const S = skirtSheet(len, circ), c = p.color, f = cloth(S, p, 0.13), edge = ink(c);
+  const S = skirtSheet(len, circ), c = p.color, f = cloth(S, p, coat ? 0.12 : 0.13), edge = ink(coat ? c : c, coat ? 0.45 : 0.35);
   S.g.fillStyle = f; S.g.fillRect(0, 0, S.W, S.H);
   // Soft folds hanging down, darker toward the hem.
   for (let a = -circ / 2; a < circ / 2; a += circ / 14) S.curve([[a, len * 0.25], [a + 0.005, len * 0.6], [a, len]], shade(c, -0.12), 1.4);
@@ -577,13 +574,14 @@ export function paintSkirt(p: Piece, len: number, circ: number, coat: boolean): 
   if (/tiered/i.test(p.name)) for (const k of [0.33, 0.66]) { S.line([[-circ, len * k], [circ, len * k]], edge, 2); S.band(len * k, len * k + 0.02, shade(c, -0.08)); }
   if (p.shape.fit === "pencil" && !coat) S.round(() => S.line([[circ / 2, len * 0.7], [circ / 2, len]], edge, 2));
   if (p.pattern === "denim") { S.line([[0, 0], [0, len]], "#d39a3c", 1.5, [4, 3]); S.line([[-1, len - 0.02], [1, len - 0.02]], "#d39a3c", 1.5, [4, 3]); }
+  if (coat) S.sideShade(0, len, 0.14);
   if (coat) {
-    // The coat's front: its two edges with the gap between them, buttons on the double-breasted ones, the vent behind.
-    S.g.clearRect(S.X(-0.03), 0, 0.06 * S.kx, S.H);
-    for (const s of [-1, 1]) S.line([[s * 0.03, 0], [s * 0.03, len]], edge, 2.2);
-    if (/trench|overcoat|wool coat/i.test(p.name)) for (const s of [-1, 1]) S.dot(s * 0.06, 0.05, 0.011, shade(c, -0.45));
+    // The coat's front carries on from the trunk's (the same place round the body): its two edges with the gap between
+    // them (or done up down the middle), the vent behind.
+    const gap = outerGap(p) * (circ / TORSO_MAP.circ);
+    if (gap > 0) { S.g.clearRect(S.X(-gap), 0, 2 * gap * S.kx, S.H); for (const s of [-1, 1]) S.line([[s * gap, 0], [s * gap, len]], edge, 2.2); }
+    else { S.line([[0, 0], [0, len]], edge, 2); for (let i = 0; i < 2; i++) S.dot(0.012, 0.06 + i * 0.1, 0.008, shade(c, -0.4)); }
     S.round(() => { S.g.clearRect(S.X(circ / 2) - 2, S.Y(len * 0.45), 4, S.H); S.line([[circ / 2, len * 0.45], [circ / 2, len]], shade(c, -0.45), 2); });
-    for (const s of [-1, 1]) { const a = s * 0.13; S.fill([[a - 0.06, -0.02], [a + 0.06, -0.02], [a + 0.06, -0.05], [a - 0.06, -0.05]], f, edge, 2); }
   }
   S.line([[-1, len - 0.004], [1, len - 0.004]], edge, 2);
   if (/wrap/i.test(p.name)) S.curve([[0.14, 0], [0.12, len * 0.5], [0.08, len]], edge, 2.5);
