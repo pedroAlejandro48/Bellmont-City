@@ -39,6 +39,8 @@ export const COUNTER = { x: 3.4, z: -1.3, w: 2.4, d: 0.62, top: 0.92 };
 export const PAY = { step: 0.6, item: 2.6, bag: 1.6, regrip: 0.8 };
 /** Leaving with a cart: it's pushed back into the line (nested in at NEST m/s), the bags taken out, out of the door. */
 export const EXIT = { nest: 1.1, bags: 1.0 };
+/** The tie stand: in the middle aisle between the door and the hat table, its bar at `bar` m. */
+export const TIE_STAND = { x: 0, z: -4.7, w: 1.9, bar: 1.55 };
 /** The cart line: one row of nested carts left of the door. */
 export const LINE = { x: -2.45, z0: -1.35, gap: 0.32, n: 4 };
 /** Taking a cart: hands onto the handle (GRAB), then walking backward with it (PULL s) until it's PULL_M clear of
@@ -122,6 +124,10 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
     add("hatStand", x, HAT_TABLE.z, 0, 0.3, 0.3, false);
     slots.push({ n: p.n, x, z: HAT_TABLE.z, y: HAT_STAND_HEAD, yaw: 0, kind: "stand" });
   });
+  // Ties (anyone's) on a stand in the middle aisle, facing the door: one row, a hand's width apart.
+  const ties = CLOTHES.filter((p) => p.section === "ties");
+  add("tieStand", TIE_STAND.x, TIE_STAND.z, 0, TIE_STAND.w, 0.4, true);
+  ties.forEach((p, i) => slots.push({ n: p.n, x: TIE_STAND.x - TIE_STAND.w / 2 + 0.16 + i * ((TIE_STAND.w - 0.32) / Math.max(1, ties.length - 1)), z: TIE_STAND.z + 0.05, y: TIE_STAND.bar, yaw: 0, kind: "peg" }));
   // The carts: two lanes on the left of the door, the checkout on its right.
   const line = Array.from({ length: LINE.n }, (_, k) => ({ x: LINE.x, z: LINE.z0 - k * LINE.gap }));
   add("cartLane", LINE.x, LINE.z0 - (LINE.n - 1) * LINE.gap / 2, 0, 1.0, (LINE.n - 1) * LINE.gap + CART.len + 0.3, false);

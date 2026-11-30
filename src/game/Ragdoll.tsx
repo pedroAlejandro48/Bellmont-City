@@ -1,3 +1,4 @@
+import { TORSO_SHAPE } from "./CharacterBody";
 import { useCharacterColor } from "./characterColor";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -318,7 +319,7 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
 /** The ragdoll's part meshes, each group placed at its part's world transform (hidden until shown). */
 export function RagdollMeshes({ mat, groupRef }: { mat: THREE.Material; groupRef: (index: number, group: THREE.Group | null) => void }) {
   return <>{PARTS.map((part, i) => <group key={i} ref={(el) => groupRef(i, el)} visible={false}>
-    <mesh visible={i !== 0} material={mat} castShadow receiveShadow rotation-z={'sideways' in part ? Math.PI / 2 : 0}>
+    <mesh visible={i !== 0} material={mat} castShadow receiveShadow rotation-z={'sideways' in part ? Math.PI / 2 : 0} scale={i === 1 ? [TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz] : [1, 1, 1]}>
       {i === 2 ? <sphereGeometry args={[0.14, 20, 14]} /> : <capsuleGeometry args={[i === 0 ? 0.115 : i === 1 ? 0.16 : i >= 7 ? 0.06 : 0.075, Math.max(0.01, part.len - (i === 1 ? 0.22 : i === 0 ? 0.08 : 0.03)), 6, 12]} />}
     </mesh>
   </group>)}</>;

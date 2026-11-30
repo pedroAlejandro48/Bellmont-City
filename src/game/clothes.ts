@@ -2,23 +2,23 @@
 // colours, pattern and material, its price, and the shape details the 3D model and the picture are drawn from.
 // Also the rules for what can be worn together (wear), and how many pieces fit in a shopping bag.
 
-export type Section = "men" | "women" | "hats";
+export type Section = "men" | "women" | "hats" | "ties";
 export type Kind =
   | "tshirt" | "tank" | "polo" | "sweater" | "dressShirt" | "blouse"
   | "hoodie" | "cardigan" | "jacket" | "coat" | "suitJacket"
   | "shorts" | "pants" | "dressPants" | "skirt"
   | "dress" | "socks"
   | "sneakers" | "boots" | "sandals" | "flipflops" | "crocs" | "dressShoes" | "heels"
-  | "belt" | "hat";
+  | "belt" | "hat" | "tie";
 /** Where a piece is worn. A body has one of each; a dress takes the top and the bottom together. */
-export type Slot = "top" | "outer" | "bottom" | "dress" | "socks" | "shoes" | "belt" | "hat";
+export type Slot = "top" | "outer" | "bottom" | "dress" | "socks" | "shoes" | "belt" | "hat" | "tie";
 export const SLOT_OF: Record<Kind, Slot> = {
   tshirt: "top", tank: "top", polo: "top", sweater: "top", dressShirt: "top", blouse: "top",
   hoodie: "outer", cardigan: "outer", jacket: "outer", coat: "outer", suitJacket: "outer",
   shorts: "bottom", pants: "bottom", dressPants: "bottom", skirt: "bottom",
   dress: "dress", socks: "socks",
   sneakers: "shoes", boots: "shoes", sandals: "shoes", flipflops: "shoes", crocs: "shoes", dressShoes: "shoes", heels: "shoes",
-  belt: "belt", hat: "hat",
+  belt: "belt", hat: "hat", tie: "tie",
 };
 export type Pattern =
   | "solid" | "stripes" | "pinstripe" | "check" | "plaid" | "denim" | "knit" | "cable" | "floral" | "dots"
@@ -373,6 +373,20 @@ add("hats", "hat", [
   ["Red beret", "#b81f2e", undefined, "knit", "Wool felt", 26, { style: "beret" }],
   ["Brown cowboy hat", "#7a5134", "#3a2a1c", "suede", "Felt", 45, { style: "cowboy" }],
   ["White visor", "#f4f4f2", "#2bb3a3", "solid", "Cotton", 14, { style: "visor" }],
+]);
+
+// ======================= TIES (anyone, worn with anything) =======================
+add("ties", "tie", [
+  ["Crimson silk tie", "#b3192a", undefined, "satin", "Silk", 32],
+  ["Navy silk tie", "#1d2b4f", undefined, "satin", "Silk", 32],
+  ["Black slim tie", "#151518", undefined, "satin", "Silk", 30],
+  ["Silver grey tie", "#a9adb4", undefined, "satin", "Silk", 30],
+  ["Royal blue tie", "#2456b8", undefined, "satin", "Silk", 32],
+  ["Forest green tie", "#24573a", undefined, "satin", "Silk", 32],
+  ["Burgundy tie", "#6d1a2c", undefined, "satin", "Silk", 34],
+  ["Gold tie", "#c9a23a", undefined, "satin", "Silk", 36],
+  ["Lavender tie", "#9c87c9", undefined, "satin", "Silk", 30],
+  ["Navy striped tie", "#1d2b4f", "#c9a23a", "stripes", "Silk", 38],
 ]);
 
 export const CLOTHES: readonly Piece[] = PIECES;

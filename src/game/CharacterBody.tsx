@@ -11,6 +11,11 @@ function Bone({ len, mat, r = 0.075 }: { len: number; mat: THREE.Material; r?: n
   );
 }
 
+/** The trunk's shape: its capsule (r 0.16) squeezed across (sx) and front to back (sz) — clothes over it use the same. */
+export const TORSO_SHAPE = { sx: 0.9, sz: 0.64 };
+/** The shoulder line (a capsule across at the torso's 0.55) and where the arms hang from it (x ±arm). */
+export const SHOULDER = { r: 0.07, len: 0.22, arm: 0.18 };
+
 export const BODY_PARTS = ["root", "hips", "torso", "head", "thighL", "shinL", "thighR", "shinR", "armL", "foreL", "armR", "foreR"] as const;
 export type BodyRig = Record<(typeof BODY_PARTS)[number], RefObject<THREE.Group | null>>;
 
@@ -44,16 +49,17 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
           </group>
         ))}
         <group ref={rig.torso}>
-          <mesh material={lineMat} position={[0, 0.28, 0]} castShadow receiveShadow>
+          {/* (A slim trunk: narrower across and much flatter front to back than it is round.) */}
+          <mesh material={lineMat} position={[0, 0.28, 0]} scale={[TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz]} castShadow receiveShadow>
             <capsuleGeometry args={[0.16, 0.29, 8, 16]} />
           </mesh>
           <group position={[0, 0.55, 0]}>
             <mesh material={lineMat} rotation-z={Math.PI / 2} castShadow receiveShadow>
-              <capsuleGeometry args={[0.09, 0.25, 6, 12]} />
+              <capsuleGeometry args={[SHOULDER.r, SHOULDER.len, 6, 12]} />
             </mesh>
             {([
-              [rig.armL, rig.foreL, 0.2],
-              [rig.armR, rig.foreR, -0.2],
+              [rig.armL, rig.foreL, SHOULDER.arm],
+              [rig.armR, rig.foreR, -SHOULDER.arm],
             ] as const).map(([arm, fore, x], i) => (
               <group key={i} ref={arm} position={[x, 0, 0]}>
                 <Bone len={0.3} mat={lineMat} r={0.06} />

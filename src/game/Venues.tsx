@@ -16,7 +16,7 @@ import { canvas, groundY, makeBlankWall, tex } from "./textures";
 import { LIFT_DOOR, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
 import { DRINK_SHELF, drinkSection } from "./groceryRun";
 import type { ItemKind } from "./inventory";
-import { HAT_STAND_HEAD, HAT_TABLE } from "./threads";
+import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND } from "./threads";
 
 const FH = BUILDING_ENTRANCE.floorHeight;
 
@@ -408,6 +408,15 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       {[-w / 2, 0, w / 2].map((x) => <mesh key={x} position={[x, 0.3, 0]} material={m.steel}>{box([0.03, 0.03, d])}</mesh>)}
     </group>;
     case "thrCounter": return <ThreadsCounter w={w} d={d} m={m} />;
+    case "tieStand": return <group>
+      {/* Two posts on round feet and the bar the ties hang from; a small card on top. */}
+      {[-1, 1].map((sx) => <group key={sx} position={[sx * (w / 2 - 0.05), 0, 0]}>
+        <mesh position={[0, 0.012, 0]} material={m.black}><cylinderGeometry args={[0.16, 0.16, 0.024, 20]} /></mesh>
+        <mesh position={[0, TIE_STAND.bar / 2, 0]} material={m.steel}><cylinderGeometry args={[0.016, 0.016, TIE_STAND.bar, 10]} /></mesh>
+      </group>)}
+      <mesh position={[0, TIE_STAND.bar, 0.05]} rotation-z={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.012, 0.012, w - 0.1, 10]} /></mesh>
+      <mesh position={[0, TIE_STAND.bar + 0.14, 0]} material={m.solid("#d6455d", 0.5)}>{box([0.5, 0.16, 0.02])}</mesh>
+    </group>;
     case "checkout": return <group>
       {/* The checkout counter: a belt toward the register at the end deeper in the store (the customer's left). */}
       <mesh position={[0, 0.45, 0]} material={m.solid(look.accent, 0.5)} castShadow receiveShadow>{box([w, 0.9, d])}</mesh>

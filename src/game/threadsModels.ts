@@ -97,6 +97,13 @@ export function smallModel(p: Piece): THREE.Object3D {
   if (p.slot === "shoes") return displayFootwear(p);
   if (p.slot === "hat") return displayHat(p);
   const g = new THREE.Group(), m = clothMaterial(p, [2, 2]);
+  if (p.slot === "tie") {
+    // A tie hanging over its bar: the narrow end up over the bar and down behind, the blade hanging in front.
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.5, 0.006), m); blade.position.set(0, -0.26, 0.006); g.add(blade);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.053, 0.006, 4, 1, false, Math.PI / 4), m); tip.rotation.x = Math.PI / 2; tip.scale.set(1, 1, 0.75); tip.position.set(0, -0.51, 0.006); g.add(tip);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 0.005), m); back.position.set(0, -0.16, -0.006); g.add(back);
+    return g;
+  }
   if (p.slot === "socks") {
     // A pair, folded together, with a card band.
     for (const s of [-1, 1]) { const sock = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.16, 4, 10), m); sock.position.set(s * 0.032, -0.12, 0); g.add(sock); const toe = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.06, 4, 10), m); toe.rotation.x = Math.PI / 2; toe.position.set(s * 0.032, -0.22, 0.04); g.add(toe); }
