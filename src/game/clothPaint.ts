@@ -311,8 +311,10 @@ function paintTop(T: Sheet, A: Sheet, p: Piece, tuck: boolean): { arms: boolean;
   for (const s of [-1, 1]) T.line([[s * 0.13, 0.63], [s * 0.3, 0.6]], shade(c, -0.15), 1.2);
   // Necklines.
   const nk = p.shape.neck ?? "crew";
-  if (nk === "v") { T.cut([[-0.075, 0.66], [0.075, 0.66], [0, 0.46]]); T.line([[-0.075, 0.645], [0, 0.46], [0.075, 0.645]], edge, 3); }
-  else if (nk === "scoop") { T.cut([[-0.09, 0.66], [-0.085, 0.56], [-0.05, 0.505], [0, 0.49], [0.05, 0.505], [0.085, 0.56], [0.09, 0.66]], true); T.curve([[-0.088, 0.645], [-0.085, 0.56], [-0.05, 0.508], [0, 0.493], [0.05, 0.508], [0.085, 0.56], [0.088, 0.645]], edge, 3); }
+  // (The opening is cut only down the chest's front, up to where the cloth turns in over the shoulders: above that
+  // the band round the base of the neck stays, so the shoulders are never holed.)
+  if (nk === "v") { T.cut([[-0.058, 0.605], [0.058, 0.605], [0, 0.46]]); T.line([[-0.058, 0.603], [0, 0.46], [0.058, 0.603]], edge, 3); T.line([[-0.058, 0.603], [0.058, 0.603]], edge, 2); }
+  else if (nk === "scoop") { T.cut([[-0.075, 0.605], [-0.07, 0.56], [-0.045, 0.51], [0, 0.495], [0.045, 0.51], [0.07, 0.56], [0.075, 0.605]], true); T.curve([[-0.075, 0.603], [-0.07, 0.56], [-0.045, 0.513], [0, 0.498], [0.045, 0.513], [0.07, 0.56], [0.075, 0.603]], edge, 3); T.line([[-0.075, 0.603], [0.075, 0.603]], edge, 2); }
   else if (nk === "halter") {
     // Bare shoulders and back: only the front panel up to a band round the neck.
     T.cut([[-BACK - 0.01, 0.66], [-0.07, 0.66], [-0.06, 0.55], [-0.16, 0.42], [-0.26, 0.38], [-BACK - 0.01, 0.38]]);
@@ -418,7 +420,11 @@ function zipper(T: Sheet, a: number, yTop: number, yBot: number, col = "#2b2d31"
   for (let y = yBot; y < yTop; y += 0.008) T.line([[a - 0.004, y], [a + 0.004, y]], shade(col, 0.4), 1.2);
 }
 
-function paintOuter(T: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: boolean; neck: boolean } {
+function paintOuter(Under: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: boolean; neck: boolean } {
+  // (Drawn on a sheet of its own and laid over what's under it, so its front opening can be cut clean at the end —
+  // through every band, hem and collar drawn across it — without cutting what's worn underneath.)
+  const T = torsoSheet();
+  const done = (opening: Pt[] | null) => { if (opening) T.cut(opening); Under.g.drawImage(T.cv, 0, 0); };
   const c = p.color, f = cloth(T, p, 0.12), edge = ink(c, 0.45), hem = outerHem(p), lapel = p.shape.neck === "lapel";
   const open = isOpenOuter(p), suit = p.kind === "suitJacket" || p.kind === "jacket" && /blazer/i.test(p.name);
   const coat = p.kind === "coat", knit = p.kind === "cardigan";
@@ -509,7 +515,7 @@ function paintOuter(T: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: 
       T.fill([[-0.12, ph + 0.17], [0.12, ph + 0.17], [0.15, ph], [-0.15, ph]], f, edge, 2);
       for (const s of [-1, 1]) T.line([[s * 0.12, ph + 0.17], [s * 0.15, ph + 0.05]], shade(c, -0.25), 2);
     } else { zipper(T, -0.045, 0.645, hem, "#2b2d31"); zipper(T, 0.045, 0.645, hem, "#2b2d31"); for (const s of [-1, 1]) T.line([[s * 0.07, ph + 0.13], [s * 0.1, ph]], shade(c, -0.35), 2.5); }
-    for (const s of [-1, 1]) { T.curve([[s * 0.035, 0.64], [s * 0.04, 0.55], [s * 0.035, 0.46]], "#f2f2f2", 3); T.fill([[s * 0.031, 0.465], [s * 0.039, 0.465], [s * 0.039, 0.44], [s * 0.031, 0.44]], "#cfd2d6"); }
+    { const d = p.shape.open ? 0.058 : 0.035; for (const s of [-1, 1]) { T.curve([[s * d, 0.64], [s * (d + 0.005), 0.55], [s * d, 0.46]], "#f2f2f2", 3); T.fill([[s * (d - 0.004), 0.465], [s * (d + 0.004), 0.465], [s * (d + 0.004), 0.44], [s * (d - 0.004), 0.44]], "#cfd2d6"); } }
     if (p.shape.print) paintPrint(T, p);
     if (!p.shape.crop) { T.band(hem, hem + 0.05, shade(c, -0.06)); for (let a = -BACK; a < BACK; a += 0.01) T.line([[a, hem], [a, hem + 0.05]], shade(c, -0.18), 1); }
   } else {
@@ -551,6 +557,7 @@ function paintOuter(T: Sheet, A: Sheet, p: Piece, under: Piece | null): { arms: 
       for (const s of [-1, 1]) T.line([[s * 0.1, 0.2], [s * 0.13, 0.08]], edge, 3);
     }
   }
+  done(opening);
   // The sleeves: over whatever the top's are; a shirt's cuff shows below a suit's sleeve.
   const sEnd = suit ? 0.47 : 0.505;
   if (under && sleeveEnd(under) > sEnd && suit) {/* the shirt's cuff is already on the canvas under it */}

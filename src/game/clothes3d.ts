@@ -9,7 +9,7 @@
 // segment's length, so the same garment goes on either.
 import * as THREE from "three";
 import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
-import { ARM_SEG, LEG_MAP, LEG_SEG, SLEEVE_MAP, TORSO_MAP, neckStripY, outerHemOf, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
+import { ARM_SEG, LEG_MAP, LEG_SEG, SLEEVE_MAP, TORSO_MAP, neckStripY, outerHemOf, outerGap, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
 import { pieceByN, wornBySlot, type Pattern, type Piece } from "./clothes";
 
 /** The rig's segments: limbs (length, the body's own radius), the torso, the head, the hips. */
@@ -110,6 +110,8 @@ function mapped(g: THREE.BufferGeometry, uvAt: (x: number, y: number, z: number)
   out.computeVertexNormals();
   return out;
 }
+/** An outer piece worn open at the front. */
+const isOpenFront = (p: Piece) => outerGap(p) > 0 || p.kind === "cardigan";
 /** The same geometry without the triangles whose middle `drop` picks. */
 function dropTris(g: THREE.BufferGeometry, drop: (x: number, y: number, z: number) => boolean) {
   const pos = g.attributes["position"] as THREE.BufferAttribute, uv = g.attributes["uv"] as THREE.BufferAttribute, P: number[] = [], U: number[] = [];
@@ -172,9 +174,13 @@ export function buildOutfit(worn: readonly number[]): Dressed {
     if (painted.neck) { const n = neckTube(grow); owned.push(n); put("torso", asMesh(n, mat)); }
     if (top || outer) {
       const sr = SHOULDER.r + 0.014 + grow * 0.5;
-      // (Its middle front is left out: the trunk's layer covers the body there, and a V-neck or an open jacket
-      // must show through it.)
-      const g = dropTris(mapped(new THREE.CapsuleGeometry(sr, SHOULDER.len, 6, 16), torsoUV, mtx([0, 0.55, 0], [0, 0, Math.PI / 2], [1, 1, 0.9])), (x, _y, z) => z > 0.01 && Math.abs(x) < 0.13); owned.push(g);
+      // (Only the bit right behind a V-neck, a scoop or an open front is left out, so that opening shows the neck
+      // and chest instead of the shoulder line's cloth; everywhere else it covers the shoulders whole.)
+      const opens = [top?.shape.neck, outer && isOpenFront(outer) ? "v" : undefined].some((n) => n === "v" || n === "scoop" || n === "halter");
+      const wTop = outer && isOpenFront(outer) || top?.shape.neck === "scoop" || top?.shape.neck === "halter" ? 0.074 : 0.056;
+      const vHalf = (y: number) => (y > 0.6 ? 0 : wTop * Math.max(0, Math.min(1, (y - 0.46) / 0.13)) + 0.004);
+      const caps = mapped(new THREE.CapsuleGeometry(sr, SHOULDER.len, 12, 40, 12), torsoUV, mtx([0, 0.55, 0], [0, 0, Math.PI / 2], [1, 1, 0.9]));
+      const g = opens ? dropTris(caps, (x, y, z) => z > 0.02 && Math.abs(x) < vHalf(y)) : caps; owned.push(g);
       put("torso", asMesh(g, mat));
     }
   }
