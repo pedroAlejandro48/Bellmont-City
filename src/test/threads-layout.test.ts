@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLOTHES } from "@/game/clothes";
+import { CLOTHES, pieceByN } from "@/game/clothes";
 import { PIECE_PITCH, threadsLayout } from "@/game/threads";
 
 describe("Threads layout", () => {
@@ -8,7 +8,7 @@ describe("Threads layout", () => {
     const shown = new Set(T.slots.map((s) => s.n));
     expect(shown.size).toBe(CLOTHES.length);
     for (const s of T.slots) {
-      const p = CLOTHES[s.n - 1]!;
+      const p = pieceByN(s.n)!;
       if (p.section === "men" || p.section === "ties") expect(s.x).toBeLessThan(-2);
       if (p.section === "women") expect(s.x).toBeGreaterThan(2);
     }

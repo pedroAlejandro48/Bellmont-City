@@ -389,8 +389,11 @@ add("ties", "tie", [
   ["Navy striped tie", "#1d2b4f", "#c9a23a", "stripes", "Silk", 38],
 ]);
 
-export const CLOTHES: readonly Piece[] = PIECES;
-export const pieceByN = (n: number) => CLOTHES[n - 1];
+/** Everything Threads sells. (Flip-flops and Crocs were dropped from the shop; the other pieces keep their numbers.) */
+const DROPPED = new Set<Kind>(["flipflops", "crocs"]);
+export const CLOTHES: readonly Piece[] = PIECES.filter((p) => !DROPPED.has(p.kind));
+const BY_N = new Map(CLOTHES.map((p) => [p.n, p] as const));
+export const pieceByN = (n: number): Piece | undefined => BY_N.get(n);
 
 // ---------- wearing ----------
 /**

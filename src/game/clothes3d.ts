@@ -177,9 +177,10 @@ export function buildOutfit(worn: readonly number[]): Dressed {
       // (Only the bit right behind a V-neck, a scoop or an open front is left out, so that opening shows the neck
       // and chest instead of the shoulder line's cloth; everywhere else it covers the shoulders whole.)
       const opens = [top?.shape.neck, outer && isOpenFront(outer) ? "v" : undefined].some((n) => n === "v" || n === "scoop" || n === "halter");
-      const wTop = outer && isOpenFront(outer) || top?.shape.neck === "scoop" || top?.shape.neck === "halter" ? 0.074 : 0.056;
+      const openOuter = !!outer && isOpenFront(outer);
+      const wTop = openOuter ? 0.115 : top?.shape.neck === "scoop" || top?.shape.neck === "halter" ? 0.074 : 0.056;
       const vOpen = top?.shape.neck === "v" && !(outer && isOpenFront(outer));
-      const vHalf = (y: number) => vOpen ? 0.058 * Math.max(0, Math.min(1, (y - 0.46) / 0.185)) + 0.008 : (y > 0.6 ? 0 : wTop * Math.max(0, Math.min(1, (y - 0.46) / 0.13)) + 0.004);
+      const vHalf = (y: number) => vOpen ? 0.058 * Math.max(0, Math.min(1, (y - 0.46) / 0.185)) + 0.008 : (y > 0.6 ? 0 : wTop * Math.max(0, Math.min(1, (y - (openOuter ? 0.38 : 0.46)) / 0.13)) + 0.004);
       const caps = mapped(new THREE.CapsuleGeometry(sr, SHOULDER.len, 12, 40, 12), torsoUV, mtx([0, 0.55, 0], [0, 0, Math.PI / 2], [1, 1, 0.9]));
       const g = opens ? dropTris(caps, (x, y, z) => z > 0.02 && Math.abs(x) < vHalf(y)) : caps; owned.push(g);
       put("torso", asMesh(g, mat));
@@ -414,18 +415,20 @@ function shoe(p: Piece): THREE.Object3D[] {
 }
 function shoeParts(p: Piece): THREE.Object3D[] {
   const m = clothMat(p, [1, 1]), y = -SEG.shin, out: THREE.Object3D[] = [];
-  const soleC = p.kind === "dressShoes" || p.kind === "heels" ? "#1a1a1d" : p.kind === "crocs" ? shade(p.color, -0.1) : "#f1f0ec";
+  const soleC = p.kind === "dressShoes" || p.kind === "heels" ? "#1a1a1d" : /cow(boy|girl)/.test(p.name) ? "#5a3a20" : p.kind === "boots" ? "#2a2420" : p.kind === "sandals" ? (p.name.includes("platform") ? p.color2 ?? "#c9a26a" : "#6a4a2e") : "#f1f0ec";
   const foot = (r: number, len: number, sx = 1, sy = 1) => mesh(capsule(r, len), m, [0, y, 0.06], [Math.PI / 2, 0, 0], [sx, 1, sy]);
+  // The sole: the foot's own shape (a flattened capsule just under and round it), never a slab or a platform.
+  const sole = (thick: number, wide = 1.04, mat: THREE.Material = solid(soleC, 0.75)) =>
+    mesh(capsule(0.074, 0.11), mat, [0, y - 0.066 + thick * 0.5, 0.06], [Math.PI / 2, 0, 0], [wide, 1, Math.max(0.12, thick / 0.148)]);
   switch (p.kind) {
     case "sneakers":
-      out.push(foot(0.08, 0.13, 1.05, 0.92), mesh(box(0.15, 0.03, 0.3), solid(soleC, 0.8), [0, y - 0.06, 0.065]));
+      out.push(foot(0.08, 0.13, 1.05, 0.92), sole(/Chunky|platform/i.test(p.name) ? 0.04 : 0.026, 1.08));
       out.push(mesh(box(0.05, 0.006, 0.1), solid(p.color2 ?? "#f4f4f2", 0.8), [0, y + 0.065, 0.1], [-0.35, 0, 0]));
       if (p.shape.height === "high") out.push(mesh(tube(0.085, 0.088, 0.1), m, [0, y + 0.07, 0]));
-      if (p.name.includes("platform") || p.name.includes("Chunky")) out.push(mesh(box(0.155, 0.035, 0.31), solid(soleC, 0.8), [0, y - 0.085, 0.065]));
       break;
     case "boots": {
       const shaft = p.shape.height === "high" ? 0.36 : 0.16;
-      out.push(foot(0.082, 0.13), mesh(box(0.15, 0.035, 0.3), solid(/cow(boy|girl)/.test(p.name) ? "#5a3a20" : "#2a2420", 0.7), [0, y - 0.065, 0.065]));
+      out.push(foot(0.082, 0.13), sole(0.024, 1.08));
       out.push(mesh(tube(0.088, 0.09, shaft), m, [0, y + shaft / 2, 0]));
       if (/cow(boy|girl)/.test(p.name)) {
         // Western boots: a pointed toe, a scalloped top and stitched patterns up the shaft.
@@ -437,25 +440,23 @@ function shoeParts(p: Piece): THREE.Object3D[] {
       if (p.name.includes("sheepskin")) out.push(mesh(tube(0.095, 0.095, 0.03), solid(p.color2 ?? "#efe6d2", 0.95), [0, y + shaft, 0]));
       break;
     }
-    case "sandals":
-      out.push(mesh(box(0.13, 0.025, 0.28), solid(p.name.includes("platform") ? p.color2 ?? "#c9a26a" : "#6a4a2e", 0.8), [0, y - 0.07, 0.065]));
-      for (const z of [0.0, 0.11]) out.push(mesh(ring(0.072, 0.012, Math.PI), m, [0, y - 0.03, z], [0, 0, 0], [1, 0.8, 1]));
-      out.push(mesh(ring(0.075, 0.01, Math.PI), m, [0, y - 0.02, -0.03], [0, Math.PI / 2, 0], [1, 0.9, 1]));
+    case "sandals": {
+      // A thin footbed under the foot, and straps that go right round it: two across the foot, one round the ankle.
+      out.push(sole(p.name.includes("platform") ? 0.03 : 0.016, 1.06));
+      const strap = (r: number, k: number) => G(`strap${r}|${k}`, () => new THREE.TorusGeometry(r, k, 8, 40));
+      // (Round the foot's long axis: the torus lies across it, squeezed to the foot's flat underside.)
+      for (const z of [0.03, 0.11]) out.push(mesh(strap(0.074, 0.009), m, [0, y - 0.004, z], [0, 0, 0], [1.04, 0.95, 1]));
+      out.push(mesh(strap(0.08, 0.008), m, [0, y + 0.045, 0.0], [Math.PI / 2, 0, 0], [1, 1, 1]));
       break;
-    case "flipflops":
-      out.push(mesh(box(0.12, 0.02, 0.28), m, [0, y - 0.07, 0.065]));
-      for (const s of [-1, 1]) out.push(mesh(box(0.008, 0.008, 0.11), solid(p.color2 ?? shade(p.color, -0.3)), [s * 0.035, y - 0.04, 0.08], [0.5, s * 0.5, 0]));
-      break;
-    case "crocs":
-      out.push(foot(0.092, 0.13, 1.1, 0.95), mesh(box(0.16, 0.03, 0.31), solid(soleC, 0.8), [0, y - 0.07, 0.065]));
-      for (let i = 0; i < 6; i++) out.push(mesh(sphere(0.008), solid(shade(p.color, -0.4)), [(i % 3 - 1) * 0.04, y + 0.06, 0.06 + Math.floor(i / 3) * 0.06]));
-      out.push(mesh(ring(0.08, 0.008, Math.PI), solid(shade(p.color, -0.15)), [0, y - 0.02, -0.03], [0, Math.PI / 2, 0]));
+    }
+    case "flipflops": case "crocs":
+      out.push(foot(0.08, 0.13), sole(0.02));
       break;
     case "dressShoes":
-      out.push(foot(0.076, 0.13, 0.95, 0.85), mesh(box(0.13, 0.02, 0.29), solid(soleC, 0.5), [0, y - 0.065, 0.065]));
+      out.push(foot(0.077, 0.13, 1.0, 0.97), sole(0.016, 1.02));
       break;
     case "heels": {
-      out.push(foot(0.072, 0.12, 0.9, 0.8), mesh(box(0.11, 0.015, 0.27), solid(soleC, 0.5), [0, y - 0.065, 0.065]));
+      out.push(foot(0.075, 0.12, 0.97, 0.95), sole(0.01, 0.98));
       break;
     }
   }
