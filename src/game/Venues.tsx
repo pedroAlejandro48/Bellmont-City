@@ -397,7 +397,7 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
     case "sockTable": return <group>
       <mesh position={[0, SOCK_TABLE.top - 0.03, 0]} material={m.wood} castShadow receiveShadow>{box([w, 0.06, d])}</mesh>
       <mesh position={[0, (SOCK_TABLE.top - 0.06) / 2, 0]} material={m.solid("#3a2d22", 0.8)}>{box([w - 0.16, SOCK_TABLE.top - 0.06, d - 0.16])}</mesh>
-      <mesh position={[0, SOCK_TABLE.top + 0.09, -d / 2 + 0.03]} material={m.solid("#d6455d", 0.5)}>{box([0.5, 0.16, 0.02])}</mesh>
+      <mesh position={[0, SOCK_TABLE.top + 0.09, d / 2 - 0.03]} material={m.solid("#d6455d", 0.5)}>{box([0.5, 0.16, 0.02])}</mesh>
     </group>;
     case "hatTable": return <group>
       <mesh position={[0, HAT_TABLE.top - 0.03, 0]} material={m.wood} castShadow>{box([w, 0.06, d])}</mesh>

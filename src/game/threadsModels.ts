@@ -93,6 +93,9 @@ export function hangerGeometry() {
   return hangerGeo;
 }
 
+/** How thick a pair of socks lies (stacks step by this). */
+export const SOCK_THICK = 0.02;
+
 /** A piece that isn't hung (shoes, a hat, socks, a belt) as its own model, at the origin, for a shelf or the cart. */
 export function smallModel(p: Piece): THREE.Object3D {
   if (p.slot === "shoes") return displayFootwear(p);
@@ -110,9 +113,16 @@ export function smallModel(p: Piece): THREE.Object3D {
     return g;
   }
   if (p.slot === "socks") {
-    // A pair, folded together, with a card band.
-    for (const s of [-1, 1]) { const sock = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.16, 4, 10), m); sock.position.set(s * 0.032, -0.12, 0); g.add(sock); const toe = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.06, 4, 10), m); toe.rotation.x = Math.PI / 2; toe.position.set(s * 0.032, -0.22, 0.04); g.add(toe); }
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.05, 0.07), new THREE.MeshStandardMaterial({ color: "#f4efe6" })); band.position.set(0, -0.04, 0); g.add(band);
+    // A pair lying flat, one sock on the other, folded the shop's way: the leg (folded over once if it's long) and
+    // the foot turned out to the side, the toe rounded; a paper band round the leg. Its bottom on y 0, SOCK_THICK tall.
+    const sh = new THREE.Shape(), L = 0.11, W = 0.075, F = 0.15, T = 0.07;
+    sh.moveTo(-L, -W / 2); sh.lineTo(0, -W / 2); sh.lineTo(0, -T / 2 - 0.035);
+    sh.lineTo(F - T / 2, -T / 2 - 0.035); sh.absarc(F - T / 2, -0.035, T / 2, -Math.PI / 2, Math.PI / 2, false);
+    sh.lineTo(-0.0, T / 2 - 0.035); sh.lineTo(-0.0, W / 2); sh.lineTo(-L, W / 2); sh.closePath();
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: SOCK_THICK - 0.006, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1, curveSegments: 8 });
+    geo.rotateX(-Math.PI / 2); geo.translate(-0.02, 0.003, 0);
+    const pair = new THREE.Mesh(geo, m); g.add(pair);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.035, SOCK_THICK + 0.002, W + 0.008), new THREE.MeshStandardMaterial({ color: "#f4efe6" })); band.position.set(-0.08, SOCK_THICK / 2, 0); g.add(band);
   } else {
     // A belt, coiled on its hook, the buckle in front.
     const coil = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.017, 6, 20), m); coil.scale.set(1, 1, 0.3); coil.position.y = -0.09; g.add(coil);

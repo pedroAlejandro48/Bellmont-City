@@ -49,7 +49,7 @@ export const TIE_STAND = { x: -7.4, z: -0.6, w: 1.9, bar: 1.55 };
 export const SHOE_SHELVES = [0.12, 0.72, 1.32, 1.92], SHOE_WALL_H = 2.25;
 /** How tall a shoe stands, roughly (for putting the tall ones on the bottom shelf). */
 const shoeTall = (p: Piece) => (/knee-high|cowboy|cowgirl|rain boots/i.test(p.name) ? 3 : p.kind === "boots" ? 2 : p.kind === "heels" ? 1 : 0);
-export const SOCK_TABLE = { x: 7.4, z: -0.9, w: 1.6, d: 0.7, top: 0.78 }, SOCK_PAIR_H = 0.055;
+export const SOCK_TABLE = { x: 7.4, z: -0.9, w: 1.6, d: 0.7, top: 0.78 }, SOCK_PAIR_H = 0.021;
 /** The glasses wall: against the back wall, between the two sides' fitting rooms; four shelves of five. */
 export const GLASSES_WALL = { w: 3.2, d: 0.32, shelves: [0.95, 1.2, 1.45, 1.7] };
 /** The cart line: one row of nested carts left of the door. */
@@ -148,7 +148,7 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1): ThreadsLayout {
   // ankle, crew, knee, thigh-high — side by side, each pair lying folded on the one below.
   const socks = CLOTHES.filter((p) => p.slot === "socks"), kinds = ["ankle", "crew", "knee", "thigh"] as const;
   add("sockTable", SOCK_TABLE.x, SOCK_TABLE.z, 0, SOCK_TABLE.w, SOCK_TABLE.d, true);
-  kinds.forEach((h, c) => socks.filter((p) => p.shape.height === h).forEach((p, k) => slots.push({ n: p.n, x: SOCK_TABLE.x - SOCK_TABLE.w / 2 + (c + 0.5) * (SOCK_TABLE.w / kinds.length), z: SOCK_TABLE.z + 0.05, y: SOCK_TABLE.top + 0.03 + k * SOCK_PAIR_H, yaw: 0, kind: "socks" })));
+  kinds.forEach((h, c) => socks.filter((p) => p.shape.height === h).forEach((p, k) => slots.push({ n: p.n, x: SOCK_TABLE.x - SOCK_TABLE.w / 2 + (c + 0.5) * (SOCK_TABLE.w / kinds.length), z: SOCK_TABLE.z + 0.05, y: SOCK_TABLE.top + 0.002 + k * SOCK_PAIR_H, yaw: 0, kind: "socks" })));
   // The carts: two lanes on the left of the door, the checkout on its right.
   const line = Array.from({ length: LINE.n }, (_, k) => ({ x: LINE.x, z: LINE.z0 - k * LINE.gap }));
   add("cartLane", LINE.x, LINE.z0 - (LINE.n - 1) * LINE.gap / 2, 0, 1.0, (LINE.n - 1) * LINE.gap + CART.len + 0.3, false);

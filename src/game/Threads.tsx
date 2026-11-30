@@ -102,8 +102,6 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       // (Baking keeps a material's colour, not its pattern picture: a patterned part takes the piece's own colour.)
       o.traverse((m) => { const mesh = m as THREE.Mesh, mat = mesh.material as THREE.MeshStandardMaterial | undefined; if (mesh.isMesh && mat?.map) mesh.material = new THREE.MeshStandardMaterial({ color: pc.color }); });
       o.position.set(s.x, s.y, s.z); o.rotation.y = s.yaw;
-      // (Socks lie folded on their stack.)
-      if (s.kind === "socks") { o.rotation.set(Math.PI / 2, s.yaw, 0); o.position.y = s.y + 0.03; o.position.z = s.z + 0.1; }
       loose.add(o);
     }
     const merged = mergeColored(loose);
@@ -547,6 +545,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   }
   /** Where a hand takes a piece: a hanging one by its front copy's hanger hook; the rest where they sit. */
   function gripOf(s: Slot): [number, number, number] {
+    if (s.kind === "socks") return [s.x, s.y + 0.01, s.z];
     if (s.kind !== "hang") return [s.x, s.y + 0.08, s.z];
     const k = (COPIES - 1) / 2;
     return [s.x + Math.sin(s.yaw) * k * COPY_GAP, s.y - 0.04, s.z + Math.cos(s.yaw) * k * COPY_GAP];
