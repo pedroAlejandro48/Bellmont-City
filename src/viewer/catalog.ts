@@ -68,6 +68,7 @@ export function view(canvas: HTMLCanvasElement, n: number | number[], color?: st
     : action ? glassesAction(fig, glassesByN(action.glasses)!) : null;
   if (action && "glasses" in action) { camera.position.set(0.45, 1.68, 1.95); y = 1.5; camera.lookAt(0, y, 0); }
   const controls = new OrbitControls(camera, canvas); controls.target.set(0, y, 0); controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 5; controls.enablePan = false; controls.update();
+  (globalThis as { __viewCtl?: unknown }).__viewCtl = { camera, controls };
   let raf = 0;
   const tick = () => { raf = requestAnimationFrame(tick); const b = canvas.getBoundingClientRect(); if (Math.abs(b.width - r.width) > 1 || Math.abs(b.height - r.height) > 1) { r.width = b.width; r.height = b.height; renderer.setSize(b.width, b.height, false); camera.aspect = b.width / b.height; camera.updateProjectionMatrix(); } act?.update(); controls.update(); renderer.render(scene, camera); };
   tick();

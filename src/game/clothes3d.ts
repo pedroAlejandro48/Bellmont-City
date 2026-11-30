@@ -360,8 +360,21 @@ export function hoodUpModel(p: Piece): { group: THREE.Group; rims: [THREE.Vector
   const open = 1.0, th = 0.66 * Math.PI, R = 0.168;
   const cloth = p.pattern === "colorblock" ? new THREE.MeshStandardMaterial({ color: p.color, roughness: 0.85, side: THREE.FrontSide }) : clothMat(p, [2, 2]);
   const lining = new THREE.MeshStandardMaterial({ color: shadeHex(p.color, -0.45), roughness: 0.95, side: THREE.BackSide });
-  const shellG = new THREE.SphereGeometry(R, 40, 24, Math.PI / 2 + open, Math.PI * 2 - 2 * open, 0, th);
-  const outer = new THREE.Mesh(shellG, cloth), inner = new THREE.Mesh(new THREE.SphereGeometry(R - 0.006, 40, 24, Math.PI / 2 + open, Math.PI * 2 - 2 * open, 0, th), lining);
+  // The face opening: straight up both sides and straight across the top (a squared-off opening, not a point).
+  const FW = R * Math.sin(open) * 0.92, FTOP = 0.1;
+  const inFace = (x: number, y: number, z: number) => z > 0 && Math.abs(x) < FW && y < FTOP;
+  const cap = (r: number) => {
+    const g = new THREE.SphereGeometry(r, 96, 56, 0, Math.PI * 2, 0, th).toNonIndexed(), pos = g.attributes["position"] as THREE.BufferAttribute, P: number[] = [];
+    for (let t = 0; t < pos.count; t += 3) {
+      const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3, cy = (pos.getY(t) + pos.getY(t + 1) + pos.getY(t + 2)) / 3, cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
+      if (inFace(cx, cy, cz)) continue;
+      for (let k = 0; k < 3; k++) P.push(pos.getX(t + k), pos.getY(t + k), pos.getZ(t + k));
+    }
+    const out = new THREE.BufferGeometry(); out.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    const uv: number[] = []; for (let i = 0; i < P.length; i += 3) uv.push(Math.atan2(P[i]!, P[i + 2]!) / Math.PI + 1, P[i + 1]! / r + 1);
+    out.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); out.computeVertexNormals(); g.dispose(); return out;
+  };
+  const outer = new THREE.Mesh(cap(R), cloth), inner = new THREE.Mesh(cap(R - 0.006), lining);
   outer.position.copy(c); inner.position.copy(c);
   // Down from the hood round the neck and on into the hoodie: a long piece, open at the front the same, that rounds
   // in at its bottom (no hard edge) — when the hood is up its lower part is hidden inside the hoodie's body; while
@@ -381,12 +394,15 @@ export function hoodUpModel(p: Piece): { group: THREE.Group; rims: [THREE.Vector
   const drapeIn = new THREE.Mesh(new THREE.LatheGeometry(prof(0.006), 40, open, Math.PI * 2 - 2 * open), lining);
   drape.position.set(c.x, 0, c.z); drapeIn.position.copy(drape.position);
   // The rolled edge round the face opening.
-  const edgePts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 24; i++) { const t = i / 24, thetaE = t * th, phi = Math.PI / 2 + open; edgePts.push(new THREE.Vector3(-R * Math.cos(phi) * Math.sin(thetaE), R * Math.cos(thetaE), R * Math.sin(phi) * Math.sin(thetaE)).add(c)); }
-  const edgeR: THREE.Vector3[] = edgePts.map((v) => new THREE.Vector3(-v.x, v.y, v.z)).reverse();
-  const edge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...edgeR, ...edgePts.slice(1)]), 60, 0.007, 6), cloth);
+  // (On the sphere: up one side at x = −FW, across the top at y = FTOP, down the other side.)
+  const onS = (x: number, y: number) => new THREE.Vector3(x, y, Math.sqrt(Math.max(0, R * R - x * x - y * y))).add(c);
+  const yLow = R * Math.cos(th), edgePts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 12; i++) edgePts.push(onS(-FW, yLow + (FTOP - yLow) * (i / 12)));
+  for (let i = 1; i < 12; i++) edgePts.push(onS(-FW + 2 * FW * (i / 12), FTOP));
+  for (let i = 0; i <= 12; i++) edgePts.push(onS(FW, FTOP + (yLow - FTOP) * (i / 12)));
+  const edge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edgePts, false, "catmullrom", 0.1), 120, 0.007, 6), cloth);
   for (const o of [outer, inner, drape, drapeIn, edge]) { o.castShadow = true; o.receiveShadow = true; g.add(o); }
-  const rim = (sd: number) => { const thetaE = 0.56 * Math.PI, phi = Math.PI / 2 + open; return new THREE.Vector3(sd * -R * Math.cos(phi) * Math.sin(thetaE), R * Math.cos(thetaE), R * Math.sin(phi) * Math.sin(thetaE)).add(c); };
+  const rim = (sd: number) => onS(sd * FW, -0.03);
   return { group: g, rims: [rim(1), rim(-1)] };
 }
 
