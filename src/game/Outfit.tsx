@@ -61,10 +61,10 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
     }
     const b = onBody.current;
     if (b?.dressed.skirts.length && rig.hips.current && rig.thighL.current && rig.shinL.current && rig.thighR.current && rig.shinR.current && rig.root.current.visible)
-      for (const s of b.dressed.skirts) fitSkirt(s, rig.hips.current, [{ thigh: rig.thighL.current, shin: rig.shinL.current }, { thigh: rig.thighR.current, shin: rig.shinR.current }]);
+      for (const s of b.dressed.skirts) fitSkirt(s, rig.hips.current, [{ thigh: rig.thighL.current, shin: rig.shinL.current }, { thigh: rig.thighR.current, shin: rig.shinR.current }], rig.torso.current ? { obj: rig.torso.current, dy: 0 } : undefined);
     const r = onRagdoll.current, p = parts;
     if (r?.dressed.skirts.length && p[0]?.visible && p[3] && p[4] && p[5] && p[6])
-      for (const s of r.dressed.skirts) fitSkirt(s, p[0], [{ thigh: p[3], shin: p[4], ragdoll: true }, { thigh: p[5], shin: p[6], ragdoll: true }]);
+      for (const s of r.dressed.skirts) fitSkirt(s, p[0], [{ thigh: p[3], shin: p[4], ragdoll: true }, { thigh: p[5], shin: p[6], ragdoll: true }], p[1] ? { obj: p[1], dy: RAGDOLL_SEG.torso.dy } : undefined);
   }, 0.6);
   return null;
 }
