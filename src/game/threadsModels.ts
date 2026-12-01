@@ -158,10 +158,13 @@ export function cartModel(): THREE.Group {
 
 /** A Threads shopping bag (red paper, rope handles), standing on its bottom at the origin. */
 export function bagModel(): THREE.Group {
-  const g = new THREE.Group(), red = new THREE.MeshStandardMaterial({ color: "#d6455d", roughness: 0.85 }), white = new THREE.MeshStandardMaterial({ color: "#f6f2ea", roughness: 0.8 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.4, 0.14), red); body.position.y = 0.2; g.add(body);
-  const band = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.142), white); band.position.y = 0.28; g.add(band);
-  for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.006, 5, 14, Math.PI), white); h.position.set(s * 0.07, 0.4, 0); g.add(h); }
+  // (Turned a quarter round from how it was first made: its wide faces now look left and right of whoever holds it;
+  // one white loop handle in the middle of its top.)
+  const g = new THREE.Group(), bag = new THREE.Group(), red = new THREE.MeshStandardMaterial({ color: "#d6455d", roughness: 0.85 }), white = new THREE.MeshStandardMaterial({ color: "#f6f2ea", roughness: 0.8 });
+  bag.rotation.y = Math.PI / 2; g.add(bag);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.4, 0.14), red); body.position.y = 0.2; bag.add(body);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.142), white); band.position.y = 0.28; bag.add(band);
+  const h = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.007, 6, 16, Math.PI), white); h.position.set(0, 0.4, 0); bag.add(h);
   g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
   return g;
 }
