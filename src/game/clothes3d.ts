@@ -162,8 +162,12 @@ const mtx = (pos: [number, number, number], rot: [number, number, number] = [0, 
   new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...scale));
 
 /** The trunk's layer: straight down the trunk, then turning in over the shoulders to the neck (the profile below). */
-function torsoShell(r: number, grow: number, y0: number) {
-  const pts = shellProfile(r, y0, grow).map(([x, y]) => new THREE.Vector2(x, y));
+/** How much wider a loose top is at its hem (the trunk is squeezed to 0.9 across: the tops of the legs reach ~0.17 m
+ * out, the plain trunk 0.16). */
+const HEM_FLARE = 0.028;
+const tuckedIn = (p: { kind: string }) => p.kind === "dressShirt" || p.kind === "blouse";
+function torsoShell(r: number, grow: number, y0: number, flare = 0) {
+  const pts = shellProfile(r, y0, grow, flare).map(([x, y]) => new THREE.Vector2(x, y));
   return mapped(new THREE.LatheGeometry(pts, 40), torsoUV);
 }
 /** The band round the neck (collars, turtlenecks, the hood's rim) on its own strip of the drawing. */
@@ -225,8 +229,11 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
     // (A tie alone: the layer reaches below its point, 0.1, so the tip is always there.)
     const lows = [top ? (top.slot === "dress" ? 0.0 : -0.04) : 1, outer ? outerHemOf(outer) - 0.015 : 1, bottom && bottom.kind !== "skirt" ? -0.035 : 1, bottom?.kind === "skirt" ? 0.0 : 1, by.belt ? 0.04 : 1, by.tie ? 0.085 : 1];
     const y0 = Math.min(...lows);
-    const shell = torsoShell(r, grow, y0); owned.push(shell); putS(asMesh(shell, mat));
-    if (skin && (top || outer)) { const under = torsoShell(r - 0.004, grow, y0); owned.push(under); putS(asMesh(under, skin)); }
+    // (A top worn loose over trousers or shorts flares at its hem, over the tops of the legs: HEM_FLARE.)
+    const loose = !!bottom && bottom.kind !== "skirt" && ((!!top && top.slot !== "dress" && !tuckedIn(top) && !top.shape.crop) || (!!outer && outerHemOf(outer) < 0.05));
+    const flare = loose ? HEM_FLARE : 0;
+    const shell = torsoShell(r, grow, y0, flare); owned.push(shell); putS(asMesh(shell, mat));
+    if (skin && (top || outer)) { const under = torsoShell(r - 0.004, grow, y0, flare); owned.push(under); putS(asMesh(under, skin)); }
     if (painted.neck) { const n = neckTube(grow); owned.push(n); put("torso", asMesh(n, mat)); }
     // A tie off a dress shirt: its band round the neck, pressed on the neck itself (the neck is 0.07 round), in its
     // own cloth, running into the knot.
@@ -243,7 +250,7 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       const plat = asMesh(g, m); plat.material = m; putS(plat);
     }
     // Trousers: their seat closed underneath at the crotch (between the legs, where the shell stops).
-    if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(asMesh(g, mat)); }
+    if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002 + flare, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(asMesh(g, mat)); }
     // With nothing worn over the waist, the waistband's top edge is closed in to the body, so you never see down
     // inside trousers or a skirt.
     if (bottom && !top && !outer) {
@@ -477,10 +484,12 @@ function surfaceRadius(r: number, grow: number, y: number) {
 }
 
 /** The profile of a top's body (radius by height, from the hem `y0` up to the neck). */
-function shellProfile(r: number, y0: number, grow: number): [number, number][] {
+function shellProfile(r: number, y0: number, grow: number, flare = 0): [number, number][] {
   // (Full width up to the shoulder line, then turning in sharply to the neck, so the back runs straight up to the
-  // collar instead of doming up in a point between the shoulders.)
-  return [[r + 0.004, y0], [r + 0.002, (y0 + 0.4) / 2], [r, 0.4], [r, 0.48], [r * 0.97, 0.53], [r * 0.88, 0.57], [r * 0.7, 0.6], [r * 0.5, 0.615], [0.08 + grow * 0.6, 0.625]];
+  // collar instead of doming up in a point between the shoulders. `flare`: a top hanging loose over trousers or
+  // shorts widens toward its hem, out past the tops of the legs, so their sides never show beside it.)
+  const hemPts: [number, number][] = flare > 0 ? [[r + 0.004 + flare, y0], [r + 0.003 + flare * 0.7, y0 + 0.04], [r + 0.002 + flare * 0.3, y0 + 0.1], [r + 0.002 + flare * 0.08, y0 + 0.16]] : [[r + 0.004, y0]];
+  return [...hemPts, [r + 0.002, Math.max((y0 + 0.4) / 2, y0 + 0.2)], [r, 0.4], [r, 0.48], [r * 0.97, 0.53], [r * 0.88, 0.57], [r * 0.7, 0.6], [r * 0.5, 0.615], [0.08 + grow * 0.6, 0.625]];
 }
 
 /**
@@ -678,13 +687,16 @@ function shoeParts(p: Piece): THREE.Object3D[] {
  * curls up on both sides in a smooth curve, rising faster toward its edge; a few millimetres thick, its rim closed. */
 function cowboyBrim(): THREE.BufferGeometry {
   const A = 64, R = 12, r0 = 0.15, t = 0.007, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  // Across the brim at each angle it's an arc: flat out of the crown, then curling up — at the sides a U, nearly
+  // upright at the edge (CURL rad), so the sides fold up instead of reaching out; front and back stay level and dip
+  // a touch. (The arc's length is the brim's width there.)
+  const CURL = 1.5;
   const at = (a: number, k: number, top: boolean): [number, number, number] => {
-    const side = Math.pow(Math.abs(Math.sin(a)), 1.6), rOut = 0.31 - 0.05 * (1 - side), rho = r0 + (rOut - r0) * k;
-    const lift = 0.105 * side * Math.pow(k, 1.7) - 0.012 * (1 - side) * k * k;
-    // (Tilted with the curl: the thickness stays square to the surface.)
-    const slope = 0.105 * side * 1.7 * Math.pow(k, 0.7) / Math.max(0.01, rOut - r0), n = 1 / Math.hypot(1, slope);
-    const off = top ? t / 2 : -t / 2, out = -slope * n * off;
-    return [Math.sin(a) * (rho + out), lift + n * off, Math.cos(a) * (rho + out) * 0.92];
+    const side = Math.pow(Math.abs(Math.sin(a)), 1.6), L = 0.11 + 0.025 * side, th = 0.02 + CURL * side, Rc = L / th, phi = th * k;
+    const off = top ? t / 2 : -t / 2;
+    const rho = r0 + Rc * Math.sin(phi) - Math.sin(phi) * off;
+    const lift = Rc * (1 - Math.cos(phi)) + Math.cos(phi) * off - 0.012 * (1 - side) * k * k;
+    return [Math.sin(a) * rho, lift, Math.cos(a) * rho * 0.92];
   };
   const grid = (top: boolean) => { const base = pos.length / 3; for (let i = 0; i <= A; i++) for (let j = 0; j <= R; j++) { pos.push(...at((i / A) * Math.PI * 2, j / R, top)); uv.push(i / A * 4, j / R); } return base; };
   const T0 = grid(true), B0 = grid(false), row = R + 1;

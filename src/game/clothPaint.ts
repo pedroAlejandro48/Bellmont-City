@@ -611,6 +611,7 @@ export function paintSkirt(p: Piece, len: number, circ: number, coat: boolean): 
   if (p.shape.fit === "pencil" && !coat) S.round(() => S.line([[circ / 2, len * 0.7], [circ / 2, len]], edge, 2));
   if (p.pattern === "denim") { S.line([[0, 0], [0, len]], "#d39a3c", 1.5, [4, 3]); S.line([[-1, len - 0.02], [1, len - 0.02]], "#d39a3c", 1.5, [4, 3]); }
   S.sideShade(0, len, coat ? 0.14 : 0.12);
+  S.line([[-1, len - 0.004], [1, len - 0.004]], edge, 2);
   if (coat) {
     // The coat's front carries on from the trunk's (the same place round the body): its two edges with the gap between
     // them (or done up down the middle), the vent behind.
@@ -619,7 +620,7 @@ export function paintSkirt(p: Piece, len: number, circ: number, coat: boolean): 
     else { S.line([[0, 0], [0, len]], edge, 2); for (let i = 0; i < 2; i++) S.dot(0.012, 0.06 + i * 0.1, 0.008, shade(c, -0.4)); }
     S.round(() => { S.g.clearRect(S.X(circ / 2) - 2, S.Y(len * 0.45), 4, S.H); S.line([[circ / 2, len * 0.45], [circ / 2, len]], shade(c, -0.45), 2); });
   }
-  S.line([[-1, len - 0.004], [1, len - 0.004]], edge, 2);
+  // The hem (drawn before a coat's front is opened, so no line runs across the opening between its corners).
   if (/wrap/i.test(p.name)) S.curve([[0.14, 0], [0.12, len * 0.5], [0.08, len]], edge, 2.5);
   if (/shirt dress/i.test(p.name)) for (let i = 0; i < 3; i++) S.dot(0, 0.04 + i * 0.08, 0.007, shade(c, -0.1), edge);
   return S.cv;
