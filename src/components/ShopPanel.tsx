@@ -1,5 +1,5 @@
 import { needFreeHands } from "@/game/handsHeld";
-import { DYE_PRICE, HAIR_COLORS, HAIR_STYLES, hairPrice, hairStyle, type Hair } from "@/game/hair";
+import { DYE_PRICE, HAIR_COLORS, HAIR_STYLES, hairPrice, type Hair } from "@/game/hair";
 import { ItemIcon } from "@/components/ItemIcon";
 import { queueAhead, requestTreatment } from "@/game/Hospital";
 import { gymFree, startWorkout } from "@/game/Gym";
@@ -175,7 +175,8 @@ function Swatches({ state, refresh, what }: Props & { what: "outfit" | "paint" }
  * and Done pays for it (the cut if the style changes, the dye if the colour does). */
 function Salon({ state, refresh }: Props) {
   const life = state.life, current = life.hair;
-  const [tab, setTab] = useState<"male" | "female">(() => (current ? hairStyle(current.style)?.gender : null) ?? state.gender ?? "male");
+  // (Only the styles for your own gender: an account's from its profile, a guest's as picked with the starter outfit.)
+  const tab: "male" | "female" = state.gender ?? life.gender ?? "male";
   const preview = state.hairPreview, chosen = preview ?? current;
   const price = preview ? hairPrice(current, preview) : 0;
   const changed = !!preview && (!current || preview.style !== current.style || preview.color !== current.color);
@@ -202,7 +203,7 @@ function Salon({ state, refresh }: Props) {
     refresh();
   };
   return <>
-    <div className="salon-tabs">{(["male", "female"] as const).map((g) => <button key={g} type="button" className={`phone-btn ${tab === g ? "" : "ghost"}`} onClick={() => setTab(g)}>{g === "male" ? "Men's styles" : "Women's styles"}</button>)}</div>
+    <p className="phone-label">{tab === "male" ? "Men's styles" : "Women's styles"}</p>
     <div className="salon-styles">{HAIR_STYLES.filter((h) => h.gender === tab).map((h) => <button key={h.id} type="button" className={`salon-style ${chosen?.style === h.id ? "on" : ""}`}
       onClick={() => tryOn({ style: h.id, color: chosen?.color ?? 1 })}><span>{h.name}</span><b data-no-translate>{current?.style === h.id ? "✓" : money(h.price)}</b></button>)}</div>
     <p className="phone-label"><span>Colour</span><span data-no-translate> · {money(DYE_PRICE)}</span></p>
