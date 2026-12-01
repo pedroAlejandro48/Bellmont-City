@@ -329,8 +329,10 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
         if (sitting.phase === "sit" && t >= 1) sitting.phase = "seated";
         npc.reach = null;
         if (sitting.phase === "seated" && (npc.meal?.stage === "go" || npc.meal?.stage === "bench")) mealOnBench(npc, seat, visit, now);
+        // (Getting up starts here and is played from the next frame: `t` above was the sitting's, long since 1 —
+        // checking it now ended the getting up the moment it began, so they popped up off the bench.)
         if (sitting.phase === "seated" && now > visit.until) { sitting.phase = "stand"; sitting.startedAt = now; }
-        if (sitting.phase === "stand" && t >= 1) {
+        else if (sitting.phase === "stand" && t >= 1) {
           if (state.seatOccupants.get(visit.seat) === `npc:${b.id}`) state.seatOccupants.delete(visit.seat);
           const route = parkVisit(visit.corner);
           visit.stage = "out"; visit.bench = null; npc.seated = 0;

@@ -9,7 +9,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { APT_FLOORS, aptKey, floorKey, floorY } from "./apartments";
 import { FLOOR_CLEAR, aptFloorOf } from "./aptRoom";
 import type { Building, City } from "./config";
-import { toLocal, type Box } from "./restaurantRoom";
+import { toLocal, toWorld, type Box } from "./restaurantRoom";
 import { LAND_W, SW, TREAD, flightUnder, floorAtHeight, footNow, footReach, legsToFeet, legsToFeetAt, stairGround, stairPlan, stepFeet, treadMiddle, type Feet, type StairPlan } from "./stairs";
 import type { GameState } from "./state";
 import { venueLayout, type VenueLayout } from "./venueRoom";
@@ -72,6 +72,9 @@ function stairGeometry(p: StairPlan) {
   box(walls, p.xe, p.xe + 0.15, bottom, top, p.z0 + 0.01, p.z1 + SW);
   box(walls, p.xa, p.xb, bottom, top, p.zm - SW / 2, p.zm + SW / 2);
   box(walls, p.xa, p.xa + SW, topFloor, top, p.zm + SW / 2, p.z1);
+  // (The lobby only: that wall carries on beside the landing to the elevator's wall, up to the first floor's
+  // landing — nobody walks round under the stairs; from the lobby you see the flight going up and the wall.)
+  box(walls, p.x0 + 0.01, p.xa, bottom, floorY(2) - 0.2, p.zm - SW / 2, p.zm + SW / 2);
   const o0 = p.x0 + 0.05, o1 = p.x0 + LAND_W - 0.05;
   // (From the elevator's own wall to the hallway on: no gap at the corner.)
   box(walls, p.x0, o0, bottom, top, p.z1, p.z1 + SW);
@@ -141,6 +144,8 @@ export function Stairs({ state, city }: { state: GameState; city: City }) {
     let draw = b;
     if (!draw) { let best = 45; for (const c of buildings) { const d = Math.hypot(c.x - state.pos.x, c.z - state.pos.z); if (d < best) { best = d; draw = c; } } }
     if (draw !== shown) setShown(draw);
+    if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __aptBuildings?: unknown }).__aptBuildings = buildings.map((c) => [c.x, c.z]);
+    if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1" && draw) { const v = of(draw); (window as unknown as { __stairs?: unknown }).__stairs = { key: aptKey(draw), plan: v.plan, w: (x: number, z: number) => toWorld(v.layout.frame, x, z), rot: v.layout.frame.rot }; }
     state.stairGround = null; state.stairFeet = null;
     if (!b) { feet.current = null; return; }
     const { plan, layout } = of(b), f = layout.frame, p = state.pos;

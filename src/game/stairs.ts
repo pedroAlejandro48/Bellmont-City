@@ -114,6 +114,9 @@ export function stairWalls(p: StairPlan, open = true, top = false) {
   else out.push(box(p.x0, p.xe + 0.15, p.z1, p.z1 + SW));
   return out;
 }
+/** The lobby's own wall: the wall between the flights carried on beside its landing to the shaft (nobody goes
+ * round under the stairs). */
+export const lobbyStairWall = (p: StairPlan) => ({ x: (p.x0 + p.xa) / 2, z: p.zm, hx: (p.xa - p.x0) / 2, hz: SW / 2 });
 /** The doorway from the hallway (or the lobby) onto the floor's landing: x from–to. */
 export const landingOpening = (p: StairPlan): [number, number] => [p.x0 + 0.05, p.x0 + LAND_W - 0.05];
 
