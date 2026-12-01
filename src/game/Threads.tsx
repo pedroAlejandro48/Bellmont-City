@@ -64,7 +64,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   const clerk = useBodyRig(), payItem = useRef<THREE.Group>(null), payBag = useRef<THREE.Group>(null);
   const [near, setNear] = useState(false), [fitRoom, setFitRoom] = useState<number | null>(null);
   // Fitting rooms close enough to see into: their mirrors are live (any curtain), the rest just glass.
-  const [mirrors, setMirrors] = useState(""), nearSince = useRef(-1);
+  const [mirrors, setMirrors] = useState(""), nearSince = useRef(-1), thenCheckout = useRef(false);
   const camera = useThree((t) => t.camera), gl = useThree((t) => t.gl), scene = useThree((t) => t.scene);
   const curtainK = useRef<number[]>([]), hideCurtain = useRef<number | null>(null), layFrom = useRef<[number, number, number]>([0, 0, 0]);
   const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3() }), []);
@@ -173,6 +173,22 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         thr.fit.worn = {};
         thr.fit.phase = "out"; thr.fit.t0 = now; state.uiLock = null;
       }
+      // Paying for what's in your hands (no cart): the pieces go into a shopping bag the clerk hands you.
+      const held = (["right", "left"] as const).filter((sd) => thr.carry[sd] !== null);
+      if (ask.pay && !thr.pay && !(cart && cart.items.length) && held.length) {
+        const ns = held.map((sd) => thr.carry[sd]!), total = ns.reduce((a, n) => a + (pieceByN(n)?.price ?? 0), 0), day = timeInfo(state.elapsed).day;
+        const r = spend(state.life, state.cash, total, day, "Threads");
+        if (!r.ok) toast(state, "Not enough money", "warn", `These cost $${total.toFixed(2)}.`);
+        else {
+          state.cash = r.cash; record(state.life, day, `Threads (${ns.length})`, 0);
+          state.life.wardrobe.push(...ns);
+          thr.carry = { left: null, right: null }; thr.checkout = false;
+          const bags = [...state.thrBags];
+          for (const b of bagsOf(ns)) { const i = bags[0] ? (bags[1] ? -1 : 1) : 0; if (i >= 0) bags[i] = b; else bags[0] = [...bags[0]!, ...b]; }
+          state.thrBags = bags;
+          toast(state, `Paid $${total.toFixed(2)}`, "money", "Your new clothes are in the bag. Wear them from your closet at home.");
+        }
+      }
       if (ask.pay && cart && !thr.pay && cart.items.length) {
         const total = cart.items.reduce((a, n) => a + (pieceByN(n)?.price ?? 0), 0), day = timeInfo(state.elapsed).day;
         const r = spend(state.life, state.cash, total, day, "Threads");
@@ -250,7 +266,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       const d = Math.hypot(H[0] - from[0], H[1] - from[1]), Wt = d > 0.05 ? Math.max(0.3, d / 1.1) : 0, head = d > 0.05 ? Math.atan2(H[0] - from[0], H[1] - from[1]) : from[2];
       if (t < Wt) { const k = t / Wt; body = [from[0] + (H[0] - from[0]) * k, from[1] + (H[1] - from[1]) * k, head]; walk = 1.1; }
       else if (t < Wt + 0.35) body = [H[0], H[1], head + (turnTo(head, cart.yaw) - head) * ease((t - Wt) / 0.35)];
-      else { const k = Math.min(1, (t - Wt - 0.35) / TAKE.grab); body = [H[0], H[1], cart.yaw]; left = handle(0, ease(k)); right = handle(1, ease(k)); if (k >= 1) { thr.regrip = null; cart.held = true; cart.v = 0; } }
+      else { const k = Math.min(1, (t - Wt - 0.35) / TAKE.grab); body = [H[0], H[1], cart.yaw]; left = handle(0, ease(k)); right = handle(1, ease(k)); if (k >= 1) { thr.regrip = null; cart.held = true; cart.v = 0; if (thenCheckout.current) { thenCheckout.current = false; thr.checkout = true; } } }
       drawFit(null);
     } else if (thr.pay && cart) {
       // ---- paying: roll the cart up, step to the counter, hand each piece over (the clerk folds and bags it), take
@@ -390,14 +406,14 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         const pick = chosenI >= 0 ? { i: chosenI, d: 0 } : nearestSlot(bx, bz, fx, fz, 1.15);
         const frx = cart.x + fx * CART.len / 2, frz = cart.z + fz * CART.len / 2;
         const room = T.rooms.find((r) => (Math.hypot(frx - r.x, frz - (r.curtainZ + 0.3)) < 0.9 || Math.hypot(bx - r.x, bz - (r.curtainZ + FIT_FRONT)) < 1.0) && !state.thrPeers.some((q) => q.fit === r.i));
-        const atTill = Math.min(Math.hypot(bx - T.service.x, bz - T.service.z), Math.hypot(cart.x - T.service.x, cart.z - T.service.z)) < 1.2 && cart.items.length > 0;
+        const atTill = cart.items.length > 0 && (nearTill(bx, bz, 2.2) || nearTill(frx, frz, 1.2));
         if (wall && !pick && chosenI < 0) {
           const [x, z] = W(wall.mid[0], wall.mid[2]);
           Object.assign(prompt.current, { visible: true, x, y: Y(wall.mid[1] - 0.35), z, label: "E" });
           if (state.interactQueued) { state.interactQueued = false; state.thrPicker = { wall: wall.wall, ns: wall.ns }; state.uiLock = "thrPicker"; state.keys.clear(); }
         } else if (atTill && chosenI < 0) {
           const [x, z] = W(T.counter.x, T.counter.z);
-          Object.assign(prompt.current, { visible: true, x, y: Y(1.0), z, label: "E", box: lbox(T.counter.x, T.counter.z, T.counter.w, COUNTER.top, T.counter.d) });
+          Object.assign(prompt.current, { visible: true, x, y: Y(1.0), z, label: "E", box: tillBoxes() });
           if (state.interactQueued) { state.interactQueued = false; thr.checkout = true; }
         } else if (room && chosenI < 0) {
           const [x, z] = W(room.x, room.curtainZ);
@@ -441,6 +457,17 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         const [x, z] = W(wall.mid[0], wall.mid[2]);
         Object.assign(prompt.current, { visible: true, x, y: Y(wall.mid[1] - 0.35), z, label: "E" });
         if (state.interactQueued) { state.interactQueued = false; state.thrPicker = { wall: wall.wall, ns: wall.ns }; state.uiLock = "thrPicker"; state.keys.clear(); }
+      } else if (carrying && !(cart && cart.items.length) && chosenI < 0 && nearTill(lx, lz, 2.2)) {
+        // At the till with pieces in your hands (no cart): E (on the counter or the clerk) opens the checkout.
+        const [x, z] = W(T.counter.x, T.counter.z);
+        Object.assign(prompt.current, { visible: true, x, y: Y(1.0), z, label: "E", box: tillBoxes() });
+        if (state.interactQueued) { state.interactQueued = false; thr.checkout = true; state.keys.clear(); }
+      } else if (cart && cart.items.length > 0 && chosenI < 0 && !carrying && nearTill(lx, lz, 2.2) && Math.hypot(cart.x - T.service.x, cart.z - T.service.z) < 4.5) {
+        // At the till with your cart standing near: E (on the counter or the clerk) takes the cart's handle again and
+        // opens the checkout.
+        const [x, z] = W(T.counter.x, T.counter.z);
+        Object.assign(prompt.current, { visible: true, x, y: Y(1.0), z, label: "E", box: tillBoxes() });
+        if (state.interactQueued) { state.interactQueued = false; if (needFreeHands(state, "taking the cart")) { thr.regrip = { t0: now, from: [lx, lz, yawL] }; thenCheckout.current = true; } }
       } else if (cart && cartNear && chosenI < 0) {
         const [x, z] = W(cart.x, cart.z);
         Object.assign(prompt.current, { visible: true, x, y: Y(1.15), z, label: "E", box: lbox(cart.x, cart.z, cartBox.hx * 2, 1.0, cartBox.hz * 2, cart.yaw) });
@@ -551,6 +578,16 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
   /** A box in the store's frame (footprint middle, width, height, depth, turn; from the floor) in the world. */
   function lbox(cx: number, cz: number, w: number, h: number, d: number, rot = 0, y0 = 0): AimBox {
     const [x, z] = toWorld(layout!.frame, cx, cz); return aimBox(x, SIDEWALK_H + y0, z, w, h, d, worldYaw(layout!.frame, rot));
+  }
+  /** Within `reach` of the counter's customer side (anywhere along it, not one spot). */
+  function nearTill(x: number, z: number, reach: number) {
+    const c = T!.counter, front = c.z - c.d / 2;
+    return z < front + 0.05 && z > front - reach && Math.abs(x - c.x) < c.w / 2 + 0.6;
+  }
+  /** What the dot can be on to pay: the counter (everything on it) and the clerk behind it. */
+  function tillBoxes(): AimBox[] {
+    const c = T!.counter, st = T!.staff;
+    return [lbox(c.x, c.z, c.w, COUNTER.top + 0.45, c.d), lbox(st.x, st.z, 0.6, 1.85, 0.5)];
   }
   /** A fitting room's front (its curtain, floor to rod). */
   function roomBox(r: { x: number; w: number; curtainZ: number }): AimBox { return lbox(r.x, r.curtainZ - 0.1, r.w, 2.2, 0.3); }
