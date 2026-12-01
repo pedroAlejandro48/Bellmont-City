@@ -33,3 +33,4 @@ android/build/
 android/app/release.jks
 desktop/node_modules/
 desktop/dist/
+dist-hair
