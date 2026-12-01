@@ -553,58 +553,70 @@ type Cap = { a: THREE.Vector3; b: THREE.Vector3; r: number };
  * cloth lies over the lap, bends round the knees and goes down the shins instead of standing out like a tent.
  */
 function legTube(sk: Skirt, base: Float32Array, caps: Cap[], out: Float32Array) {
-  const mid = (u: THREE.Vector3, v: THREE.Vector3) => u.clone().add(v).multiplyScalar(0.5);
-  const A = new THREE.Vector3(0, sk.top, 0), B = mid(caps[0]!.a, caps[2]!.a), K = mid(caps[0]!.b, caps[2]!.b), F = mid(caps[1]!.b, caps[3]!.b);
-  const G = F.clone().addScaledVector(F.clone().sub(K).normalize(), 1.2);
-  // The line, every centimetre, then smoothed (±18 cm) so the rings don't cross on the inside of a bend.
-  const raw: THREE.Vector3[] = [];
-  const poly = [A, B, K, F, G];
-  for (let i = 0; i < poly.length - 1; i++) {
-    const p = poly[i]!, q = poly[i + 1]!, n = Math.max(1, Math.ceil(p.distanceTo(q) / 0.01));
-    for (let k = 0; k < n; k++) raw.push(p.clone().lerp(q, k / n));
-  }
-  raw.push(G.clone());
-  const W = 18, line: THREE.Vector3[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    const c = new THREE.Vector3();
-    for (let k = -W; k <= W; k++) c.add(raw[Math.max(0, Math.min(raw.length - 1, i + k))]!);
-    c.multiplyScalar(1 / (2 * W + 1));
-    // (Starting exactly at the waist.)
-    line.push(raw[i]!.clone().lerp(c, Math.min(1, i / W)));
-  }
-  const arc = [0];
-  for (let i = 1; i < line.length; i++) arc.push(arc[i - 1]! + line[i]!.distanceTo(line[i - 1]!));
-  // Frames carried along without twist: X across, Z the front, T down the line.
-  const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), T = new THREE.Vector3(0, -1, 0), q = new THREE.Quaternion(), t2 = new THREE.Vector3();
-  const frames: { x: THREE.Vector3; z: THREE.Vector3 }[] = [];
-  for (let i = 0; i < line.length; i++) {
-    const nx = line[Math.min(line.length - 1, i + 1)]!, pv = line[Math.max(0, i - 1)]!;
-    t2.copy(nx).sub(pv);
-    if (t2.lengthSq() > 1e-10) { t2.normalize(); q.setFromUnitVectors(T, t2); X.applyQuaternion(q); Z.applyQuaternion(q); T.copy(t2); }
-    frames.push({ x: X.clone(), z: Z.clone() });
-  }
-  // Each ball knows how far along the line it lies (its place along the thigh, the shin, the foot), and a ring only
-  // goes round the balls near its own place: with the knees bent hard (riding, squatting) the shins and feet fold
-  // back beside the thighs, and a ring round the thigh used to swell out round them too — the skirt swallowed the
-  // feet. Now it covers only the part of the legs its own length reaches.
-  const arcAt = (v: THREE.Vector3) => { let bi = 0, bd = Infinity; for (let i = 0; i < line.length; i++) { const d = line[i]!.distanceToSquared(v); if (d < bd) { bd = d; bi = i; } } return arc[bi]!; };
-  const aB = arcAt(B), aK = Math.max(aB + 0.3, arcAt(K)), aF = Math.max(aK + 0.3, arcAt(F));
+  // A line down each leg — from the waist's middle to that hip, along the thigh to the knee, down the shin to the
+  // ankle and on — every centimetre, smoothed (±18 cm) so the rings don't cross on the inside of a bend, with frames
+  // carried along it without twist (X across, Z the front). The skirt's left half follows the left leg's line and its
+  // right half the right's (blended across the front and back), so with the legs together it's one tube along both,
+  // and with one leg swung up over a bike's seat it wraps each leg and spans between them at the front and back
+  // like real cloth, instead of a sheet stretched down the middle with a leg through it.
+  const A = new THREE.Vector3(0, sk.top, 0);
+  type Line = { line: THREE.Vector3[]; arc: number[]; frames: { x: THREE.Vector3; z: THREE.Vector3 }[]; aK: number; aF: number; aB: number };
+  const build = (hip: THREE.Vector3, knee: THREE.Vector3, ankle: THREE.Vector3): Line => {
+    const G = ankle.clone().addScaledVector(ankle.clone().sub(knee).normalize(), 1.2);
+    const raw: THREE.Vector3[] = [], poly = [A, hip, knee, ankle, G];
+    for (let i = 0; i < poly.length - 1; i++) {
+      const p = poly[i]!, q = poly[i + 1]!, n = Math.max(1, Math.ceil(p.distanceTo(q) / 0.01));
+      for (let k = 0; k < n; k++) raw.push(p.clone().lerp(q, k / n));
+    }
+    raw.push(G.clone());
+    const W = 18, line: THREE.Vector3[] = [];
+    for (let i = 0; i < raw.length; i++) {
+      const c = new THREE.Vector3();
+      for (let k = -W; k <= W; k++) c.add(raw[Math.max(0, Math.min(raw.length - 1, i + k))]!);
+      c.multiplyScalar(1 / (2 * W + 1));
+      line.push(raw[i]!.clone().lerp(c, Math.min(1, i / W)));
+    }
+    const arc = [0];
+    for (let i = 1; i < line.length; i++) arc.push(arc[i - 1]! + line[i]!.distanceTo(line[i - 1]!));
+    const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), T = new THREE.Vector3(0, -1, 0), q = new THREE.Quaternion(), t2 = new THREE.Vector3();
+    const frames: Line["frames"] = [];
+    for (let i = 0; i < line.length; i++) {
+      t2.copy(line[Math.min(line.length - 1, i + 1)]!).sub(line[Math.max(0, i - 1)]!);
+      if (t2.lengthSq() > 1e-10) { t2.normalize(); q.setFromUnitVectors(T, t2); X.applyQuaternion(q); Z.applyQuaternion(q); T.copy(t2); }
+      frames.push({ x: X.clone(), z: Z.clone() });
+    }
+    const aB = A.distanceTo(hip), aK = aB + hip.distanceTo(knee), aF = aK + knee.distanceTo(ankle);
+    return { line, arc, frames, aB, aK, aF };
+  };
+  // (caps: thighL, shinL, thighR, shinR, then the feet L, R.)
+  const L = build(caps[0]!.a, caps[0]!.b, caps[1]!.b), Rl = build(caps[2]!.a, caps[2]!.b, caps[3]!.b);
+  const at = (ln: Line, s: number, C: THREE.Vector3) => {
+    let i = 1;
+    while (i < ln.arc.length - 1 && ln.arc[i]! < s) i++;
+    const f = Math.min(1, Math.max(0, (s - ln.arc[i - 1]!) / Math.max(1e-6, ln.arc[i]! - ln.arc[i - 1]!)));
+    C.copy(ln.line[i - 1]!).lerp(ln.line[i]!, f);
+    return ln.frames[i]!;
+  };
+  // Each leg's balls, with their place along that leg's line: a ring only goes round the balls near its own place
+  // (with the knees bent hard the shins and feet fold back near the thighs, and used to balloon the skirt round them).
   const balls: { c: THREE.Vector3; r: number; s: number }[] = [];
   caps.forEach((c, ci) => {
-    const leg = ci < 4 ? ci % 2 : 2, s0 = leg === 0 ? aB : leg === 1 ? aK : aF, s1 = leg === 0 ? aK : leg === 1 ? aF : aF + 0.25;
+    const ln = ci === 0 || ci === 1 || ci === 4 ? L : Rl, part = ci < 4 ? ci % 2 : 2;
+    const s0 = part === 0 ? ln.aB : part === 1 ? ln.aK : ln.aF, s1 = part === 0 ? ln.aK : part === 1 ? ln.aF : ln.aF + 0.25;
     for (let k = 0; k <= 10; k++) balls.push({ c: c.a.clone().lerp(c.b, k / 10), r: c.r + (c.r === FOOT ? 0.015 : 0.02), s: s0 + (s1 - s0) * (k / 10) });
   });
   const row = sk.segs + 1, n = sk.segs, floorY = Math.min(caps[1]!.b.y, caps[3]!.b.y) - 0.06;
-  const C = new THREE.Vector3(), u = new THREE.Vector3(), oc = new THREE.Vector3();
+  const CL = new THREE.Vector3(), CR = new THREE.Vector3(), C = new THREE.Vector3(), u = new THREE.Vector3(), oc = new THREE.Vector3(), fx = new THREE.Vector3(), fz = new THREE.Vector3();
   for (let j = 0; j <= sk.rings; j++) {
     const i0 = j * row, s = sk.top - base[i0 * 3 + 1]!, fade = Math.min(1, Math.max(0, s / 0.08));
-    let i = 1;
-    while (i < arc.length - 1 && arc[i]! < s) i++;
-    const f = Math.min(1, Math.max(0, (s - arc[i - 1]!) / Math.max(1e-6, arc[i]! - arc[i - 1]!)));
-    C.copy(line[i - 1]!).lerp(line[i]!, f);
-    const fx = frames[i]!.x, fz = frames[i]!.z, rad: number[] = [], dirs: THREE.Vector3[] = [];
+    const frL = at(L, s, CL), frR = at(Rl, s, CR);
+    const rad: number[] = [], dirs: THREE.Vector3[] = [], mids: THREE.Vector3[] = [];
     for (let k = 0; k < n; k++) {
       const bx = base[(i0 + k) * 3]!, bz = base[(i0 + k) * 3 + 2]!, r0 = Math.hypot(bx, bz) || 1e-4;
+      // (+x is the left leg's side; the front and back blend between the two.)
+      const wl = Math.min(1, Math.max(0, 0.5 + (bx / r0) * 0.9)), w = wl * wl * (3 - 2 * wl);
+      C.copy(CR).lerp(CL, w);
+      fx.copy(frR.x).lerp(frL.x, w).normalize(); fz.copy(frR.z).lerp(frL.z, w).normalize();
       u.set(0, 0, 0).addScaledVector(fx, bx / r0).addScaledVector(fz, bz / r0).normalize();
       let e = 0;
       for (const b of balls) {
@@ -613,12 +625,12 @@ function legTube(sk: Skirt, base: Float32Array, caps: Cap[], out: Float32Array) 
         const bb = oc.dot(u), d = bb * bb - (oc.lengthSq() - b.r * b.r);
         if (d > 0) e = Math.max(e, bb + Math.sqrt(d));
       }
-      rad.push(r0 + (Math.max(r0, e) - r0) * fade); dirs.push(u.clone());
+      rad.push(r0 + (Math.max(r0, e) - r0) * fade); dirs.push(u.clone()); mids.push(C.clone());
     }
     for (let it = 0; it < 2; it++) { const r2 = rad.slice(); for (let k = 0; k < n; k++) rad[k] = Math.max(r2[k]!, (r2[(k + n - 1) % n]! + r2[k]! * 2 + r2[(k + 1) % n]!) / 4); }
     for (let k = 0; k <= n; k++) {
-      const kk = k % n, d = dirs[kk]!, r = rad[kk]!;
-      out[(i0 + k) * 3] = C.x + d.x * r; out[(i0 + k) * 3 + 1] = Math.max(floorY, C.y + d.y * r); out[(i0 + k) * 3 + 2] = C.z + d.z * r;
+      const kk = k % n, d = dirs[kk]!, r = rad[kk]!, m = mids[kk]!;
+      out[(i0 + k) * 3] = m.x + d.x * r; out[(i0 + k) * 3 + 1] = Math.max(floorY, m.y + d.y * r); out[(i0 + k) * 3 + 2] = m.z + d.z * r;
     }
   }
 }
