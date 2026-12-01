@@ -68,6 +68,16 @@ function armHeight(style: GlassStyle, k: number, ky: number) {
   const b = new THREE.Box2(); for (const p of lensShape(style, k, ky).getPoints(32)) b.expandByPoint(p);
   return b.max.y - (b.max.y - b.min.y) / 4;
 }
+/** Where an outline crosses the horizontal line at height y (all the x's), or the vertical line at x (all the y's). */
+function crossings(pts: THREE.Vector2[], v: number, axis: "x" | "y"): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]!, b = pts[(i + 1) % pts.length]!, pa = axis === "y" ? a.y : a.x, pb = axis === "y" ? b.y : b.x;
+    if ((pa - v) * (pb - v) > 0 || pa === pb) continue;
+    const t = (v - pa) / (pb - pa); out.push(axis === "y" ? a.x + (b.x - a.x) * t : a.y + (b.y - a.y) * t);
+  }
+  return out;
+}
 /** The glasses' model: lenses, rims, bridge and temples. */
 export function glassesModel(g: Glasses): THREE.Group {
   // (Glasses span most of the face's width: the head is a big round shape, so lenses are drawn 1.4× life size.)
@@ -76,7 +86,12 @@ export function glassesModel(g: Glasses): THREE.Group {
   const armY = armHeight(g.style, k, ky);
   const frameM = new THREE.MeshStandardMaterial({ color: g.frame, metalness: g.metal ? 0.85 : 0.1, roughness: g.metal ? 0.3 : 0.45, transparent: g.n === 283, opacity: g.n === 283 ? 0.55 : 1 });
   const lensM = new THREE.MeshStandardMaterial({ color: g.lens, transparent: true, opacity: g.opacity, roughness: 0.08, metalness: g.opacity > 0.6 ? 0.4 : 0.1, side: THREE.DoubleSide, depthWrite: false });
-  const gap = 0.036, cx = (g.style === "shield" ? 0.03 : 0.03) * k + gap / 2, rimT = g.style === "rimless" ? 0 : g.metal ? 0.0022 : 0.0045;
+  // (Everything joins at the lens's real outline: its inner edge gap/2 from the middle — where the bridge meets it —
+  // and its outer edge at the arms' height, where the hinge starts.)
+  const outline = lensShape(g.style, k, ky).getPoints(64), box = new THREE.Box2().setFromPoints(outline);
+  const gap = 0.036, cx = -box.min.x + gap / 2, rimT = g.style === "rimless" ? 0 : g.metal ? 0.0022 : 0.0045;
+  const edgeX = Math.max(...crossings(outline, armY, "y"), box.min.x + 0.004);
+  const innerYs = crossings(outline, box.min.x + 0.004, "x"), bridgeY = innerYs.length ? (Math.min(...innerYs) + Math.max(...innerYs)) / 2 + 0.003 : 0.006;
   for (const side of [1, -1]) {
     const lens = lensShape(g.style, k, ky), holder = new THREE.Group();
     holder.position.set(side * cx, 0, 0); holder.scale.x = side;
@@ -92,7 +107,7 @@ export function glassesModel(g: Glasses): THREE.Group {
     group.add(holder);
     // The hinge: from the lens's outer edge out to the side of the head (its full width), so the temple runs straight
     // back from there to the ear without bending.
-    const outerX = cx + 0.03 * k + 0.002, side0 = Math.max(outerX, HEAD_HALF) * side;
+    const outerX = cx + edgeX - 0.001, side0 = Math.max(outerX, HEAD_HALF) * side;
     if (Math.abs(side0) > outerX + 0.001) { const hinge = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(side0) - outerX + 0.004, g.metal ? 0.004 : 0.008, g.metal ? 0.003 : 0.006), frameM); hinge.position.set(side * (outerX + Math.abs(side0)) / 2, armY, 0.0); group.add(hinge); }
     const tLen = 0.165, temple = new THREE.Mesh(new THREE.CylinderGeometry(g.metal ? 0.0017 : 0.003, g.metal ? 0.0017 : 0.003, tLen, 8), frameM);
     temple.rotation.x = Math.PI / 2; temple.position.set(side0, armY, -tLen / 2);
@@ -101,7 +116,8 @@ export function glassesModel(g: Glasses): THREE.Group {
     if (g.metal) { const pad = new THREE.Mesh(new THREE.SphereGeometry(0.004, 8, 6), new THREE.MeshStandardMaterial({ color: "#eef2f4", transparent: true, opacity: 0.7 })); pad.position.set(side * 0.01, -0.012, -0.006); group.add(pad); }
   }
   // The bridge.
-  const bridge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-gap / 2 - 0.003, 0.006, 0.002), new THREE.Vector3(0, 0.011, 0.006), new THREE.Vector3(gap / 2 + 0.003, 0.006, 0.002)]), 8, g.metal ? 0.0018 : 0.003, 6), frameM);
+  // (Its ends sink 3 mm into each lens's rim, at the middle of the lens's inner edge.)
+  const bridge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-gap / 2 - 0.003, bridgeY, 0.002), new THREE.Vector3(0, bridgeY + 0.005, 0.006), new THREE.Vector3(gap / 2 + 0.003, bridgeY, 0.002)]), 8, g.metal ? 0.0018 : 0.003, 6), frameM);
   group.add(bridge);
   if (g.style === "aviator") { const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.0013, 0.0013, gap + 0.03, 6), frameM); bar.rotation.z = Math.PI / 2; bar.position.set(0, 0.022, 0.002); group.add(bar); }
   group.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
