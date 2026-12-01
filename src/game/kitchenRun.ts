@@ -334,7 +334,7 @@ export class KitchenRun {
       if (n > 0) return { at, label: `E  WASH UP (${n})`, act: () => this.washAll(c) };
       // New pots and pans from the shop go in the cupboard here (plates and the rest go on the counter, beside it).
       const bagPots = (s.groceryBag ?? []).filter((w): w is WareKind => isWare(w) && isPotLike(w));
-      if (bagPots.length) return handFree(s, "right") ? { at, label: `E  PUT AWAY THE NEW ${bagPots.length > 1 ? "POTS AND PANS" : bagPots[0]!.toUpperCase()}`, act: () => this.putAwayBag(c, bagPots) } : { at, label: "YOUR RIGHT HAND IS FULL", act: null };
+      if (bagPots.length) return handFree(s, "right") ? { at, label: `E  PUT AWAY THE NEW ${bagPots.length > 1 ? "POTS AND PANS" : bagPots[0]!.toUpperCase()}`, act: () => this.putAwayBag(c, bagPots) } : { at, label: "YOUR HANDS ARE FULL", act: null };
       const cleanPot = (["right", "left"] as const).find((x) => !!h[x] && isPotLike(h[x]!.ware) && !h[x]!.dirty && !h[x]!.food);
       if (cleanPot) return { at, label: "E  PUT IT IN THE CUPBOARD", act: () => {
         if (cleanPot === "left") { const r = h.right; h.right = h.left; h.left = r; }
@@ -357,7 +357,7 @@ export class KitchenRun {
       // New plates, bowls, cups, glasses and silverware from the shop: with none here yet, E puts them away; with
       // some, the counter's panel (the same E) has a button for it beside taking one.
       const bagRack = (s.groceryBag ?? []).filter((w): w is WareKind => isWare(w) && !isPotLike(w));
-      if (!k.rack.length && bagRack.length) return handFree(s, "right") ? { at, label: "E  PUT AWAY THE NEW PLATES AND CUPS", act: () => this.putAwayBag(c, bagRack) } : { at, label: "YOUR RIGHT HAND IS FULL", act: null };
+      if (!k.rack.length && bagRack.length) return handFree(s, "right") ? { at, label: "E  PUT AWAY THE NEW PLATES AND CUPS", act: () => this.putAwayBag(c, bagRack) } : { at, label: "YOUR HANDS ARE FULL", act: null };
       if (!k.rack.length) return { at, label: "NO PLATES OR CUPS YET", act: null };
       if (!handFree(s, "left") && !handFree(s, "right")) return { at, label: "YOUR HANDS ARE FULL", act: null };
       return { at, label: `E  PLATE · CUP · GLASS · SILVERWARE${bagRack.length ? " · PUT AWAY" : ""}`, act: () => { s.uiLock = "rack"; s.kitchenAsk = null; s.keys.clear(); } };

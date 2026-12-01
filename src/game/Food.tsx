@@ -70,6 +70,7 @@ export function Food({ state }: { state: GameState }) {
   const staffAt = useMemo(() => new Map<string, { x: number; z: number; r: number }[]>(), []);
   /** Food this player has just put down, where (until the host shows it on the ground). */
   const dropped = useMemo(() => new Map<number, { x: number; z: number; yaw: number; until: number; y?: number }>(), []);
+  const moved = useMemo(() => new Map<number, { hand: "left" | "right"; until: number }>(), []);
   /** A meal on a bench (once eaten or full, the packs are taken back up), and a trip to a bin. */
   /** The bin you face with empties in hand (its E sign shows). */
   const binSign = useRef<{ x: number; z: number } | null>(null);
@@ -176,7 +177,15 @@ export function Food({ state }: { state: GameState }) {
     const hands: GameState["hands"] = { left: null, right: null };
     // Just put down (Q): out of the hands here at once, before the host has said so.
     for (const [id, d] of dropped) if (Date.now() > d.until || view.packs.find((q) => q.id === id)?.where !== "held") dropped.delete(id);
-    for (const p of held) if (!dropped.has(p.id)) hands[p.hand] = { id: p.id, kind: p.kind, bags: p.bags, cups: p.cups, items: p.items };
+    // (Passed to the other hand: shown there at once, until the host says so.)
+    for (const [id, m] of moved) if (Date.now() > m.until || view.packs.find((q) => q.id === id)?.hand === m.hand) moved.delete(id);
+    for (const p of held) if (!dropped.has(p.id)) hands[moved.get(p.id)?.hand ?? p.hand] = { id: p.id, kind: p.kind, bags: p.bags, cups: p.cups, items: p.items };
+    const off = state.foodHandOff;
+    if (off) {
+      state.foodHandOff = null;
+      if (off.to === "left") { link.send({ type: "swap", pack: off.id, hand: "left" }); moved.set(off.id, { hand: "left", until: Date.now() + 3000 }); const h = hands.right; if (h && h.id === off.id && !hands.left) { hands.left = h; hands.right = null; } }
+      else { link.send({ type: "drop", packs: [{ id: off.id, x: cents(off.x), z: cents(off.z), yaw: cents(state.rotY) }] }); dropped.set(off.id, { x: off.x, z: off.z, yaw: state.rotY, until: Date.now() + 3000 }); if (hands.right?.id === off.id) hands.right = null; }
+    }
     const g = state.grab;
     if (g) {
       const t = state.simulationTime - g.at, p = view.packs.find((q) => q.id === g.pack);

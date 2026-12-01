@@ -175,7 +175,7 @@ export type GameState = {
   /** A thing to take out of the inventory once the hands are ready (after passing or putting down what was in the right). */
   invNext: number | null;
   /** Doing something with a thing from the inventory: eating or drinking it, putting it down, picking one up. */
-  invAct: { kind: "eat" | "drink" | "drop" | "pickup" | "pass"; at: number; /** Picked up into (or put down from) the left hand. */ left?: boolean; /** Eaten or put down from a hand (bought, not in the inventory). */ fromHand?: "left" | "right"; item: ItemKind | "bottle" | "can" | "groceryBag"; target: THREE.Vector3 | null; done: boolean; ground?: number; /** Put down from a kitchen hand (an empty pot, plate…), not the inventory. */ kitchenHand?: "left" | "right"; /** Onto a table: the top's height (world). */ topY?: number } | null;
+  invAct: { kind: "eat" | "drink" | "drop" | "pickup" | "pass"; at: number; /** Picked up into (or put down from) the left hand. */ left?: boolean; /** Eaten or put down from a hand (bought, not in the inventory). */ fromHand?: "left" | "right"; item: ItemKind | "bottle" | "can" | "groceryBag"; target: THREE.Vector3 | null; done: boolean; ground?: number; /** Put down from a kitchen hand (an empty pot, plate…), not the inventory. */ kitchenHand?: "left" | "right"; /** Onto a table: the top's height (world). */ topY?: number; /** Restaurant food put down (its pack id): the food code puts it on the floor. */ food?: number } | null;
   /** Things from inventories lying on the ground (this player's world only); a grocery bag keeps what's in it. */
   groundItems: { id: number; kind: ItemKind | "bottle" | "can" | "groceryBag"; x: number; z: number; y?: number; yaw: number; at: number; contents?: ItemKind[] }[];
   /** A shopping basket in the right hand (what's in it), or null. */
@@ -382,6 +382,9 @@ export type GameState = {
   foodLink: FoodLink | null;
   /** What this player is holding in each hand, and a grab in progress. */
   hands: { left: Held | null; right: Held | null };
+  /** Restaurant food leaving the right hand so a thing can come out of the inventory: into the left hand, or put
+   * down on the floor at (x, z). Food.tsx sends it. */
+  foodHandOff: { id: number; to: "left" } | { id: number; to: "floor"; x: number; z: number } | null;
   grab: Grab | null;
   /** Putting held food down (Q): when it started, and whether it has been let go of yet. */
   drop: { at: number; sent: boolean } | null;
@@ -493,7 +496,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(),
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(),
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {

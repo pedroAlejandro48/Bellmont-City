@@ -404,6 +404,8 @@ export type FoodRequest =
   | { type: "grab"; pack: number; hand: "left" | "right" }
   /** Picking up something lying on the ground (anyone's). */
   | { type: "pickup"; pack: number; hand: "left" | "right" }
+  /** A held pack moved to the other (free) hand. */
+  | { type: "swap"; pack: number; hand: "left" | "right" }
   /** Putting down everything held, where each one lands. */
   | { type: "drop"; packs: { id: number; x: number; z: number; yaw: number }[] }
   /** Setting something held on a table (a number sign) or beside oneself on a bench. */
@@ -510,6 +512,9 @@ export class FoodSim {
         this.packs.push({ id, order: id, key: r.key, kind: r.kind, bags: r.bags, cups: r.cups, items, slot: -1, owner: by, sign: 0, eating: null, at: now, done: false, ...(r.bottle ? { bottle: true } : {}),
           ...(handFree ? { where: "held" as const, holder: by, hand: r.hand, gx: 0, gz: 0, gyaw: 0, gy: 0 } : { where: "ground" as const, holder: "", hand: "right" as const, gx: r.x, gz: r.z, gyaw: r.yaw, gy: r.y }) });
       }
+    } else if (req.type === "swap") {
+      const p = this.packs.find((q) => q.id === req.pack);
+      if (p && p.where === "held" && p.holder === by && !this.packs.some((q) => q.where === "held" && q.holder === by && q.hand === req.hand)) p.hand = req.hand;
     } else if (req.type === "drop") {
       for (const d of req.packs) {
         const p = this.packs.find((q) => q.id === d.id);

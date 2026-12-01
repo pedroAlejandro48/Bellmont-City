@@ -43,5 +43,7 @@ export function needFreeHands(s: GameState, what: string) {
 }
 /** The hands both full (or the one needed): "put it down first". */
 export function handsFullMessage(side?: "left" | "right") {
-  return { title: side ? `Your ${side} hand is full` : "Your hands are full", body: "Let go of what you're holding first (Q puts it down)." };
+  // (Never which hand: always "your hands are full".)
+  void side;
+  return { title: "Your hands are full", body: "Let go of what you're holding first (Q puts it down)." };
 }

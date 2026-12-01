@@ -40,7 +40,7 @@ export function pressInventorySlot(state: GameState, slot: number) {
     // (Swapping one inventory thing for another is fine: it goes back in the inventory.) Something else in the right
     // hand: over to the left hand if that's free, or else put down on the floor — then this one comes out.
     if (state.heldSlot === null && !handFree(state, "right")) {
-      if (makeRoomRight(state)) { state.invNext = slot; state.phone = { open: false, app: null, atm: false }; }
+      if (makeRoomRight(state)) { state.invNext = slot; state.phone = { open: false, app: null, atm: false }; if (!state.invAct) takeNext(state); }
       return;
     }
     state.phone = { open: false, app: null, atm: false };
@@ -101,19 +101,40 @@ export const PASS_TIME = 0.7;
  */
 function makeRoomRight(state: GameState): boolean {
   if (busy(state)) return false;
-  const kh = state.life.kitchen.hands, sh = state.storeHands;
-  const what: "trash" | "store" | "kitchen" | null = state.heldTrash ? "trash" : sh.right ? "store" : kh.right && !state.hands.right && !state.groceryBasket ? "kitchen" : null;
-  const stuck = () => { const m = handsFullMessage("right"); toast(state, m.title, "warn", m.body); return false; };
-  if (!what) return stuck();
-  if (handFree(state, "left")) { state.invAct = { kind: "pass", at: state.simulationTime, item: state.heldTrash ?? (sh.right?.kind ?? (kh.right!.ware as ItemKind)), target: null, done: false }; return true; }
-  // The left hand's full too: what's in the right goes down on the floor (only what can be put down).
-  if (what === "store" && !sh.right!.paid) { toast(state, "Pay for it or put it back first", "warn", "Things from the store go back where they came from until they're paid for."); return false; }
-  if (what === "kitchen" && kh.right!.food) return stuck();
-  const kind = what === "trash" ? state.heldTrash! : what === "store" ? sh.right!.kind : (kh.right!.ware as ItemKind);
+  const kh = state.life.kitchen.hands, sh = state.storeHands, thr = state.thr, food = state.hands.right;
+  const leftFree = handFree(state, "left");
+  const pass = (item: GameState["invAct"] extends infer A ? A extends { item: infer I } ? I : never : never) => { state.invAct = { kind: "pass", at: state.simulationTime, item, target: null, done: false }; return true; };
   const f = new THREE.Vector3(Math.sin(state.rotY), 0, Math.cos(state.rotY)), l = new THREE.Vector3(Math.cos(state.rotY), 0, -Math.sin(state.rotY));
-  const at = state.pos.clone().addScaledVector(f, 0.36).addScaledVector(l, -0.24);
-  state.invAct = { kind: "drop", at: state.simulationTime, item: kind, target: at, done: false, ...(what === "store" ? { fromHand: "right" as const } : what === "kitchen" ? { kitchenHand: "right" as const } : {}) };
+  const floorAt = state.pos.clone().addScaledVector(f, 0.36).addScaledVector(l, -0.24);
+  // Restaurant food: to the left hand, or down on the floor in front.
+  if (food) {
+    if (leftFree) { state.foodHandOff = { id: food.id, to: "left" }; return pass("bottle"); }
+    state.invAct = { kind: "drop", at: state.simulationTime, item: "bottle", target: floorAt, done: false, food: food.id }; return true;
+  }
+  // A piece of clothing from Threads (not paid for): to the left hand, or back on its rack.
+  if (thr.carry.right !== null) {
+    if (leftFree) { thr.carry.left = thr.carry.right; thr.carry.right = null; return pass("bottle"); }
+    thr.carry.right = null; return true;
+  }
+  // A Threads shopping bag: to the left hand — into the bag already there if there is one.
+  if (state.thrBags[0]) {
+    const b0 = state.thrBags[0]!, b1 = state.thrBags[1];
+    if (!b1 && !leftFree) return quiet();
+    // (A sparse list: nothing in the right hand's place.)
+    const bags: number[][] = []; bags[1] = b1 ? [...b1, ...b0] : b0; state.thrBags = bags; return pass("bottle");
+  }
+  const what: "trash" | "store" | "kitchen" | null = state.heldTrash ? "trash" : sh.right ? "store" : kh.right && !state.groceryBasket ? "kitchen" : null;
+  if (!what) return quiet();
+  if (leftFree) return pass(state.heldTrash ?? (sh.right?.kind ?? (kh.right!.ware as ItemKind)));
+  // The left hand's full too: what's in the right goes down on the floor in front. (Something from the store not
+  // paid for goes back on its shelf instead.)
+  if (what === "store" && !sh.right!.paid) { sh.right = null; return true; }
+  if (what === "kitchen" && kh.right!.food) return quiet();
+  const kind = what === "trash" ? state.heldTrash! : what === "store" ? sh.right!.kind : (kh.right!.ware as ItemKind);
+  state.invAct = { kind: "drop", at: state.simulationTime, item: kind, target: floorAt, done: false, ...(what === "store" ? { fromHand: "right" as const } : what === "kitchen" ? { kitchenHand: "right" as const } : {}) };
   return true;
+  // (What can't change hands or go on the floor — the store basket, a pot with food in it: nothing happens.)
+  function quiet() { return false; }
 }
 /** E (eating) or the DRINK button (drinking) with that in hand: starts it. True if the press was used. */
 export function consumeHeld(state: GameState, only: "eat" | "drink" = "eat") {
@@ -212,7 +233,7 @@ export function pickUpNear(state: GameState) {
   const intoLeft = trash && !handFree(state, "right") && handFree(state, "left");
   const blocked = best.kind === "groceryBag" ? !handFree(state, "left") : trash ? !handFree(state, "right") && !intoLeft : !state.life.inventory.some((x, i) => i > 0 && x === null);
   if (blocked) {
-    if (state.heldSlot === null) { toast(state, best.kind === "groceryBag" ? "Your left hand is full" : trash ? "Your hands are full" : "Your inventory is full", "warn"); return true; }
+    if (state.heldSlot === null) { toast(state, best.kind === "groceryBag" || trash ? "Your hands are full" : "Your inventory is full", "warn"); return true; }
     return false;
   }
   state.invAct = { kind: "pickup", at: state.simulationTime, item: best.kind, target: new THREE.Vector3(best.x, state.pos.y, best.z), done: false, ground: best.id, ...(intoLeft ? { left: true } : {}) };
@@ -256,6 +277,8 @@ export function stepInventory(state: GameState) {
   if (a.kind === "drop") {
     if (!a.done && t >= DROP_CONTACT && a.target) {
       a.done = true;
+      if (a.food !== undefined) { state.foodHandOff = { id: a.food, to: "floor", x: a.target.x, z: a.target.z }; }
+      else {
       const contents = a.item === "groceryBag" ? state.groceryBag ?? [] : undefined;
       state.groundItems.push({ id: Math.max(nextGround++, ...state.groundItems.map((g) => g.id + 1)), kind: a.item, x: a.target.x, z: a.target.z, ...(a.topY !== undefined ? { y: a.topY } : state.level ? { y: state.level.y } : {}), yaw: state.rotY, at: state.simulationTime, ...(contents ? { contents } : {}) });
       if (a.fromHand) state.storeHands[a.fromHand] = null;
@@ -266,6 +289,7 @@ export function stepInventory(state: GameState) {
       else if (state.heldSlot !== null) { removeItem(state.life.inventory, state.heldSlot); state.heldSlot = null; }
       // Things put down stay where they are, for good (only past MAX_GROUND does the oldest go).
       if (state.groundItems.length > MAX_GROUND) state.groundItems.shift();
+      }
     }
   } else if (a.kind === "pickup") {
     if (!a.done && t >= DROP_CONTACT) {
