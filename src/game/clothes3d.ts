@@ -227,13 +227,18 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
     // (It goes only as far down as something worn reaches: trousers stop just above the crotch, where the legs
     // take over, so they part front and back like real trousers.)
     // (A tie alone: the layer reaches below its point, 0.1, so the tip is always there.)
-    const lows = [top ? (top.slot === "dress" ? 0.0 : -0.04) : 1, outer ? outerHemOf(outer) - 0.015 : 1, bottom && bottom.kind !== "skirt" ? -0.035 : 1, bottom?.kind === "skirt" ? 0.0 : 1, by.belt ? 0.04 : 1, by.tie ? 0.085 : 1];
+    // (A dress's bodice, or a top over a skirt, reaches 6 cm under the skirt's top: when a leg pushes the skirt out,
+    // what shows in the gap between them is the cloth, never the body.)
+    const lows = [top ? (top.slot === "dress" ? -0.06 : -0.04) : 1, outer ? outerHemOf(outer) - 0.015 : 1, bottom && bottom.kind !== "skirt" ? -0.035 : 1, bottom?.kind === "skirt" ? -0.06 : 1, by.belt ? 0.04 : 1, by.tie ? 0.085 : 1];
     const y0 = Math.min(...lows);
     // (A top worn loose over trousers or shorts flares at its hem, over the tops of the legs: HEM_FLARE.)
     const loose = !!bottom && bottom.kind !== "skirt" && ((!!top && top.slot !== "dress" && !tuckedIn(top) && !top.shape.crop) || (!!outer && outerHemOf(outer) < 0.05));
     const flare = loose ? HEM_FLARE : 0;
     const shell = torsoShell(r, grow, y0, flare); owned.push(shell); putS(asMesh(shell, mat));
-    if (skin && (top || outer)) { const under = torsoShell(r - 0.004, grow, y0, flare); owned.push(under); putS(asMesh(under, skin)); }
+    // (The skin under it stops at a skirt's or dress's top — below that it's inside the skirt, and seen in the gap
+    // between the two when a leg pushes the skirt out.)
+    const skirted = !!by.dress || bottom?.kind === "skirt", skinY0 = skirted ? Math.max(y0, by.dress ? 0.035 : 0.045) : y0;
+    if (skin && (top || outer)) { const under = torsoShell(r - 0.004, grow, skinY0, flare); owned.push(under); putS(asMesh(under, skin)); }
     if (painted.neck) { const n = neckTube(grow); owned.push(n); put("torso", asMesh(n, mat)); }
     // A tie off a dress shirt: its band round the neck, pressed on the neck itself (the neck is 0.07 round), in its
     // own cloth, running into the knot.
@@ -308,6 +313,19 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       owned.push(...gt, ...gs);
       for (const g of gt) put(`thigh${s}`, asMesh(g, mat));
       for (const g of gs) put(`shin${s}`, asMesh(g, mat));
+    }
+  }
+  // ---- under a skirt or a dress: a slip over the top of each thigh ----
+  // (A darker shade of the cloth, skin-tight, the top 18 cm: wherever a leg swinging forward or back opens a slit at
+  // the waist, what shows through it is cloth, never the leg.)
+  const skirtPiece = by.dress ?? (bottom?.kind === "skirt" ? bottom : null);
+  if (skirtPiece) {
+    const m = solid(shadeHex(skirtPiece.color, -0.22), 0.85);
+    for (const s of ["L", "R"] as const) {
+      const g1 = new THREE.CylinderGeometry(0.0775, 0.0775, 0.18, 20, 1, true); g1.translate(0, -0.09, 0);
+      const g2 = new THREE.SphereGeometry(0.0775, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+      owned.push(g1, g2);
+      put(`thigh${s}`, asMesh(g1, m)); put(`thigh${s}`, asMesh(g2, m));
     }
   }
   // ---- skirts, a dress's skirt, a long coat's tail ----
