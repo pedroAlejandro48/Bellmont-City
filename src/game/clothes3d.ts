@@ -602,15 +602,16 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   if (torso) { torso.obj.updateWorldMatrix(true, false); bend = torsoM.copy(inv).multiply(torso.obj.matrixWorld).multiply(tmpM.makeTranslation(0, torso.dy, 0)); }
   // Each leg as capsules in the hips' frame: thigh (hip → knee), shin (knee → ankle) and the foot (heel → toe), each
   // with its thickness — like the bed sheet over a body, the cloth always goes round them, never through.
-  // (Sitting is both knees up: the lower of the two — a running stride lifts only one.)
-  let kneeUp = Infinity;
+  // (The higher knee: sitting, riding, or a leg swung up over a bike's seat — a running stride's knee stays below
+  // where the tube starts.)
+  let kneeUp = -Infinity;
   const caps: { a: THREE.Vector3; b: THREE.Vector3; r: number }[] = [], feet: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
   for (const l of legs) {
     l.thigh.updateWorldMatrix(true, false); l.shin.updateWorldMatrix(true, false);
     const at = (o: THREE.Object3D, x: number, y: number, z: number) => o.localToWorld(tmpA.set(x, y, z)).applyMatrix4(inv).clone();
     const hip = l.ragdoll ? at(l.thigh, 0, 0.23, 0) : at(l.thigh, 0, 0, 0), knee = l.ragdoll ? at(l.thigh, 0, -0.23, 0) : at(l.shin, 0, 0, 0), ankle = l.ragdoll ? at(l.shin, 0, -0.23, 0) : at(l.shin, 0, -0.46, 0);
-    caps.push({ a: hip, b: knee, r: LEG }, { a: knee, b: ankle, r: LEG });
-    kneeUp = Math.min(kneeUp, knee.y);
+    caps.push({ a: hip, b: knee, r: l.ragdoll ? 0.075 : LEG }, { a: knee, b: ankle, r: l.ragdoll ? 0.075 : LEG });
+    kneeUp = Math.max(kneeUp, knee.y);
     if (!l.ragdoll) feet.push({ a: at(l.shin, 0, -0.46, -0.06), b: at(l.shin, 0, -0.46, 0.17) });
   }
   const pos = sk.mesh.geometry.attributes["position"] as THREE.BufferAttribute, base = sk.base, row = sk.segs + 1;
@@ -676,31 +677,13 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   }
   // With a knee up near the waist (sitting, a big step) the skirt turns into a tube following the legs (legTube),
   // eased in as the knees come up so nothing jumps.
-  const tw = Number.isFinite(kneeUp) ? Math.min(1, Math.max(0, (kneeUp - (sk.top - 0.42)) / 0.14)) : 0;
+  // (The ragdoll — fallen, tumbling, getting up — always wears it as that tube: it goes the way the legs go, keeps
+  // its length along them and never fans out between them.)
+  const tw = legs[0]?.ragdoll ? 1 : Number.isFinite(kneeUp) ? Math.min(1, Math.max(0, (kneeUp - (sk.top - 0.28)) / 0.16)) : 0;
   if (tw > 0 && caps.length >= 4) {
     const tube = sk.tube ?? (sk.tube = new Float32Array(base.length));
     legTube(sk, base, caps.concat(feet.map((f) => ({ a: f.a, b: f.b, r: FOOT }))), tube);
     for (let i = 0; i < pos.count; i++) pos.setXYZ(i, pos.getX(i) + (tube[i * 3]! - pos.getX(i)) * tw, pos.getY(i) + (tube[i * 3 + 1]! - pos.getY(i)) * tw, pos.getZ(i) + (tube[i * 3 + 2]! - pos.getZ(i)) * tw);
-  }
-  // Whatever the blend (half sat down, half stood up), no point of the cloth is ever inside a leg: each is pushed out
-  // of every leg capsule (a little more than the leg, so the cloth between points clears it too). Only the top
-  // edge, which meets the waist, is left where it is.
-  if (tw > 0) {
-    const all = caps.concat(feet.map((f) => ({ a: f.a, b: f.b, r: FOOT })));
-    for (let i = row; i < pos.count; i++) {
-      tmpA.set(pos.getX(i), pos.getY(i), pos.getZ(i));
-      for (let pass = 0; pass < 2; pass++) for (const c of all) {
-        const R = c.r + 0.03;
-        tmpB.subVectors(c.b, c.a);
-        const L2 = tmpB.lengthSq() || 1e-9, t = Math.max(0, Math.min(1, tmpC.subVectors(tmpA, c.a).dot(tmpB) / L2));
-        tmpC.copy(c.a).addScaledVector(tmpB, t);
-        const d = tmpA.distanceTo(tmpC);
-        if (d < R) {
-          if (d < 1e-5) tmpA.y += R; else tmpA.sub(tmpC).multiplyScalar(R / d).add(tmpC);
-        }
-      }
-      pos.setXYZ(i, tmpA.x, tmpA.y, tmpA.z);
-    }
   }
   // (The top rings follow the torso: fully at the top edge, none 12 cm down.)
   if (bend) for (let j = 0; j <= sk.rings; j++) {
@@ -725,6 +708,8 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
     }
     for (let j = 1; j <= sk.rings; j++) {
       const i0 = j * row;
+      // (Only the waist's rings: lower down the cloth hangs from the hips, or — seated — lies along the legs.)
+      if (sk.top - base[i0 * 3 + 1]! >= 0.14) break;
       let my = 0;
       for (let k = 0; k < sk.segs; k++) my += pos.getY(i0 + k);
       my /= sk.segs;
@@ -732,7 +717,7 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
       // (Everything up to halfway to the next ring either way, so nothing slips between two rings.)
       const gap = (sk.len / sk.rings) * 0.75;
       for (const q of tp) if (Math.abs(q[1] - my) < gap) pts.push([q[0], q[2]]);
-      if (sk.top - base[i0 * 3 + 1]! < 0.14) for (const c of caps) {
+      if (tw < 1) for (const c of caps) {
         const R = c.r + 0.012, ay = c.a.y, vy = c.b.y - ay;
         let t0 = 0, t1 = 1;
         if (Math.abs(vy) < 1e-4) { if (Math.abs(ay - my) >= R) continue; }
@@ -755,6 +740,50 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
         const r = Math.max(r0, rayToHull(hull, x / r0, z / r0));
         pos.setXYZ(i, cx + (x / r0) * r, pos.getY(i), cz + (z / r0) * r);
       }
+    }
+  }
+  // Last, whatever the pose (running, sitting, getting on a bike, lying, getting up, half way between): no part of the
+  // cloth is ever inside a leg or a foot off the ground. Each point, and the middle of every edge between two points
+  // (round a ring, down the cloth, and across each triangle), is pushed out of every capsule — a little more than
+  // its thickness; an edge cutting a leg moves both its ends out (only the top edge, at the waist, stays put, so its
+  // neighbour moves twice as far). A few rounds, so pushes that meet settle.
+  {
+    const lifted = feet.filter((f) => tw > 0 || Math.min(f.a.y, f.b.y) > lowFoot + 0.04).map((f) => ({ a: f.a, b: f.b, r: FOOT }));
+    const all = caps.concat(lifted), extra = legs[0]?.ragdoll ? 0.018 : tw > 0 ? 0.03 : 0.016, P = pos.array as Float32Array, segs = sk.segs;
+    const outOf = (x: number, y: number, z: number, o: number[]) => {
+      // The push taking (x, y, z) clear of every capsule (o = [dx, dy, dz]); false if already clear.
+      let hit = false; o[0] = o[1] = o[2] = 0;
+      for (const c of all) {
+        const R = c.r + extra, vx = c.b.x - c.a.x, vy = c.b.y - c.a.y, vz = c.b.z - c.a.z, L2 = vx * vx + vy * vy + vz * vz || 1e-9;
+        const px = x + o[0]! - c.a.x, py = y + o[1]! - c.a.y, pz = z + o[2]! - c.a.z, t = Math.max(0, Math.min(1, (px * vx + py * vy + pz * vz) / L2));
+        const dx = px - vx * t, dy = py - vy * t, dz = pz - vz * t, d = Math.hypot(dx, dy, dz);
+        if (d >= R) continue;
+        hit = true;
+        if (d < 1e-5) o[1]! += R; else { const k = (R - d) / d; o[0]! += dx * k; o[1]! += dy * k; o[2]! += dz * k; }
+      }
+      return hit;
+    };
+    const o = [0, 0, 0];
+    const move = (i: number, x: number, y: number, z: number) => { if (i >= row) { P[i * 3] = P[i * 3]! + x; P[i * 3 + 1] = P[i * 3 + 1]! + y; P[i * 3 + 2] = P[i * 3 + 2]! + z; } };
+    for (let round = 0; round < 4; round++) {
+      let any = false;
+      for (let i = row; i < pos.count; i++) if (i % row !== segs && outOf(P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!, o)) { any = true; move(i, o[0]!, o[1]!, o[2]!); }
+      for (let j = 0; j <= sk.rings; j++) for (let k = 0; k < segs; k++) {
+        const i = j * row + k, nb = [i + 1, j < sk.rings ? i + row : -1, j < sk.rings ? i + row + 1 : -1, j < sk.rings ? i + row : -1];
+        // (Edges: round the ring, down, and the triangle's diagonal from the next point round down to this one's below.)
+        for (let e = 0; e < 3; e++) {
+          const a = e === 2 ? i + 1 : i, b2 = e === 0 ? nb[0]! : e === 1 ? nb[1]! : nb[3]!;
+          if (b2 < 0) continue;
+          const ia = a % row === segs ? a - segs : a, ib = b2 % row === segs ? b2 - segs : b2;
+          if (!outOf((P[ia * 3]! + P[ib * 3]!) / 2, (P[ia * 3 + 1]! + P[ib * 3 + 1]!) / 2, (P[ia * 3 + 2]! + P[ib * 3 + 2]!) / 2, o)) continue;
+          any = true;
+          const fa = ia >= row ? (ib >= row ? 1 : 2) : 0, fb = ib >= row ? (ia >= row ? 1 : 2) : 0;
+          move(ia, o[0]! * fa, o[1]! * fa, o[2]! * fa); move(ib, o[0]! * fb, o[1]! * fb, o[2]! * fb);
+        }
+      }
+      // (The seam's two copies of each point stay one.)
+      for (let j = 1; j <= sk.rings; j++) { const i0 = j * row; P[(i0 + segs) * 3] = P[i0 * 3]!; P[(i0 + segs) * 3 + 1] = P[i0 * 3 + 1]!; P[(i0 + segs) * 3 + 2] = P[i0 * 3 + 2]!; }
+      if (!any) break;
     }
   }
   pos.needsUpdate = true;
@@ -975,7 +1004,10 @@ function hat(p: Piece): THREE.Object3D[] {
 
 /** The ragdoll's parts by index (see Ragdoll PARTS) and how each segment's rig frame sits in its part's middle. */
 export const RAGDOLL_SEG: Record<SegKey, { part: number; dy: number }> = {
-  hips: { part: 0, dy: 0 }, torso: { part: 1, dy: -0.28 }, head: { part: 2, dy: 0 },
+  // (What's worn at the hips hangs from the torso's part, 0.28 below its middle — the hip joints' height: the hips'
+  // own physics body can end up turned right over in a fall (its sideways capsule looks the same either way), which
+  // stood a skirt on its head.)
+  hips: { part: 1, dy: -0.28 }, torso: { part: 1, dy: -0.28 }, head: { part: 2, dy: 0 },
   thighL: { part: 3, dy: 0.23 }, shinL: { part: 4, dy: 0.23 }, thighR: { part: 5, dy: 0.23 }, shinR: { part: 6, dy: 0.23 },
   armL: { part: 7, dy: 0.15 }, foreL: { part: 8, dy: 0.14 }, armR: { part: 9, dy: 0.15 }, foreR: { part: 10, dy: 0.14 },
 };

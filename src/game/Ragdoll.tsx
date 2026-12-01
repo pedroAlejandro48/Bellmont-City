@@ -10,6 +10,8 @@ import { FOURS_END, getUpPose, STAND_FORWARD, type Joint } from "./getUpPose";
 // Segment endpoints per ragdoll part for the stand-up animation (null = point part).
 const SEGMENTS: ([Joint, Joint] | null)[] = [null, null, null, ["hipL", "kneeL"], ["kneeL", "footL"], ["hipR", "kneeR"], ["kneeR", "footR"], ["shL", "elL"], ["elL", "handL"], ["shR", "elR"], ["elR", "handR"]];
 const UP = new THREE.Vector3(0, 1, 0);
+const chainV = new THREE.Vector3(), chainW = new THREE.Vector3();
+const hipQ = new THREE.Quaternion(), hipQ2 = new THREE.Quaternion(), hipInv = new THREE.Quaternion(), hipV = new THREE.Vector3(), hipC = new THREE.Vector3(), hipA = new THREE.Vector3();
 import type { Accident, GameState } from "./state";
 import { toLocal, toWorld, type Box, type Room } from "./restaurantRoom";
 import { roomItems, roomProps } from "./props";
@@ -33,10 +35,12 @@ const PARTS = [
   { p: [0, 0.95, 0], len: 0.26, mass: 12, sideways: true },
   { p: [0, 1.23, 0], len: 0.56, mass: 24 },
   { p: [0, 1.75, 0], len: 0, mass: 5 },
-  { p: [0.13, 0.72, 0], len: 0.46, mass: 8 },
-  { p: [0.13, 0.26, 0], len: 0.46, mass: 4 },
-  { p: [-0.13, 0.72, 0], len: 0.46, mass: 8 },
-  { p: [-0.13, 0.26, 0], len: 0.46, mass: 4 },
+  // (Legs 9 cm either side of the middle — close to the body's own 6.5, and clear of each other: two 7.5 cm
+  // capsules — so the hips aren't wider than the body, nor a skirt over them.)
+  { p: [0.09, 0.72, 0], len: 0.46, mass: 8 },
+  { p: [0.09, 0.26, 0], len: 0.46, mass: 4 },
+  { p: [-0.09, 0.72, 0], len: 0.46, mass: 8 },
+  { p: [-0.09, 0.26, 0], len: 0.46, mass: 4 },
   { p: [0.2, 1.35, 0], len: 0.3, mass: 3 },
   { p: [0.2, 1.06, 0], len: 0.28, mass: 2 },
   { p: [-0.2, 1.35, 0], len: 0.3, mass: 3 },
@@ -44,8 +48,8 @@ const PARTS = [
 ] as const;
 const LINKS: [number, number, [number, number, number]][] = [
   [0, 1, [0, 0.95, 0]], [1, 2, [0, 1.59, 0]],
-  [0, 3, [0.13, 0.95, 0]], [3, 4, [0.13, 0.49, 0]],
-  [0, 5, [-0.13, 0.95, 0]], [5, 6, [-0.13, 0.49, 0]],
+  [0, 3, [0.09, 0.95, 0]], [3, 4, [0.09, 0.49, 0]],
+  [0, 5, [-0.09, 0.95, 0]], [5, 6, [-0.09, 0.49, 0]],
   [1, 7, [0.2, 1.5, 0]], [7, 8, [0.2, 1.2, 0]],
   [1, 9, [-0.2, 1.5, 0]], [9, 10, [-0.2, 1.2, 0]],
 ];
@@ -263,6 +267,30 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
       const n = Math.hypot(out[0], out[1]), nx = out[0] / n, nz = out[1] / n, v = body.linvel(), into = v.x * nx + v.z * nz;
       if (into < 0) body.setLinvel({ x: v.x - into * nx, y: v.y, z: v.z - into * nz }, true);
     });
+    // The hips are ball joints (Rapier's can't be limited), so each thigh is kept to what a hip can do, measured in
+    // the torso's frame: forward up to a little past sitting, out to the side 0.8 rad, across 0.3, back 0.5 — a
+    // thigh outside that is turned back in (an angular push toward the nearest allowed direction), so legs never fly
+    // up over the body or splay apart (and whatever is worn on them stays sensible).
+    const torsoBody = bodies.current[1];
+    if (accident.phase === "down" && torsoBody) {
+      const tq = torsoBody.rotation(), tQ = hipQ.set(tq.x, tq.y, tq.z, tq.w), inv = hipInv.copy(tQ).invert();
+      for (const [i, side] of [[3, 1], [5, -1]] as const) {
+        const body = bodies.current[i];
+        if (!body) continue;
+        const q = body.rotation();
+        const v = hipV.set(0, -1, 0).applyQuaternion(hipQ2.set(q.x, q.y, q.z, q.w)).applyQuaternion(inv);
+        // (As angles: out to the side from the down/forward plane, and round that plane from straight down.)
+        const yz = Math.hypot(v.y, v.z), abd = Math.atan2(v.x * side, yz), flex = Math.atan2(v.z, -v.y);
+        const a = Math.max(-0.3, Math.min(0.8, abd)), f = Math.max(-0.5, Math.min(2.2, flex));
+        if (a === abd && f === flex) continue;
+        const c = hipC.set(side * Math.sin(a), -Math.cos(f) * Math.cos(a), Math.sin(f) * Math.cos(a));
+        const ang = v.angleTo(c);
+        if (ang < 0.03) continue;
+        const axis = hipA.crossVectors(v, c).normalize().applyQuaternion(tQ);
+        const tw = torsoBody.angvel(), k = Math.min(14, 6 + ang * 10);
+        body.setAngvel({ x: tw.x + axis.x * ang * k, y: tw.y + axis.y * ang * k, z: tw.z + axis.z * ang * k }, true);
+      }
+    }
     if (accident.phase === "down") {
       subject.pos.set(position.x, ground(position.x, position.z), position.z);
       if (subject.canRise() && now - accident.startedAt >= KNOCKDOWN_SECONDS) {
@@ -299,11 +327,38 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
         const hip = [(pose.hipL[0] + pose.hipR[0]) / 2, (pose.hipL[1] + pose.hipR[1]) / 2, (pose.hipL[2] + pose.hipR[2]) / 2];
         const a = i === 1 ? world3(hip) : world3(seg ? pose[seg[0]] : pose.neck); const b = i === 1 ? world3(pose.neck) : world3(seg ? pose[seg[1]] : pose.neck);
         center = a.clone().add(b).multiplyScalar(0.5);
-        orient = new THREE.Quaternion().setFromUnitVectors(UP, a.sub(b).normalize());
+        // Each part's +y runs toward its top joint: a limb's from its lower joint up to its upper one, the torso's from
+        // the hips up to the neck (it used to be aimed hip-ward, standing the torso on its head while getting up — and
+        // the clothes on it, a skirt's waist ending up at the neck). Turned from the way they face, so the front of
+        // the clothes stays in front.
+        const dir = i === 1 ? b.clone().sub(a) : a.clone().sub(b);
+        orient = new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()).multiply(facing);
       }
       mesh.position.lerpVectors(rest.p, center, blend);
       mesh.quaternion.copy(rest.q).slerp(orient, blend);
     });
+    // Each part moved on its own from where it lay to the pose, so half way the joints came apart (thighs off the
+    // hips, a skirt stretched between them). Getting up, every limb now hangs from its joint on the part before it —
+    // the hips and shoulders on the torso, knees and elbows on the part above — turned as blended: one body.
+    if (accident.phase === "rising" && resting.current.length) {
+      const m = meshes.current, torso = m[1];
+      const at = (from: THREE.Object3D, x: number, y: number, z: number) => chainV.set(x, y, z).applyQuaternion(from.quaternion).add(from.position);
+      const hang = (part: THREE.Object3D | null | undefined, joint: THREE.Vector3, half: number) => { if (part) part.position.copy(joint).add(chainW.set(0, -half, 0).applyQuaternion(part.quaternion)); };
+      if (torso) {
+        for (const [th, sh, x] of [[3, 4, 0.09], [5, 6, -0.09]] as const) {
+          const thigh = m[th], shin = m[sh];
+          hang(thigh, at(torso, x, -0.28, 0).clone(), 0.23);
+          if (thigh) hang(shin, at(thigh, 0, -0.23, 0).clone(), 0.23);
+        }
+        for (const [ar, fo, x] of [[7, 8, 0.2], [9, 10, -0.2]] as const) {
+          const arm = m[ar], fore = m[fo];
+          hang(arm, at(torso, x, 0.27, 0).clone(), 0.15);
+          if (arm) hang(fore, at(arm, 0, -0.15, 0).clone(), 0.14);
+        }
+        const head = m[2];
+        if (head) head.position.copy(at(torso, 0, 0.36, 0)).add(chainW.set(0, 0.16, 0).applyQuaternion(head.quaternion));
+      }
+    }
     if (progress >= 1) {
       subject.pos.copy(standOrigin.current).add(new THREE.Vector3(0, 0, STAND_FORWARD).applyQuaternion(facing));
       subject.stoodUp(accident, riseYaw.current);
@@ -319,7 +374,9 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
 /** The ragdoll's part meshes, each group placed at its part's world transform (hidden until shown). */
 export function RagdollMeshes({ mat, groupRef }: { mat: THREE.Material; groupRef: (index: number, group: THREE.Group | null) => void }) {
   return <>{PARTS.map((part, i) => <group key={i} ref={(el) => groupRef(i, el)} visible={false}>
-    <mesh visible={i !== 0} material={mat} castShadow receiveShadow rotation-z={'sideways' in part ? Math.PI / 2 : 0} scale={i === 1 ? [TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz] : [1, 1, 1]}>
+    {/* (The thighs' rounded tops start at the hip joint, as on the body — their parts sit wider apart than the body's
+        legs, so a dome reaching higher stuck out at the waist's sides, past a skirt's top.) */}
+    <mesh visible={i !== 0} material={mat} castShadow receiveShadow position-y={i === 3 || i === 5 ? -0.05 : 0} rotation-z={'sideways' in part ? Math.PI / 2 : 0} scale={i === 1 ? [TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz] : [1, 1, 1]}>
       {i === 2 ? <sphereGeometry args={[0.14, 20, 14]} /> : <capsuleGeometry args={[i === 0 ? 0.115 : i === 1 ? 0.16 : i >= 7 ? 0.06 : 0.075, Math.max(0.01, part.len - (i === 1 ? 0.22 : i === 0 ? 0.08 : 0.03)), 6, 12]} />}
     </mesh>
   </group>)}</>;

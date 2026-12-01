@@ -83,8 +83,12 @@ function stairGeometry(p: StairPlan) {
     const y = floorY(f), next = f < APT_FLOORS ? floorY(f + 1) : top;
     box(walls, o0, o1, y + 2.3, next, p.z1, p.z1 + SW);
   }
-  // Lights over the half-way landings (the floors' have their number plates).
-  for (const e of p.east) box(lights, p.xe - 0.016, p.xe, e.y + 2.05, e.y + 2.25, (p.z0 + p.z1) / 2 - 0.25, (p.z0 + p.z1) / 2 + 0.25);
+  // A light panel on the ceiling over each half-way landing — the underside of the landing above it (or the top) —
+  // reaching a centimetre into it, so no face of it shares the ceiling's plane.
+  p.east.forEach((e, i) => {
+    const above = p.east[i + 1], ceil = above ? above.y - 0.2 : top, cx = (e.x + p.xe) / 2, cz = (p.z0 + p.z1) / 2;
+    box(lights, cx - 0.25, cx + 0.25, ceil - 0.025, ceil + 0.01, cz - 0.25, cz + 0.25);
+  });
   const merge = (gs: THREE.BufferGeometry[]) => { const g = mergeGeometries(gs.map((x) => x.toNonIndexed()))!; gs.forEach((x) => x.dispose()); return g; };
   return { steps: merge(steps), walls: merge(walls), rails: merge(rails), lights: merge(lights) };
 }

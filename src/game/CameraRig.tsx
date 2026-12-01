@@ -352,6 +352,9 @@ export function CameraRig({ state }: { state: GameState }) {
     // Test builds: a fixed camera for checking scenery up close (window.__camAt = [x, y, z, lookX, lookY, lookZ]).
     const fixed = import.meta.env["VITE_TRAFFIC_AUDIT"] === "1" ? (window as unknown as { __camAt?: number[] }).__camAt : undefined;
     if (fixed && fixed.length === 6) { camera.position.set(fixed[0]!, fixed[1]!, fixed[2]!); camera.up.set(0, 1, 0); camera.lookAt(fixed[3]!, fixed[4]!, fixed[5]!); }
+    // (And one that keeps with the character: window.__camFollow = [angle from its facing, distance, height, look height].)
+    const follow = import.meta.env["VITE_TRAFFIC_AUDIT"] === "1" ? (window as unknown as { __camFollow?: number[] }).__camFollow : undefined;
+    if (follow && follow.length === 4) { const y = state.rotY + follow[0]!, P = state.pos; camera.position.set(P.x + Math.sin(y) * follow[1]!, P.y + follow[2]!, P.z + Math.cos(y) * follow[1]!); camera.up.set(0, 1, 0); camera.lookAt(P.x, P.y + follow[3]!, P.z); }
   }, 0);
   return null;
 }
