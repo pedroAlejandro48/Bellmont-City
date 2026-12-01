@@ -497,7 +497,8 @@ function shellProfile(r: number, y0: number, grow: number, flare = 0): [number, 
  * frame (fitSkirt) to stay outside both legs, whatever they do.
  */
 function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string, put: (k: SegKey, o: THREE.Object3D) => void, coat: boolean, owned: { dispose(): void }[], shape: { sx: number; sz0: number; sz1: number } | undefined, matOf: (name: string, make: () => HTMLCanvasElement, rough: number) => THREE.MeshStandardMaterial): Skirt {
-  const rings = 10, segs = 32;
+  // (Rings close together, so the cloth between two of them can't cut through a leg that's pushing both out.)
+  const rings = 22, segs = 36;
   // (Hanging nearly straight: only a slight widening to the hem.)
   const flare = fit === "pencil" || fit === "straight" ? 0.008 : fit === "flared" ? 0.045 : fit === "pleated" ? 0.03 : 0.02;
   const g = new THREE.CylinderGeometry(rTop, rTop + flare, len, segs, rings, true);
@@ -527,32 +528,41 @@ const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), inv = new THREE.Ma
 export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.Object3D; shin: THREE.Object3D; ragdoll?: boolean }[]) {
   hips.updateWorldMatrix(true, false);
   inv.copy(hips.matrixWorld).invert();
-  // Each leg as two segments (hip → knee → ankle) in the hips' frame.
-  const segs: [THREE.Vector3, THREE.Vector3][] = [];
+  // Each leg as capsules in the hips' frame: thigh (hip → knee), shin (knee → ankle) and the foot (heel → toe), each
+  // with its thickness — like the bed sheet over a body, the cloth always goes round them, never through.
+  const caps: { a: THREE.Vector3; b: THREE.Vector3; r: number }[] = [];
   for (const l of legs) {
     l.thigh.updateWorldMatrix(true, false); l.shin.updateWorldMatrix(true, false);
-    const half = (o: THREE.Object3D, y: number) => o.localToWorld(tmpA.set(0, y, 0)).applyMatrix4(inv).clone();
-    const hip = l.ragdoll ? half(l.thigh, 0.23) : half(l.thigh, 0), knee = l.ragdoll ? half(l.thigh, -0.23) : half(l.shin, 0), ankle = l.ragdoll ? half(l.shin, -0.23) : half(l.shin, -0.46);
-    segs.push([hip, knee], [knee, ankle]);
+    const at = (o: THREE.Object3D, x: number, y: number, z: number) => o.localToWorld(tmpA.set(x, y, z)).applyMatrix4(inv).clone();
+    const hip = l.ragdoll ? at(l.thigh, 0, 0.23, 0) : at(l.thigh, 0, 0, 0), knee = l.ragdoll ? at(l.thigh, 0, -0.23, 0) : at(l.shin, 0, 0, 0), ankle = l.ragdoll ? at(l.shin, 0, -0.23, 0) : at(l.shin, 0, -0.46, 0);
+    caps.push({ a: hip, b: knee, r: LEG }, { a: knee, b: ankle, r: LEG });
+    if (!l.ragdoll) caps.push({ a: at(l.shin, 0, -0.46, -0.06), b: at(l.shin, 0, -0.46, 0.17), r: FOOT });
   }
   const pos = sk.mesh.geometry.attributes["position"] as THREE.BufferAttribute, base = sk.base;
-  // (A bare leg's thickness; a skirt only bulges out where a leg actually pushes it.)
-  const LEG = 0.082;
   for (let i = 0; i < pos.count; i++) {
     const bx = base[i * 3]!, by = base[i * 3 + 1]!, bz = base[i * 3 + 2]!;
     const r0 = Math.hypot(bx, bz) || 1e-4, dx = bx / r0, dz = bz / r0;
     // (Right under its top edge it keeps its own shape, so it meets what it hangs from without a step; the push for
-    // the legs comes in over the first 15 cm.)
+    // the legs comes in over the first 22 cm.)
     let r = r0;
     const fade = Math.min(1, Math.max(0, (sk.top - by) / 0.22));
-    for (const [a, b] of segs) {
-      // Where this segment crosses the ring's height (if it does), pushed out along the ring's direction.
-      const lo = Math.min(a.y, b.y) - 0.04, hi = Math.max(a.y, b.y) + 0.04;
-      if (by < lo || by > hi) continue;
-      const k = Math.abs(b.y - a.y) < 1e-4 ? 0 : Math.max(0, Math.min(1, (by - a.y) / (b.y - a.y)));
-      tmpB.lerpVectors(a, b, k);
-      const along = tmpB.x * dx + tmpB.z * dz, side = Math.abs(tmpB.x * -dz + tmpB.z * dx);
-      if (side < LEG + 0.02) r = Math.max(r, r0 + (along + Math.sqrt(Math.max(0, (LEG + 0.02) ** 2 - side * side)) + 0.008 - r0) * fade);
+    for (const c of caps) {
+      // The capsule's slice at this ring's height: the stretch of its axis within its radius of the height, each
+      // point there a circle (smaller the further it is from the height) — so a leg swung back or forward, cut on a
+      // slant, is as long through the slice as it really is.
+      const R = c.r + 0.012, ay = c.a.y, vy = c.b.y - ay;
+      let t0 = 0, t1 = 1;
+      if (Math.abs(vy) < 1e-4) { if (Math.abs(ay - by) >= R) continue; }
+      else { const u0 = (by - R - ay) / vy, u1 = (by + R - ay) / vy; t0 = Math.max(0, Math.min(u0, u1)); t1 = Math.min(1, Math.max(u0, u1)); if (t0 > t1) continue; }
+      for (let k = 0; k <= 4; k++) {
+        tmpB.lerpVectors(c.a, c.b, t0 + (t1 - t0) * (k / 4));
+        const dyy = tmpB.y - by, rr2 = R * R - dyy * dyy;
+        if (rr2 <= 0) continue;
+        const along = tmpB.x * dx + tmpB.z * dz, side = Math.abs(tmpB.x * -dz + tmpB.z * dx);
+        if (side * side >= rr2) continue;
+        const out = along + Math.sqrt(rr2 - side * side) + 0.006;
+        if (out > r) r = Math.max(r, r0 + (out - r0) * fade);
+      }
     }
     pos.setXYZ(i, dx * r, by, dz * r);
   }
@@ -560,6 +570,8 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   sk.mesh.geometry.computeVertexNormals();
   sk.mesh.geometry.computeBoundingSphere();
 }
+/** A bare leg's and a foot's thickness (the skirt only bulges out where one actually pushes it). */
+const LEG = 0.082, FOOT = 0.085;
 
 // ---------- heels ----------
 /**
