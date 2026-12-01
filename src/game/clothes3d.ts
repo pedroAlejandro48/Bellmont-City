@@ -583,8 +583,17 @@ function legTube(sk: Skirt, base: Float32Array, caps: Cap[], out: Float32Array) 
     if (t2.lengthSq() > 1e-10) { t2.normalize(); q.setFromUnitVectors(T, t2); X.applyQuaternion(q); Z.applyQuaternion(q); T.copy(t2); }
     frames.push({ x: X.clone(), z: Z.clone() });
   }
-  const balls: { c: THREE.Vector3; r: number }[] = [];
-  for (const c of caps) for (let k = 0; k <= 10; k++) balls.push({ c: c.a.clone().lerp(c.b, k / 10), r: c.r + (c.r === FOOT ? 0.015 : 0.02) });
+  // Each ball knows how far along the line it lies (its place along the thigh, the shin, the foot), and a ring only
+  // goes round the balls near its own place: with the knees bent hard (riding, squatting) the shins and feet fold
+  // back beside the thighs, and a ring round the thigh used to swell out round them too — the skirt swallowed the
+  // feet. Now it covers only the part of the legs its own length reaches.
+  const arcAt = (v: THREE.Vector3) => { let bi = 0, bd = Infinity; for (let i = 0; i < line.length; i++) { const d = line[i]!.distanceToSquared(v); if (d < bd) { bd = d; bi = i; } } return arc[bi]!; };
+  const aB = arcAt(B), aK = Math.max(aB + 0.3, arcAt(K)), aF = Math.max(aK + 0.3, arcAt(F));
+  const balls: { c: THREE.Vector3; r: number; s: number }[] = [];
+  caps.forEach((c, ci) => {
+    const leg = ci < 4 ? ci % 2 : 2, s0 = leg === 0 ? aB : leg === 1 ? aK : aF, s1 = leg === 0 ? aK : leg === 1 ? aF : aF + 0.25;
+    for (let k = 0; k <= 10; k++) balls.push({ c: c.a.clone().lerp(c.b, k / 10), r: c.r + (c.r === FOOT ? 0.015 : 0.02), s: s0 + (s1 - s0) * (k / 10) });
+  });
   const row = sk.segs + 1, n = sk.segs, floorY = Math.min(caps[1]!.b.y, caps[3]!.b.y) - 0.06;
   const C = new THREE.Vector3(), u = new THREE.Vector3(), oc = new THREE.Vector3();
   for (let j = 0; j <= sk.rings; j++) {
@@ -599,6 +608,7 @@ function legTube(sk: Skirt, base: Float32Array, caps: Cap[], out: Float32Array) 
       u.set(0, 0, 0).addScaledVector(fx, bx / r0).addScaledVector(fz, bz / r0).normalize();
       let e = 0;
       for (const b of balls) {
+        if (Math.abs(b.s - s) > 0.12) continue;
         oc.copy(b.c).sub(C);
         const bb = oc.dot(u), d = bb * bb - (oc.lengthSq() - b.r * b.r);
         if (d > 0) e = Math.max(e, bb + Math.sqrt(d));
