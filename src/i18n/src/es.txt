@@ -1259,7 +1259,7 @@
 1258|Suéteres
 1259|Faldas
 1260|Vestidos
-1261|Chaquetas y sudaderas (toca otra vez para quitarla)
+1261|Chaquetas y sudaderas
 1262|Sandalias
 1263|Gafas
 1264|Zapatos de mujer

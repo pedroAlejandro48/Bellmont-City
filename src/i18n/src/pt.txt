@@ -1206,7 +1206,7 @@
 1258|Suéteres
 1259|Saias
 1260|Vestidos
-1261|Jaquetas e moletons (toque de novo para tirar)
+1261|Jaquetas e moletons
 1262|Sandálias
 1263|Óculos
 1264|Calçados femininos

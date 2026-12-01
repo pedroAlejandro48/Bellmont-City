@@ -52,7 +52,7 @@ export function StarterOutfit({ state }: { state: GameState }) {
       {row("Pants", s.pants, (n) => c.bottom === n, bottom)}
       {row("Skirts", s.skirt, (n) => c.bottom === n, bottom)}
       {row("Dresses", s.dress, (n) => c.dress === n, (n) => setC({ ...c, dress: n, top: null, bottom: null }))}
-      {row("Jackets and hoodies (tap again to take it off)", s.jacket, (n) => c.jacket === n, (n) => setC({ ...c, jacket: c.jacket === n ? null : n }))}
+      {row("Jackets and hoodies", s.jacket, (n) => c.jacket === n, (n) => setC({ ...c, jacket: c.jacket === n ? null : n }))}
       {row("Shoes", s.shoes, (n) => c.feet === n, (n) => setC({ ...c, feet: n }))}
       {row("Sandals", s.sandals, (n) => c.feet === n, (n) => setC({ ...c, feet: n }))}
       <button type="button" className="starter-go" onClick={done}>Wear this</button>

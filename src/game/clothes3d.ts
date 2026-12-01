@@ -602,14 +602,15 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   if (torso) { torso.obj.updateWorldMatrix(true, false); bend = torsoM.copy(inv).multiply(torso.obj.matrixWorld).multiply(tmpM.makeTranslation(0, torso.dy, 0)); }
   // Each leg as capsules in the hips' frame: thigh (hip → knee), shin (knee → ankle) and the foot (heel → toe), each
   // with its thickness — like the bed sheet over a body, the cloth always goes round them, never through.
-  let kneeUp = -Infinity;
+  // (Sitting is both knees up: the lower of the two — a running stride lifts only one.)
+  let kneeUp = Infinity;
   const caps: { a: THREE.Vector3; b: THREE.Vector3; r: number }[] = [], feet: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
   for (const l of legs) {
     l.thigh.updateWorldMatrix(true, false); l.shin.updateWorldMatrix(true, false);
     const at = (o: THREE.Object3D, x: number, y: number, z: number) => o.localToWorld(tmpA.set(x, y, z)).applyMatrix4(inv).clone();
     const hip = l.ragdoll ? at(l.thigh, 0, 0.23, 0) : at(l.thigh, 0, 0, 0), knee = l.ragdoll ? at(l.thigh, 0, -0.23, 0) : at(l.shin, 0, 0, 0), ankle = l.ragdoll ? at(l.shin, 0, -0.23, 0) : at(l.shin, 0, -0.46, 0);
     caps.push({ a: hip, b: knee, r: LEG }, { a: knee, b: ankle, r: LEG });
-    kneeUp = Math.max(kneeUp, knee.y);
+    kneeUp = Math.min(kneeUp, knee.y);
     if (!l.ragdoll) feet.push({ a: at(l.shin, 0, -0.46, -0.06), b: at(l.shin, 0, -0.46, 0.17) });
   }
   const pos = sk.mesh.geometry.attributes["position"] as THREE.BufferAttribute, base = sk.base, row = sk.segs + 1;
@@ -617,6 +618,12 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   // shape, the legs' slices there, and (it hangs) the ring above it — like a sheet pulled taut round them: the
   // smallest outline holding all of them (a convex hull). So the sides drape from a pushed-out front or back as one
   // piece and move with it, instead of hanging straight and still while only the part over a leg moves.
+  let lowFoot = Infinity;
+  for (const f of feet) lowFoot = Math.min(lowFoot, f.a.y, f.b.y);
+  // (A foot off the ground — kicked up behind in a stride — is wrapped like a leg, so it never pokes out under the
+  // hem; one on the ground is ridden over instead, below.)
+  const wrap = caps.slice();
+  for (const f of feet) if (Math.min(f.a.y, f.b.y) > lowFoot + 0.04) wrap.push({ a: f.a, b: f.b, r: FOOT - 0.01 });
   let above: [number, number][] = [];
   for (let j = 0; j <= sk.rings; j++) {
     const i0 = j * row, by = base[i0 * 3 + 1]!;
@@ -626,7 +633,7 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
     const pts: [number, number][] = [];
     for (let k = 0; k < sk.segs; k++) pts.push([base[(i0 + k) * 3]!, base[(i0 + k) * 3 + 2]!]);
     const own = pts.length;
-    for (const c of caps) {
+    for (const c of wrap) {
       // The capsule's slice at this height: the stretch of its axis within its radius of the height, each point a
       // circle (smaller the further it is from the height) — a leg swung back or forward, cut on a slant, is as long
       // through the slice as it really is.
@@ -653,7 +660,9 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
       // (to just above the foot's top), as a long skirt does over a shoe.
       for (const f of feet) {
         const top = Math.max(f.a.y, f.b.y) + FOOT + 0.012;
-        if (y >= top) continue;
+        // (Only a foot on the ground — the lower one, or both standing: one lifted in a stride, kicked up behind
+        // or swung forward, is a leg the hull already goes round, not a shoe the hem rests on.)
+        if (y >= top || Math.min(f.a.y, f.b.y) > lowFoot + 0.04) continue;
         const vx = f.b.x - f.a.x, vz = f.b.z - f.a.z, L2 = vx * vx + vz * vz || 1e-6;
         const px = dx * r, pz = dz * r, kk = Math.max(0, Math.min(1, ((px - f.a.x) * vx + (pz - f.a.z) * vz) / L2));
         const qx = f.a.x + vx * kk, qz = f.a.z + vz * kk;
@@ -667,7 +676,7 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   }
   // With a knee up near the waist (sitting, a big step) the skirt turns into a tube following the legs (legTube),
   // eased in as the knees come up so nothing jumps.
-  const tw = Math.min(1, Math.max(0, (kneeUp - (sk.top - 0.42)) / 0.14));
+  const tw = Number.isFinite(kneeUp) ? Math.min(1, Math.max(0, (kneeUp - (sk.top - 0.42)) / 0.14)) : 0;
   if (tw > 0 && caps.length >= 4) {
     const tube = sk.tube ?? (sk.tube = new Float32Array(base.length));
     legTube(sk, base, caps.concat(feet.map((f) => ({ a: f.a, b: f.b, r: FOOT }))), tube);
@@ -702,6 +711,52 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
       tmpA.lerp(tmpB, w); pos.setXYZ(i, tmpA.x, tmpA.y, tmpA.z);
     }
   }
+  // The trunk under it (and the top's hem, the skin layer) leans and twists with the torso — running, bending —
+  // while the skirt below its top hangs from the hips: below the top edge, each ring is also stretched round the
+  // trunk's slice at its height, so the back of the waist never pokes out through it.
+  // (Near the top, where the legs' push above is faded in, the tops of the thighs swung back or forward are
+  // counted here too, at each ring's real height.)
+  {
+    const tp: [number, number, number][] = [];
+    if (bend) for (let ly = -0.05; ly <= sk.top + 0.001; ly += 0.01) for (let q = 0; q < 24; q++) {
+      const an = (q / 24) * Math.PI * 2;
+      tmpA.set(Math.cos(an) * TRUNK_R * TORSO_SHAPE.sx, ly, Math.sin(an) * TRUNK_R * TORSO_SHAPE.sz).applyMatrix4(bend);
+      tp.push([tmpA.x, tmpA.y, tmpA.z]);
+    }
+    for (let j = 1; j <= sk.rings; j++) {
+      const i0 = j * row;
+      let my = 0;
+      for (let k = 0; k < sk.segs; k++) my += pos.getY(i0 + k);
+      my /= sk.segs;
+      const pts: [number, number][] = [];
+      // (Everything up to halfway to the next ring either way, so nothing slips between two rings.)
+      const gap = (sk.len / sk.rings) * 0.75;
+      for (const q of tp) if (Math.abs(q[1] - my) < gap) pts.push([q[0], q[2]]);
+      if (sk.top - base[i0 * 3 + 1]! < 0.14) for (const c of caps) {
+        const R = c.r + 0.012, ay = c.a.y, vy = c.b.y - ay;
+        let t0 = 0, t1 = 1;
+        if (Math.abs(vy) < 1e-4) { if (Math.abs(ay - my) >= R) continue; }
+        else { const u0 = (my - R - ay) / vy, u1 = (my + R - ay) / vy; t0 = Math.max(0, Math.min(u0, u1)); t1 = Math.min(1, Math.max(u0, u1)); if (t0 > t1) continue; }
+        for (let k = 0; k <= 4; k++) {
+          tmpB.lerpVectors(c.a, c.b, t0 + (t1 - t0) * (k / 4));
+          const dyy = tmpB.y - my, rr2 = R * R - dyy * dyy;
+          if (rr2 <= 0) continue;
+          const rr = Math.sqrt(rr2);
+          for (let q = 0; q < 10; q++) { const an = (q / 10) * Math.PI * 2; pts.push([tmpB.x + Math.cos(an) * rr, tmpB.z + Math.sin(an) * rr]); }
+        }
+      }
+      if (!pts.length) continue;
+      let cx = 0, cz = 0;
+      for (let k = 0; k < sk.segs; k++) { const x = pos.getX(i0 + k), z = pos.getZ(i0 + k); pts.push([x, z]); cx += x; cz += z; }
+      cx /= sk.segs; cz /= sk.segs;
+      const hull = convexHull(pts).map(([x, z]) => [x - cx, z - cz] as [number, number]);
+      for (let k = 0; k <= sk.segs; k++) {
+        const i = i0 + k, x = pos.getX(i) - cx, z = pos.getZ(i) - cz, r0 = Math.hypot(x, z) || 1e-4;
+        const r = Math.max(r0, rayToHull(hull, x / r0, z / r0));
+        pos.setXYZ(i, cx + (x / r0) * r, pos.getY(i), cz + (z / r0) * r);
+      }
+    }
+  }
   pos.needsUpdate = true;
   sk.mesh.geometry.computeVertexNormals();
   sk.mesh.geometry.computeBoundingSphere();
@@ -729,6 +784,9 @@ function rayToHull(h: [number, number][], dx: number, dz: number): number {
 }
 /** A bare leg's and a foot's thickness (the skirt only bulges out where one actually pushes it). */
 const LEG = 0.082, FOOT = 0.085;
+/** The trunk's widest layer under a skirt (the top's shell, the skin under it), a hair out. */
+const TRUNK_R = R.torso + 0.016 + 0.006;
+
 
 // ---------- heels ----------
 /**

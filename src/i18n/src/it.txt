@@ -1206,7 +1206,7 @@
 1258|Maglioni
 1259|Gonne
 1260|Vestiti
-1261|Giacche e felpe (tocca di nuovo per toglierla)
+1261|Giacche e felpe
 1262|Sandali
 1263|Occhiali
 1264|Scarpe da donna
