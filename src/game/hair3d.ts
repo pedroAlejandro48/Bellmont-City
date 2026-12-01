@@ -29,17 +29,22 @@ const hangOf = (side: number, back: number) => (a: number) => {
 };
 
 function shell(s: Shape, hatted: boolean): THREE.BufferGeometry {
-  const segs = 48, rings = 34, start = hatted ? 1.42 : 0;
+  const segs = 48, rings = 34, fold = 6, start = hatted ? 1.42 : 0;
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let j = 0; j <= segs; j++) {
     const a = -Math.PI + (j / segs) * Math.PI * 2, sa = Math.sin(a), ca = Math.cos(a);
     const end = s.line(a), hang = s.hang ? s.hang(a) : 0;
     const capLen = Math.max(0, end - start) * HEAD, total = capLen + hang;
+    // (Where nothing hangs on, the cap's last 0.3 rad thins down onto the scalp, so its edge lies on the head with no
+    // lip or gap under it.)
+    const taper = 1 - smooth(hang / 0.04);
+    let hx = 0, hy = 0, hz = 0;
     for (let i = 0; i <= rings; i++) {
       const d = (i / rings) * total;
       let x: number, y: number, z: number;
       if (d <= capLen || hang <= 0) {
-        const th = start + (capLen > 0 ? (d / capLen) * (end - start) : 0), r = HEAD + s.bump(th, a);
+        const th = start + (capLen > 0 ? (d / capLen) * (end - start) : 0);
+        const r = HEAD + s.bump(th, a) * (1 - taper * smooth((th - (end - 0.3)) / 0.3) * 0.94);
         x = Math.sin(th) * sa * r; y = Math.cos(th) * r; z = Math.sin(th) * ca * r;
       } else {
         // Straight down from the cap's edge, spreading a little (and waving, curling in at the ends).
@@ -48,10 +53,20 @@ function shell(s: Shape, hatted: boolean): THREE.BufferGeometry {
         x = sa * rr; y = Math.cos(end) * r0 - e; z = ca * rr;
       }
       pos.push(x, y, z); uv.push(j / segs * 6, (i / rings) * (total / 0.1));
+      hx = x; hy = y; hz = z;
+    }
+    // (The hem turns in under itself to the head — or the neck, below the head — so from underneath the hair is
+    // closed: its underside shows, never a hollow between it and the head.)
+    const hr = Math.hypot(hx, hz), folds = hang > 0.005;
+    const ty = folds ? Math.min(hy + 0.012, 0.02) : hy, tr = folds ? Math.max(0.074, Math.sqrt(Math.max(0, HEAD * HEAD - ty * ty)) + 0.002) : hr;
+    for (let k = 1; k <= fold; k++) {
+      const f = k / fold, rr = hr + (Math.min(tr, hr) - hr) * f, yy = hy + (ty - hy) * Math.sin(f * Math.PI / 2) - 0.006 * Math.sin(f * Math.PI);
+      pos.push(sa * rr, yy, ca * rr); uv.push(j / segs * 6, total / 0.1 + f * 0.5);
     }
   }
-  for (let j = 0; j < segs; j++) for (let i = 0; i < rings; i++) {
-    const p = j * (rings + 1) + i, q = (j + 1) * (rings + 1) + i;
+  const R = rings + fold;
+  for (let j = 0; j < segs; j++) for (let i = 0; i < R; i++) {
+    const p = j * (R + 1) + i, q = (j + 1) * (R + 1) + i;
     idx.push(p, q, p + 1, q, q + 1, p + 1);
   }
   const g = new THREE.BufferGeometry();
