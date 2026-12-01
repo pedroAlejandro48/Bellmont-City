@@ -530,13 +530,13 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   inv.copy(hips.matrixWorld).invert();
   // Each leg as capsules in the hips' frame: thigh (hip → knee), shin (knee → ankle) and the foot (heel → toe), each
   // with its thickness — like the bed sheet over a body, the cloth always goes round them, never through.
-  const caps: { a: THREE.Vector3; b: THREE.Vector3; r: number }[] = [];
+  const caps: { a: THREE.Vector3; b: THREE.Vector3; r: number }[] = [], feet: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
   for (const l of legs) {
     l.thigh.updateWorldMatrix(true, false); l.shin.updateWorldMatrix(true, false);
     const at = (o: THREE.Object3D, x: number, y: number, z: number) => o.localToWorld(tmpA.set(x, y, z)).applyMatrix4(inv).clone();
     const hip = l.ragdoll ? at(l.thigh, 0, 0.23, 0) : at(l.thigh, 0, 0, 0), knee = l.ragdoll ? at(l.thigh, 0, -0.23, 0) : at(l.shin, 0, 0, 0), ankle = l.ragdoll ? at(l.shin, 0, -0.23, 0) : at(l.shin, 0, -0.46, 0);
     caps.push({ a: hip, b: knee, r: LEG }, { a: knee, b: ankle, r: LEG });
-    if (!l.ragdoll) caps.push({ a: at(l.shin, 0, -0.46, -0.06), b: at(l.shin, 0, -0.46, 0.17), r: FOOT });
+    if (!l.ragdoll) feet.push({ a: at(l.shin, 0, -0.46, -0.06), b: at(l.shin, 0, -0.46, 0.17) });
   }
   const pos = sk.mesh.geometry.attributes["position"] as THREE.BufferAttribute, base = sk.base;
   for (let i = 0; i < pos.count; i++) {
@@ -564,7 +564,19 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
         if (out > r) r = Math.max(r, r0 + (out - r0) * fade);
       }
     }
-    pos.setXYZ(i, dx * r, by, dz * r);
+    // The feet: the hem never spreads out under a foot — where the cloth would be on a foot, it rides up over it
+    // (to just above the foot's top), as a long skirt does over a shoe.
+    let y = by;
+    for (const f of feet) {
+      const top = Math.max(f.a.y, f.b.y) + FOOT + 0.012;
+      if (by >= top) continue;
+      // How far out the foot reaches along this vertex's direction, and whether the vertex (where it is now) is over it.
+      const vx = f.b.x - f.a.x, vz = f.b.z - f.a.z, L2 = vx * vx + vz * vz || 1e-6;
+      const px = dx * r, pz = dz * r, k = Math.max(0, Math.min(1, ((px - f.a.x) * vx + (pz - f.a.z) * vz) / L2));
+      const qx = f.a.x + vx * k, qz = f.a.z + vz * k;
+      if (Math.hypot(px - qx, pz - qz) < FOOT + 0.015) y = Math.max(y, top);
+    }
+    pos.setXYZ(i, dx * r, y, dz * r);
   }
   pos.needsUpdate = true;
   sk.mesh.geometry.computeVertexNormals();
