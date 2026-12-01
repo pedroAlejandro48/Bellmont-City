@@ -4,25 +4,45 @@
 
 export type HairStyle = { id: string; name: string; gender: "male" | "female"; price: number };
 export const HAIR_STYLES: HairStyle[] = [
-  // Men's
+  // (The order is part of the haircut's number — see hairCode —, so new styles only ever go on the end.)
   { id: "buzz", name: "Buzz cut", gender: "male", price: 15 },
   { id: "crew", name: "Crew cut", gender: "male", price: 20 },
   { id: "sidePart", name: "Side part", gender: "male", price: 28 },
   { id: "quiff", name: "Quiff", gender: "male", price: 35 },
   { id: "slick", name: "Slicked back", gender: "male", price: 30 },
-  { id: "curlyTop", name: "Curly top", gender: "male", price: 38 },
+  { id: "curlyTop", name: "Curly top fade", gender: "male", price: 38 },
   { id: "afro", name: "Afro", gender: "male", price: 45 },
   { id: "manBun", name: "Man bun", gender: "male", price: 40 },
-  // Women's
   { id: "pixie", name: "Pixie cut", gender: "female", price: 30 },
-  { id: "bob", name: "Bob", gender: "female", price: 38 },
+  { id: "bob", name: "Bob with bangs", gender: "female", price: 38 },
   { id: "long", name: "Long and straight", gender: "female", price: 50 },
-  { id: "ponytail", name: "Ponytail", gender: "female", price: 35 },
+  { id: "ponytail", name: "High ponytail", gender: "female", price: 35 },
   { id: "bun", name: "Top bun", gender: "female", price: 35 },
   { id: "braids", name: "Two braids", gender: "female", price: 55 },
-  { id: "curls", name: "Long curls", gender: "female", price: 60 },
+  { id: "curls", name: "Ringlet curls", gender: "female", price: 60 },
   { id: "waves", name: "Shoulder waves", gender: "female", price: 45 },
+  { id: "mohawk", name: "Mohawk", gender: "male", price: 42 },
+  { id: "spiky", name: "Spiky", gender: "male", price: 30 },
+  { id: "frenchCrop", name: "French crop", gender: "male", price: 32 },
+  { id: "mullet", name: "Mullet", gender: "male", price: 36 },
+  { id: "locs", name: "Locs", gender: "male", price: 55 },
+  { id: "cornrows", name: "Cornrows", gender: "male", price: 50 },
+  { id: "surfer", name: "Surfer", gender: "male", price: 34 },
+  { id: "afroPuffs", name: "Afro puffs", gender: "female", price: 48 },
+  { id: "boxBraids", name: "Box braids", gender: "female", price: 70 },
+  { id: "shag", name: "Shag with curtain bangs", gender: "female", price: 46 },
+  { id: "sideShave", name: "Side shave", gender: "female", price: 52 },
+  { id: "spaceBuns", name: "Space buns", gender: "female", price: 40 },
+  { id: "halfUp", name: "Half up", gender: "female", price: 42 },
+  { id: "sideBraid", name: "Side braid", gender: "female", price: 44 },
 ];
+/** The free starter outfit's haircuts: five very different ones each. */
+export const STARTER_HAIR = {
+  male: ["buzz", "sidePart", "afro", "locs", "manBun"],
+  female: ["pixie", "bob", "long", "curls", "boxBraids"],
+} as const;
+/** The free colours a starter (or first) cut comes in. */
+export const NATURAL_COLORS = [0, 1, 2] as const;
 export const HAIR_COLORS: { name: string; hex: string }[] = [
   { name: "Black", hex: "#17140f" },
   { name: "Dark brown", hex: "#3a2618" },

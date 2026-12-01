@@ -1296,3 +1296,21 @@
 1295|Caoba
 1296|Rubio
 1297|Platino
+1298|Rizos arriba con degradado
+1299|Bob con flequillo
+1300|Coleta alta
+1301|Rizos en espiral
+1302|Cresta
+1303|De punta
+1304|Corte francés
+1305|Mullet
+1306|Rastas
+1307|Trenzas pegadas
+1308|Surfero
+1309|Moños afro
+1310|Trenzas box braids
+1311|Shag con flequillo cortina
+1312|Rapado lateral
+1313|Dos moños
+1314|Semirrecogido
+1315|Trenza de lado

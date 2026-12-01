@@ -1243,3 +1243,21 @@
 1295|Auburn
 1296|Blond
 1297|Platine
+1298|Dessus bouclé avec dégradé
+1299|Carré avec frange
+1300|Queue de cheval haute
+1301|Anglaises
+1302|Crête
+1303|En pointes
+1304|Coupe courte à la française
+1305|Mulet
+1306|Locks
+1307|Tresses collées
+1308|Surfeur
+1309|Puffs afro
+1310|Box braids
+1311|Shag avec frange rideau
+1312|Côté rasé
+1313|Deux chignons
+1314|Demi-queue
+1315|Tresse sur le côté

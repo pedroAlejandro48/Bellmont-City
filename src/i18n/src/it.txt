@@ -1243,3 +1243,21 @@
 1295|Ramato
 1296|Biondo
 1297|Platino
+1298|Ricci sopra con sfumatura
+1299|Caschetto con frangia
+1300|Coda alta
+1301|Boccoli
+1302|Cresta
+1303|A punte
+1304|French crop
+1305|Mullet
+1306|Dreadlock
+1307|Treccine attaccate
+1308|Surfista
+1309|Afro puffs
+1310|Box braids
+1311|Shag con frangia a tendina
+1312|Lato rasato
+1313|Due chignon
+1314|Semiraccolto
+1315|Treccia laterale

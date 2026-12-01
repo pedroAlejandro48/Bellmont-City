@@ -1243,3 +1243,21 @@
 1295|Ruivo escuro
 1296|Loiro
 1297|Platinado
+1298|Cacheado em cima com degradê
+1299|Chanel com franja
+1300|Rabo de cavalo alto
+1301|Cachos em espiral
+1302|Moicano
+1303|Espetado
+1304|Corte francês
+1305|Mullet
+1306|Dreads
+1307|Trancinhas nagô
+1308|Surfista
+1309|Puffs afro
+1310|Box braids
+1311|Shag com franja cortininha
+1312|Lateral raspada
+1313|Dois coques
+1314|Meio preso
+1315|Trança lateral

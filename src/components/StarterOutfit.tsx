@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { HAIR_COLORS, NATURAL_COLORS, STARTER_HAIR, hairStyle } from "@/game/hair";
+import { hairThumbs } from "@/game/hairThumb";
 import { pieceByN } from "@/game/clothes";
 import { clothSvg } from "@/game/clothIcon";
 import { STARTER, starterDefault, starterWorn, type StarterChoice } from "@/game/npcOutfits";
@@ -13,7 +15,10 @@ export function StarterOutfit({ state }: { state: GameState }) {
   const [open, setOpen] = useState(() => !state.life.starter);
   const [gender, setGenderRaw] = useState<"female" | "male">(state.gender ?? "male");
   const [c, setC] = useState<StarterChoice>(() => starterDefault(state.gender ?? "male"));
-  const setGender = (g: "female" | "male") => { setGenderRaw(g); setC(starterDefault(g)); };
+  const [hair, setHair] = useState<string>(STARTER_HAIR[state.gender ?? "male"][0]);
+  const [hairColor, setHairColor] = useState<number>(1);
+  const setGender = (g: "female" | "male") => { setGenderRaw(g); setC(starterDefault(g)); setHair(STARTER_HAIR[g][0]); };
+  const pics = useMemo(() => open ? hairThumbs(STARTER_HAIR[gender], hairColor, gender, 144) : {}, [open, gender, hairColor]);
   useEffect(() => { if (open) { state.uiLock = "starter"; state.keys.clear(); } }, [open, state]);
   if (!open) return null;
   const s = STARTER[gender];
@@ -33,6 +38,7 @@ export function StarterOutfit({ state }: { state: GameState }) {
     state.life.wardrobe = [...new Set([...state.life.wardrobe, ...worn])];
     state.life.wearing = worn;
     state.life.starter = true;
+    state.life.hair = { style: hair, color: hairColor };
     // (A guest keeps the side they dressed from for clothes; guests stay white.)
     if (state.gender === null) { state.life.gender = gender; }
     if (state.uiLock === "starter") state.uiLock = null;
@@ -55,6 +61,10 @@ export function StarterOutfit({ state }: { state: GameState }) {
       {row("Jackets and hoodies", s.jacket, (n) => c.jacket === n, (n) => setC({ ...c, jacket: c.jacket === n ? null : n }))}
       {row("Shoes", s.shoes, (n) => c.feet === n, (n) => setC({ ...c, feet: n }))}
       {row("Sandals", s.sandals, (n) => c.feet === n, (n) => setC({ ...c, feet: n }))}
+      <h3>Haircut</h3>
+      <div className="starter-row">{STARTER_HAIR[gender].map((id) => <button key={id} type="button" className={`starter-card${hair === id ? " on" : ""}`} onClick={() => setHair(id)} aria-pressed={hair === id}>
+        <img className="starter-pic starter-hair" src={pics[id]} alt="" /><span className="starter-sub">{hairStyle(id)?.name}</span></button>)}</div>
+      <div className="starter-row starter-hair-colors">{NATURAL_COLORS.map((i) => <button key={i} type="button" className={`swatch ${hairColor === i ? "on" : ""}`} style={{ background: HAIR_COLORS[i]!.hex }} aria-label={HAIR_COLORS[i]!.name} onClick={() => setHairColor(i)} />)}</div>
       <button type="button" className="starter-go" onClick={done}>Wear this</button>
     </div>
   </div>;

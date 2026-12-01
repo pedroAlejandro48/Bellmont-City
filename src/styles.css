@@ -1036,12 +1036,16 @@ body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(saf
 .starter-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.5rem; border-radius: 0.75rem; background: rgba(255,255,255,0.06); border: 2px solid transparent; color: inherit; cursor: pointer; }
 .starter-card.on { border-color: #f0b04a; background: rgba(240,176,74,0.12); }
 .starter-pic svg { width: 64px; height: 64px; }
+.starter-pic.starter-hair { width: 72px; height: 72px; object-fit: contain; }
+.starter-hair-colors { justify-content: center; gap: 0.6rem; margin-top: 0.4rem; }
+.starter-hair-colors .swatch { width: 2rem; flex: 0 0 2rem; }
+.starter-hair-colors .swatch.on { border-color: #f0b04a; transform: scale(1.12); }
 .starter-name { font-weight: 700; font-size: 0.9rem; }
 .starter-sub { font-size: 0.75rem; color: #b9b6c6; text-align: center; }
 .starter-gender button { flex: 1; padding: 0.5rem; border-radius: 0.6rem; background: rgba(255,255,255,0.06); color: inherit; border: 2px solid transparent; font-weight: 700; }
 .starter-gender button.on { border-color: #f0b04a; }
 .starter-go { width: 100%; margin-top: 1rem; padding: 0.75rem; border-radius: 0.75rem; background: #f0b04a; color: #1b1e2b; font-weight: 800; font-size: 1rem; border: 0; cursor: pointer; }
-@media (max-height: 560px) { .starter-pic svg { width: 44px; height: 44px; } .starter-box p { display: none; } .starter-box h3 { margin: 0.4rem 0 0.2rem; } }
+@media (max-height: 560px) { .starter-pic svg, .starter-pic.starter-hair { width: 44px; height: 44px; } .starter-box p { display: none; } .starter-box h3 { margin: 0.4rem 0 0.2rem; } }
 
 /* Threads: a shoe wall's or the glasses wall's pieces to pick from (third person, one E per wall). */
 .wall-pick-back { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; background: rgba(8,10,20,0.5); padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }

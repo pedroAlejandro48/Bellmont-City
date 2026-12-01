@@ -1243,3 +1243,21 @@
 1295|Kastanienrot
 1296|Blond
 1297|Platin
+1298|Lockiges Deckhaar mit Fade
+1299|Bob mit Pony
+1300|Hoher Pferdeschwanz
+1301|Korkenzieherlocken
+1302|Irokese
+1303|Stachelig
+1304|French Crop
+1305|Vokuhila
+1306|Locs
+1307|Cornrows
+1308|Surfer
+1309|Afro-Puffs
+1310|Box Braids
+1311|Shag mit Curtain Bangs
+1312|Sidecut
+1313|Space Buns
+1314|Half up
+1315|Seitlicher Zopf
