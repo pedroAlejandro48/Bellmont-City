@@ -32,7 +32,7 @@ export function ThreadsPanels({ state }: { state: GameState }) {
   const payTotal = cart?.items.length ? total : handPay.reduce((a, { n }) => a + (pieceByN(n)?.price ?? 0), 0);
   const own = fitting ? (thr.fit?.saved ?? []).filter((n) => !(cart?.items ?? []).includes(n) && !carried.some((c) => c.n === n)) : [];
   return <>
-    {(cart || carried.length > 0) && !fitting && ((cart?.items.length ?? 0) > 0 || (cart?.bags.length ?? 0) > 0 || carried.length > 0) && <aside className="shop-list" aria-label="Your cart">
+    {(cart || carried.length > 0) && !fitting && !thr.checkout && ((cart?.items.length ?? 0) > 0 || (cart?.bags.length ?? 0) > 0 || carried.length > 0) && <aside className="shop-list" aria-label="Your cart">
       {cart && <header><b>Cart</b><small>{roomTaken(cart.items)}/{CART_ITEMS}</small></header>}
       <ul>{(cart?.items ?? []).map((n, i) => <li key={`${n}-${i}`}><Pic n={n} /><span className="shop-list-name">{pieceByN(n)?.name}<small>{money(pieceByN(n)?.price ?? 0)}</small></span>
         {!thr.pay && <button type="button" aria-label="Put back" onClick={() => ask({ remove: i })}><X size={14} /></button>}</li>)}</ul>
