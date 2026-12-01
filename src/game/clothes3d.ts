@@ -519,7 +519,7 @@ function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string
 }
 const roughOfPiece = (p: Piece) => p.pattern === "leather" ? 0.35 : p.pattern === "satin" ? 0.3 : p.pattern === "sequin" ? 0.35 : 0.85;
 
-const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), inv = new THREE.Matrix4(), torsoM = new THREE.Matrix4(), tmpM = new THREE.Matrix4();
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3(), inv = new THREE.Matrix4(), torsoM = new THREE.Matrix4(), tmpM = new THREE.Matrix4();
 type Cap = { a: THREE.Vector3; b: THREE.Vector3; r: number };
 /**
  * A skirt as a tube that follows the legs (sitting, a big step): its middle runs from the waist along the middle of
@@ -672,6 +672,26 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
     const tube = sk.tube ?? (sk.tube = new Float32Array(base.length));
     legTube(sk, base, caps.concat(feet.map((f) => ({ a: f.a, b: f.b, r: FOOT }))), tube);
     for (let i = 0; i < pos.count; i++) pos.setXYZ(i, pos.getX(i) + (tube[i * 3]! - pos.getX(i)) * tw, pos.getY(i) + (tube[i * 3 + 1]! - pos.getY(i)) * tw, pos.getZ(i) + (tube[i * 3 + 2]! - pos.getZ(i)) * tw);
+  }
+  // Whatever the blend (half sat down, half stood up), no point of the cloth is ever inside a leg: each is pushed out
+  // of every leg capsule (a little more than the leg, so the cloth between points clears it too). Only the top
+  // edge, which meets the waist, is left where it is.
+  if (tw > 0) {
+    const all = caps.concat(feet.map((f) => ({ a: f.a, b: f.b, r: FOOT })));
+    for (let i = row; i < pos.count; i++) {
+      tmpA.set(pos.getX(i), pos.getY(i), pos.getZ(i));
+      for (let pass = 0; pass < 2; pass++) for (const c of all) {
+        const R = c.r + 0.03;
+        tmpB.subVectors(c.b, c.a);
+        const L2 = tmpB.lengthSq() || 1e-9, t = Math.max(0, Math.min(1, tmpC.subVectors(tmpA, c.a).dot(tmpB) / L2));
+        tmpC.copy(c.a).addScaledVector(tmpB, t);
+        const d = tmpA.distanceTo(tmpC);
+        if (d < R) {
+          if (d < 1e-5) tmpA.y += R; else tmpA.sub(tmpC).multiplyScalar(R / d).add(tmpC);
+        }
+      }
+      pos.setXYZ(i, tmpA.x, tmpA.y, tmpA.z);
+    }
   }
   // (The top rings follow the torso: fully at the top edge, none 12 cm down.)
   if (bend) for (let j = 0; j <= sk.rings; j++) {
