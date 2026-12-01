@@ -93,7 +93,7 @@ function cuff(rTop: number, rEnd: number, from: number, to: number, m: THREE.Mat
 
 /** A garment's pieces per segment, in the rig's frames. Plus the deformed skirt (hips frame), if any. */
 export type Dressed = { parts: Partial<Record<SegKey, THREE.Object3D[]>>; skirts: Skirt[]; dispose: () => void };
-type Skirt = { mesh: THREE.Mesh; base: Float32Array; rings: number; segs: number; top: number; len: number };
+type Skirt = { mesh: THREE.Mesh; base: Float32Array; rings: number; segs: number; top: number; len: number; tube?: Float32Array };
 
 // ---------- the drawn layer's meshes and their UVs ----------
 /** Bakes `m` into a copy of `g` and gives every vertex its place on a drawing (non-indexed, so a triangle crossing
@@ -520,64 +520,74 @@ function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string
 const roughOfPiece = (p: Piece) => p.pattern === "leather" ? 0.35 : p.pattern === "satin" ? 0.3 : p.pattern === "sequin" ? 0.35 : 0.85;
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), inv = new THREE.Matrix4(), torsoM = new THREE.Matrix4(), tmpM = new THREE.Matrix4();
-type LapPath = { r: number[]; y: number[]; u: number[] };
-/** For each column of a skirt (its direction from the middle), the cloth's way out from the waist over the legs:
- * the upper hull of the waist point and the legs' tops along that direction (each leg a capsule, LAP_R thick), from
- * the waist to the furthest point out, with the length along it (`u`; a steep way down counts as its drop, so
- * hanging past a leg keeps the skirt's length as before). */
-function lapPaths(sk: Skirt, base: Float32Array, caps: { a: THREE.Vector3; b: THREE.Vector3; r: number }[]): LapPath[] {
-  const out: LapPath[] = [];
-  for (let k = 0; k < sk.segs; k++) {
-    const bx = base[k * 3]!, bz = base[k * 3 + 2]!, r0 = Math.hypot(bx, bz) || 1e-4, dx = bx / r0, dz = bz / r0;
-    const pts: [number, number][] = [[r0, sk.top]];
-    for (let rho = r0; rho <= 0.9; rho += 0.02) {
-      const x = dx * rho, z = dz * rho;
-      let h = -Infinity;
-      for (const c of caps) {
-        const R = LAP_R, vx = c.b.x - c.a.x, vz = c.b.z - c.a.z, L2 = vx * vx + vz * vz;
-        const ts = [0, 0.2, 0.4, 0.6, 0.8, 1];
-        if (L2 > 1e-6) ts.push(Math.max(0, Math.min(1, ((x - c.a.x) * vx + (z - c.a.z) * vz) / L2)));
-        for (const t of ts) {
-          const sx = c.a.x + vx * t, sz = c.a.z + vz * t, d2 = (x - sx) ** 2 + (z - sz) ** 2;
-          if (d2 < R * R) h = Math.max(h, c.a.y + (c.b.y - c.a.y) * t + Math.sqrt(R * R - d2));
-        }
-      }
-      if (h > -Infinity) pts.push([rho, h]);
-    }
-    // Upper hull from the waist outward (monotone in r).
-    const hull: [number, number][] = [];
-    for (const q of pts) {
-      while (hull.length >= 2) {
-        const o = hull[hull.length - 2]!, a = hull[hull.length - 1]!;
-        if ((a[0] - o[0]) * (q[1] - o[1]) - (a[1] - o[1]) * (q[0] - o[0]) >= 0) hull.pop(); else break;
-      }
-      hull.push(q);
-    }
-    const r: number[] = [], y: number[] = [], u: number[] = [];
-    let acc = 0;
-    for (let i = 0; i < hull.length; i++) {
-      if (i > 0) {
-        const dr = Math.max(1e-6, hull[i]![0] - hull[i - 1]![0]), dy = hull[i]![1] - hull[i - 1]![1];
-        const f = 1 / (1 + Math.max(0, -dy / dr) ** 2);
-        acc += Math.hypot(dr * f, dy);
-      }
-      r.push(hull[i]![0]); y.push(hull[i]![1]); u.push(acc);
-    }
-    out.push({ r, y, u });
+type Cap = { a: THREE.Vector3; b: THREE.Vector3; r: number };
+/**
+ * A skirt as a tube that follows the legs (sitting, a big step): its middle runs from the waist along the middle of
+ * the thighs to the knees and down the middle of the shins (smoothed round the bends), each ring standing across
+ * that line, carried along it without twisting — the front of the skirt turns into the top of the lap — and each of
+ * its points pushed out past every leg and foot (rays from the ring's middle) and bridged to its neighbours. So the
+ * cloth lies over the lap, bends round the knees and goes down the shins instead of standing out like a tent.
+ */
+function legTube(sk: Skirt, base: Float32Array, caps: Cap[], out: Float32Array) {
+  const mid = (u: THREE.Vector3, v: THREE.Vector3) => u.clone().add(v).multiplyScalar(0.5);
+  const A = new THREE.Vector3(0, sk.top, 0), B = mid(caps[0]!.a, caps[2]!.a), K = mid(caps[0]!.b, caps[2]!.b), F = mid(caps[1]!.b, caps[3]!.b);
+  const G = F.clone().addScaledVector(F.clone().sub(K).normalize(), 1.2);
+  // The line, every centimetre, then smoothed (±18 cm) so the rings don't cross on the inside of a bend.
+  const raw: THREE.Vector3[] = [];
+  const poly = [A, B, K, F, G];
+  for (let i = 0; i < poly.length - 1; i++) {
+    const p = poly[i]!, q = poly[i + 1]!, n = Math.max(1, Math.ceil(p.distanceTo(q) / 0.01));
+    for (let k = 0; k < n; k++) raw.push(p.clone().lerp(q, k / n));
   }
-  return out;
+  raw.push(G.clone());
+  const W = 18, line: THREE.Vector3[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const c = new THREE.Vector3();
+    for (let k = -W; k <= W; k++) c.add(raw[Math.max(0, Math.min(raw.length - 1, i + k))]!);
+    c.multiplyScalar(1 / (2 * W + 1));
+    // (Starting exactly at the waist.)
+    line.push(raw[i]!.clone().lerp(c, Math.min(1, i / W)));
+  }
+  const arc = [0];
+  for (let i = 1; i < line.length; i++) arc.push(arc[i - 1]! + line[i]!.distanceTo(line[i - 1]!));
+  // Frames carried along without twist: X across, Z the front, T down the line.
+  const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), T = new THREE.Vector3(0, -1, 0), q = new THREE.Quaternion(), t2 = new THREE.Vector3();
+  const frames: { x: THREE.Vector3; z: THREE.Vector3 }[] = [];
+  for (let i = 0; i < line.length; i++) {
+    const nx = line[Math.min(line.length - 1, i + 1)]!, pv = line[Math.max(0, i - 1)]!;
+    t2.copy(nx).sub(pv);
+    if (t2.lengthSq() > 1e-10) { t2.normalize(); q.setFromUnitVectors(T, t2); X.applyQuaternion(q); Z.applyQuaternion(q); T.copy(t2); }
+    frames.push({ x: X.clone(), z: Z.clone() });
+  }
+  const balls: { c: THREE.Vector3; r: number }[] = [];
+  for (const c of caps) for (let k = 0; k <= 10; k++) balls.push({ c: c.a.clone().lerp(c.b, k / 10), r: c.r + (c.r === FOOT ? 0.015 : 0.02) });
+  const row = sk.segs + 1, n = sk.segs, floorY = Math.min(caps[1]!.b.y, caps[3]!.b.y) - 0.06;
+  const C = new THREE.Vector3(), u = new THREE.Vector3(), oc = new THREE.Vector3();
+  for (let j = 0; j <= sk.rings; j++) {
+    const i0 = j * row, s = sk.top - base[i0 * 3 + 1]!, fade = Math.min(1, Math.max(0, s / 0.08));
+    let i = 1;
+    while (i < arc.length - 1 && arc[i]! < s) i++;
+    const f = Math.min(1, Math.max(0, (s - arc[i - 1]!) / Math.max(1e-6, arc[i]! - arc[i - 1]!)));
+    C.copy(line[i - 1]!).lerp(line[i]!, f);
+    const fx = frames[i]!.x, fz = frames[i]!.z, rad: number[] = [], dirs: THREE.Vector3[] = [];
+    for (let k = 0; k < n; k++) {
+      const bx = base[(i0 + k) * 3]!, bz = base[(i0 + k) * 3 + 2]!, r0 = Math.hypot(bx, bz) || 1e-4;
+      u.set(0, 0, 0).addScaledVector(fx, bx / r0).addScaledVector(fz, bz / r0).normalize();
+      let e = 0;
+      for (const b of balls) {
+        oc.copy(b.c).sub(C);
+        const bb = oc.dot(u), d = bb * bb - (oc.lengthSq() - b.r * b.r);
+        if (d > 0) e = Math.max(e, bb + Math.sqrt(d));
+      }
+      rad.push(r0 + (Math.max(r0, e) - r0) * fade); dirs.push(u.clone());
+    }
+    for (let it = 0; it < 2; it++) { const r2 = rad.slice(); for (let k = 0; k < n; k++) rad[k] = Math.max(r2[k]!, (r2[(k + n - 1) % n]! + r2[k]! * 2 + r2[(k + 1) % n]!) / 4); }
+    for (let k = 0; k <= n; k++) {
+      const kk = k % n, d = dirs[kk]!, r = rad[kk]!;
+      out[(i0 + k) * 3] = C.x + d.x * r; out[(i0 + k) * 3 + 1] = Math.max(floorY, C.y + d.y * r); out[(i0 + k) * 3 + 2] = C.z + d.z * r;
+    }
+  }
 }
-/** Where a column's cloth is `s` along from the waist: on its way over the legs, or hanging past its end. */
-function alongPath(p: LapPath, s: number): { r: number; y: number; hang: boolean } {
-  const n = p.u.length - 1;
-  if (s >= p.u[n]!) return { r: p.r[n]!, y: p.y[n]! - (s - p.u[n]!), hang: true };
-  let i = 1;
-  while (i < n && p.u[i]! < s) i++;
-  const t = (s - p.u[i - 1]!) / Math.max(1e-6, p.u[i]! - p.u[i - 1]!);
-  return { r: p.r[i - 1]! + (p.r[i]! - p.r[i - 1]!) * t, y: p.y[i - 1]! + (p.y[i]! - p.y[i - 1]!) * t, hang: false };
-}
-/** How thick a leg is for the cloth lying over it (its own 0.082 and a little room). */
-const LAP_R = 0.1;
 /**
  * Reshapes a skirt for where the legs are now: each ring (at its height below the waist) is pushed out wherever a
  * leg — the thigh, then the shin — passes nearer its edge than the leg's own thickness, so no leg ever pokes through.
@@ -592,14 +602,14 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   if (torso) { torso.obj.updateWorldMatrix(true, false); bend = torsoM.copy(inv).multiply(torso.obj.matrixWorld).multiply(tmpM.makeTranslation(0, torso.dy, 0)); }
   // Each leg as capsules in the hips' frame: thigh (hip → knee), shin (knee → ankle) and the foot (heel → toe), each
   // with its thickness — like the bed sheet over a body, the cloth always goes round them, never through.
-  let lapNeeded = false;
+  let kneeUp = -Infinity;
   const caps: { a: THREE.Vector3; b: THREE.Vector3; r: number }[] = [], feet: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
   for (const l of legs) {
     l.thigh.updateWorldMatrix(true, false); l.shin.updateWorldMatrix(true, false);
     const at = (o: THREE.Object3D, x: number, y: number, z: number) => o.localToWorld(tmpA.set(x, y, z)).applyMatrix4(inv).clone();
     const hip = l.ragdoll ? at(l.thigh, 0, 0.23, 0) : at(l.thigh, 0, 0, 0), knee = l.ragdoll ? at(l.thigh, 0, -0.23, 0) : at(l.shin, 0, 0, 0), ankle = l.ragdoll ? at(l.shin, 0, -0.23, 0) : at(l.shin, 0, -0.46, 0);
     caps.push({ a: hip, b: knee, r: LEG }, { a: knee, b: ankle, r: LEG });
-    if (knee.y > sk.top - 0.4) lapNeeded = true;
+    kneeUp = Math.max(kneeUp, knee.y);
     if (!l.ragdoll) feet.push({ a: at(l.shin, 0, -0.46, -0.06), b: at(l.shin, 0, -0.46, 0.17) });
   }
   const pos = sk.mesh.geometry.attributes["position"] as THREE.BufferAttribute, base = sk.base, row = sk.segs + 1;
@@ -607,10 +617,6 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   // shape, the legs' slices there, and (it hangs) the ring above it — like a sheet pulled taut round them: the
   // smallest outline holding all of them (a convex hull). So the sides drape from a pushed-out front or back as one
   // piece and move with it, instead of hanging straight and still while only the part over a leg moves.
-  // Like the bed sheet over a body: with a knee up near the waist (sitting, a big step) each column of the cloth runs
-  // out from the waist over the tops of the legs — a string pulled taut over them — and only then hangs down, so a
-  // lap is covered and no thigh shows through. (Its own length is kept: what goes over the lap is taken off the hang.)
-  const paths = lapNeeded ? lapPaths(sk, base, caps) : null;
   let above: [number, number][] = [];
   for (let j = 0; j <= sk.rings; j++) {
     const i0 = j * row, by = base[i0 * 3 + 1]!;
@@ -641,14 +647,8 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
     for (let k = 0; k <= sk.segs; k++) {
       const i = i0 + k, bx = base[i * 3]!, bz = base[i * 3 + 2]!;
       const r0 = Math.hypot(bx, bz) || 1e-4, dx = bx / r0, dz = bz / r0;
-      let r = hull ? r0 + (Math.max(r0, rayToHull(hull, dx, dz)) - r0) * fade : r0;
+      const r = hull ? r0 + (Math.max(r0, rayToHull(hull, dx, dz)) - r0) * fade : r0;
       let y = by;
-      const path = paths?.[k % sk.segs];
-      if (path && j > 0) {
-        const q = alongPath(path, sk.top - by);
-        if (q.hang) { r = Math.max(r, q.r); y = q.y; }
-        else { const t = Math.min(1, Math.max(0, (q.y - by) / 0.04)); r = Math.max(q.r, r) * (1 - t) + q.r * t; y = q.y; }
-      }
       // The feet: the hem never spreads out under a foot — where the cloth would be on a foot, it rides up over it
       // (to just above the foot's top), as a long skirt does over a shoe.
       for (const f of feet) {
@@ -661,27 +661,26 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
       }
       pos.setXYZ(i, dx * r, y, dz * r);
     }
-    // (Over a lap the cloth bridges: each vertex is lifted and pushed out to at least the average of its
-    // neighbours', so it spans the dip between the thighs and the steps between columns instead of folding into them.)
-    if (paths && j > 0) {
-      const n = sk.segs, rr: number[] = [], yy: number[] = [], ux: number[] = [], uz: number[] = [];
-      for (let k = 0; k < n; k++) { const x = pos.getX(i0 + k), z = pos.getZ(i0 + k), r = Math.hypot(x, z) || 1e-4; rr.push(r); yy.push(pos.getY(i0 + k)); ux.push(x / r); uz.push(z / r); }
-      for (let it = 0; it < 3; it++) {
-        const r2 = rr.slice(), y2 = yy.slice();
-        for (let k = 0; k < n; k++) { const a = (k + n - 1) % n, b = (k + 1) % n; rr[k] = Math.max(r2[k]!, (r2[a]! + r2[k]! * 2 + r2[b]!) / 4); yy[k] = Math.max(y2[k]!, (y2[a]! + y2[k]! * 2 + y2[b]!) / 4); }
-      }
-      for (let k = 0; k <= n; k++) { const q = k % n; pos.setXYZ(i0 + k, ux[q]! * rr[q]!, yy[q]!, uz[q]! * rr[q]!); }
-    }
-    // (The top rings follow the torso: fully at the top edge, none 12 cm down.)
-    const w = bend ? Math.min(1, Math.max(0, 1 - (sk.top - by) / 0.12)) : 0;
-    if (w > 0) for (let k = 0; k <= sk.segs; k++) {
-      const i = i0 + k;
-      tmpA.set(pos.getX(i), pos.getY(i), pos.getZ(i)); tmpB.copy(tmpA).applyMatrix4(bend!);
-      tmpA.lerp(tmpB, w); pos.setXYZ(i, tmpA.x, tmpA.y, tmpA.z);
-    }
     // (What this ring was stretched round, as fitted, is what the next one down hangs from.)
     above = [];
     for (let k = 0; k < sk.segs; k++) above.push([pos.getX(i0 + k), pos.getZ(i0 + k)]);
+  }
+  // With a knee up near the waist (sitting, a big step) the skirt turns into a tube following the legs (legTube),
+  // eased in as the knees come up so nothing jumps.
+  const tw = Math.min(1, Math.max(0, (kneeUp - (sk.top - 0.42)) / 0.14));
+  if (tw > 0 && caps.length >= 4) {
+    const tube = sk.tube ?? (sk.tube = new Float32Array(base.length));
+    legTube(sk, base, caps.concat(feet.map((f) => ({ a: f.a, b: f.b, r: FOOT }))), tube);
+    for (let i = 0; i < pos.count; i++) pos.setXYZ(i, pos.getX(i) + (tube[i * 3]! - pos.getX(i)) * tw, pos.getY(i) + (tube[i * 3 + 1]! - pos.getY(i)) * tw, pos.getZ(i) + (tube[i * 3 + 2]! - pos.getZ(i)) * tw);
+  }
+  // (The top rings follow the torso: fully at the top edge, none 12 cm down.)
+  if (bend) for (let j = 0; j <= sk.rings; j++) {
+    const i0 = j * row, w = Math.min(1, Math.max(0, 1 - (sk.top - base[i0 * 3 + 1]!) / 0.12));
+    if (w > 0) for (let k = 0; k <= sk.segs; k++) {
+      const i = i0 + k;
+      tmpA.set(pos.getX(i), pos.getY(i), pos.getZ(i)); tmpB.copy(tmpA).applyMatrix4(bend);
+      tmpA.lerp(tmpB, w); pos.setXYZ(i, tmpA.x, tmpA.y, tmpA.z);
+    }
   }
   pos.needsUpdate = true;
   sk.mesh.geometry.computeVertexNormals();
