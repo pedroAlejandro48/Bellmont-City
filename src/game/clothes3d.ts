@@ -321,11 +321,17 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
   const skirtPiece = by.dress ?? (bottom?.kind === "skirt" ? bottom : null);
   if (skirtPiece) {
     const m = solid(shadeHex(skirtPiece.color, -0.22), 0.85);
+    // (As far down the leg as the cloth reaches, 6 cm short of its hem — over the knee onto the shin for long ones —
+    // so a leg pressing into the cloth anywhere shows only cloth, and the cloth can lie smooth over it.)
+    const sl = skirtPiece.shape.length, len = by.dress ? (sl === "maxi" ? 0.87 : 0.37) : sl === "maxi" ? 0.78 : sl === "midi" ? 0.6 : 0.28;
+    const reach = len - (by.dress ? 0.03 : 0.04) - 0.06, thighL = Math.min(0.46, Math.max(0.12, reach)), shinL = Math.max(0, reach - 0.46);
     for (const s of ["L", "R"] as const) {
-      const g1 = new THREE.CylinderGeometry(0.0775, 0.0775, 0.18, 20, 1, true); g1.translate(0, -0.09, 0);
+      const g1 = new THREE.CylinderGeometry(0.0775, 0.0775, thighL, 20, 1, true); g1.translate(0, -thighL / 2, 0);
       const g2 = new THREE.SphereGeometry(0.0775, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
       owned.push(g1, g2);
       put(`thigh${s}`, asMesh(g1, m)); put(`thigh${s}`, asMesh(g2, m));
+      if (thighL >= 0.46) { const gk = new THREE.SphereGeometry(0.0775, 20, 12); gk.translate(0, -0.46, 0); owned.push(gk); put(`thigh${s}`, asMesh(gk, m)); }
+      if (shinL > 0.01) { const g3 = new THREE.CylinderGeometry(0.0775, 0.0775, shinL, 20, 1, true); g3.translate(0, -shinL / 2, 0); owned.push(g3); put(`shin${s}`, asMesh(g3, m)); }
     }
   }
   // ---- skirts, a dress's skirt, a long coat's tail ----
@@ -719,7 +725,7 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
   // counted here too, at each ring's real height.)
   {
     const tp: [number, number, number][] = [];
-    if (bend) for (let ly = -0.05; ly <= sk.top + 0.001; ly += 0.01) for (let q = 0; q < 24; q++) {
+    if (bend) for (let ly = -0.08; ly <= sk.top + 0.001; ly += 0.01) for (let q = 0; q < 24; q++) {
       const an = (q / 24) * Math.PI * 2;
       tmpA.set(Math.cos(an) * TRUNK_R * TORSO_SHAPE.sx, ly, Math.sin(an) * TRUNK_R * TORSO_SHAPE.sz).applyMatrix4(bend);
       tp.push([tmpA.x, tmpA.y, tmpA.z]);
@@ -804,6 +810,49 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
       if (!any) break;
     }
   }
+  // Then smoothed: the pushes leave single points and edges sticking out in sharp spikes (worst where the cloth wraps a
+  // bent leg — seated on the bike, squatting by it). A few rounds of averaging each point with its neighbours round
+  // its ring and up/down the cloth (the waist ring stays) round them off into one soft surface; after each round
+  // points are only kept clear of the legs' middles (the legs under a skirt are dressed in its cloth, so the cloth
+  // sinking a little into one shows cloth, never skin).
+  {
+    const P = pos.array as Float32Array, segs = sk.segs, rings = sk.rings, tmp = new Float32Array(P.length);
+    const lifted = feet.filter((f) => tw > 0 || Math.min(f.a.y, f.b.y) > lowFoot + 0.04).map((f) => ({ a: f.a, b: f.b, r: FOOT }));
+    const all = caps.concat(lifted);
+    const rounds = tw > 0 || legs[0]?.ragdoll ? 6 : 2;
+    // (The trunk too: the averaging pulls the cloth in, and near the waist it must stay outside the top's hem — the
+    // top leans with the torso, the cloth hangs from the hips.)
+    const bInv = bend ? tmpM.copy(bend).invert() : null, tv = new THREE.Vector3();
+    for (let it = 0; it < rounds; it++) {
+      tmp.set(P);
+      for (let j = 1; j <= rings; j++) for (let k = 0; k < segs; k++) {
+        const i = j * row + k, l = j * row + (k + segs - 1) % segs, r = j * row + (k + 1) % segs, u = i - row, d = j < rings ? i + row : -1;
+        for (let c = 0; c < 3; c++) {
+          const nb = (tmp[l * 3 + c]! + tmp[r * 3 + c]! + tmp[u * 3 + c]! + (d >= 0 ? tmp[d * 3 + c]! : tmp[i * 3 + c]!)) / 4;
+          P[i * 3 + c] = tmp[i * 3 + c]! + (nb - tmp[i * 3 + c]!) * 0.5;
+        }
+      }
+      for (let i = row; i < pos.count; i++) {
+        if (i % row === segs) continue;
+        let x = P[i * 3]!, y = P[i * 3 + 1]!, z = P[i * 3 + 2]!;
+        for (const c of all) {
+          const R = c.r + 0.004, vx = c.b.x - c.a.x, vy = c.b.y - c.a.y, vz = c.b.z - c.a.z, L2 = vx * vx + vy * vy + vz * vz || 1e-9;
+          const t = Math.max(0, Math.min(1, ((x - c.a.x) * vx + (y - c.a.y) * vy + (z - c.a.z) * vz) / L2));
+          const dx = x - c.a.x - vx * t, dy = y - c.a.y - vy * t, dz = z - c.a.z - vz * t, dd = Math.hypot(dx, dy, dz);
+          if (dd < R && dd > 1e-5) { const kk = R / dd; x = c.a.x + vx * t + dx * kk; y = c.a.y + vy * t + dy * kk; z = c.a.z + vz * t + dz * kk; }
+        }
+        if (bInv && bend) {
+          tv.set(x, y, z).applyMatrix4(bInv);
+          if (tv.y > -0.09 && tv.y < sk.top + 0.01) {
+            const ex = tv.x / (TRUNK_R * TORSO_SHAPE.sx), ez = tv.z / (TRUNK_R * TORSO_SHAPE.sz), e = Math.hypot(ex, ez);
+            if (e < 1 && e > 1e-5) { tv.x /= e; tv.z /= e; tv.applyMatrix4(bend); x = tv.x; y = tv.y; z = tv.z; }
+          }
+        }
+        P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
+      }
+      for (let j = 1; j <= rings; j++) { const i0 = j * row; P[(i0 + segs) * 3] = P[i0 * 3]!; P[(i0 + segs) * 3 + 1] = P[i0 * 3 + 1]!; P[(i0 + segs) * 3 + 2] = P[i0 * 3 + 2]!; }
+    }
+  }
   pos.needsUpdate = true;
   sk.mesh.geometry.computeVertexNormals();
   sk.mesh.geometry.computeBoundingSphere();
@@ -832,7 +881,7 @@ function rayToHull(h: [number, number][], dx: number, dz: number): number {
 /** A bare leg's and a foot's thickness (the skirt only bulges out where one actually pushes it). */
 const LEG = 0.082, FOOT = 0.085;
 /** The trunk's widest layer under a skirt (the top's shell, the skin under it), a hair out. */
-const TRUNK_R = R.torso + 0.016 + 0.006;
+const TRUNK_R = R.torso + 0.016 + 0.01;
 
 
 // ---------- heels ----------
