@@ -102,7 +102,10 @@ const SHAPES: Record<string, () => { shape: Shape; extra?: (hatted: boolean) => 
     extra: () => [ball(0.03, 0, 0.06, -0.15), strand([V(0, 0.06, -0.15), V(0, 0.03, -0.21), V(0, -0.1, -0.22), V(0, -0.25, -0.19), V(0, -0.36, -0.18)], (t) => 0.034 - 0.02 * t)] }),
   bun: () => ({ shape: { bump: (th) => 0.01 + 0.006 * Math.cos(Math.min(th, Math.PI / 2)), line: lineShort(0.92, 2.2) }, extra: (hatted) => hatted ? [] : [ball(0.062, 0, 0.165, -0.03, 0.8)] }),
   braids: () => ({ shape: { bump: (th, a) => 0.012 + 0.006 * Math.cos(Math.min(th, Math.PI / 2)) - 0.006 * gauss(a, 0.06) * gauss(th - 0.5, 0.6), line: lineShort(0.95, 2.15) },
-    extra: () => [-1, 1].map((s) => strand([V(s * 0.13, 0.0, -0.06), V(s * 0.155, -0.12, -0.02), V(s * 0.15, -0.24, 0.05), V(s * 0.13, -0.38, 0.12)], (t) => 0.026 - 0.008 * t, 9)) }),
+    // (Each braid from behind the ear down onto the top of the shoulder — the shoulder line is 0.25 under the head's
+    // middle, 0.07 thick, plus the top's cloth —, lying on it, over its front edge and on down the chest, clear of
+    // the shoulder and the trunk all the way.)
+    extra: () => [-1, 1].map((s) => strand([V(s * 0.13, 0.0, -0.06), V(s * 0.148, -0.085, -0.045), V(s * 0.145, -0.135, -0.005), V(s * 0.14, -0.15, 0.045), V(s * 0.135, -0.172, 0.088), V(s * 0.13, -0.22, 0.118), V(s * 0.126, -0.3, 0.124), V(s * 0.12, -0.41, 0.118)], (t) => 0.025 - 0.007 * t, 10)) }),
   curls: () => ({ shape: { bump: (th, a) => 0.02 + 0.012 * Math.cos(Math.min(th, Math.PI / 2)) + curly(0.006)(th, a), line: lineLong(1.0), hang: hangOf(0.16, 0.42), flare: 0.06, wave: 0.012 } }),
   waves: () => ({ shape: { bump: (th) => 0.016 + 0.01 * Math.cos(Math.min(th, Math.PI / 2)), line: lineLong(0.95), hang: hangOf(0.16, 0.24), flare: 0.03, wave: 0.009 } }),
 };
