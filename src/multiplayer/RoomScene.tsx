@@ -1,3 +1,4 @@
+import { withHair } from "@/game/hair";
 import { useLiveName } from "@/platform/liveNames";
 import { RemoteHood, hoodWire } from "@/game/HoodMove";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -11,7 +12,7 @@ const wornCache = new Map<string, number[]>();
 function wornOf(v: unknown): number[] {
   if (typeof v !== "string" || !v) return [];
   let w = wornCache.get(v);
-  if (!w) { w = v.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 12); if (wornCache.size > 200) wornCache.clear(); wornCache.set(v, w); }
+  if (!w) { w = v.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 14); if (wornCache.size > 200) wornCache.clear(); wornCache.set(v, w); }
   return w;
 }
 import { ScooterModel, type ScooterLook } from "@/game/Scooter";
@@ -122,7 +123,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       if (w !== lastHeld.current.body) { lastHeld.current = { at: now, body: w }; void channel.presence({ held: w }).catch(() => {}); }
       else lastHeld.current.at = now;
       // What this player is wearing (clothes' piece numbers), when it changes.
-      const wear = state.life.wearing.join(",");
+      const wear = withHair(state.life.wearing, state.hairPreview ?? state.life.hair).join(",");
       if (wear !== lastWear.current) { lastWear.current = wear; void channel.presence({ wear }).catch(() => {}); }
       // The hood: up or down, and when a pull started (others play the same swing).
       const hood = hoodWire(state);

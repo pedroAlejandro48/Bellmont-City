@@ -1060,3 +1060,18 @@ body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(saf
 .aim-dot { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,0.45); z-index: 12; pointer-events: none; }
 .wall-pick-close { width: 2.4rem; height: 2.4rem; flex: none; border-radius: 50%; display: grid; place-items: center; background: #2a2c34; color: #f1eee6; border: 1px solid rgba(255,255,255,0.2); font-size: 1.05rem; cursor: pointer; }
 .wall-pick-close:hover { background: #3a3d48; }
+
+/* The salon: styles in two columns, tabs for men's and women's; on wide screens the panel stands at the right so
+   the face (the camera is on it) shows beside it. */
+.salon-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+.salon-styles { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; }
+.salon-style { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; padding: 0.55rem 0.7rem; border-radius: 0.8rem; background: rgba(255,255,255,0.06); border: 2px solid transparent; font-size: 0.82rem; text-align: left; }
+.salon-style b { color: #ffb547; font-size: 0.78rem; }
+.salon-style.on { border-color: #ffb547; background: rgba(255,181,71,0.12); }
+@media (min-width: 900px) {
+  .shop-panel.salon { left: auto; right: 1.5rem; bottom: 50%; transform: translate(calc(100% + 3rem), 50%); }
+  .shop-panel.salon.open { transform: translate(0, 50%); }
+}
+.swatches.hair-swatches { grid-template-columns: repeat(10, 1fr); gap: 0.3rem; }
+.hair-swatches .swatch { border-width: 2px; }
+.salon-style { padding: 0.45rem 0.65rem; }

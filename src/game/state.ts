@@ -251,6 +251,8 @@ export type GameState = {
   interactQueued: boolean;
   /** A hoodie's hood: up over the head or not, and the pull (E with nothing else to do) while it's moving. */
   hoodUp: boolean; hoodMove: { t0: number; up: boolean; at: number } | null;
+  /** At the salon: the haircut being tried (shown on the body until Done or the panel closes). */
+  hairPreview: import("./hair").Hair | null;
   avatar: AvatarRig;
   /** The character's colour (from the account's gender; white for guests). */
   bodyColor: string;
@@ -480,7 +482,7 @@ export function createState(save: SaveData): GameState {
     simulationTime: 0,
     accident: save.accident ? { phase: save.accident.phase, startedAt: -(KNOCKDOWN_SECONDS - save.accident.remaining), riseStartedAt: save.accident.phase === "rising" ? -(GET_UP_SECONDS - save.accident.remaining) : null, vehicleId: null, direction: save.accident.direction, launchSpeed: 0, seed: save.accident.seed } : null,
     incidents: [],
-    interactQueued: false, hoodUp: false, hoodMove: null,
+    interactQueued: false, hoodUp: false, hairPreview: null, hoodMove: null,
     avatar: { body: [], ragdoll: [], scooter: [] },
     // (Guests stay white; their gender — for the clothes — comes from the starter outfit they chose.)
     bodyColor: "#ffffff", gender: guestGender(save.life), moonDir: new THREE.Vector3(0, 1, 0), moonFace: null,

@@ -1,3 +1,4 @@
+import { withHair } from "./hair";
 import { fallHurt } from "./roofFall";
 import { APT_FLOORS } from "./apartments";
 import { FLOOR_CLEAR } from "./aptRoom";
@@ -839,5 +840,5 @@ export function Player({ state, city }: { state: GameState; city: City }) {
 
   });
 
-  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => state.life.wearing} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /></>;
+  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => withHair(state.life.wearing, state.hairPreview ?? state.life.hair)} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /></>;
 }

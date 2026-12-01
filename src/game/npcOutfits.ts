@@ -3,6 +3,7 @@
 // bodies aren't lifted for heels. Also the free starter outfits players choose from.
 import { CLOTHES, type Piece } from "./clothes";
 import { heelOf } from "./clothes3d";
+import { HAIR_STYLES, hairCode } from "./hair";
 
 function rng(seed: number) { let s = (seed >>> 0) || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; }; }
 const pick = <T,>(r: () => number, a: readonly T[]) => a[Math.floor(r() * a.length)]!;
@@ -23,6 +24,9 @@ function outfit(gender: "female" | "male", r: () => number): number[] {
   if (r() < 0.12) worn.push(pick(r, CLOTHES.filter((p) => p.section === "hats")).n);
   if (gender === "male" && r() < 0.08) worn.push(pick(r, CLOTHES.filter((p) => p.section === "ties")).n);
   if (r() < 0.15) worn.push(pick(r, CLOTHES.filter((p) => p.section === "glasses")).n);
+  // A haircut from the salon's styles for their gender, mostly natural colours (a few dyed).
+  const styles = HAIR_STYLES.filter((h) => h.gender === gender), natural = [0, 0, 1, 1, 1, 2, 2, 3, 4, 5, 6];
+  if (r() < 0.93) { const code = hairCode({ style: pick(r, styles).id, color: r() < 0.9 ? pick(r, natural) : 7 + Math.floor(r() * 3) }); if (code !== null) worn.push(code); }
   return worn;
 }
 

@@ -49,7 +49,7 @@ export function RemoteHood({ rig, worn, wire }: { rig: BodyRig; worn: () => read
     const w = wire() ?? "d0", up = w[0] === "u", at = Number(w.slice(1)) || 0;
     const el = at ? Math.min(TOTAL, Math.max(0, (serverNow() - at) / 1000)) : TOTAL, sh2 = hoodShow(up ? el : TOTAL - el);
     const p = built.current.pivot; p.rotation.x = sh2.a; p.visible = sh2.k > 0.001; p.scale.setScalar(0.55 + 0.45 * Math.min(1, sh2.k * 1.8));
-    rig.torso.current?.traverse((o) => { if (o.name === "hoodDown") o.visible = sh2.k < 0.3; });
+    rig.torso.current?.traverse((o) => { if (o.name === "hoodDown" || o.name === "hair") o.visible = sh2.k < 0.3; });
   }, 0.65);
   return null;
 }
@@ -86,7 +86,7 @@ export function HoodMove({ state, rig }: { state: GameState; rig: BodyRig }) {
     // The hood lying on the back (part of the outfit) shows while the raised one is down.
     const show = (a: number, k: number) => {
       b.pivot.rotation.x = a; b.pivot.visible = k > 0.001; b.pivot.scale.setScalar(0.55 + 0.45 * Math.min(1, k * 1.8));
-      rig.torso.current?.traverse((o) => { if (o.name === "hoodDown") o.visible = k < 0.3; });
+      rig.torso.current?.traverse((o) => { if (o.name === "hoodDown" || o.name === "hair") o.visible = k < 0.3; });
     };
     const mv = state.hoodMove;
     if (!mv) { show(state.hoodUp ? 0 : HOOD_DOWN_ANGLE, state.hoodUp ? 1 : 0); return; }

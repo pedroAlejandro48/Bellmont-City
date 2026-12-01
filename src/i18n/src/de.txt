@@ -1213,3 +1213,33 @@
 1265|Herrenschuhe
 1266|Socken
 1267|Deine Kleidung
+1268|Wähle eine Farbe und tippe dann auf Fertig, um dein Bike zu lackieren.
+1269|Shear Bliss Salon
+1270|Haarschnitte und Farbe
+1271|Herrenfrisuren
+1272|Damenfrisuren
+1273|Buzz Cut
+1274|Bürstenschnitt
+1275|Seitenscheitel
+1276|Tolle
+1277|Zurückgegelt
+1278|Locken oben
+1279|Afro
+1280|Männerdutt
+1281|Pixie-Schnitt
+1282|Bob
+1283|Lang und glatt
+1284|Pferdeschwanz
+1285|Hoher Dutt
+1286|Zwei Zöpfe
+1287|Lange Locken
+1288|Schulterlange Wellen
+1289|Farbe
+1290|Frisur behalten
+1291|Tippe auf eine Frisur oder Farbe, um sie anzuprobieren. Bezahlt wird erst bei Fertig.
+1292|Sieht frisch aus!
+1293|Haarschnitt
+1294|Dunkelbraun
+1295|Kastanienrot
+1296|Blond
+1297|Platin

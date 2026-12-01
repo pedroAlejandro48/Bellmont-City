@@ -1213,3 +1213,33 @@
 1265|Chaussures homme
 1266|Chaussettes
 1267|Vos vêtements
+1268|Choisis une couleur, puis touche Terminé pour peindre ton scooter.
+1269|Shear Bliss Salon
+1270|Coupes et couleur
+1271|Coupes homme
+1272|Coupes femme
+1273|Coupe rase
+1274|Coupe en brosse
+1275|Raie sur le côté
+1276|Banane
+1277|Plaqué en arrière
+1278|Boucles sur le dessus
+1279|Afro
+1280|Chignon homme
+1281|Coupe pixie
+1282|Carré
+1283|Long et lisse
+1284|Queue de cheval
+1285|Chignon haut
+1286|Deux tresses
+1287|Longues boucles
+1288|Ondulations aux épaules
+1289|Couleur
+1290|Garder ma coiffure
+1291|Touche un style ou une couleur pour l'essayer. Tu ne paies qu'en touchant Terminé.
+1292|Superbe coupe !
+1293|Coupe
+1294|Brun foncé
+1295|Auburn
+1296|Blond
+1297|Platine

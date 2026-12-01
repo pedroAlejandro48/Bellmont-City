@@ -11,6 +11,8 @@ import * as THREE from "three";
 import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
 import { ARM_SEG, LEG_MAP, LEG_SEG, SLEEVE_MAP, TIE_BAND, TORSO_MAP, neckStripY, outerHemOf, outerGap, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
 import { GLASSES_ON, glassesByN, glassesModel } from "./glasses";
+import { HAIR_BASE, hairOf } from "./hair";
+import { buildHair } from "./hair3d";
 import { pieceByN, wornBySlot, type Pattern, type Piece } from "./clothes";
 
 /** The rig's segments: limbs (length, the body's own radius), the torso, the head, the hips. */
@@ -203,7 +205,7 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
   const shaped: THREE.Object3D[] = [], putS = (o: THREE.Object3D) => { shaped.push(o); };
   const skirts: Skirt[] = [], owned: { dispose(): void }[] = [];
   const top = by.dress ?? by.top, outer = by.outer, bottom = by.dress ? null : by.bottom;
-  const setKey = `${[...worn].sort((a, b) => a - b).join(",")}|${opts.low ? "low" : "full"}`;
+  const setKey = `${worn.filter((n) => n < HAIR_BASE).sort((a, b) => a - b).join(",")}|${opts.low ? "low" : "full"}`;
   let set = paintSets.get(setKey);
   if (!set) {
     const painted = paintOutfit({ top: by.top, outer, bottom: by.bottom, dress: by.dress, socks: by.socks, belt: by.belt, tie: by.tie });
@@ -372,6 +374,9 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
   }
   if (by.shoes) for (const L of ["L", "R"] as const) for (const o of shoe(by.shoes)) put(`shin${L}`, o);
   if (by.hat) for (const o of hat(by.hat)) put("head", o);
+  // The haircut (hair.ts: a number in the worn list): under a hat only what shows below its band.
+  const hairCut = hairOf(worn);
+  if (hairCut) for (const o of buildHair(hairCut, !!by.hat)) put("head", o);
   // Glasses on the face (their own model: frames, tinted lenses, arms).
   const gd = by.glasses && glassesByN(by.glasses.n);
   if (gd) { const g = glassesModel(gd); g.position.set(...GLASSES_ON); g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) owned.push(m.geometry, m.material as THREE.Material); }); put("head", g); }

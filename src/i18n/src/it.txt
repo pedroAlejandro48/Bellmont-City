@@ -1213,3 +1213,33 @@
 1265|Scarpe da uomo
 1266|Calzini
 1267|I tuoi vestiti
+1268|Scegli un colore, poi tocca Fatto per verniciare la moto.
+1269|Shear Bliss Salon
+1270|Tagli e colore
+1271|Stili uomo
+1272|Stili donna
+1273|Rasato
+1274|Taglio a spazzola
+1275|Riga laterale
+1276|Ciuffo
+1277|Tirati indietro
+1278|Ricci sopra
+1279|Afro
+1280|Chignon uomo
+1281|Taglio pixie
+1282|Caschetto
+1283|Lunghi e lisci
+1284|Coda di cavallo
+1285|Chignon alto
+1286|Due trecce
+1287|Ricci lunghi
+1288|Onde alle spalle
+1289|Colore
+1290|Tengo i miei capelli
+1291|Tocca uno stile o un colore per provarlo. Paghi solo quando tocchi Fatto.
+1292|Che stile!
+1293|Taglio
+1294|Castano scuro
+1295|Ramato
+1296|Biondo
+1297|Platino

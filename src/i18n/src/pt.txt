@@ -1213,3 +1213,33 @@
 1265|Calçados masculinos
 1266|Meias
 1267|Suas roupas
+1268|Escolha uma cor e toque em Concluído para pintar sua moto.
+1269|Shear Bliss Salon
+1270|Cortes e cor
+1271|Estilos masculinos
+1272|Estilos femininos
+1273|Raspado
+1274|Corte militar
+1275|Repartido de lado
+1276|Topete
+1277|Penteado para trás
+1278|Cachos no topo
+1279|Black power
+1280|Coque masculino
+1281|Corte pixie
+1282|Chanel
+1283|Longo e liso
+1284|Rabo de cavalo
+1285|Coque alto
+1286|Duas tranças
+1287|Cachos longos
+1288|Ondas nos ombros
+1289|Cor
+1290|Manter meu cabelo
+1291|Toque num estilo ou cor para experimentar. Você só paga ao tocar em Concluído.
+1292|Ficou ótimo!
+1293|Corte de cabelo
+1294|Castanho escuro
+1295|Ruivo escuro
+1296|Loiro
+1297|Platinado

@@ -318,9 +318,9 @@ export type Building = { x: number; z: number; w: number; d: number; h: number; 
 
 /** Places with a room you walk into on the ground floor besides the restaurants: the shops, the police and the
  * hospital. Each is in a fixed block by the park, in its building nearest the park. */
-export type VenueKind = "grocery" | "clothing" | "bikes" | "gym" | "hospital" | "police" | "apartments";
+export type VenueKind = "grocery" | "clothing" | "bikes" | "gym" | "hospital" | "police" | "salon" | "apartments";
 export const VENUE_BLOCKS: Record<Exclude<VenueKind, "apartments">, [number, number]> = {
-  grocery: [0, -1], clothing: [1, 0], bikes: [-1, 0], gym: [0, 1], hospital: [1, 1], police: [-1, -1],
+  grocery: [0, -1], clothing: [1, 0], bikes: [-1, 0], gym: [0, 1], hospital: [1, 1], police: [-1, -1], salon: [1, -1],
 };
 const VENUE_AT = new Map(Object.entries(VENUE_BLOCKS).map(([k, [i, j]]) => [`${i},${j}`, k as VenueKind]));
 /** The six apartment buildings' blocks (one building in each: 15 floors, the lobby on the ground floor). */

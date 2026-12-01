@@ -1,4 +1,5 @@
 import { needFreeHands } from "@/game/handsHeld";
+import { DYE_PRICE, HAIR_COLORS, HAIR_STYLES, hairPrice, hairStyle, type Hair } from "@/game/hair";
 import { ItemIcon } from "@/components/ItemIcon";
 import { queueAhead, requestTreatment } from "@/game/Hospital";
 import { gymFree, startWorkout } from "@/game/Gym";
@@ -32,6 +33,8 @@ export function ShopPanel({ state }: { state: GameState }) {
       // Leaving the building closes it.
       if (state.shop && state.interior?.phase !== "inside") state.shop = null;
       if (state.shop) shown.current = state.shop;
+      // (Leaving the salon's panel without Done: the hair goes back to what it was.)
+      if (state.shop !== "salon") state.hairPreview = null;
       refresh();
     }, 200);
     return () => window.clearInterval(id);
@@ -40,7 +43,7 @@ export function ShopPanel({ state }: { state: GameState }) {
   const close = () => { state.shop = null; refresh(); };
   if (!kind) return null;
   const shop = SHOPS[kind];
-  return <div className={`shop-panel ${state.shop ? "open" : ""}`} role="dialog" aria-label={shop.name} aria-hidden={!state.shop}>
+  return <div className={`shop-panel ${state.shop ? "open" : ""} ${kind === "salon" ? "salon" : ""}`} role="dialog" aria-label={shop.name} aria-hidden={!state.shop}>
     <div className="shop-head" style={{ background: shop.color === "#ffffff" ? "#d62f3a" : shop.color }}>
       <div><b>{shop.name}</b><small>{shop.blurb}</small></div>
       <button type="button" aria-label="Close" onClick={close}><X size={18} /></button>
@@ -53,6 +56,7 @@ export function ShopPanel({ state }: { state: GameState }) {
       {kind === "gym" && <Gym state={state} refresh={refresh} />}
       {kind === "hospital" && <Hospital state={state} refresh={refresh} />}
       {kind === "police" && <Police state={state} refresh={refresh} />}
+      {kind === "salon" && <Salon state={state} refresh={refresh} />}
       {kind === "apartments" && <Reception state={state} refresh={refresh} />}
     </div>
   </div>;
@@ -146,19 +150,67 @@ function ClerkShift({ state, onDone }: { state: GameState; onDone: () => void })
 function Swatches({ state, refresh, what }: Props & { what: "outfit" | "paint" }) {
   const life = state.life, list = what === "outfit" ? OUTFITS : PAINTS, price = what === "outfit" ? OUTFIT_PRICE : PAINT_PRICE;
   const current = what === "outfit" ? life.outfit : life.bikePaint;
+  // Tapping a colour only picks it; Done (with the price on it) pays and paints.
+  const [pick, setPick] = useState<string | null>(null);
+  const chosen = pick ?? current;
+  const done = () => {
+    if (!pick || pick === current) return;
+    if (what === "outfit" && !needFreeHands(state, "changing your outfit")) return;
+    if (!pay(state, price, what === "outfit" ? "New outfit" : "Bike paint")) return;
+    if (what === "outfit") life.outfit = pick; else life.bikePaint = pick;
+    toast(state, what === "outfit" ? "Looking sharp!" : "Fresh paint!", "money");
+    setPick(null); refresh();
+  };
   return <>
-    <p className="phone-label">{what === "outfit" ? "Outfit colour" : "Bike paint"} · {money(price)}</p>
-    <div className="swatches">{list.map((c) => <button key={c} type="button" className={`swatch ${current === c ? "on" : ""}`} style={{ background: c }} aria-label={`Colour ${c}`}
-      onClick={() => {
-        if (current === c) return;
-        if (what === "outfit" && !needFreeHands(state, "changing your outfit")) return;
-        if (!pay(state, price, what === "outfit" ? "New outfit" : "Bike paint")) return;
-        if (what === "outfit") life.outfit = c; else life.bikePaint = c;
-        toast(state, what === "outfit" ? "Looking sharp!" : "Fresh paint!", "money");
-        refresh();
-      }} />)}</div>
-    {current && <button type="button" className="phone-btn ghost" onClick={() => { if (what === "outfit") { if (!needFreeHands(state, "changing your outfit")) return; life.outfit = null; } else life.bikePaint = null; refresh(); }}>Back to the original (free)</button>}
-    <p className="phone-note">{what === "outfit" ? "Your colour shows on your character everywhere you play." : "Paint goes on your own bike."}</p>
+    <p className="phone-label">{what === "outfit" ? "Outfit colour" : "Bike paint"}</p>
+    <div className="swatches">{list.map((c) => <button key={c} type="button" className={`swatch ${chosen === c ? "on" : ""}`} style={{ background: c }} aria-label={`Colour ${c}`}
+      onClick={() => setPick(c === current ? null : c)} />)}</div>
+    <button type="button" className="phone-btn" disabled={!pick || pick === current} onClick={done}><span>Done</span> · <span data-no-translate>{money(price)}</span></button>
+    {current && <button type="button" className="phone-btn ghost" onClick={() => { setPick(null); if (what === "outfit") { if (!needFreeHands(state, "changing your outfit")) return; life.outfit = null; } else life.bikePaint = null; refresh(); }}>Back to the original (free)</button>}
+    <p className="phone-note">{what === "outfit" ? "Your colour shows on your character everywhere you play." : "Pick a colour, then tap Done to paint your bike."}</p>
+  </>;
+}
+
+/** Shear Bliss: pick a style (men's or women's) and a colour — tried on at once, seen in a close-up of the face —,
+ * and Done pays for it (the cut if the style changes, the dye if the colour does). */
+function Salon({ state, refresh }: Props) {
+  const life = state.life, current = life.hair;
+  const [tab, setTab] = useState<"male" | "female">(() => (current ? hairStyle(current.style)?.gender : null) ?? state.gender ?? "male");
+  const preview = state.hairPreview, chosen = preview ?? current;
+  const price = preview ? hairPrice(current, preview) : 0;
+  const changed = !!preview && (!current || preview.style !== current.style || preview.color !== current.color);
+  const tryOn = (h: Hair) => { state.hairPreview = h; refresh(); };
+  // The camera in front of the face while choosing (the face above the panel on phones, beside it on wide screens).
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      if (state.shop === "salon") {
+        const p = state.pos, y = state.rotY, fx = Math.sin(y), fz = Math.cos(y), rx = Math.cos(y), rz = -Math.sin(y);
+        const wide = window.innerWidth >= 900, side = wide ? 0.32 : 0, up = wide ? 0 : 0.22;
+        state.camLock = { pos: [p.x + fx * 1.05 + rx * side, p.y + 1.72, p.z + fz * 1.05 + rz * side], at: [p.x + rx * side, p.y + 1.62 - up, p.z + rz * side], snap: true, by: "salon" };
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); if (state.camLock?.by === "salon") state.camLock = null; };
+  }, [state]);
+  const done = () => {
+    if (!preview || !changed) return;
+    if (!pay(state, price, "Haircut")) return;
+    life.hair = preview; state.hairPreview = null;
+    toast(state, "Looking fresh!", "money");
+    refresh();
+  };
+  return <>
+    <div className="salon-tabs">{(["male", "female"] as const).map((g) => <button key={g} type="button" className={`phone-btn ${tab === g ? "" : "ghost"}`} onClick={() => setTab(g)}>{g === "male" ? "Men's styles" : "Women's styles"}</button>)}</div>
+    <div className="salon-styles">{HAIR_STYLES.filter((h) => h.gender === tab).map((h) => <button key={h.id} type="button" className={`salon-style ${chosen?.style === h.id ? "on" : ""}`}
+      onClick={() => tryOn({ style: h.id, color: chosen?.color ?? 1 })}><span>{h.name}</span><b data-no-translate>{current?.style === h.id ? "✓" : money(h.price)}</b></button>)}</div>
+    <p className="phone-label"><span>Colour</span><span data-no-translate> · {money(DYE_PRICE)}</span></p>
+    <div className="swatches hair-swatches">{HAIR_COLORS.map((c, i) => <button key={c.hex} type="button" className={`swatch ${chosen?.color === i ? "on" : ""}`} style={{ background: c.hex }} aria-label={c.name}
+      onClick={() => tryOn({ style: chosen?.style ?? HAIR_STYLES.find((h) => h.gender === tab)!.id, color: i })} />)}</div>
+    <button type="button" className="phone-btn" disabled={!changed} onClick={done}><span>Done</span> · <span data-no-translate>{money(price)}</span></button>
+    {changed && <button type="button" className="phone-btn ghost" onClick={() => { state.hairPreview = null; refresh(); }}>Keep my hair</button>}
+    <p className="phone-note">Tap a style or a colour to try it on. You only pay when you tap Done.</p>
   </>;
 }
 
