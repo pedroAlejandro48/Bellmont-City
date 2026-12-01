@@ -538,19 +538,25 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
     caps.push({ a: hip, b: knee, r: LEG }, { a: knee, b: ankle, r: LEG });
     if (!l.ragdoll) feet.push({ a: at(l.shin, 0, -0.46, -0.06), b: at(l.shin, 0, -0.46, 0.17) });
   }
-  const pos = sk.mesh.geometry.attributes["position"] as THREE.BufferAttribute, base = sk.base;
-  for (let i = 0; i < pos.count; i++) {
-    const bx = base[i * 3]!, by = base[i * 3 + 1]!, bz = base[i * 3 + 2]!;
-    const r0 = Math.hypot(bx, bz) || 1e-4, dx = bx / r0, dz = bz / r0;
-    // (Right under its top edge it keeps its own shape, so it meets what it hangs from without a step; the push for
-    // the legs comes in over the first 22 cm.)
-    let r = r0;
-    const fade = Math.min(1, Math.max(0, (sk.top - by) / 0.22));
+  const pos = sk.mesh.geometry.attributes["position"] as THREE.BufferAttribute, base = sk.base, row = sk.segs + 1;
+  // Ring by ring, top to bottom: the cloth is stretched round everything it has to go round at that height — its own
+  // shape, the legs' slices there, and (it hangs) the ring above it — like a sheet pulled taut round them: the
+  // smallest outline holding all of them (a convex hull). So the sides drape from a pushed-out front or back as one
+  // piece and move with it, instead of hanging straight and still while only the part over a leg moves.
+  let above: [number, number][] = [];
+  for (let j = 0; j <= sk.rings; j++) {
+    const i0 = j * row, by = base[i0 * 3 + 1]!;
+    // (Right under its top edge it keeps its own shape, so it meets what it hangs from without a step; the legs'
+    // push comes in over the first 8 cm — any slower and a sitting lap lets the thighs through.)
+    const fade = Math.min(1, Math.max(0, (sk.top - by) / 0.08));
+    const pts: [number, number][] = [];
+    for (let k = 0; k < sk.segs; k++) pts.push([base[(i0 + k) * 3]!, base[(i0 + k) * 3 + 2]!]);
+    const own = pts.length;
     for (const c of caps) {
-      // The capsule's slice at this ring's height: the stretch of its axis within its radius of the height, each
-      // point there a circle (smaller the further it is from the height) — so a leg swung back or forward, cut on a
-      // slant, is as long through the slice as it really is.
-      const R = c.r + 0.012, ay = c.a.y, vy = c.b.y - ay;
+      // The capsule's slice at this height: the stretch of its axis within its radius of the height, each point a
+      // circle (smaller the further it is from the height) — a leg swung back or forward, cut on a slant, is as long
+      // through the slice as it really is.
+      const R = c.r + 0.018, ay = c.a.y, vy = c.b.y - ay;
       let t0 = 0, t1 = 1;
       if (Math.abs(vy) < 1e-4) { if (Math.abs(ay - by) >= R) continue; }
       else { const u0 = (by - R - ay) / vy, u1 = (by + R - ay) / vy; t0 = Math.max(0, Math.min(u0, u1)); t1 = Math.min(1, Math.max(u0, u1)); if (t0 > t1) continue; }
@@ -558,29 +564,57 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
         tmpB.lerpVectors(c.a, c.b, t0 + (t1 - t0) * (k / 4));
         const dyy = tmpB.y - by, rr2 = R * R - dyy * dyy;
         if (rr2 <= 0) continue;
-        const along = tmpB.x * dx + tmpB.z * dz, side = Math.abs(tmpB.x * -dz + tmpB.z * dx);
-        if (side * side >= rr2) continue;
-        const out = along + Math.sqrt(rr2 - side * side) + 0.006;
-        if (out > r) r = Math.max(r, r0 + (out - r0) * fade);
+        const rr = Math.sqrt(rr2);
+        for (let q = 0; q < 10; q++) { const an = (q / 10) * Math.PI * 2; pts.push([tmpB.x + Math.cos(an) * rr, tmpB.z + Math.sin(an) * rr]); }
       }
     }
-    // The feet: the hem never spreads out under a foot — where the cloth would be on a foot, it rides up over it
-    // (to just above the foot's top), as a long skirt does over a shoe.
-    let y = by;
-    for (const f of feet) {
-      const top = Math.max(f.a.y, f.b.y) + FOOT + 0.012;
-      if (by >= top) continue;
-      // How far out the foot reaches along this vertex's direction, and whether the vertex (where it is now) is over it.
-      const vx = f.b.x - f.a.x, vz = f.b.z - f.a.z, L2 = vx * vx + vz * vz || 1e-6;
-      const px = dx * r, pz = dz * r, k = Math.max(0, Math.min(1, ((px - f.a.x) * vx + (pz - f.a.z) * vz) / L2));
-      const qx = f.a.x + vx * k, qz = f.a.z + vz * k;
-      if (Math.hypot(px - qx, pz - qz) < FOOT + 0.015) y = Math.max(y, top);
+    for (const q of above) pts.push(q);
+    const hull = pts.length > own ? convexHull(pts) : null;
+    for (let k = 0; k <= sk.segs; k++) {
+      const i = i0 + k, bx = base[i * 3]!, bz = base[i * 3 + 2]!;
+      const r0 = Math.hypot(bx, bz) || 1e-4, dx = bx / r0, dz = bz / r0;
+      const r = hull ? r0 + (Math.max(r0, rayToHull(hull, dx, dz)) - r0) * fade : r0;
+      // The feet: the hem never spreads out under a foot — where the cloth would be on a foot, it rides up over it
+      // (to just above the foot's top), as a long skirt does over a shoe.
+      let y = by;
+      for (const f of feet) {
+        const top = Math.max(f.a.y, f.b.y) + FOOT + 0.012;
+        if (by >= top) continue;
+        const vx = f.b.x - f.a.x, vz = f.b.z - f.a.z, L2 = vx * vx + vz * vz || 1e-6;
+        const px = dx * r, pz = dz * r, kk = Math.max(0, Math.min(1, ((px - f.a.x) * vx + (pz - f.a.z) * vz) / L2));
+        const qx = f.a.x + vx * kk, qz = f.a.z + vz * kk;
+        if (Math.hypot(px - qx, pz - qz) < FOOT + 0.015) y = Math.max(y, top);
+      }
+      pos.setXYZ(i, dx * r, y, dz * r);
     }
-    pos.setXYZ(i, dx * r, y, dz * r);
+    // (What this ring was stretched round, as fitted, is what the next one down hangs from.)
+    above = [];
+    for (let k = 0; k < sk.segs; k++) above.push([pos.getX(i0 + k), pos.getZ(i0 + k)]);
   }
   pos.needsUpdate = true;
   sk.mesh.geometry.computeVertexNormals();
   sk.mesh.geometry.computeBoundingSphere();
+}
+/** The smallest convex outline round a set of points (counter-clockwise; monotone chain). */
+function convexHull(p: [number, number][]): [number, number][] {
+  const pts = p.slice().sort((u, v) => u[0] - v[0] || u[1] - v[1]);
+  const cross = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: [number, number][] = [], upper: [number, number][] = [];
+  for (const q of pts) { while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, q) <= 0) lower.pop(); lower.push(q); }
+  for (let i = pts.length - 1; i >= 0; i--) { const q = pts[i]!; while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, q) <= 0) upper.pop(); upper.push(q); }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+/** How far from the middle the ray along (dx, dz) leaves a convex outline that holds the middle. */
+function rayToHull(h: [number, number][], dx: number, dz: number): number {
+  let best = Infinity;
+  for (let i = 0; i < h.length; i++) {
+    const [px, pz] = h[i]!, [qx, qz] = h[(i + 1) % h.length]!, ex = qx - px, ez = qz - pz;
+    const den = dx * ez - dz * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = (px * ez - pz * ex) / den, u = (px * dz - pz * dx) / den;
+    if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && t < best) best = t;
+  }
+  return best === Infinity ? 0 : best;
 }
 /** A bare leg's and a foot's thickness (the skirt only bulges out where one actually pushes it). */
 const LEG = 0.082, FOOT = 0.085;
