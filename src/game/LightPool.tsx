@@ -33,6 +33,9 @@ export function LightPool({ state }: { state: GameState }) {
     for (let i = 0; i < n; i++) {
       const L = refs.current[i]; if (!L) continue;
       const f = slots[i] ? all.get(slots[i]!) : undefined;
+      // (A shadow-casting light whose shadow map has never been drawn breaks every lit material — nothing lit gets
+      // drawn at all — so each light's map is drawn once even while it's off, parked far below the city.)
+      if (L.castShadow && !L.shadow.map) L.shadow.needsUpdate = true;
       if (!f) { L.intensity = 0; L.position.set(0, -1000, 0); continue; }
       const moved = L.position.distanceToSquared(new THREE.Vector3(f.x, f.y, f.z)) > 1e-6;
       L.position.set(f.x, f.y, f.z); L.intensity = f.power; L.distance = f.distance; L.decay = f.decay ?? 1.4;
