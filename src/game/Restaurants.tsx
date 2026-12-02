@@ -765,7 +765,8 @@ export function Restaurants({ city, state }: { city: City; state: GameState }) {
       const spot = spots[i];
       // (Up in an apartment building the lights hang from that floor's ceiling, over its rooms.)
       if (spot) light.position.set(spot[0], state.level ? state.level.y + 2.45 : SIDEWALK_H + CEILING - 0.4, spot[1]);
-      light.intensity = spot ? (on ? (i === 0 ? 22 : 9) : 1.2) : 0;
+      // (Not up on an apartment floor: its rooms have their own lights, each kept to its room.)
+      light.intensity = spot && !(state.level && state.level.floor >= 2) ? (on ? (i === 0 ? 22 : 9) : 1.2) : 0;
       // At night always on (so the number of lights never changes then); by day only near a restaurant.
       light.visible = !!spot || d > 0.03;
       if (best) light.color.set(i === 0 && !best.venue ? INSIDE[best.kind].light : "#fff6e8");
