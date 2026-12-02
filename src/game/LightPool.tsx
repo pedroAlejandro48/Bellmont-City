@@ -3,10 +3,10 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { GameState } from "./state";
 import { quality } from "./quality";
-import { roomShadow, takeFixtures, updateRoomShadows, type Fixture } from "./roomLight";
+import { roomShadow, roomShadowsOK, takeFixtures, updateRoomShadows, type Fixture } from "./roomLight";
 
 /** How many real (shadow-casting) ceiling lights there are: a fixed number, so drawing code never rebuilds. */
-export const POOL_SIZE = () => (quality().shadows ? (quality().shadowMap >= 4096 ? 6 : 5) : 3);
+export const POOL_SIZE = () => (roomShadowsOK() ? (quality().shadowMap >= 4096 ? 6 : 5) : 3);
 
 /**
  * The real ceiling lights: apartment rooms and hallways, the stairwells' landings, the little room on the roof all

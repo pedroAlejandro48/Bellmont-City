@@ -7,8 +7,42 @@ import { quality } from "./quality";
  * redrawn by hand (updateRoomShadows), a light at a time, and only while it's on — so a switched-off light costs
  * nothing. castShadow never changes once mounted, so the drawing code never has to be rebuilt.
  */
+const OFF_KEY = "bellmont-room-shadows-off";
+let caps: boolean | null = null;
+/**
+ * Whether room lights may cast shadows here. Each shadowed point light takes a cube-map sampler and a block of
+ * uniforms in every lit material; phones and small GPUs (16 texture units, a few hundred uniform vectors) run out,
+ * and then no lit material builds at all — nothing solid is drawn, only the sky. So only on GPUs with room to
+ * spare, and never again on a device where a shader once failed to build (roomShadowsFailed).
+ */
+export function roomShadowsOK(): boolean {
+  if (!quality().shadows) return false;
+  if (caps !== null) return caps;
+  caps = false;
+  try {
+    if (localStorage.getItem(OFF_KEY) === "1") return caps;
+  } catch { /* no storage: just the check below */ }
+  try {
+    const c = document.createElement("canvas"), gl = c.getContext("webgl2");
+    if (gl) {
+      const tex = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number, uni = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
+      caps = tex >= 32 && uni >= 1024;
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+  } catch { caps = false; }
+  return caps;
+}
+/** A shader failed to build while room lights cast shadows: never use them on this device again (true if that's
+ * new, so the game can start over without them). */
+export function roomShadowsFailed(): boolean {
+  if (!caps) return false;
+  try { localStorage.setItem(OFF_KEY, "1"); } catch { /* ignore */ }
+  caps = false;
+  return true;
+}
+
 export function roomShadow(distance: number) {
-  if (!quality().shadows) return { userData: { always: true } };
+  if (!roomShadowsOK()) return { userData: { always: true } };
   return {
     castShadow: true,
     userData: { always: true },
