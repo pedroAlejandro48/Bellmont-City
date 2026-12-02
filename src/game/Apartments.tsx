@@ -1,5 +1,6 @@
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
+import { displayFootwear } from "./clothes3d";
 import { aimBox, type AimBox } from "./aim";
 import { NpcOutfit } from "./Outfit";
 import { needFreeHands } from "./handsHeld";
@@ -649,6 +650,26 @@ function ClosetClothes({ state, closet }: { state: GameState; closet: AptFurnitu
     })}
   </group>;
 }
+/** The shoes you own and aren't wearing, standing in pairs on the closet's floor, toes to the doors — CLOSET_SHOES of
+ * them side by side (a pair is up to 0.34 m wide and the floor 1.54 m: four fit). Each stands on the floor (its own
+ * lowest point at the floor's top) and sits in the middle of the floor's depth. */
+const CLOSET_SHOES = 4, CLOSET_FLOOR = 0.12;
+function ClosetShoes({ state, closet }: { state: GameState; closet: AptFurniture }) {
+  const [list, setList] = useState<string>("");
+  useFrame(() => {
+    const worn = new Set(state.life.wearing);
+    const k = state.life.wardrobe.filter((n) => !worn.has(n) && pieceByN(n)?.slot === "shoes").slice(0, CLOSET_SHOES).join(",");
+    if (k !== list) setList(k);
+  });
+  const models = useMemo(() => (list ? list.split(",") : []).map((n) => {
+    const p = pieceByN(Number(n))!, g = displayFootwear(p), b = new THREE.Box3().setFromObject(g);
+    const holder = new THREE.Group(); holder.add(g);
+    g.position.set(-(b.min.x + b.max.x) / 2, CLOSET_FLOOR - b.min.y + 0.001, -(b.min.z + b.max.z) / 2);
+    return { key: n, holder };
+  }), [list]);
+  const inner = closet.w - 0.06, step = inner / CLOSET_SHOES, x0 = -step * (models.length - 1) / 2;
+  return <group>{models.map((m, k) => <primitive key={`${m.key}:${k}`} object={m.holder} position={[x0 + k * step, 0, -0.01]} />)}</group>;
+}
 const HANGER_MAT = new THREE.MeshStandardMaterial({ color: "#8a8f96", roughness: 0.35, metalness: 0.7 });
 const closetHangs = (n: number) => { const p = pieceByN(n); return !!p && (p.slot === "top" || p.slot === "outer" || p.slot === "bottom" || p.slot === "dress"); };
 
@@ -822,6 +843,7 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     {/* The closet's two doors, hinged at its sides, handles by the middle; inside, your clothes on their hangers. */}
     <group position={[closet.x, 0, closet.z]} rotation-y={closet.rot}>
       {state.life.home?.building === fl.key.split("#")[0] && state.life.home?.floor === fl.upper && <ClosetClothes state={state} closet={closet} m={m} />}
+      {state.life.home?.building === fl.key.split("#")[0] && state.life.home?.floor === fl.upper && <ClosetShoes state={state} closet={closet} />}
       {([-1, 1] as const).map((sd) => <group key={sd} position={[sd * closet.w / 2, 0, closet.d / 2 - 0.015]} ref={sd < 0 ? closetL : closetR}>
         <mesh position={[-sd * closet.w / 4, 1.0, 0]} material={m.wood} castShadow>{B([closet.w / 2 - 0.004, 1.96, 0.025])}</mesh>
         <mesh position={[-sd * closet.w / 4, 1.0, 0.014]} material={m.darkWood}>{B([closet.w / 2 - 0.12, 1.7, 0.004])}</mesh>
