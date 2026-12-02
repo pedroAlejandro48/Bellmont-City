@@ -1,6 +1,7 @@
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
 import { displayFootwear } from "./clothes3d";
+import { roomShadow, shadowEverything, updateRoomShadows } from "./roomLight";
 import { aimBox, type AimBox } from "./aim";
 import { NpcOutfit } from "./Outfit";
 import { needFreeHands } from "./handsHeld";
@@ -1010,6 +1011,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
   /** The ceiling lights that really light (always there, so the scene's lights never change in number): on your
    * floor, the hallway, the main room, the bedroom and the bathroom — those two by their switches — and the
    * elevator car's dim light. */
+  const floorsGroup = useRef<THREE.Group>(null), shadowTick = useRef(0);
   const bathLight = useRef<THREE.PointLight>(null), hallLight = useRef<THREE.PointLight>(null), mainLight = useRef<THREE.PointLight>(null), bedLight = useRef<THREE.PointLight>(null), carLight = useRef<THREE.PointLight>(null);
   const lights = useRef(new Map<string, Lights>());
   const lightsOf = (key: string) => { let l = lights.current.get(key); if (!l) { l = { bedroom: true, bathroom: true }; lights.current.set(key, l); } return l; };
@@ -1457,6 +1459,11 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       place(hallLight.current, F ? [(F.bounds.minX + F.bounds.maxX) / 2, (F.hallZ[0] + F.hallZ[1]) / 2] : null, true, 2.0);
       place(mainLight.current, F ? [(F.divX + F.bounds.maxX) / 2 + 0.6, (F.wallZ + INNER_WALL + F.bounds.maxZ) / 2] : null, true, 3.0);
       place(bedLight.current, F ? [(F.bounds.minX + F.divX) / 2, (F.wallZ + INNER_WALL + F.bounds.maxZ) / 2] : null, !!lt?.bedroom, 2.6);
+      // Each room's light is kept to its room: walls, doors and furniture block it (its shadows, redrawn a light
+      // at a time). Everything on the floors drawn casts and takes shadows.
+      const n = shadowTick.current++;
+      if (n % 30 === 0 && floorsGroup.current) shadowEverything(floorsGroup.current);
+      updateRoomShadows([bathLight.current, hallLight.current, mainLight.current, bedLight.current], n);
     }
     if (bl) {
       // The curtain sways a little after it moves, and settles.
@@ -1687,6 +1694,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     const pr = prompt.current; pr.visible = false; pr.label = undefined; pr.box = null;
     if (bedPrompt && floor) { const [bx, bz] = toW(floor.bed.x, floor.bed.z); Object.assign(pr, { visible: true, x: bx, y: yNow + 0.6, z: bz, label: bedPrompt }); }
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __aptPrompt?: () => string | undefined }).__aptPrompt = () => (pr.visible ? pr.label : undefined);
+    if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __aptLights?: typeof lightsOf }).__aptLights = lightsOf;
     if (eRide || move.current || kr.busy || press.current || state.ladder || state.ladderPrompt || state.accident || state.health <= 0 || sleeping.current) { if (eRide || move.current || kr.busy || press.current) state.interactQueued = false; return; }
     // Calling the car (to this floor); the label says where it is.
     const callLift = (bkey: string, here: number, button: [number, number, number], out: [number, number]) => {
@@ -1904,13 +1912,13 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       <group position={[layout.bounds.minX + SHAFT / 2, 0, layout.bounds.minZ + SHAFT]}><ElevatorDoors open={elevatorOpen(aptKey(b), 1)} m={m} /><group position={[LIFT_DOOR / 2 + 0.3, 1.15, 0]}><CallButton called={calledTo(aptKey(b), 1)} m={m} /></group><group position={[0, 2.55, 0.035]}><LiftDisplay shown={() => carShown(aptKey(b))} /></group></group>
       <LobbyCar state={state} bkey={aptKey(b)} at={[layout.bounds.minX + SHAFT / 2, layout.bounds.minZ + SHAFT / 2]} m={m} />
     </group>)}
-    {shown.map((fl) => <FloorInterior key={fl.key} actorsAt={(k3) => [...actors.current.values()].filter((a) => a.key === k3)} lift={() => carShown(fl.key.split("#")[0]!)} sheet={sheetLink(fl.key)} bath={bathLink(fl.key)} kview={kitchen.current.view} lightsOf={lightsOf} bathDoor={() => swingOf(fl.key, "ba", bathAngle.current)} fl={fl} state={state} m={m} door={() => swingOf(fl.key, "d", Math.max(here(fl.key) ? doorAngle.current : 0, lift().aptDoors.get(fl.key) ?? 0))} bedDoor={() => swingOf(fl.key, "bd", bedAngle.current)} fridgeDoor={() => swingOf(fl.key, "fr", fridgeAngle.current)} closetDoor={() => swingOf(fl.key, "cl", closetAngle.current)} elevatorOpen={elevatorOpen(fl.key.split("#")[0]!, fl.upper)} called={calledTo(fl.key.split("#")[0]!, fl.upper)} />)}
+    <group ref={floorsGroup}>{shown.map((fl) => <FloorInterior key={fl.key} actorsAt={(k3) => [...actors.current.values()].filter((a) => a.key === k3)} lift={() => carShown(fl.key.split("#")[0]!)} sheet={sheetLink(fl.key)} bath={bathLink(fl.key)} kview={kitchen.current.view} lightsOf={lightsOf} bathDoor={() => swingOf(fl.key, "ba", bathAngle.current)} fl={fl} state={state} m={m} door={() => swingOf(fl.key, "d", Math.max(here(fl.key) ? doorAngle.current : 0, lift().aptDoors.get(fl.key) ?? 0))} bedDoor={() => swingOf(fl.key, "bd", bedAngle.current)} fridgeDoor={() => swingOf(fl.key, "fr", fridgeAngle.current)} closetDoor={() => swingOf(fl.key, "cl", closetAngle.current)} elevatorOpen={elevatorOpen(fl.key.split("#")[0]!, fl.upper)} called={calledTo(fl.key.split("#")[0]!, fl.upper)} />)}</group>
     <CarAt state={state} buildings={byKey} m={m} carY={carY} light={carLight} doors={(bkey) => doorsOf(lift().car(bkey))} shown={carShown} />
     {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <LiftRider key={i} state={state} get={() => lift().riders[i] ?? null} buildings={byKey} carY={carY} />)}
-    <pointLight ref={bathLight} intensity={0} distance={3.4} decay={1.4} color="#fff4e6" />
-    <pointLight ref={hallLight} intensity={0} distance={7} decay={1.4} color="#ffefd6" />
-    <pointLight ref={mainLight} intensity={0} distance={7} decay={1.4} color="#fff2df" />
-    <pointLight ref={bedLight} intensity={0} distance={5} decay={1.4} color="#ffe9cf" />
+    <pointLight ref={bathLight} intensity={0} distance={3.4} decay={1.4} color="#fff4e6" {...roomShadow(3.4)} />
+    <pointLight ref={hallLight} intensity={0} distance={7} decay={1.4} color="#ffefd6" {...roomShadow(7)} />
+    <pointLight ref={mainLight} intensity={0} distance={7} decay={1.4} color="#fff2df" {...roomShadow(7)} />
+    <pointLight ref={bedLight} intensity={0} distance={5} decay={1.4} color="#ffe9cf" {...roomShadow(5)} />
     <pointLight ref={carLight} intensity={0} distance={2.6} decay={1.6} color="#ffeccc" />
     {/* The thing being put in the fridge, in the right hand. */}
     <group ref={carry} visible={false}>

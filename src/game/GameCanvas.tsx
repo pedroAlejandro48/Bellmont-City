@@ -158,7 +158,8 @@ function Precompile() {
     const variants: ((l: THREE.Light) => boolean)[] = [() => false, (l) => restaurant.includes(l), () => true];
     const on = variants[step.current++]!;
     loadLog(`compile${step.current}`);
-    lights.forEach((l) => { l.visible = on(l); });
+    // (Lights that are always there — the apartment's room lights — stay in every lighting.)
+    lights.forEach((l) => { l.visible = !!l.userData["always"] || on(l); });
     const finish = () => { busy.current = false; setCompileSteps(step.current); if (step.current >= 3) setCompiled(); };
     const timer = window.setTimeout(finish, 10000);
     void gl.compileAsync(scene, camera).catch(() => {}).finally(() => { window.clearTimeout(timer); if (busy.current) finish(); });

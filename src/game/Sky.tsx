@@ -9,11 +9,49 @@ import { Environment, Lightformer } from "@react-three/drei";
 import type { GameState } from "./state";
 import { weatherAt } from "./weather";
 import { Rain } from "./Rain";
+import { ROOF_FLOOR } from "./roof";
 
-const DAY = new THREE.Color("#8cbfe9");
-const DUSK = new THREE.Color("#f0a46c");
-const TWILIGHT = new THREE.Color("#3a2c4a");
 const NIGHT = new THREE.Color("#060a17");
+// The sky's colours: overhead, the horizon on the sun's side and the horizon on the other side (see skyColors).
+const ZENITH_DAY = new THREE.Color("#3f7fd4"), ZENITH_LOW = new THREE.Color("#2b4f8c");
+const AWAY_DAY = new THREE.Color("#a8cdee"), AWAY_LOW = new THREE.Color("#1c2d58");
+const SUN_DAY = new THREE.Color("#d4e6f6"), SUN_LOW = new THREE.Color("#ee6a3c");
+const NIGHT_EDGE = new THREE.Color("#0a1226"), NIGHT_DEEP = new THREE.Color("#020409");
+const GLOW_LOW = new THREE.Color("#ff8a4a"), GLOW_DAY = new THREE.Color("#fff2d6");
+const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/**
+ * The sky by the sun's height (e = the sun's direction's y, −1 at midnight … 1 overhead): at sunrise/sunset the
+ * horizon toward the sun is red-orange, fading to light blue overhead and dark blue on the far side; by noon it's
+ * blue all round; after sunset it darkens bit by bit (the sun's side last) until midnight, equally dark everywhere.
+ */
+function skyColors(e: number, out: { zenith: THREE.Color; sun: THREE.Color; away: THREE.Color; glow: THREE.Color; glowK: number }) {
+  const day = smooth(0, 0.5, e);
+  out.zenith.copy(ZENITH_LOW).lerp(ZENITH_DAY, day);
+  out.away.copy(AWAY_LOW).lerp(AWAY_DAY, day);
+  out.sun.copy(SUN_LOW).lerp(SUN_DAY, smooth(0.03, 0.45, e));
+  const night = new THREE.Color().copy(NIGHT_EDGE).lerp(NIGHT_DEEP, smooth(-0.3, -0.9, e));
+  const n = smooth(0.02, -0.35, e);
+  out.zenith.lerp(night, n); out.away.lerp(night, n);
+  out.sun.lerp(night, smooth(-0.04, -0.6, e));
+  out.glow.copy(GLOW_LOW).lerp(GLOW_DAY, smooth(0, 0.5, e));
+  out.glowK = smooth(-0.25, 0.04, e) * (0.75 - 0.4 * smooth(0.1, 0.6, e));
+}
+const SKY_VERT = `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const SKY_FRAG = `uniform vec3 zenith; uniform vec3 sunH; uniform vec3 awayH; uniform vec3 glowC; uniform float glowK; uniform vec3 sunDir;
+varying vec3 vDir;
+void main() {
+  vec3 v = normalize(vDir);
+  vec2 hs = sunDir.xz; float hl = length(hs);
+  float toward = hl > 1e-4 ? dot(normalize(v.xz + vec2(1e-5)), hs / hl) * 0.5 + 0.5 : 0.5;
+  // (High sun: its side barely differs; low sun: the warm side is wide and the far side dark.)
+  vec3 hor = mix(awayH, sunH, pow(toward, 2.2));
+  float up = clamp(v.y, 0.0, 1.0);
+  vec3 col = mix(hor, zenith, pow(up, 0.5));
+  if (v.y < 0.0) col = hor * (1.0 - 0.3 * clamp(-v.y * 3.0, 0.0, 1.0));
+  col += glowC * glowK * (pow(max(dot(v, sunDir), 0.0), 10.0) + 0.35 * pow(max(dot(v, sunDir), 0.0), 3.0) * (1.0 - up));
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`;
 const OVERCAST = new THREE.Color("#8d96a3");
 const OVERCAST_NIGHT = new THREE.Color("#0b0e15");
 const FOGGY = new THREE.Color("#b7bec7");
@@ -88,7 +126,15 @@ export function SkyAndLights({ state }: { state: GameState }) {
   }), []);
   const stars = useRef<THREE.Points>(null);
   const color = useMemo(() => new THREE.Color(), []);
+  // How far indoors the view is (0 outside, 1 inside a room), eased: the sky's light doesn't reach through walls.
+  const indoor = useRef(0);
   const fog = useMemo(() => new THREE.Fog("#8cbfe9", 60, 320), []);
+  const sky = useMemo(() => {
+    const u = { zenith: { value: new THREE.Color() }, sunH: { value: new THREE.Color() }, awayH: { value: new THREE.Color() }, glowC: { value: new THREE.Color() }, glowK: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) } };
+    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
+    return { u, mat, c: { zenith: u.zenith.value, sun: u.sunH.value, away: u.awayH.value, glow: u.glowC.value, glowK: 0 } };
+  }, []);
+  const skyMesh = useRef<THREE.Mesh>(null);
 
   const starGeo = useMemo(() => {
     const r = rng(7);
@@ -146,19 +192,24 @@ export function SkyAndLights({ state }: { state: GameState }) {
       }
     }
 
-    // sky colour
-    if (ti.isDay) {
-      if (e < 0.15) color.copy(TWILIGHT).lerp(DUSK, e / 0.15);
-      else color.copy(DUSK).lerp(DAY, Math.min(1, (e - 0.15) / 0.35));
-    } else {
-      color.copy(TWILIGHT).lerp(NIGHT, Math.min(1, e * 6));
-    }
+    // The sky: where the sun is (below the horizon at night: opposite the moon), and its colours from its height.
+    const sunDir = ti.isDay ? dir.clone() : new THREE.Vector3(-dir.x, -dir.y, dir.z);
+    sky.u.sunDir.value.copy(sunDir);
+    skyColors(sunDir.y, sky.c); sky.u.glowK.value = sky.c.glowK;
     // Weather: clouds grey the sky (less so at night), fog and rain pull the haze in.
     const w = weatherAt(state.elapsed, state.worldSeed);
     state.weather = w;
     const grey = Math.max(w.clouds * 0.75 + w.rain * 0.15, w.fog * 0.85);
-    if (grey > 0) color.lerp(ti.isDay ? (w.fog > w.clouds ? FOGGY : OVERCAST) : OVERCAST_NIGHT, grey * (ti.isDay ? 1 : 0.5));
-    fog.color.copy(color);
+    if (grey > 0) {
+      const g = ti.isDay ? (w.fog > w.clouds ? FOGGY : OVERCAST) : OVERCAST_NIGHT, k = grey * (ti.isDay ? 1 : 0.5);
+      sky.c.zenith.lerp(g, k); sky.c.sun.lerp(g, k); sky.c.away.lerp(g, k); sky.u.glowK.value *= 1 - grey * 0.8;
+    }
+    // The haze takes the horizon's colour the way you look; the sky light and the background the sky's middle.
+    const fwd = camera.getWorldDirection(new THREE.Vector3()), hl = Math.hypot(sunDir.x, sunDir.z), fl = Math.hypot(fwd.x, fwd.z);
+    const toward = hl > 1e-4 && fl > 1e-4 ? ((fwd.x * sunDir.x + fwd.z * sunDir.z) / (hl * fl)) * 0.5 + 0.5 : 0.5;
+    fog.color.copy(sky.c.away).lerp(sky.c.sun, Math.pow(toward, 2.2));
+    color.copy(sky.c.away).lerp(sky.c.sun, 0.35).lerp(sky.c.zenith, 0.45);
+    if (skyMesh.current) { skyMesh.current.position.copy(camera.position); skyMesh.current.scale.setScalar(Math.min(480, quality().far * 0.92)); }
     // At night the haze thins out so the lit city shows all the way to the horizon.
     fog.near = 60 + ti.darkness * 140;
     fog.far = Math.min(quality().fogFar, 320 + ti.darkness * 780);
@@ -169,14 +220,19 @@ export function SkyAndLights({ state }: { state: GameState }) {
     const p = state.pos;
     if (sun.current && moon.current && hemi.current) {
       const sunI = 1 - ti.darkness;
-      const moonI = ti.darkness * (0.18 + e * 0.32);
+      const moonI = ti.darkness * (0.13 + e * 0.22);
       // Under cloud the sun is dimmer and the shadows softer (the sky light makes up some of it).
       sun.current.intensity = sunI * 2.6 * (1 - grey * 0.6);
       sun.current.color.setHSL(0.1, 0.6, 0.6 + Math.min(1, e * 2) * 0.35);
       moon.current.intensity = moonI;
       // On Low there are no reflections lighting the shaded sides, so the sky light makes up for them.
-      hemi.current.intensity = sunI * (quality().environment ? 0.7 : 1.6) * (1 - grey * 0.2);
-      scene.environmentIntensity = sunI * 0.48;
+      // Inside a room the sky can't light everything evenly: daylight comes in through the windows and doors
+      // (the sun's shadows keep it to them) and only a little of it bounces round the room.
+      const inside = (state.level && state.level.floor < ROOF_FLOOR) || state.interior?.phase === "inside" ? 1 : 0;
+      indoor.current += (inside - indoor.current) * Math.min(1, Math.min(raw, 0.1) * 2.5);
+      const k = indoor.current;
+      hemi.current.intensity = sunI * (quality().environment ? 0.7 : 1.6) * (1 - grey * 0.2) * (1 - 0.72 * k);
+      scene.environmentIntensity = sunI * 0.48 * (1 - 0.7 * k);
       hemi.current.color.copy(ti.isDay ? color : NIGHT).lerp(new THREE.Color("#9fb4d8"), ti.isDay ? 0.3 : 0.4);
       const solarAngle = state.elapsed / 1200 * Math.PI * 2;
       const sx = Math.cos(solarAngle), sy = Math.sin(solarAngle);
@@ -224,7 +280,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
       {quality().environment && <Environment resolution={64}><Lightformer intensity={1.5} position={[0, 8, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} /><Lightformer intensity={0.7} color="#abc6bb" position={[-8, 2, 0]} rotation-y={Math.PI / 2} scale={[15, 6, 1]} /></Environment>}
       <hemisphereLight ref={hemi} args={["#bcd3f0", "#3a3530", 0.5]} />
       <directionalLight ref={sun} castShadow {...shadow} />
-      <directionalLight ref={moon} color="#9db5ff" {...shadow} />
+      <directionalLight ref={moon} color="#7591e6" {...shadow} />
       {/* The sun: a blinding ball of light with soft edges rather than a disc. */}
       <group ref={sunMesh}>
         <sprite material={bodies.sun} scale={[150, 150, 1]} />
@@ -236,6 +292,8 @@ export function SkyAndLights({ state }: { state: GameState }) {
         {/* Her face (only while you talk to her, and a little after). */}
         <sprite ref={faceSprite} material={face.mat} scale={[34, 34, 1]} visible={false} renderOrder={1} />
       </group>
+      {/* The sky's colours all round (drawn first, behind everything). */}
+      <mesh ref={skyMesh} material={sky.mat} renderOrder={-1000} frustumCulled={false}><sphereGeometry args={[1, 48, 24]} /></mesh>
       <points ref={stars} geometry={starGeo} material={starMat} />
       <Rain state={state} />
     </>
