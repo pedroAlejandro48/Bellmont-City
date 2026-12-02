@@ -6,7 +6,9 @@ import { pieceByN } from "@/game/clothes";
 import { clothSvg } from "@/game/clothIcon";
 import { STARTER, starterDefault, starterWorn, type StarterChoice } from "@/game/npcOutfits";
 import type { GameState } from "@/game/state";
-import { HEIGHTS, heightLabel } from "@/game/bodyHeight";
+import { HEIGHTS, heightLabel, withHeight } from "@/game/bodyHeight";
+import { drawLook, releaseLookPreview } from "@/game/lookPreview";
+import { withHair } from "@/game/hair";
 
 /**
  * The free starter outfit: asked once, before playing (new accounts and everyone who hasn't chosen yet), and it
@@ -18,6 +20,25 @@ const svgs = new Map<number, string>();
 const svgOf = (n: number) => { let s = svgs.get(n); if (s === undefined) { s = clothSvg(pieceByN(n)!, 72); svgs.set(n, s); } return s; };
 
 const HEIGHT_NAMES = ["Short", "Average", "Tall", "Very tall"];
+
+/** A body's outline for the height cards (a man's or a woman's), as tall as that height in a fixed frame. */
+function BodyPic({ gender, scale, color }: { gender: "female" | "male"; scale: number; color: string }) {
+  const H = 96, top = 100 - H * scale, y = (v: number) => top + v * H * scale / 100, k = scale;
+  const w = gender === "female"
+    ? { sh: 9.5, waist: 6.8, hip: 9, leg: 3.4, gap: 0.8 }
+    : { sh: 11.5, waist: 9, hip: 8.6, leg: 3.8, gap: 1.6 };
+  const cx = 20, sx = (v: number) => v * k;
+  const torso = `M${cx - sx(w.sh)} ${y(22)} Q${cx} ${y(18)} ${cx + sx(w.sh)} ${y(22)} L${cx + sx(w.waist)} ${y(40)} L${cx + sx(w.hip)} ${y(52)} L${cx - sx(w.hip)} ${y(52)} L${cx - sx(w.waist)} ${y(40)} Z`;
+  const leg = (d: number) => `M${cx + d * sx(w.gap)} ${y(51)} L${cx + d * sx(w.gap + w.leg * 2)} ${y(51)} L${cx + d * sx(w.gap + w.leg * 1.6)} ${y(97)} L${cx + d * sx(w.gap + 0.3)} ${y(97)} Z`;
+  const arm = (side: number) => `M${cx + side * sx(w.sh - 0.5)} ${y(22)} L${cx + side * sx(w.sh + 2.6)} ${y(23)} L${cx + side * sx(w.sh + 2.4)} ${y(52)} L${cx + side * sx(w.sh - 0.2)} ${y(51)} Z`;
+  return <svg className="starter-body" viewBox="0 0 40 100" aria-hidden>
+    <line x1="2" x2="38" y1="99.5" y2="99.5" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" />
+    <g fill={color}>
+      <circle cx={cx} cy={y(9)} r={sx(7)} /><rect x={cx - sx(2.6)} y={y(14)} width={sx(5.2)} height={sx(6)} />
+      <path d={torso} /><path d={arm(-1)} /><path d={arm(1)} /><path d={leg(-1)} /><path d={leg(1)} />
+    </g>
+  </svg>;
+}
 
 export function StarterOutfit({ state }: { state: GameState }) {
   // (Asked for whatever this save hasn't chosen yet: a character made before haircuts or heights existed is asked only
@@ -39,7 +60,19 @@ export function StarterOutfit({ state }: { state: GameState }) {
     const jobs = [hairColor, ...NATURAL_COLORS.filter((c) => c !== hairColor)].flatMap((color) => STARTER_HAIR[gender].map((style) => ({ style, color })));
     return hairThumbsAsync(jobs, gender, 144, (style, color, url) => setPics((p) => p[`${style}|${color}`] === url ? p : { ...p, [`${style}|${color}`]: url }));
   }, [open, gender, hairColor]);
-  useEffect(() => () => releaseHairThumbs(), []);
+  useEffect(() => () => { releaseHairThumbs(); releaseLookPreview(); }, []);
+  // How the character will look: redrawn (off the click, in the next idle moment) after every pick.
+  const lookWorn = withHeight(withHair(need.clothes ? starterWorn(c) : state.life.wearing, need.hair ? { style: hair, color: hairColor } : state.life.hair), need.height ? height : state.life.height);
+  const lookKey = lookWorn.join(",");
+  const [look, setLook] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let done = false;
+    const run = () => { if (!done) setLook(drawLook(lookWorn, state.bodyColor)); };
+    const id = typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(run, { timeout: 300 }) : window.setTimeout(run, 60);
+    return () => { done = true; if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(id); else window.clearTimeout(id); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, lookKey, state]);
   const pic = (style: string) => pics[`${style}|${hairColor}`] ?? hairThumb(style, hairColor, gender, 144);
   useEffect(() => { if (open) { state.uiLock = "starter"; state.keys.clear(); } }, [open, state]);
   if (!open) return null;
@@ -69,11 +102,12 @@ export function StarterOutfit({ state }: { state: GameState }) {
     if (state.uiLock === "starter") state.uiLock = null;
     setOpen(false);
   };
-  return <div className="starter-back" role="dialog" aria-label="Choose your free outfit" onPointerDown={markUiInput} onPointerMove={(e) => { if (e.buttons) markUiInput(); }} onWheel={markUiInput} onTouchMove={markUiInput}>
+  return <div className="starter-back" role="dialog" aria-label="Customize your character" onPointerDown={markUiInput} onPointerMove={(e) => { if (e.buttons) markUiInput(); }} onWheel={markUiInput} onTouchMove={markUiInput}>
     <div className="starter-box">
-      {need.clothes ? <><h2>Choose your free outfit</h2>
+      {need.clothes ? <><h2>Customize your character</h2>
       <p>These clothes are yours. You'll wear what you pick from now on, and you can change in your closet or buy more in the Threads store.</p></>
-        : <><h2>Choose your look</h2><p>Pick what your character doesn't have yet in this world.</p></>}
+        : <><h2>Customize your character</h2><p>Pick what your character doesn't have yet in this world.</p></>}
+      <div className="starter-layout"><div className="starter-main">
       {need.clothes && state.gender === null && <div className="starter-row starter-gender">
         <button type="button" className={gender === "male" ? "on" : ""} onClick={() => setGender("male")}>Men's</button>
         <button type="button" className={gender === "female" ? "on" : ""} onClick={() => setGender("female")}>Women's</button>
@@ -89,11 +123,13 @@ export function StarterOutfit({ state }: { state: GameState }) {
       {row("Sandals", s.sandals, (n) => c.feet === n, (n) => setC({ ...c, feet: n }))}</>}
       {need.height && <><h3>Height</h3>
       <div className="starter-row starter-heights">{HEIGHTS.map((_, i) => <button key={i} type="button" className={`starter-card starter-height${height === i ? " on" : ""}`} onClick={() => setHeight(i)} aria-pressed={height === i}>
-        <span className="starter-height-bar"><span style={{ height: `${62 + i * 12}%` }} /></span><span className="starter-sub">{HEIGHT_NAMES[i]}</span><span className="starter-sub starter-cm" data-no-translate>{heightLabel(i)}</span></button>)}</div></>}
+        <BodyPic gender={gender} scale={HEIGHTS[i]!} color={height === i ? "#f0b04a" : "#d9d3c4"} /><span className="starter-sub">{HEIGHT_NAMES[i]}</span><span className="starter-sub starter-cm" data-no-translate>{heightLabel(i).split(" · ").map((t) => <span key={t}>{t}</span>)}</span></button>)}</div></>}
       {need.hair && <><h3>Haircut</h3>
       <div className="starter-row">{STARTER_HAIR[gender].map((id) => <button key={id} type="button" className={`starter-card${hair === id ? " on" : ""}`} onClick={() => setHair(id)} aria-pressed={hair === id}>
         {pic(id) ? <img className="starter-pic starter-hair" src={pic(id)} alt="" /> : <span className="starter-pic starter-hair starter-wait" />}<span className="starter-sub">{hairStyle(id)?.name}</span></button>)}</div>
       <div className="starter-row starter-hair-colors">{NATURAL_COLORS.map((i) => <button key={i} type="button" className={`swatch ${hairColor === i ? "on" : ""}`} style={{ background: HAIR_COLORS[i]!.hex }} aria-label={HAIR_COLORS[i]!.name} onClick={() => setHairColor(i)} />)}</div></>}
+      </div>
+      <aside className="starter-look" aria-label="How you'll look">{look ? <img src={look} alt="" /> : <span className="starter-look-wait starter-wait" />}</aside></div>
       <button type="button" className="starter-go" onClick={done}>Wear this</button>
     </div>
   </div>;

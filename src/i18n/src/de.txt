@@ -1272,3 +1272,5 @@
 1324|Sehr groß
 1325|Wähle deinen Look
 1326|Wähle, was deine Figur in dieser Welt noch nicht hat.
+1327|So wirst du aussehen
+1328|Gestalte deinen Charakter

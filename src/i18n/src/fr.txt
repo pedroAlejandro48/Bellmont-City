@@ -1272,3 +1272,5 @@
 1324|Très grand
 1325|Choisis ton style
 1326|Choisis ce que ton personnage n'a pas encore dans ce monde.
+1327|Ton apparence
+1328|Personnalise ton personnage
