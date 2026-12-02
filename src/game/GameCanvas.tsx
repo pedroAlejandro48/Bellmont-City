@@ -16,7 +16,7 @@ import { touchMode } from "./touchMode";
 import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
 import { memo, startTransition, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { allCompiled, loadLog, nearPartsLoaded, setCompiled, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
+import { allCompiled, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
 import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
 import { Button } from "@/components/ui/button";
@@ -159,7 +159,7 @@ function Precompile() {
     const on = variants[step.current++]!;
     loadLog(`compile${step.current}`);
     lights.forEach((l) => { l.visible = on(l); });
-    const finish = () => { busy.current = false; if (step.current >= 3) setCompiled(); };
+    const finish = () => { busy.current = false; setCompileSteps(step.current); if (step.current >= 3) setCompiled(); };
     const timer = window.setTimeout(finish, 10000);
     void gl.compileAsync(scene, camera).catch(() => {}).finally(() => { window.clearTimeout(timer); if (busy.current) finish(); });
     lights.forEach((l, i) => { l.visible = was[i] ?? l.visible; });
@@ -207,7 +207,7 @@ function ReadyWatch({ state }: { state: GameState }) {
     if (m.phase === 0) {
       if (!nearPartsLoaded() || !allCompiled()) return;
       m.phase = 1;
-      const done = () => { m.phase = 2; m.from = performance.now(); };
+      const done = () => { m.phase = 2; m.from = performance.now(); setFinishing(0.4); };
       const timer = window.setTimeout(done, 8000);
       void gl.compileAsync(scene, camera).catch(() => {}).finally(() => { window.clearTimeout(timer); if (m.phase === 1) done(); });
       return;
@@ -215,6 +215,7 @@ function ReadyWatch({ state }: { state: GameState }) {
     if (m.phase !== 2) return;
     // (The starter outfit's panel slows the city on purpose: its frames say nothing then.)
     m.smooth = dt < 1 / 22 || state.uiLock === "starter" ? m.smooth + 1 : 0;
+    setFinishing(0.4 + 0.6 * Math.max(m.smooth / 10, (now - m.from) / 3000));
     if (m.smooth >= 10 || now - m.from > 3000) { m.phase = 3; setWorldReady(); }
   });
   return null;
@@ -225,9 +226,28 @@ function LoadingCover() {
   const ready = useSyncExternalStore(onWorldReady, worldReady);
   const [gone, setGone] = useState(ready);
   useEffect(() => { if (!ready) return; const id = window.setTimeout(() => setGone(true), 450); return () => window.clearTimeout(id); }, [ready]);
+  // (The bar eases toward how far the loading is and never goes back.)
+  const bar = useRef<HTMLDivElement>(null), pct = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (gone) return;
+    let id = 0, shown = 0;
+    const tick = () => {
+      const want = loadProgress();
+      shown = Math.max(shown, shown + (want - shown) * 0.12);
+      if (want >= 1) shown = Math.max(shown, Math.min(1, shown + 0.05));
+      if (bar.current) bar.current.style.transform = `scaleX(${shown})`;
+      if (pct.current) pct.current.textContent = `${Math.round(shown * 100)}%`;
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [gone]);
   if (gone) return null;
   return <div className={`world-loading ${ready ? "done" : ""}`} role="status" aria-live="polite">
-    <div className="world-loading-box"><span className="world-loading-spin" aria-hidden /><span>Loading…</span></div>
+    <div className="world-loading-box">
+      <div className="world-loading-head"><span className="world-loading-spin" aria-hidden /><span>Loading…</span><span ref={pct} className="world-loading-pct">0%</span></div>
+      <div className="world-loading-track" role="progressbar" aria-label="Loading"><div ref={bar} className="world-loading-bar" /></div>
+    </div>
   </div>;
 }
 
