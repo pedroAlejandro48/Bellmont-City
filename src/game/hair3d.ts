@@ -398,7 +398,7 @@ const SHAPES: Record<string, Def> = {
       line: (a) => lineShort(0.82, 2.18)(a) + 0.42 * gauss(a + 0.35, 0.42) + 0.05 * jag(a, 1.5), taper: 0.12 }, "short", 0.55)(h)] },
   bob: { parts: (h) => [
     // Blunt chin-length bob, straight-across bangs to the brows, ends curling under.
-    sh({ bump: (th) => 0.018 + 0.01 * top(th), line: lineLong(1.32, 0.55), hang: hangOf(0.13, 0.12, 0.62), flare: 0.012, curlIn: 0.014, taper: 0.05 }, "straight", 0.34)(h)] },
+    sh({ bump: (th) => 0.018 + 0.01 * top(th), line: lineLong(1.32, 0.55), hang: hangOf(0.13, 0.19, 0.62), flare: 0.012, curlIn: 0.014, taper: 0.05 }, "straight", 0.34)(h)] },
   long: { parts: (h) => [
     // Very long, sleek and straight with a centre part, down the back.
     sh({ bump: (th, a) => 0.012 + 0.008 * top(th) - parting(th, a, 0, 0.01), line: lineLong(0.98), hang: (a) => hangOf(0.15, 0.55)(a) * (1 + 0.04 * jag(a)), flare: 0.035 }, "straight", 0.3)(h)] },

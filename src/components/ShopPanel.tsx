@@ -195,6 +195,13 @@ function Salon({ state, refresh }: Props) {
         const p = state.pos, y = face, fx = Math.sin(y), fz = Math.cos(y), rx = Math.cos(y), rz = -Math.sin(y);
         const W = window.innerWidth, H = window.innerHeight, aspect = W / Math.max(1, H), FOV = 50, t = Math.tan((FOV / 2) * Math.PI / 180);
         const panel = document.querySelector(".shop-panel.salon") as HTMLElement | null;
+        // (Its bottom rests just above the HUD's row — the health bars, money, level and inventory.)
+        if (panel) {
+          let top = H;
+          for (const el of document.querySelectorAll(".hud-square, .needs-panel")) { const r = (el as HTMLElement).getBoundingClientRect(); if (r.height > 0 && r.top > H * 0.5) top = Math.min(top, r.top); }
+          const b = `${Math.max(12, Math.round(H - top + 10))}px`;
+          if (panel.style.bottom !== b) panel.style.bottom = b;
+        }
         const left = panel ? Math.max(W * 0.3, Math.min(W, panel.getBoundingClientRect().left)) : W;
         const free = left / W, ndc = free - 1; // the free part's middle, in -1..1 across the screen
         const D = Math.min(4.4, Math.max(2.4, 1.05 / (2 * free * t * aspect), 0.8 / t));
