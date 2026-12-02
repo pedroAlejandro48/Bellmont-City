@@ -16,6 +16,10 @@ export function PackGate() {
   const [phase, setPhase] = useState<"idle" | "down" | "failed">("idle");
   const [done, setDone] = useState<[number, number]>([0, 0]);
   const busy = useRef(false);
+  // Opening the app (or reloading it): nothing can be started until it's known whether newer files are out, so a
+  // new version always downloads first, never after you've gone into a city (at most 6 s, e.g. offline).
+  const [checking, setChecking] = useState(packWanted);
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
     if (!packWanted()) return;
@@ -23,7 +27,8 @@ export function PackGate() {
       const m = await fetchPackManifest();
       if (m && m.id !== runningPack()) setNeed(m);
     };
-    void check();
+    const limit = window.setTimeout(() => setChecking(false), 6000), shown = window.setTimeout(() => setSlow(true), 350);
+    void check().finally(() => { window.clearTimeout(limit); window.clearTimeout(shown); setChecking(false); });
     window.addEventListener("bellmont-pack-check", check);
     return () => window.removeEventListener("bellmont-pack-check", check);
   }, []);
@@ -34,12 +39,18 @@ export function PackGate() {
     try {
       if (installedPack() !== m.id) { setPhase("down"); await downloadPack(m, (d, t) => setDone([d, t])); }
       await openPack(m.id);
-      setPhase("idle"); // (no service worker after all: carry on with the website)
+      setPhase("idle"); setNeed(null); // (no service worker after all: carry on with the website)
     } catch { setPhase("failed"); }
     busy.current = false;
   };
   useEffect(() => { if (need && !inGame && phase === "idle") void run(need); }, [need, inGame]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (phase === "idle" && (checking || (need && !inGame))) {
+    // (Invisible at first, so a quick answer doesn't flash; it still holds back taps.)
+    return <div className="pack-gate" style={slow ? undefined : { background: "transparent" }} role="status" aria-label="Loading…">
+      {slow && <div className="pack-box"><h2>Loading…</h2></div>}
+    </div>;
+  }
   if (phase === "idle") return null;
   const mb = (b: number) => (b / 1048576).toFixed(1);
   const k = done[1] ? done[0] / done[1] : 0;
