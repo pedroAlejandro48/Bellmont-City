@@ -1,7 +1,8 @@
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
 import { displayFootwear } from "./clothes3d";
-import { roomShadow, shadowEverything, updateRoomShadows } from "./roomLight";
+import { lightFixture, shadowEverything } from "./roomLight";
+import { LightPool } from "./LightPool";
 import { aimBox, type AimBox } from "./aim";
 import { NpcOutfit } from "./Outfit";
 import { needFreeHands } from "./handsHeld";
@@ -276,12 +277,22 @@ function RoofTop({ b, mat, y }: { b: Building; mat: THREE.Material; y: number })
     [K.x0, K.x1, w0, w1, 0, wallH], [K.x0, K.x0 + t, K.z0 + t, K.z1 - t, 0, wallH], [K.x1 - t, K.x1, K.z0 + t, K.z1 - t, 0, wallH],
     [K.x0 + t, K.door[0], d0, d1, 0, wallH], [K.door[1], K.x1 - t, d0, d1, 0, wallH], [K.door[0], K.door[1], d0, d1, doorH, wallH],
   ];
-  return <group>
+  // Everything up here casts and takes shadows, so the little room's lamp lights the roof only through its doorway.
+  const root = useRef<THREE.Group>(null);
+  useEffect(() => { if (root.current) shadowEverything(root.current); }, []);
+  const lampMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#fffaf0", emissive: new THREE.Color("#fff3d8"), emissiveIntensity: 1.2 }), []);
+  useEffect(() => () => lampMat.dispose(), [lampMat]);
+  return <group ref={root}>
+    {/* The ceiling lamp (its light is the light pool's), reaching up into the roof's slab: no shared faces. */}
+    <mesh position={[(K.x0 + K.x1) / 2, y + 0.5 + wallH - 0.01, (K.z0 + K.z1) / 2]} material={lampMat}><boxGeometry args={[0.36, 0.04, 0.36]} /></mesh>
     <HoledSlab x0={-L.width / 2 - 0.2} x1={L.width / 2 + 0.2} z0={-L.depth - 0.2} z1={0.2} y0={y} y1={y + 0.5} holes={[plan.hatch]} mat={mat} />
     {walls.map(([a, c, d, e, y0, y1], i) => <mesh key={i} position={[(a + c) / 2, y + 0.5 + (y0 + y1) / 2, (d + e) / 2]} material={mat} castShadow receiveShadow><boxGeometry args={[c - a, y1 - y0, e - d]} /></mesh>)}
     <mesh position={[(K.x0 + K.x1) / 2, y + 0.5 + wallH + 0.06, (K.z0 + K.z1) / 2]} material={mat} castShadow><boxGeometry args={[K.x1 - K.x0 + 0.1, 0.12, K.z1 - K.z0 + 0.1]} /></mesh>
   </group>;
 }
+
+/** Where the hallway's three ceiling lamps are along it: by the stairs and the elevator, the middle, the far end. */
+const hallLamps = (minX: number, maxX: number) => [minX + 2.5, (minX + maxX) / 2 + 1, maxX - 1.2];
 
 // ---------- inside a floor ----------
 type Hole = { a0: number; a1: number; y0: number; y1: number };
@@ -867,7 +878,7 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
       </group>
     </group>
     {/* Hallway: lights, a plant at the far end, a runner of carpet. */}
-    {[minX + 2.5, (minX + maxX) / 2 + 1, maxX - 1.2].map((x) => <mesh key={x} position={[x, H - 0.02, (hallZ[0] + hallZ[1]) / 2]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[0.18, 18]} /></mesh>)}
+    {hallLamps(minX, maxX).map((x) => <mesh key={x} position={[x, H - 0.02, (hallZ[0] + hallZ[1]) / 2]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[0.18, 18]} /></mesh>)}
     <group position={[maxX - 0.35, 0, hallZ[0] + 0.35]}><mesh position-y={0.25} material={m.pot}><cylinderGeometry args={[0.2, 0.16, 0.5, 14]} /></mesh><mesh position-y={0.85} material={m.plant}><icosahedronGeometry args={[0.38, 1]} /></mesh></group>
     {/* The apartment's ceiling lights. */}
     <mesh position={[(divX + maxX) / 2, H - 0.02, (inside0 + maxZ) / 2]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[0.25, 20]} /></mesh>
@@ -1012,7 +1023,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
    * floor, the hallway, the main room, the bedroom and the bathroom — those two by their switches — and the
    * elevator car's dim light. */
   const floorsGroup = useRef<THREE.Group>(null), shadowTick = useRef(0);
-  const bathLight = useRef<THREE.PointLight>(null), hallLight = useRef<THREE.PointLight>(null), mainLight = useRef<THREE.PointLight>(null), bedLight = useRef<THREE.PointLight>(null), carLight = useRef<THREE.PointLight>(null);
+  const carLight = useRef<THREE.PointLight>(null);
   const lights = useRef(new Map<string, Lights>());
   const lightsOf = (key: string) => { let l = lights.current.get(key); if (!l) { l = { bedroom: true, bathroom: true }; lights.current.set(key, l); } return l; };
   const bathLink = (key: string) => { let l = baths.current.get(key); if (!l) { l = newBathLink(); baths.current.set(key, l); } return l; };
@@ -1449,21 +1460,24 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     const bl = floor ? bathLink(floor.key) : null;
     {
       const lt = floor ? lightsOf(floor.key) : null;
-      const place = (L: THREE.PointLight | null, at: [number, number] | null, on: boolean, power: number) => {
-        if (!L) return;
-        if (!floor || !at || !on) { L.intensity = 0; return; }
-        const [x, z] = toW(at[0], at[1]); L.position.set(x, yNow + 2.4, z); L.intensity = power;
+      // The floor's ceiling lights (the room ones by their switches; the hallway's three always on), offered to
+      // the light pool, which lights the nearest of them for real.
+      const offer = (id: string, at: [number, number], on: boolean, power: number, distance: number, color: string) => {
+        if (!floor || !on) return;
+        const [x, z] = toW(at[0], at[1]);
+        lightFixture({ id: `${floor.key}:${id}`, x, y: yNow + 2.45, z, power, distance, color });
       };
       const F = floor;
-      place(bathLight.current, F ? [(F.bath.x0 + F.bath.x1) / 2, (F.bath.z0 + F.bath.z1) / 2] : null, !!lt?.bathroom, 2.2);
-      place(hallLight.current, F ? [(F.bounds.minX + F.bounds.maxX) / 2, (F.hallZ[0] + F.hallZ[1]) / 2] : null, true, 2.0);
-      place(mainLight.current, F ? [(F.divX + F.bounds.maxX) / 2 + 0.6, (F.wallZ + INNER_WALL + F.bounds.maxZ) / 2] : null, true, 3.0);
-      place(bedLight.current, F ? [(F.bounds.minX + F.divX) / 2, (F.wallZ + INNER_WALL + F.bounds.maxZ) / 2] : null, !!lt?.bedroom, 2.6);
-      // Each room's light is kept to its room: walls, doors and furniture block it (its shadows, redrawn a light
-      // at a time). Everything on the floors drawn casts and takes shadows.
+      if (F) {
+        const hz = (F.hallZ[0] + F.hallZ[1]) / 2, rz = (F.wallZ + INNER_WALL + F.bounds.maxZ) / 2;
+        offer("bath", [(F.bath.x0 + F.bath.x1) / 2, (F.bath.z0 + F.bath.z1) / 2], !!lt?.bathroom, 2.2, 3.4, "#fff4e6");
+        hallLamps(F.bounds.minX, F.bounds.maxX).forEach((x, i) => offer(`hall${i}`, [x, hz], true, 1.7, 9, "#ffefd6"));
+        offer("main", [(F.divX + F.bounds.maxX) / 2 + 0.6, rz], true, 3.0, 7, "#fff2df");
+        offer("bed", [(F.bounds.minX + F.divX) / 2, rz], !!lt?.bedroom, 2.6, 5, "#ffe9cf");
+      }
+      // Everything on the floors drawn casts and takes shadows (so each room's light stays in its room).
       const n = shadowTick.current++;
       if (n % 30 === 0 && floorsGroup.current) shadowEverything(floorsGroup.current);
-      updateRoomShadows([bathLight.current, hallLight.current, mainLight.current, bedLight.current], n);
     }
     if (bl) {
       // The curtain sways a little after it moves, and settles.
@@ -1915,10 +1929,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     <group ref={floorsGroup}>{shown.map((fl) => <FloorInterior key={fl.key} actorsAt={(k3) => [...actors.current.values()].filter((a) => a.key === k3)} lift={() => carShown(fl.key.split("#")[0]!)} sheet={sheetLink(fl.key)} bath={bathLink(fl.key)} kview={kitchen.current.view} lightsOf={lightsOf} bathDoor={() => swingOf(fl.key, "ba", bathAngle.current)} fl={fl} state={state} m={m} door={() => swingOf(fl.key, "d", Math.max(here(fl.key) ? doorAngle.current : 0, lift().aptDoors.get(fl.key) ?? 0))} bedDoor={() => swingOf(fl.key, "bd", bedAngle.current)} fridgeDoor={() => swingOf(fl.key, "fr", fridgeAngle.current)} closetDoor={() => swingOf(fl.key, "cl", closetAngle.current)} elevatorOpen={elevatorOpen(fl.key.split("#")[0]!, fl.upper)} called={calledTo(fl.key.split("#")[0]!, fl.upper)} />)}</group>
     <CarAt state={state} buildings={byKey} m={m} carY={carY} light={carLight} doors={(bkey) => doorsOf(lift().car(bkey))} shown={carShown} />
     {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <LiftRider key={i} state={state} get={() => lift().riders[i] ?? null} buildings={byKey} carY={carY} />)}
-    <pointLight ref={bathLight} intensity={0} distance={3.4} decay={1.4} color="#fff4e6" {...roomShadow(3.4)} />
-    <pointLight ref={hallLight} intensity={0} distance={7} decay={1.4} color="#ffefd6" {...roomShadow(7)} />
-    <pointLight ref={mainLight} intensity={0} distance={7} decay={1.4} color="#fff2df" {...roomShadow(7)} />
-    <pointLight ref={bedLight} intensity={0} distance={5} decay={1.4} color="#ffe9cf" {...roomShadow(5)} />
+    <LightPool state={state} />
     <pointLight ref={carLight} intensity={0} distance={2.6} decay={1.6} color="#ffeccc" />
     {/* The thing being put in the fridge, in the right hand. */}
     <group ref={carry} visible={false}>

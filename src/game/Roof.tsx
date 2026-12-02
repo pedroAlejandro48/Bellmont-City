@@ -16,6 +16,8 @@ import { toLocal, toWorld, worldYaw, type Room } from "./restaurantRoom";
 import { BULK_H, CLIMB, climbPose, outZ, inHatch, onRoof, ROOF_FLOOR, roofPlan, roofY, type RoofPlan } from "./roof";
 import { fallHurt, FALL_STOREY } from "./roofFall";
 import type { GameState, Script } from "./state";
+import { lightFixture } from "./roomLight";
+import { quality } from "./quality";
 import { venueLayout } from "./venueRoom";
 
 /** Getting to the ladder (and turned to it) before the climb itself. */
@@ -32,8 +34,6 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
   const own = useRef(false);
   /** Falling through the hatch: the camera follows behind and above, down through the hatch after the body. */
   const fallCam = useRef<{ building: string; fx: number; fz: number; t0: number; yaw: number; pitch: number } | null>(null);
-  /** The roof room's light (always there; on while you're up there or on its ladder). */
-  const lamp = useRef<THREE.PointLight>(null);
   const of = (b: Building) => {
     const k = aptKey(b);
     let p = plans.current.get(k);
@@ -52,6 +52,7 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
     const dt = Math.max(1e-3, Math.min(raw, 0.1)), now = state.simulationTime, pr = prompt.current;
     pr.visible = false; state.ladderPrompt = false;
     const lvl = state.level, b = lvl ? byKey.get(lvl.building) : undefined;
+    if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __roof?: unknown }).__roof = (k: string) => { const bb = byKey.get(k); if (!bb) return null; const v = of(bb); return { plan: v.plan, frame: v.room.frame, y: roofY() }; };
     let script: Script | null = null;
     const L = state.ladder;
     if (L) {
@@ -110,10 +111,12 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
     if (script) { state.foodScript = script; own.current = true; }
     else if (own.current) { state.foodScript = null; own.current = false; }
     {
-      const lb = L ? byKey.get(L.building) : lvl && (lvl.floor === ROOF_FLOOR || lvl.floor === APT_FLOORS) ? b : undefined, el = lamp.current;
-      if (el) {
-        el.intensity = lb ? 1.6 : 0;
-        if (lb) { const { plan, room } = of(lb), [x, z] = toWorld(room.frame, (plan.bulk.x0 + plan.bulk.x1) / 2, (plan.bulk.z0 + plan.bulk.z1) / 2); el.position.set(x, roofY() + BULK_H - 0.25, z); }
+      // The little room's ceiling lamp, a real light (the light pool's): its walls' shadows let it out only
+      // through the doorway, a lit door shape on the roof at night.
+      const lb = L ? byKey.get(L.building) : lvl && (lvl.floor === ROOF_FLOOR || lvl.floor === APT_FLOORS) ? b : undefined;
+      if (lb) {
+        const { plan, room } = of(lb), [x, z] = toWorld(room.frame, (plan.bulk.x0 + plan.bulk.x1) / 2, (plan.bulk.z0 + plan.bulk.z1) / 2);
+        lightFixture({ id: `${L?.building ?? lvl?.building}:roof`, x, y: roofY() + BULK_H - 0.3, z, power: quality().shadows ? 5.5 : 1.6, distance: quality().shadows ? 14 : 4.5, decay: 1.1, color: "#fff1dc" });
       }
     }
     // ---------- the camera after a fall down the hatch ----------
@@ -186,7 +189,6 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
   }, -0.67);
 
   return <>
-    <pointLight ref={lamp} intensity={0} distance={4.5} decay={1.4} color="#fff1dc" />
     <InteractionPrompt state={state} sample={() => ({ ...prompt.current, time: state.simulationTime })} />
   </>;
 }

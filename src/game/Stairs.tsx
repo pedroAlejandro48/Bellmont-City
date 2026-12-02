@@ -10,6 +10,7 @@ import { APT_FLOORS, aptKey, floorKey, floorY } from "./apartments";
 import { FLOOR_CLEAR, aptFloorOf } from "./aptRoom";
 import type { Building, City } from "./config";
 import { toLocal, toWorld, type Box } from "./restaurantRoom";
+import { lightFixture } from "./roomLight";
 import { LAND_W, SW, TREAD, flightUnder, floorAtHeight, footNow, footReach, legsToFeet, legsToFeetAt, stairGround, stairPlan, stepFeet, treadMiddle, type Feet, type StairPlan } from "./stairs";
 import type { GameState } from "./state";
 import { venueLayout, type VenueLayout } from "./venueRoom";
@@ -83,10 +84,11 @@ function stairGeometry(p: StairPlan) {
     const y = floorY(f), next = f < APT_FLOORS ? floorY(f + 1) : top;
     box(walls, o0, o1, y + 2.3, next, p.z1, p.z1 + SW);
   }
-  // A light panel on the ceiling over each half-way landing — the underside of the landing above it (or the top) —
+  // A light panel on the ceiling over each half-way landing, past the end of the wall between the flights — the
+  // underside of the landing above it (or the top) —
   // reaching a centimetre into it, so no face of it shares the ceiling's plane.
   p.east.forEach((e, i) => {
-    const above = p.east[i + 1], ceil = above ? above.y - 0.2 : top, cx = (e.x + p.xe) / 2, cz = (p.z0 + p.z1) / 2;
+    const above = p.east[i + 1], ceil = above ? above.y - 0.2 : top, cx = (p.xb + p.xe) / 2, cz = (p.z0 + p.z1) / 2;
     box(lights, cx - 0.25, cx + 0.25, ceil - 0.025, ceil + 0.01, cz - 0.25, cz + 0.25);
   });
   const merge = (gs: THREE.BufferGeometry[]) => { const g = mergeGeometries(gs.map((x) => x.toNonIndexed()))!; gs.forEach((x) => x.dispose()); return g; };
@@ -108,7 +110,7 @@ function Stairwell({ b }: { b: Building }) {
   const f = layout.frame;
   return <group position={[f.ox, 0, f.oz]} rotation-y={f.rot}>
     <mesh geometry={geo.steps} material={mats.steps} castShadow receiveShadow />
-    <mesh geometry={geo.walls} material={mats.walls} receiveShadow />
+    <mesh geometry={geo.walls} material={mats.walls} castShadow receiveShadow />
     <mesh geometry={geo.rails} material={mats.rails} />
     <mesh geometry={geo.lights} material={mats.lights} />
     {/* Over the doorway onto the stairs, on the hallway's side of floors 2–15: the green stairs sign. */}
@@ -151,6 +153,16 @@ export function Stairs({ state, city }: { state: GameState; city: City }) {
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __aptBuildings?: unknown }).__aptBuildings = buildings.map((c) => [c.x, c.z]);
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1" && draw) { const v = of(draw); (window as unknown as { __stairs?: unknown }).__stairs = { key: aptKey(draw), plan: v.plan, w: (x: number, z: number) => toWorld(v.layout.frame, x, z), rot: v.layout.frame.rot }; }
     state.stairGround = null; state.stairFeet = null;
+    // The panels over the half-way landings are real lights (the light pool lights the nearest): within two floors.
+    if (b) {
+      const { plan, layout } = of(b), top = topOf(), py = state.pos.y;
+      plan.east.forEach((_e, i) => {
+        const above = plan.east[i + 1], ceil = above ? above.y - 0.2 : top;
+        if (Math.abs(ceil - py) > 8) return;
+        const [x, z] = toWorld(layout.frame, (plan.xb + plan.xe) / 2, (plan.z0 + plan.z1) / 2);
+        lightFixture({ id: `${aptKey(b)}:stair${i}`, x, y: ceil - 0.3, z, power: 3, distance: 11, decay: 1.2, color: "#fff3dc" });
+      });
+    }
     if (!b) { feet.current = null; return; }
     const { plan, layout } = of(b), f = layout.frame, p = state.pos;
     const [lx, lz] = toLocal(f, p.x, p.z);

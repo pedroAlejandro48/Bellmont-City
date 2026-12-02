@@ -23,18 +23,33 @@ export function roomShadow(distance: number) {
   } as const;
 }
 
-/** Each frame one of the lights that are on gets its shadows redrawn (a light just switched on goes first). */
-export function updateRoomShadows(lights: (THREE.PointLight | null)[], frame: number) {
-  const on = lights.filter((l): l is THREE.PointLight => !!l && l.castShadow && l.intensity > 0);
-  let fresh = false;
-  for (const l of lights) {
-    if (!l) continue;
-    const was = l.userData["lit"] === true, lit = l.intensity > 0;
-    const moved = !l.position.equals((l.userData["at"] as THREE.Vector3 | undefined) ?? l.position.clone().addScalar(1));
-    if (lit && l.castShadow && (!was || moved)) { l.shadow.needsUpdate = true; fresh = true; }
-    l.userData["lit"] = lit; l.userData["at"] = l.position.clone();
+/** A ceiling light that is on this frame, offered to the light pool (LightPool) — `id` keeps it on the same light
+ * from frame to frame. Lights that are off are simply not offered (so switching one off is instant). */
+export type Fixture = { id: string; x: number; y: number; z: number; distance: number; power: number; color?: string; decay?: number };
+let offered: Fixture[] = [];
+/** Offer a lit ceiling light for this frame. */
+export function lightFixture(f: Fixture) { offered.push(f); }
+/** Everything offered since the last call (one frame's worth from each source, whatever order they run in). */
+export function takeFixtures(): Fixture[] { const out = offered; offered = []; return out; }
+
+/**
+ * Which of the pool's lights get their shadows redrawn this frame. Static things only need a redraw now and then,
+ * but your own shadow on a wall has to move with you: a light that reaches the player is redrawn every frame (the
+ * two nearest; any others every other frame), one that has just come on or moved at once, and the rest about once
+ * a second (one a frame at most).
+ */
+export function updateRoomShadows(lights: { light: THREE.PointLight; fresh: boolean }[], player: THREE.Vector3, frame: number, now: number) {
+  const on = lights.filter((l) => l.light.castShadow && l.light.intensity > 0);
+  const near = on.filter((l) => l.light.position.distanceTo(player) < l.light.distance + 0.5)
+    .sort((a, b) => a.light.position.distanceToSquared(player) - b.light.position.distanceToSquared(player));
+  const redraw = (l: THREE.PointLight) => { l.shadow.needsUpdate = true; l.userData["drawnAt"] = now; };
+  near.forEach((l, i) => { if (i < 2 || (frame + i) % 2 === 0) redraw(l.light); });
+  let slow = false;
+  for (const l of on) {
+    if (l.fresh) { redraw(l.light); continue; }
+    if (near.includes(l) || slow) continue;
+    if (now - ((l.light.userData["drawnAt"] as number | undefined) ?? -1e9) > 1000) { redraw(l.light); slow = true; }
   }
-  if (!fresh && on.length) on[frame % on.length]!.shadow.needsUpdate = true;
 }
 
 /** Whether a mesh may block light: not see-through glass, not a glowing lamp or a sign drawn unlit. */
