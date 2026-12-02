@@ -7,6 +7,7 @@ import * as THREE from "three";
 import type { BodyRig } from "./CharacterBody";
 import { genderOfColor, npcOutfit } from "./npcOutfits";
 import { hairSway, type HairSway } from "./hair3d";
+import { heightOf } from "./bodyHeight";
 import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, type Dressed, type SegKey } from "./clothes3d";
 
 type Worn = { dressed: Dressed; holders: THREE.Object3D[]; sway?: HairSway | null };
@@ -43,6 +44,9 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
   useFrame((_, dt) => {
     const lo = !!low?.(), list = worn(), k = `${list.join(",")}|${lo ? "low" : "full"}`;
     if (!rig.root.current) return;
+    // (The character's height: the whole body scaled, from the worn list's height number.)
+    const sc = heightOf(list);
+    if (rig.root.current.scale.x !== sc) rig.root.current.scale.setScalar(sc);
     if (k !== key.current) {
       key.current = k; detach(onBody.current); detach(onRagdoll.current); onRagdoll.current = null; ragdollKey.current = "";
       const dressed = buildOutfit(list, skinOf(rig.torso.current), { low: lo });

@@ -1,3 +1,5 @@
+import { pieceByN } from "./clothes";
+import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
 import { aimBox, type AimBox } from "./aim";
 import { NpcOutfit } from "./Outfit";
 import { needFreeHands } from "./handsHeld";
@@ -624,25 +626,31 @@ function DoorDrinks({ state, fridge, aptKey: akey }: { state: GameState; fridge:
   </group>;
 }
 
-/** The clothes in the closet, each on a hanger along the rail (a top, or a pair of trousers folded over the bar). */
-function ClosetClothes({ state, closet, m }: { state: GameState; closet: AptFurniture; m: FMats }) {
+/** The clothes you've bought (and aren't wearing), each on its hanger along the rail, side by side — up to
+ * CLOSET_HANG of them, filling both halves of the closet; each the same model as on Threads' racks, turned to face
+ * along the rail (its width across the closet's depth, squeezed in if it's wider). */
+const CLOSET_HANG = 15;
+function ClosetClothes({ state, closet }: { state: GameState; closet: AptFurniture; m: FMats }) {
   const [list, setList] = useState<string>("");
-  useFrame(() => { const k = JSON.stringify(state.life.closet); if (k !== list) setList(k); });
-  const clothes = (list ? JSON.parse(list) : []) as GameState["life"]["closet"];
-  const span = closet.w - 0.3, step = clothes.length > 1 ? Math.min(0.13, span / (clothes.length - 1)) : 0, x0 = -step * (clothes.length - 1) / 2;
+  useFrame(() => {
+    const worn = new Set(state.life.wearing);
+    const k = state.life.wardrobe.filter((n) => !worn.has(n) && closetHangs(n)).slice(0, CLOSET_HANG).join(",");
+    if (k !== list) setList(k);
+  });
+  const pieces = list ? list.split(",").map((n) => pieceByN(Number(n))!).filter(Boolean) : [];
+  const span = closet.w - 0.16, step = Math.min(0.095, span / (CLOSET_HANG - 1)), x0 = -step * (pieces.length - 1) / 2, room = closet.d - 0.1, railY = 1.78;
   return <group>
-    {clothes.map((c, k) => {
-      const mat = m.s(c.color, 0.85);
-      return <group key={k} position={[x0 + k * step, 1.7, -0.02]} rotation-y={Math.PI / 2}>
-        <mesh position-y={0.06} material={m.steel}><torusGeometry args={[0.02, 0.004, 4, 10, Math.PI]} /></mesh>
-        <mesh rotation-z={Math.PI / 2} material={m.darkWood}><cylinderGeometry args={[0.006, 0.006, 0.36, 6]} /></mesh>
-        {c.part === "upper"
-          ? <group><mesh position-y={-0.28} material={mat}>{B([0.4, 0.56, 0.05])}</mesh>{[-1, 1].map((s) => <mesh key={s} position={[s * 0.23, -0.12, 0]} rotation-z={s * 0.5} material={mat}>{B([0.1, 0.3, 0.045])}</mesh>)}</group>
-          : <group>{[-1, 1].map((s) => <mesh key={s} position={[s * 0.06, -0.3, 0]} material={mat}>{B([0.11, 0.6, 0.04])}</mesh>)}</group>}
+    {pieces.map((p, k) => {
+      const g = garmentGeometry(p), wide = g.userData["width"] as number, sq = Math.min(1, room / wide);
+      return <group key={`${p.n}:${k}`} position={[x0 + k * step, railY + 0.02, -0.02]} rotation-y={Math.PI / 2}>
+        <mesh geometry={hangerGeometry()} material={HANGER_MAT} scale={[Math.min(1, room / 0.46), 1, 1]} />
+        <mesh geometry={g} material={garmentMaterial(p)} scale={[sq, 1, 1]} castShadow />
       </group>;
     })}
   </group>;
 }
+const HANGER_MAT = new THREE.MeshStandardMaterial({ color: "#8a8f96", roughness: 0.35, metalness: 0.7 });
+const closetHangs = (n: number) => { const p = pieceByN(n); return !!p && (p.slot === "top" || p.slot === "outer" || p.slot === "bottom" || p.slot === "dress"); };
 
 /** A door's casing: jambs and a head right through the wall, overlapping it, so the doorway's edges are closed. */
 function DoorCasing({ at, rot, m, white = false }: { at: [number, number]; rot: number; m: FMats; white?: boolean }) {

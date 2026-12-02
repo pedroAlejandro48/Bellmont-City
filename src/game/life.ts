@@ -63,6 +63,8 @@ export type Life = {
   wardrobe: number[];
   /** The free starter outfit has been chosen (asked once, before the first game). */
   starter: boolean;
+  /** The character's height (an index into bodyHeight HEIGHTS); null until chosen (asked with the starter outfit). */
+  height: number | null;
   /** A guest's gender, as chosen with the starter outfit (account players' comes from their profile). */
   gender?: "female" | "male";
   wearing: number[];
@@ -92,7 +94,7 @@ export function newLife(day = 1): Life {
     bank: 300, loan: 0, credit: 650, xp: 0,
     skills: { fitness: 0, riding: 0, work: 0, charm: 0 },
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, wearing: [], bikePaint: null, hair: null, workoutDay: 0, inventory: newInventory(), closet: [], kitchen: newKitchen(), moon: newMoonBond(), applied: {}, hired: [],
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, hair: null, workoutDay: 0, inventory: newInventory(), closet: [], kitchen: newKitchen(), moon: newMoonBond(), applied: {}, hired: [],
   };
 }
 
@@ -125,6 +127,7 @@ export function readLife(value: unknown, day = 1): Life {
     outfit: null,
     wardrobe: ownedClothes(v),
     starter: v["starter"] === true,
+    height: typeof v["height"] === "number" && Number.isInteger(v["height"]) && v["height"] >= 0 && v["height"] < 4 ? v["height"] : null,
     ...(v["gender"] === "female" || v["gender"] === "male" ? { gender: v["gender"] } : {}),
     // (Only what you own: something being tried on in a fitting room when the game closed is never kept.)
     wearing: Array.isArray(v["wearing"]) ? (v["wearing"] as unknown[]).filter((n): n is number => typeof n === "number" && !!pieceByN(n) && ownedClothes(v).includes(n)).slice(0, 12) : [],

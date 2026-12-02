@@ -1318,3 +1318,10 @@
 1317|La ropa, el pelo, los edificios y todo lo demás del juego se guardan en tu dispositivo, para que abra más rápido.
 1318|No se pudieron descargar los archivos. Revisa tu conexión a internet.
 1319|Se cargó tu progreso más reciente de otro dispositivo
+1320|Altura
+1321|Bajo
+1322|Medio
+1323|Alto
+1324|Muy alto
+1325|Elige tu aspecto
+1326|Elige lo que tu personaje aún no tiene en este mundo.

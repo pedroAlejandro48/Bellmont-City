@@ -1265,3 +1265,10 @@
 1317|Kleidung, Frisuren, Gebäude und alles andere des Spiels werden auf deinem Gerät gespeichert, damit es schneller startet.
 1318|Die Dateien konnten nicht heruntergeladen werden. Prüfe deine Internetverbindung.
 1319|Dein neuerer Spielstand von einem anderen Gerät wurde geladen
+1320|Größe
+1321|Klein
+1322|Mittel
+1323|Groß
+1324|Sehr groß
+1325|Wähle deinen Look
+1326|Wähle, was deine Figur in dieser Welt noch nicht hat.

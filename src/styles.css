@@ -1035,6 +1035,10 @@ body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(saf
 .starter-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .starter-card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.5rem; border-radius: 0.75rem; background: rgba(255,255,255,0.06); border: 2px solid transparent; color: inherit; cursor: pointer; }
 .starter-card.on { border-color: #f0b04a; background: rgba(240,176,74,0.12); }
+.starter-height-bar { height: 3.4rem; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.starter-height-bar > span { width: 1.1rem; border-radius: 0.55rem 0.55rem 0.2rem 0.2rem; background: linear-gradient(#f3d9a6, #c9a86a); }
+.starter-card.on .starter-height-bar > span { background: linear-gradient(#ffd27a, #f0b04a); }
+.starter-cm { opacity: 0.7; font-size: 0.7rem; white-space: nowrap; }
 .starter-pic svg { width: 64px; height: 64px; }
 .starter-pic.starter-hair { width: 72px; height: 72px; object-fit: contain; }
 .starter-hair-colors { justify-content: center; gap: 0.6rem; margin-top: 0.4rem; }
