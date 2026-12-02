@@ -150,7 +150,8 @@ export function aptFloor(b: Building, floor: number): AptFloor {
   // The desk chair sits like a dining chair: the desk counts as a table (its near edge where the desk's is).
   items.push({ kind: "table", x: divX - INNER_WALL / 2 - 0.75, z: maxZ - 0.625 + TABLE.half, f: [0, 1] });
   items.push({ kind: "chair", x: divX - INNER_WALL / 2 - 0.75, z: maxZ - 0.95, f: [0, 1] });
-  add("closet", minX + 0.95, inside0 + 0.33, 0, 1.4, 0.6);
+  // (Wide and deep enough for 15 hangers side by side across both halves, each garment's width across its depth.)
+  add("closet", minX + 1.05, inside0 + 0.38, 0, 1.6, 0.7);
   add("lamp", minX + 0.3, maxZ - 2.85, 0, 0.3, 0.3);
 
   // The bathroom's fixtures: the shower tray (a low curb where one steps in), the toilet, the sink.

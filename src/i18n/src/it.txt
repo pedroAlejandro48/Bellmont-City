@@ -1265,3 +1265,10 @@
 1317|Vestiti, capelli, edifici e tutto il resto del gioco vengono salvati sul tuo dispositivo, così si apre più in fretta.
 1318|Impossibile scaricare i file. Controlla la connessione a internet.
 1319|Caricati i tuoi progressi più recenti da un altro dispositivo
+1320|Altezza
+1321|Basso
+1322|Medio
+1323|Alto
+1324|Molto alto
+1325|Scegli il tuo look
+1326|Scegli ciò che il tuo personaggio non ha ancora in questo mondo.

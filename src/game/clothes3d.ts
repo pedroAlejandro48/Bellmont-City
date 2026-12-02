@@ -976,8 +976,10 @@ function shoe(p: Piece): THREE.Object3D[] {
   return [pitched, heel, join, ...upright];
 }
 function shoeParts(p: Piece): THREE.Object3D[] {
-  const m = clothMat(p, [1, 1]), y = -SEG.shin, out: THREE.Object3D[] = [];
-  const soleC = p.kind === "dressShoes" || p.kind === "heels" ? "#1a1a1d" : /cow(boy|girl)/.test(p.name) ? "#5a3a20" : p.kind === "boots" ? "#2a2420" : p.kind === "sandals" ? (p.name.includes("platform") ? p.color2 ?? "#c9a26a" : "#6a4a2e") : "#f1f0ec";
+  // (Shoe uppers are their plain colour, no pattern texture: a 64 px pattern on a shoe added nothing, and on some phones
+  // the textured upper drew black — white retro court sneakers came out black.)
+  const m = clothMat(p, [1, 1], p.color), y = -SEG.shin, out: THREE.Object3D[] = [];
+  const soleC = /Retro court/.test(p.name) ? "#c9c9c6" : p.kind === "dressShoes" || p.kind === "heels" ? "#1a1a1d" : /cow(boy|girl)/.test(p.name) ? "#5a3a20" : p.kind === "boots" ? "#2a2420" : p.kind === "sandals" ? (p.name.includes("platform") ? p.color2 ?? "#c9a26a" : "#6a4a2e") : "#f1f0ec";
   const foot = (r: number, len: number, sx = 1, sy = 1) => mesh(capsule(r, len), m, [0, y, 0.06], [Math.PI / 2, 0, 0], [sx, 1, sy]);
   // The sole: the foot's own shape (a flattened capsule just under and round it), never a slab or a platform.
   // (It sits at the very bottom of the shoe and a little narrower, so only its edge shows under it.)
@@ -1116,3 +1118,25 @@ export function displayFootwear(p: Piece): THREE.Group {
 }
 /** A hat sitting on the origin (as on the table, or in a cart). */
 export function displayHat(p: Piece): THREE.Group { const g = new THREE.Group(); for (const o of hat(p)) g.add(o); return g; }
+
+// ---------- where the feet meet the floor ----------
+const contactCache = new Map<string, readonly (readonly [number, number])[]>();
+/**
+ * The bottom of the worn shoes (or the bare foot) as points in a shin's frame ([y, z]; the shin's end is at
+ * −SEG.shin): back, middle and toe of the sole, or a heel's bottom and the toe. Player puts the lowest of them on the
+ * floor every frame, so shoes always stand on it — heels and thick soles lift the body by what they add.
+ */
+export function soleContacts(worn: readonly number[]): readonly (readonly [number, number])[] {
+  const p = wornBySlot(worn).shoes, key = p ? String(p.n) : "-";
+  let c = contactCache.get(key);
+  if (c) return c;
+  const y = -SEG.shin;
+  if (!p) c = [0.01, 0.06, 0.11].map((z) => [y - 0.07, z] as const);
+  else {
+    const { h } = heelOf(p), { rr, hl } = footShape(p);
+    if (h > 0) c = [[y - 0.066 - h, 0.06 - hl], [y - 0.066 - h, 0.06 + hl]];
+    else { const d = Math.max(rr, 0.072); c = [0.06 - hl, 0.06, 0.06 + hl].map((z) => [y - d, z] as const); }
+  }
+  contactCache.set(key, c);
+  return c;
+}

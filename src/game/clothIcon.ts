@@ -133,7 +133,7 @@ export function clothSvg(p: Piece, size = 64): string {
 }
 
 function shoeSvg(p: Piece, F: string, c: string, c2: string, d: string) {
-  const sole = p.kind === "crocs" ? "#f2f2f0" : p.kind === "boots" && p.name.includes("rain") ? shade(c, -0.3) : p.kind === "dressShoes" || p.kind === "heels" ? "#1a1a1d" : "#f4f4f2";
+  const sole = /Retro court/.test(p.name) ? "#c9c9c6" : p.kind === "crocs" ? "#f2f2f0" : p.kind === "boots" && p.name.includes("rain") ? shade(c, -0.3) : p.kind === "dressShoes" || p.kind === "heels" ? "#1a1a1d" : "#f4f4f2";
   switch (p.kind) {
     case "sneakers": {
       const high = p.shape.height === "high";

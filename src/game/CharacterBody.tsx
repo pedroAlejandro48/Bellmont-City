@@ -22,6 +22,9 @@ export function useBodyRig(): BodyRig {
 }
 
 /** The animated character's meshes; the rig's groups are posed by Player (or by a remote player's pose). */
+/** The women's body colour (bodyColor). */
+const WOMAN_COLOR = "#f5b3cc";
+
 export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?: string }) {
   const lineMat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0 }), [color]);
   const headMat = useMemo(
@@ -29,14 +32,20 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
     [color],
   );
 
+  // Women (pink) stand with their legs closer together than men and guests: the hips 5 cm from the middle instead of
+  // 6.5, and each leg turned in a little (a fixed parent turn, under whatever the animation sets), so knees and feet
+  // come closer without touching.
+  const woman = color.toLowerCase() === WOMAN_COLOR;
+  const hipX = woman ? 0.05 : 0.065, inward = woman ? 0.05 : 0;
   return (
     <group ref={rig.root}>
       <group ref={rig.hips} position={[0, 0.95, 0]}>
         {([
-          [rig.thighL, rig.shinL, 0.065],
-          [rig.thighR, rig.shinR, -0.065],
+          [rig.thighL, rig.shinL, hipX],
+          [rig.thighR, rig.shinR, -hipX],
         ] as const).map(([thigh, shin, x], i) => (
-          <group key={i} ref={thigh} position={[x, 0, 0]}>
+          <group key={i} position={[x, 0, 0]} rotation-z={x > 0 ? -inward : inward}>
+          <group ref={thigh}>
             <Bone len={0.46} mat={lineMat} />
             <group ref={shin} position={[0, -0.46, 0]}>
               <Bone len={0.46} mat={lineMat} />
@@ -44,6 +53,7 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
                 <capsuleGeometry args={[0.07, 0.1, 6, 12]} />
               </mesh>
             </group>
+          </group>
           </group>
         ))}
         <group ref={rig.torso}>

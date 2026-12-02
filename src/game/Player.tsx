@@ -11,7 +11,9 @@ import { serverNow } from "@/lib/serverTime";
 import { poseAt, stageAt } from "./gym";
 import { applyJoints } from "./gymPose";
 import { Outfit } from "./Outfit";
-import { heelLift } from "./clothes3d";
+import { heelLift, soleContacts } from "./clothes3d";
+import { HIPS_Y, heightScale, withHeight } from "./bodyHeight";
+const SOLE_V = new THREE.Vector3();
 import { HoodMove } from "./HoodMove";
 import { POLES, carryElbow, reachArm } from "./arms";
 import { DROP_TIME, EAT_SECONDS, GRAB_TIME, PACK_SIZE, dropReach, grabReach } from "./food";
@@ -132,6 +134,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     vel: new THREE.Vector3(),
     vy: 0,
     grounded: true,
+    /** How far the body stood above `pos` to put its shoes on the floor (kept while in the air). */
+    footLift: 0,
     phase: 0,
     runBlend: 0,
     moveBlend: 0,
@@ -635,14 +639,22 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       lean = Math.max(lean * (1 - seated), script.lean); bob *= 1 - seated;
       if (seated > 0) { shL = shR = THREE.MathUtils.lerp(shL, -0.5, seated); elbow = THREE.MathUtils.lerp(elbow, -0.6, seated); }
     }
+    let footFix = false;
     if (root.current) {
       // (Hidden while looking into the kitchen cupboard close up: the camera is where the body is.)
       root.current.visible = !incapacitated && state.uiLock !== "cupboard";
       root.current.position.copy(p);
       root.current.position.y += collapse * 0.12;
-      // Standing in heels: the body is lifted by the heel (not while sitting or lying anywhere).
+      // Feet on the floor: on foot, the lowest point of the shoes (or bare feet) is put on the floor at the end of the
+      // frame (footFix, below) — heels and thick soles lift the body by what they add. Where something else places
+      // the feet (ladder rungs, the shower's curb, stairs, the gym) the heel alone lifts it, as before. Sitting,
+      // lying or riding, a shorter or taller body keeps its hips where the seat puts them.
       const seated = sitting || (script && (script.sit > 0.01 || script.bed)) || state.venueSeat || state.workout;
-      if (!seated && !dead && !incapacitated && !usingBike) root.current.position.y += heelLift(state.life.wearing);
+      const sc = heightScale(state.life.height);
+      footFix = !seated && !dead && !incapacitated && !usingBike && !state.ladder && script?.y == null && !script?.legs && !state.stairFeet;
+      if (seated || usingBike) root.current.position.y += HIPS_Y * (1 - sc);
+      else if (footFix) root.current.position.y += s.footLift;
+      else if (!footFix && !dead && !incapacitated) root.current.position.y += heelLift(state.life.wearing);
       root.current.rotation.y = state.rotY;
       root.current.rotation.x = collapse * Math.PI / 2 + Math.sin(fall * Math.PI * 2) * 0.12;
       root.current.rotation.z = usingBike && !incapacitated && bike.action !== "pickup" ? bike.lean : collapse * 0.12;
@@ -840,8 +852,19 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // Working out at the gym: the exercise's pose, every joint (see gym.ts).
     const wk = state.workout ? stageAt(serverNow() - state.workout.start) : null;
     if (wk && !dead && !incapacitated) applyJoints(rig, poseAt(wk.stage, wk.t));
+    // Shoes on the floor: the lowest point under either foot (soleContacts, in each shin's frame) is put exactly on the
+    // floor (the body starts each frame at the last frame's lift, so hands posed toward things in the world are off by
+    // only this frame's small change); in the air it keeps the last lift it had on the ground.
+    if (footFix && root.current && shinL.current && shinR.current) {
+      if (s.grounded) {
+        root.current.updateMatrixWorld(true);
+        let low = Infinity;
+        for (const shin of [shinL.current, shinR.current]) for (const [y, z] of soleContacts(state.life.wearing)) low = Math.min(low, SOLE_V.set(0, y, z).applyMatrix4(shin.matrixWorld).y);
+        if (Number.isFinite(low)) { root.current.position.y += p.y - low; s.footLift = root.current.position.y - p.y; }
+      }
+    }
 
   });
 
-  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => withHair(state.life.wearing, state.hairPreview ?? state.life.hair)} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /></>;
+  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height)} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /></>;
 }
