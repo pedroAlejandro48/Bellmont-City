@@ -270,7 +270,10 @@ export function LampLights({ city, state }: { city: CityT; state: GameState }) {
       sorted.forEach(([h], i) => lights.current[i]?.position.copy(h));
     }
     // By day they are switched off altogether (a light at zero still costs every lit pixel its sums).
-    for (const l of lights.current) if (l) { l.intensity = state.darkness * 28; l.visible = state.darkness > 0.03; }
+    // (Up on an apartment floor they'd shine through its walls — they cast no shadows — so they're off there; their
+    // glow and the lit ground outside still show.)
+    const up = !!state.level && state.level.floor >= 2;
+    for (const l of lights.current) if (l) { l.intensity = up ? 0 : state.darkness * 28; l.visible = state.darkness > 0.03; }
   });
   return (
     <>
