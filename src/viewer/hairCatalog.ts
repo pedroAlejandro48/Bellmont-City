@@ -32,14 +32,14 @@ const longOf = (style: string) => ["long", "curls", "braids", "ponytail", "waves
 
 let shared: ReturnType<typeof stage> | null = null;
 /** A picture (data URL) of the character wearing a haircut, from `angle` round the head. */
-export function picture(style: string, color: number, w = 300, h = 360, angle = 0.55, lift = 0.12, dist = 0): string {
+export function picture(style: string, color: number, w = 300, h = 360, angle = 0.55): string {
   shared ??= stage(w, h);
   const { renderer, scene, camera } = shared;
   renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   const fig = figureFor(style, color);
   scene.add(fig.root);
-  const y = longOf(style) ? HEAD_Y - 0.12 : HEAD_Y - 0.03, d = dist || (longOf(style) ? 1.45 : 1.2);
-  camera.position.set(Math.sin(angle) * d, y + lift, Math.cos(angle) * d); camera.lookAt(0, y, 0);
+  const y = longOf(style) ? HEAD_Y - 0.12 : HEAD_Y - 0.03, d = longOf(style) ? 1.45 : 1.2;
+  camera.position.set(Math.sin(angle) * d, y + 0.12, Math.cos(angle) * d); camera.lookAt(0, y, 0);
   renderer.render(scene, camera);
   const url = renderer.domElement.toDataURL("image/png");
   scene.remove(fig.root); fig.dispose();
