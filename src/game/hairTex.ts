@@ -80,8 +80,8 @@ function paint(kind: HairTexKind): Field {
       break;
     }
     case "coil": // tightly coiled (afro, curly top): little springs packed together
-      for (let k = 0; k < 2600; k++) {
-        const cx = rnd() * N, cy = rnd() * N, R = 4 + rnd() * 4, turns = 1.6 + rnd() * 1.2, a0 = rnd() * 6.28, tc = tone(0.4), pts: [number, number][] = [];
+      for (let k = 0; k < 4200; k++) {
+        const cx = rnd() * N, cy = rnd() * N, R = 3 + rnd() * 3.5, turns = 1.6 + rnd() * 1.2, a0 = rnd() * 6.28, tc = tone(0.4), pts: [number, number][] = [];
         for (let s = 0; s <= 40; s++) { const a = a0 + (s / 40) * turns * Math.PI * 2, rr = R * (0.7 + 0.3 * Math.sin(s * 0.7)); pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.8 + s * 0.15]); }
         line(f, pts, 1.1 + rnd() * 0.4, tc);
       }
@@ -139,12 +139,12 @@ export function hairTex(kind: HairTexKind): HairTex {
   if (m) return m;
   const f = paint(kind), col = new Uint8ClampedArray(N * N * 4), nor = new Uint8ClampedArray(N * N * 4);
   const alpha = kind === "stubble" ? new Uint8ClampedArray(N * N * 4) : null;
-  const deep = kind === "coil" || kind === "braid" ? 0.42 : 0.5;
+  const deep = kind === "braid" ? 0.42 : kind === "coil" ? 0.62 : 0.5;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x, h = f.h[i]!;
     // Colour: the strand's tone, shaded by how far up it lies (the gaps between strands are the darkest), with a
     // faint bright line along each strand's crest.
-    const c = (kind === "stubble" ? 0.85 : 1) * Math.min(1, f.t[i]! * (deep + (1 - deep) * h) + 0.07 * Math.max(0, h - 0.85) / 0.15);
+    const c = (kind === "stubble" ? 0.95 : 1) * Math.min(1, f.t[i]! * (deep + (1 - deep) * h) + 0.07 * Math.max(0, h - 0.85) / 0.15);
     const v = Math.round(255 * c);
     col[i * 4] = col[i * 4 + 1] = col[i * 4 + 2] = v; col[i * 4 + 3] = 255;
     const hx = f.h[y * N + wrap(x + 1)]! - f.h[y * N + wrap(x - 1)]!, hy = f.h[wrap(y + 1) * N + x]! - f.h[wrap(y - 1) * N + x]!;

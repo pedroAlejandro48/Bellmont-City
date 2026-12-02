@@ -46,7 +46,6 @@ export function PackGate() {
   return <div className="pack-gate" role="dialog" aria-modal="true" aria-label="Downloading additional files">
     <div className="pack-box">
       <h2>Downloading additional files</h2>
-      <p>The game's clothes, hair, buildings and everything else are kept on your device, so it opens faster.</p>
       <div className="pack-bar"><div style={{ width: `${Math.round(k * 100)}%` }} /></div>
       <div className="pack-count" data-no-translate>{Math.round(k * 100)}% · {mb(done[0])} / {mb(done[1])} MB</div>
       {phase === "failed" && <>
