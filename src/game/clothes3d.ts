@@ -369,7 +369,7 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       put(`shin${s}`, mesh(G("ankleCup", () => new THREE.SphereGeometry(0.0767, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), footMat, [0, ANKLE_Y, 0]));
       if (high) { const gt = mapped(new THREE.CylinderGeometry(skin, skin, LEG_SEG, 20, 4, true), tg, mtx([0, -LEG_SEG / 2, 0])); owned.push(gt); put(`thigh${s}`, asMesh(gt, mat)); }
       const foot = mesh(capsule(0.0715, 0.1), footMat, [0, -SEG.shin - 0.06 * Math.sin(th), 0.06 * Math.cos(th)], [Math.PI / 2 + th, 0, 0]);
-      put(`shin${s}`, foot);
+      foot.userData["foot"] = true; put(`shin${s}`, foot);
     }
   }
   if (by.shoes) for (const L of ["L", "R"] as const) for (const o of shoe(by.shoes)) put(`shin${L}`, o);
@@ -949,7 +949,15 @@ export const footPitch = (worn: readonly number[]) => footPitchOf(wornBySlot(wor
 export const heelLift = (worn: readonly number[]) => heelOf(wornBySlot(worn).shoes).h;
 
 // ---------- shoes and hats (on the shin's end; on the head) ----------
+/** What of a shoe is the foot's (turned with the ankle so the sole stays flat on the floor) rather than the leg's
+ * (a boot's shaft, a high top, the round collar at the ankle, a sandal's ankle strap). */
+const onFoot = (o: THREE.Object3D) => !o.userData["upright"] && (o.position.y <= -SEG.shin + 0.03 || o.position.z > 0.085);
 function shoe(p: Piece): THREE.Object3D[] {
+  const out = shoeAt(p);
+  for (const o of out) if (o.userData["foot"] === undefined) o.userData["foot"] = onFoot(o);
+  return out;
+}
+function shoeAt(p: Piece): THREE.Object3D[] {
   const parts = shoeParts(p), { h, square } = heelOf(p);
   if (h <= 0) return parts;
   // Tipped toe-down about the ankle, the toe's lowest point on the floor (the body is lifted h); a heel under the back
@@ -958,7 +966,7 @@ function shoe(p: Piece): THREE.Object3D[] {
   pitched.position.set(0, y, 0); pitched.rotation.x = th;
   const upright: THREE.Object3D[] = [];
   // (A boot's shaft stays with the shin: only what's at the foot tips.)
-  for (const o of parts) { if (o.position.y > y + 0.03 || o.userData["upright"]) { upright.push(o); continue; } o.position.y -= y; pitched.add(o); }
+  for (const o of parts) { if (!onFoot(o)) { upright.push(o); continue; } o.position.y -= y; pitched.add(o); }
   // The heel stands under the back of the foot: its bottom on the floor, its top inside the shoe's heel (the back
   // end's round bottom), narrower than the shoe there and rounded into it at the top, so nothing sticks out.
   const { rr, hl } = footShape(p), c = Math.cos(th), sn = Math.sin(th), floor = -0.066 - h;
@@ -973,6 +981,8 @@ function shoe(p: Piece): THREE.Object3D[] {
   const sx = square ? 1.25 : 1, heel = mesh(heelG, hm, [0, y + floor + hh / 2, backZ], [0, 0, 0], [sx, 1, 1]);
   // (A rounded top where it meets the shoe, the same width, hidden inside the shoe but softening the join.)
   const join = mesh(G(`heelJoin${rTop}`, () => new THREE.SphereGeometry(rTop, 20, 10)), hm, [0, y + topY, backZ], [0, 0, 0], [sx, 0.6, 1]);
+  for (const o of [pitched, heel, join]) o.userData["foot"] = true;
+  for (const o of upright) o.userData["foot"] = false;
   return [pitched, heel, join, ...upright];
 }
 function shoeParts(p: Piece): THREE.Object3D[] {

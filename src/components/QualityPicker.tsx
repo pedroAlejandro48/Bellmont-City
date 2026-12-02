@@ -42,26 +42,27 @@ export function QualityPicker() {
   </div>;
 }
 
-/** "Device speed" inside a game (the ⚙ menu): picking one saves it and redraws the game with it at once — the same
- * game, rebuilt behind the loading sign (GameCanvas listens for "bellmont-quality-change"). */
-export function DeviceSpeedRow() {
-  const [quality, setQuality] = useState<Quality>(readQuality);
-  return <div className="flex items-center justify-between gap-2 px-3 py-2 text-foreground">
-    <span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground"><Gauge className="h-4 w-4 shrink-0" aria-hidden />Device speed</span>
-    <div className="flex overflow-hidden rounded-md border border-input" role="radiogroup" aria-label="Device speed">
-      {QUALITIES.map((q, i) => <button key={q} type="button" role="radio" aria-checked={quality === q} title={HINT[q]}
-        onClick={() => { if (q === quality) return; saveQuality(q); setQuality(q); window.dispatchEvent(new Event("bellmont-quality-change")); }}
-        className={`px-2 py-1 text-xs font-semibold transition-colors ${i > 0 ? "border-l border-input" : ""} ${quality === q ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-white/5"}`}>{LABEL[q]}</button>)}
-    </div>
-  </div>;
+/** "Device speed" inside a game (an item of the ⚙ menu): tapping it turns the menu into just Low / Medium / High
+ * (the current one yellow); picking one — or the same again — closes the menu. A new speed is saved and the game is
+ * redrawn with it at once — the same game, rebuilt behind the loading sign (GameCanvas listens for
+ * "bellmont-quality-change"). */
+export function SpeedChoices({ onDone }: { onDone: () => void }) {
+  const current = readQuality();
+  return <>{QUALITIES.map((q) => <li key={q}><button type="button" role="menuitemradio" aria-checked={current === q} title={HINT[q]}
+    onClick={() => { if (q !== current) { saveQuality(q); window.dispatchEvent(new Event("bellmont-quality-change")); } onDone(); }}
+    className={`w-full px-3 py-2 text-left font-semibold transition-colors ${current === q ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-white/5"}`}>{LABEL[q]}</button></li>)}</>;
 }
+export const SPEED_ITEM = "flex w-full items-center gap-2 px-3 py-2 text-left text-foreground hover:bg-white/5";
 
-/** The ⚙ beside Exit in your own city (rooms have their own menu, with this row in it). */
+/** The ⚙ beside Exit in your own city (rooms have their own menu, with the same item in it). */
 export function GameSettingsMenu() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [speed, setSpeed] = useState(false);
   useBack(open, () => setOpen(false)); // (back closes it, staying in the game)
   return <div className="pointer-events-auto relative">
-    <Button size="icon" className="h-8 w-8 sm:h-9 sm:w-9" aria-label="Settings" aria-expanded={open} onClick={() => setOpen((v) => !v)}><Settings aria-hidden /></Button>
-    {open && <div className="hud-panel absolute right-0 top-full z-30 mt-2 w-64 py-1.5 text-sm"><DeviceSpeedRow /></div>}
+    <Button size="icon" className="h-8 w-8 sm:h-9 sm:w-9" aria-label="Settings" aria-expanded={open} onClick={() => { setOpen((v) => !v); setSpeed(false); }}><Settings aria-hidden /></Button>
+    {open && <ul className="hud-panel absolute right-0 top-full z-30 mt-2 w-56 py-1.5 text-sm">
+      {speed ? <SpeedChoices onDone={() => { setOpen(false); setSpeed(false); }} />
+        : <li><button type="button" className={SPEED_ITEM} onClick={() => setSpeed(true)}><Gauge className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />Device speed</button></li>}
+    </ul>}
   </div>;
 }

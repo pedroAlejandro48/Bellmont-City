@@ -3,7 +3,7 @@ import { aimBox } from "./aim";
 import { floorHeight, BENCH_SEATS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, nearestBenchSeat, canInteractScooter } from "./config";
 import type { GameState } from "./state";
 import { InteractionPrompt } from "./InteractionPrompt";
-import { wearsHoodie } from "./HoodMove";
+import { canPullHood } from "./HoodMove";
 import { serverNow } from "@/lib/serverTime";
 
 export function BenchInteraction({ state }: { state: GameState }) {
@@ -31,7 +31,7 @@ export function BenchInteraction({ state }: { state: GameState }) {
       state.keys.clear(); state.jumpQueued = false;
     } else if (canInteractScooter([state.pos.x, state.pos.z], [state.scooter.pos.x, state.scooter.pos.z], state.scooter.yaw, state.scooter.fallen, state.scooter.fallSide)) state.scooter.interactQueued = true;
     // Nothing else wants E: wearing a hoodie, pull its hood up (or back down).
-    else if (!state.hoodMove && !state.seat && !state.foodScript && !state.script && wearsHoodie(state.life.wearing)) state.hoodMove = { t0: now, up: !state.hoodUp, at: serverNow() };
+    else if (!state.hoodMove && !state.seat && !state.foodScript && !state.script && canPullHood(state.life.wearing, state.hairPreview ?? state.life.hair)) state.hoodMove = { t0: now, up: !state.hoodUp, at: serverNow() };
   }, -0.5);
   return <InteractionPrompt state={state} sample={() => {
     const seat = !state.bench && pickupNearby() ? null : candidate();

@@ -10,8 +10,67 @@ import { pieceByN, type Piece } from "./clothes";
 import { HOOD_DOWN_ANGLE, HOOD_PIVOT, hoodUpModel } from "./clothes3d";
 import type { GameState } from "./state";
 import { serverNow } from "@/lib/serverTime";
+import { hairOf, hoodFits } from "./hair";
+
+/**
+ * Hair under the hood: the hair stays drawn while the hood comes up and is cut away exactly where the hood is over
+ * it — each hair pixel is taken into the hood's own (moving, growing) frame and dropped if it's inside the hood's
+ * round shell (a little past its cloth, so nothing pokes through) and not in the face opening. So the hood seems to
+ * slide over the hair and cover it as it goes, at its own speed, and a fringe in the opening still shows. The body's
+ * hair meshes get their own copies of their materials (the program is shared) with this test added.
+ */
+const HOOD_CLIP_FRAG = `
+uniform mat4 uHoodInv;
+uniform float uHoodOn;
+varying vec3 vHoodW;
+`;
+const HOOD_CLIP_TEST = `
+if ( uHoodOn > 0.5 ) {
+  vec3 hp = ( uHoodInv * vec4( vHoodW, 1.0 ) ).xyz - vec3( 0.0, ${(0.25 - HOOD_PIVOT[1]).toFixed(4)}, ${(-0.012 - HOOD_PIVOT[2]).toFixed(4)} );
+  float hr = length( hp );
+  float ang = atan( hp.x, hp.z );
+  float topY = 0.05 + 0.065 * sqrt( max( 0.0, 1.0 - ( ang / 1.0 ) * ( ang / 1.0 ) ) );
+  bool face = abs( ang ) < 1.0 && hp.y < topY;
+  // (Within the cap: from the top down to 0.66π, and on down the back where the piece round the neck carries on.)
+  bool cap = hp.y > -0.084 || ( hp.z < 0.0 && hp.y > -0.2 );
+  if ( hr < 0.215 && cap && !face ) discard;
+}
+`;
+type Clip = { inv: { value: THREE.Matrix4 }; on: { value: number }; mats: Map<THREE.Material, THREE.Material>; own: Set<THREE.Material> };
+const makeClip = (): Clip => ({ inv: { value: new THREE.Matrix4() }, on: { value: 0 }, mats: new Map(), own: new Set() });
+function clipMat(c: Clip, src: THREE.Material) {
+  let m = c.mats.get(src);
+  if (m) return m;
+  m = src.clone();
+  const base = src.onBeforeCompile.bind(src), key = src.customProgramCacheKey.bind(src);
+  m.onBeforeCompile = (sh, r) => {
+    base(sh, r);
+    sh.uniforms["uHoodInv"] = c.inv; sh.uniforms["uHoodOn"] = c.on;
+    sh.vertexShader = "varying vec3 vHoodW;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vHoodW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
+    sh.fragmentShader = HOOD_CLIP_FRAG + sh.fragmentShader.replace("void main() {", "void main() {\n" + HOOD_CLIP_TEST);
+  };
+  m.customProgramCacheKey = () => key() + "|hoodclip";
+  c.mats.set(src, m); c.own.add(m);
+  return m;
+}
+/** Gives the body's hair the clipped materials (again whenever the haircut is rebuilt) and points the test at the
+ * hood as it is now (`on` false: nothing is cut). */
+function clipHair(c: Clip, body: THREE.Object3D | null, pivot: THREE.Object3D | null, on: boolean) {
+  body?.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || o.name !== "hair") return;
+    const mat = m.material as THREE.Material;
+    // (A hair mesh shares its material with its own sway copy from hairSway: copy whichever it has now.)
+    if (!c.own.has(mat)) m.material = clipMat(c, mat);
+  });
+  c.on.value = on && pivot ? 1 : 0;
+  if (on && pivot) { pivot.updateWorldMatrix(true, false); c.inv.value.copy(pivot.matrixWorld).invert(); }
+}
+function disposeClip(c: Clip) { for (const m of c.own) m.dispose(); c.mats.clear(); c.own.clear(); }
 
 export const wearsHoodie = (worn: readonly number[]) => worn.some((n) => pieceByN(n)?.kind === "hoodie");
+/** Whether E can pull the hood up (or down): a hoodie on, and hair short enough to go under it. */
+export const canPullHood = (worn: readonly number[], hair: Parameters<typeof hoodFits>[0]) => wearsHoodie(worn) && hoodFits(hair);
 const hoodieOf = (worn: readonly number[]) => worn.map((n) => pieceByN(n)).find((p): p is Piece => p?.kind === "hoodie");
 
 const UPPER = 0.3, LOWER = 0.31, DOWN = new THREE.Vector3(0, -1, 0);
@@ -39,17 +98,19 @@ export const hoodWire = (s: GameState) => (s.hoodMove ? `${s.hoodMove.up ? "u" :
 
 /** Another player's hood: up or down as their wire says, swinging over (their arms come with their pose). */
 export function RemoteHood({ rig, worn, wire }: { rig: BodyRig; worn: () => readonly number[]; wire: () => string | undefined }) {
-  const built = useRef<{ n: number; pivot: THREE.Group } | null>(null);
+  const built = useRef<{ n: number; pivot: THREE.Group } | null>(null), clip = useRef(makeClip());
   const drop = () => { const b = built.current; if (b) { b.pivot.parent?.remove(b.pivot); b.pivot.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); } built.current = null; };
-  useEffect(() => drop, []);
+  useEffect(() => () => { drop(); disposeClip(clip.current); }, []);
   useFrame(() => {
-    const sh = rig.armL.current?.parent, hoodie = hoodieOf(worn());
-    if (!sh || !hoodie) { if (built.current) drop(); return; }
+    const sh = rig.armL.current?.parent, list = worn(), hoodie = hoodieOf(list);
+    if (!sh || !hoodie) { if (built.current) drop(); clip.current.on.value = 0; return; }
     if (!built.current || built.current.n !== hoodie.n) { drop(); const { group } = hoodUpModel(hoodie), pivot = new THREE.Group(); pivot.position.set(...HOOD_PIVOT); pivot.add(group); sh.add(pivot); built.current = { n: hoodie.n, pivot }; }
     const w = wire() ?? "d0", up = w[0] === "u", at = Number(w.slice(1)) || 0;
     const el = at ? Math.min(TOTAL, Math.max(0, (serverNow() - at) / 1000)) : TOTAL, sh2 = hoodShow(up ? el : TOTAL - el);
     const p = built.current.pivot; p.rotation.x = sh2.a; p.visible = sh2.k > 0.001; p.scale.setScalar(0.55 + 0.45 * Math.min(1, sh2.k * 1.8));
-    rig.torso.current?.traverse((o) => { if (o.name === "hoodDown" || o.name === "hair") o.visible = sh2.k < 0.3; });
+    // (Long or big hair can't go under a hood, so their hood stays down — the wire never says up for them.)
+    rig.torso.current?.traverse((o) => { if (o.name === "hoodDown") o.visible = sh2.k < 0.3; });
+    clipHair(clip.current, rig.torso.current, p, p.visible && hoodFits(hairOf(list)));
   }, 0.65);
   return null;
 }
@@ -58,14 +119,17 @@ const smoother = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (6 *
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export function HoodMove({ state, rig }: { state: GameState; rig: BodyRig }) {
-  const built = useRef<{ n: number; pivot: THREE.Group; poses: Pose[][]; rims: [THREE.Vector3, THREE.Vector3] } | null>(null);
+  const built = useRef<{ n: number; pivot: THREE.Group; poses: Pose[][]; rims: [THREE.Vector3, THREE.Vector3] } | null>(null), clip = useRef(makeClip());
   const drop = () => { const b = built.current; if (b) { b.pivot.parent?.remove(b.pivot); b.pivot.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); } built.current = null; };
-  useEffect(() => drop, []);
+  useEffect(() => () => { drop(); disposeClip(clip.current); }, []);
   useFrame(() => {
     const armL = rig.armL.current, armR = rig.armR.current, foreL = rig.foreL.current, foreR = rig.foreR.current, sh = armL?.parent;
     if (!armL || !armR || !foreL || !foreR || !sh) return;
     const hoodie = hoodieOf(state.life.wearing);
-    if (!hoodie) { if (built.current) drop(); state.hoodUp = false; state.hoodMove = null; return; }
+    if (!hoodie) { if (built.current) drop(); state.hoodUp = false; state.hoodMove = null; clip.current.on.value = 0; return; }
+    // (Hair that can't go under a hood — a new long cut, say — puts it down.)
+    const hair = state.hairPreview ?? state.life.hair;
+    if (!hoodFits(hair)) { state.hoodUp = false; state.hoodMove = null; }
     if (!built.current || built.current.n !== hoodie.n) {
       drop();
       const { group, rims } = hoodUpModel(hoodie), pivot = new THREE.Group(); pivot.position.set(...HOOD_PIVOT); pivot.add(group); sh.add(pivot);
@@ -86,7 +150,8 @@ export function HoodMove({ state, rig }: { state: GameState; rig: BodyRig }) {
     // The hood lying on the back (part of the outfit) shows while the raised one is down.
     const show = (a: number, k: number) => {
       b.pivot.rotation.x = a; b.pivot.visible = k > 0.001; b.pivot.scale.setScalar(0.55 + 0.45 * Math.min(1, k * 1.8));
-      rig.torso.current?.traverse((o) => { if (o.name === "hoodDown" || o.name === "hair") o.visible = k < 0.3; });
+      rig.torso.current?.traverse((o) => { if (o.name === "hoodDown") o.visible = k < 0.3; });
+      clipHair(clip.current, rig.torso.current, b.pivot, b.pivot.visible);
     };
     const mv = state.hoodMove;
     if (!mv) { show(state.hoodUp ? 0 : HOOD_DOWN_ANGLE, state.hoodUp ? 1 : 0); return; }

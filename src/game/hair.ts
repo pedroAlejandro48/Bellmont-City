@@ -60,6 +60,10 @@ export const DYE_PRICE = 15;
 export const HAIR_BASE = 1000;
 export type Hair = { style: string; color: number };
 
+/** Haircuts short enough to pull a hood up over (and no hair at all): long, big or tall ones (afro, buns, braids,
+ * locs, mohawk, spikes, mullet…) can't go under one, so E does nothing with a hoodie on. */
+export const HOOD_FITS = new Set(["buzz", "crew", "sidePart", "quiff", "slick", "curlyTop", "frenchCrop", "cornrows", "pixie"]);
+export const hoodFits = (h: Hair | null) => !h || HOOD_FITS.has(h.style);
 export const hairStyle = (id: string) => HAIR_STYLES.find((s) => s.id === id) ?? null;
 export function hairCode(h: Hair | null): number | null {
   if (!h) return null;

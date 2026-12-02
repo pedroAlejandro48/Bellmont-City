@@ -1472,7 +1472,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         const hz = (F.hallZ[0] + F.hallZ[1]) / 2, rz = (F.wallZ + INNER_WALL + F.bounds.maxZ) / 2;
         offer("bath", [(F.bath.x0 + F.bath.x1) / 2, (F.bath.z0 + F.bath.z1) / 2], !!lt?.bathroom, 2.2, 3.4, "#fff4e6");
         hallLamps(F.bounds.minX, F.bounds.maxX).forEach((x, i) => offer(`hall${i}`, [x, hz], true, 1.7, 9, "#ffefd6"));
-        offer("main", [(F.divX + F.bounds.maxX) / 2 + 0.6, rz], true, 3.0, 7, "#fff2df");
+        offer("main", [(F.divX + F.bounds.maxX) / 2, rz], true, 3.0, 7, "#fff2df");
         offer("bed", [(F.bounds.minX + F.divX) / 2, rz], !!lt?.bedroom, 2.6, 5, "#ffe9cf");
       }
       // Everything on the floors drawn casts and takes shadows (so each room's light stays in its room).

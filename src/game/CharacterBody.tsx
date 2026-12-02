@@ -49,9 +49,13 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
             <Bone len={0.46} mat={lineMat} />
             <group ref={shin} position={[0, -0.46, 0]}>
               <Bone len={0.46} mat={lineMat} />
-              <mesh name="foot" material={lineMat} position={[0, -0.46, 0.06]} rotation-x={Math.PI / 2}>
-                <capsuleGeometry args={[0.07, 0.1, 6, 12]} />
-              </mesh>
+              {/* The ankle: a joint of its own, so the foot (and the shoe on it) can stay flat on the floor
+                  whichever way the leg leans (levelFeet). */}
+              <group name="ankle" position={[0, -0.46, 0]}>
+                <mesh name="foot" material={lineMat} position={[0, 0, 0.06]} rotation-x={Math.PI / 2}>
+                  <capsuleGeometry args={[0.07, 0.1, 6, 12]} />
+                </mesh>
+              </group>
             </group>
           </group>
           </group>
