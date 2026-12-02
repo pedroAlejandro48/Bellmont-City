@@ -14,6 +14,24 @@
     <meta name="apple-mobile-web-app-title" content="Bellmont" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="description" content="Open-world 3D downtown with a day and night cycle." />
+    <script>
+      // The apps run the game from the files they downloaded (src/lib/pack.ts): an app page that isn't one of them
+      // goes straight to its kept copy (/pack/<id>/), before anything else loads. A pack's page served the website's
+      // page instead (its files no longer there) forgets it and goes back to the website.
+      (function () {
+        try {
+          var q = new URLSearchParams(location.search), a = q.get("app"), here = location.pathname.indexOf("/pack/") === 0;
+          if (a === "windows") localStorage.setItem("bellmont-app", "windows");
+          if (a === "android" || document.referrer.indexOf("android-app://") === 0) sessionStorage.setItem("bellmont-app", "android");
+          var mine = document.querySelector('meta[name="bellmont-pack"]');
+          if (here && !mine) { localStorage.removeItem("bellmont-pack"); location.replace("/" + location.search + location.hash); return; }
+          var app = localStorage.getItem("bellmont-app") === "windows" || sessionStorage.getItem("bellmont-app") === "android";
+          var id = localStorage.getItem("bellmont-pack");
+          if (!here && app && id && /^[0-9a-f]{6,40}$/.test(id) && q.get("nopack") !== "1" && navigator.serviceWorker && navigator.serviceWorker.controller)
+            location.replace("/pack/" + id + "/index.html" + location.search + location.hash);
+        } catch (e) { /* the website, as always */ }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- The fonts don't hold the page up: it's drawn straight away, and the text takes them on as they arrive. -->

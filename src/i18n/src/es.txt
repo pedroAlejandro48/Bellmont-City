@@ -1314,3 +1314,7 @@
 1313|Dos moños
 1314|Semirrecogido
 1315|Trenza de lado
+1316|Descargando archivos adicionales
+1317|La ropa, el pelo, los edificios y todo lo demás del juego se guardan en tu dispositivo, para que abra más rápido.
+1318|No se pudieron descargar los archivos. Revisa tu conexión a internet.
+1319|Se cargó tu progreso más reciente de otro dispositivo

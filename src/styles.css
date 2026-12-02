@@ -1079,3 +1079,14 @@ body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(saf
 .swatches.hair-swatches { grid-template-columns: repeat(10, 1fr); gap: 0.3rem; }
 .hair-swatches .swatch { border-width: 2px; }
 .salon-style { padding: 0.45rem 0.65rem; }
+.starter-wait { display: inline-block; border-radius: 50%; background: radial-gradient(circle at 50% 40%, rgba(255,255,255,0.18), rgba(255,255,255,0.05) 60%, transparent 70%); animation: starter-wait 1.2s ease-in-out infinite alternate; }
+@keyframes starter-wait { from { opacity: 0.4; } to { opacity: 1; } }
+/* The apps' "Downloading additional files" screen (PackGate): over everything, can't be skipped. */
+.pack-gate { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(6, 10, 28, 0.94); color: #f3efe3; }
+.pack-box { width: min(26rem, 100%); text-align: center; display: flex; flex-direction: column; gap: 0.9rem; align-items: center; }
+.pack-box h2 { font-family: var(--font-display, inherit); font-size: 1.5rem; margin: 0; }
+.pack-box p { margin: 0; font-size: 0.9rem; color: #c6c0ae; }
+.pack-bar { width: 100%; height: 0.75rem; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.pack-bar > div { height: 100%; border-radius: 999px; background: #f0b542; transition: width 0.2s; }
+.pack-count { font-size: 0.85rem; font-variant-numeric: tabular-nums; color: #e9e2cc; }
+.pack-box .pack-fail { color: #ff9b8a; }

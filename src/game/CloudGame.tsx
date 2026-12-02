@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { resetProgress, type SaveData } from "@/game/config";
-import { createState, toSave, type GameState } from "@/game/state";
+import { createState, toSave, toast, type GameState } from "@/game/state";
 import { mergeSave, newerBackup, readSave, saveRecord } from "@/game/saves";
 import { bodyColor, readCloudSave, writeCloudSave, type Account } from "@/platform/account";
 import { GameCanvas } from "@/game/GameCanvas";
@@ -27,6 +27,9 @@ export type GameExtras = {
   exitNote?: string;
 };
 
+/** A local city writes the cloud at most this often while playing (and always when hidden, left or reset). */
+const CLOUD_EVERY = 3 * 60 * 1000;
+
 function freshSave(world: WorldSlot | undefined, previousSeed?: number): SaveData {
   const fresh = resetProgress(previousSeed);
   return world ? world.place({ ...fresh, worldSeed: world.seed, elapsed: world.elapsed() }) : fresh;
@@ -46,49 +49,98 @@ function useCloudGame(account: Account, world?: WorldSlot) {
   const [saveError, setSaveError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
+  // The player's own city is kept on this device first (`local`): it starts from the device's copy straight away and
+  // writes the cloud only now and then (CLOUD_EVERY, and when the game is hidden, left or reset) — the cloud copy is
+  // there for other devices. Rooms (a `world`) stay cloud-first: other players change them.
+  const local = !world;
+  // (Local: whether the cloud's copy has been read since starting, so a newer one from another device is never
+  // overwritten by this one.)
+  const cloudChecked = useRef(!local);
+  const lastCloud = useRef<{ at: number; json: string }>({ at: 0, json: "" });
+
+  const start = useCallback((record: Record<string, unknown>, fresh: boolean) => {
+    retained.current = record;
+    let parsed = readSave(record);
+    if (fresh) parsed = freshSave(world);
+    else if (world) parsed = { ...parsed, worldSeed: world.seed, elapsed: world.elapsed() };
+    const loaded = createState(parsed);
+    loaded.bodyColor = bodyColor(account.gender); loaded.gender = account.gender ?? null;
+    activeState.current = loaded;
+    setState(loaded);
+    return loaded;
+  }, [account, world]);
+
   useEffect(() => {
     let cancelled = false;
     setLoadError(false);
+    let onDevice: ReturnType<typeof newerBackup> = null;
+    try { onDevice = newerBackup(JSON.parse(localStorage.getItem(backupKey) ?? "null"), undefined); } catch { /* no usable copy */ }
+    if (local && onDevice) {
+      // Straight from the device; the cloud is asked meanwhile in case another device played since.
+      const kept = onDevice;
+      start(kept.data, false);
+      cloudChecked.current = false;
+      void (async () => {
+        for (let tries = 0; !cancelled && tries < 20; tries++) {
+          try {
+            const data = await readCloudSave(account, slot);
+            if (cancelled) return;
+            if (data && Date.parse(data.updated_at) > Date.parse(kept.updated_at)) {
+              const now = start({ ...saveRecord(data.data) }, false);
+              setRound((value) => value + 1);
+              toast(now, "Loaded your newer progress from another device");
+              try { localStorage.setItem(backupKey, JSON.stringify({ data: data.data, updated_at: data.updated_at })); } catch { /* */ }
+            }
+            if (data) lastCloud.current = { at: Date.now(), json: JSON.stringify(data.data) };
+            cloudChecked.current = true;
+            return;
+          } catch { await new Promise((r) => setTimeout(r, 15000)); }
+        }
+      })();
+      return () => { cancelled = true; };
+    }
     (async () => {
       try {
       const data = await readCloudSave(account, slot); // Throws on read failure: never overwrite an unread save with defaults.
       if (cancelled) return;
-      let backup = null;
-      try { backup = newerBackup(JSON.parse(localStorage.getItem(backupKey) ?? "null"), data?.updated_at); } catch { /* Cloud remains authoritative without a valid backup. */ }
-      retained.current = { ...saveRecord(data?.data), ...saveRecord(backup?.data) };
-      let parsed = readSave(retained.current);
-      if (!data && !backup) parsed = freshSave(world);
-      else if (world) parsed = { ...parsed, worldSeed: world.seed, elapsed: world.elapsed() };
-      const loaded = createState(parsed);
-      loaded.bodyColor = bodyColor(account.gender); loaded.gender = account.gender ?? null;
-      activeState.current = loaded;
-      setState(loaded);
+      const backup = onDevice && (!data?.updated_at || Date.parse(onDevice.updated_at) > Date.parse(data.updated_at)) ? onDevice : null;
+      if (data) lastCloud.current = { at: Date.now(), json: JSON.stringify(data.data) };
+      cloudChecked.current = true;
+      start({ ...saveRecord(data?.data), ...saveRecord(backup?.data) }, !data && !backup);
       } catch { if (!cancelled) setLoadError(true); }
     })();
     return () => { cancelled = true; };
-  }, [account, world, slot, backupKey, loadAttempt]);
+  }, [account, world, slot, backupKey, loadAttempt, local, start]);
 
-  const persist = useCallback((snapshot: SaveData) => {
+  /** Saves on this device, and to the cloud when `cloud` (local cities: only when due or asked; rooms: always). */
+  const persist = useCallback((snapshot: SaveData, cloud = false) => {
     const data = mergeSave(retained.current, snapshot);
     const updated_at = new Date().toISOString();
     retained.current = data;
     try { localStorage.setItem(backupKey, JSON.stringify({ data, updated_at })); } catch { /* Cloud saving still works if local storage is unavailable. */ }
+    if (local) {
+      const json = JSON.stringify(data);
+      if (!cloudChecked.current || json === lastCloud.current.json) return writes.current.catch(() => {});
+      if (!cloud && Date.now() - lastCloud.current.at < CLOUD_EVERY) return writes.current.catch(() => {});
+      lastCloud.current = { at: Date.now(), json };
+    }
     writes.current = writes.current.catch(() => {}).then(async () => {
       setSaving(true);
       try {
         await writeCloudSave(account, data, updated_at, slot);
         setSaveError(false);
       } catch (error) {
+        if (local) lastCloud.current = { at: 0, json: "" };
         setSaveError(true);
         throw error;
       } finally { setSaving(false); }
     });
     return writes.current;
-  }, [account, slot, backupKey]);
+  }, [account, slot, backupKey, local]);
 
-  const save = useCallback(async () => {
+  const save = useCallback(async (cloud = true) => {
     const current = activeState.current;
-    if (current) await persist(toSave(current));
+    if (current) await persist(toSave(current), cloud);
   }, [persist]);
 
   const reset = useCallback(() => {
@@ -100,13 +152,14 @@ function useCloudGame(account: Account, world?: WorldSlot) {
     activeState.current = newState;
     setState(newState);
     setRound((value) => value + 1);
-    void persist(fresh).catch(() => {});
+    void persist(fresh, true).catch(() => {});
   }, [persist, world, account.gender]);
 
   useEffect(() => {
     if (!state) return;
     const backgroundSave = () => { void save().catch(() => {}); };
-    const id = window.setInterval(backgroundSave, 10000);
+    // (Every 10 s on the device; the cloud only when due — see persist.)
+    const id = window.setInterval(() => { void save(false).catch(() => {}); }, 10000);
     const vis = () => { if (document.visibilityState === "hidden") backgroundSave(); };
     document.addEventListener("visibilitychange", vis);
     window.addEventListener("pagehide", backgroundSave);

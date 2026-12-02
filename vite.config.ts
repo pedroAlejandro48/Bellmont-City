@@ -4,13 +4,18 @@ import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 
 // Each build's version: built into the code and written to version.json, so an open game can tell it's out of date.
-const BUILD = String(Date.now());
+// (A pack — the game's files the apps download and keep, scripts/build-pack.mjs — is built with PACK_BUILD set to its
+// commit: the same id every time it's rebuilt, so its files come out the same and devices never fetch them again; its
+// page carries <meta name="bellmont-pack">, which is how its code knows it's running from the device's files.)
+const PACK = process.env["PACK_BUILD"] ?? "";
+const BUILD = PACK || String(Date.now());
+const packMeta = { name: "bellmont-pack-meta", transformIndexHtml(html: string) { return PACK ? html.replace("<head>", `<head>\n    <meta name="bellmont-pack" content="${PACK}" />`) : html; } };
 const versionFile = { name: "bellmont-version", generateBundle(this: { emitFile: (f: { type: "asset"; fileName: string; source: string }) => void }) { this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ v: BUILD }) }); } };
 
 // A static single-page build; relative asset paths so it can be hosted from any folder (e.g. a claude.ai artifact).
 export default defineConfig({
   base: "./",
-  plugins: [react(), tailwindcss(), versionFile],
+  plugins: [react(), tailwindcss(), versionFile, packMeta],
   define: { __BUILD__: JSON.stringify(BUILD) },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: {

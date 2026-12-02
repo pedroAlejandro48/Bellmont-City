@@ -1261,3 +1261,7 @@
 1313|Deux chignons
 1314|Demi-queue
 1315|Tresse sur le côté
+1316|Téléchargement de fichiers supplémentaires
+1317|Les vêtements, coiffures, bâtiments et tout le reste du jeu sont gardés sur ton appareil, pour qu'il s'ouvre plus vite.
+1318|Impossible de télécharger les fichiers. Vérifie ta connexion internet.
+1319|Ta progression plus récente d'un autre appareil a été chargée

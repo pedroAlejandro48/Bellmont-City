@@ -15,6 +15,7 @@ import { appKind, backgroundPage } from "@/lib/appKind";
 import { syncServerTime } from "@/lib/serverTime";
 import { cachedAccount, isSignedIn, rememberAccount, signOutAccount, watchAccount, type Account } from "@/platform/account";
 import { normalizeRoomCode } from "@/platform/rooms";
+import { PackGate } from "@/components/PackGate";
 import "./styles.css";
 import { startCityBackdrop } from "@/lib/cityBackdrop";
 
@@ -125,7 +126,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 }
 // (The chosen language's words first, so the page is drawn in it from the start.)
 void loadLang().catch(() => {}).finally(() => {
-  createRoot(document.getElementById("root")!).render(<StrictMode>{backgroundPage() ? <Background /> : <App />}</StrictMode>);
+  createRoot(document.getElementById("root")!).render(<StrictMode>{backgroundPage() ? <Background /> : <><App /><PackGate /></>}</StrictMode>);
   // Then the game's code, quietly, once the page is drawn.
   // (A few seconds in, so it doesn't slow down the page's own first look at the server.)
   if (!backgroundPage()) setTimeout(() => idle(gameCode, 2000), 2500);

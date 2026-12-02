@@ -1,5 +1,6 @@
 import { MoonTalk } from "@/components/MoonTalk";
 import { StarterOutfit } from "@/components/StarterOutfit";
+import { uiBusy } from "@/lib/uiBusy";
 import { WallPicker } from "@/components/WallPicker";
 import { AimDot, AimTracker } from "./AimTracker";
 import { eAllowed } from "./aim";
@@ -75,6 +76,31 @@ function SceneHook() {
  * city keeps living (traffic, people, the clock) but costs nothing to draw. Taking over drawing (priority 1) also
  * means three draws exactly once per frame, after every other update.
  */
+/**
+ * While the starter outfit is open over the loading city, the city runs (and draws) at ~15 frames a second instead of
+ * every frame: it goes on loading behind, but leaves the device's time to the panel, so it stays smooth.
+ */
+function StarterThrottle({ state }: { state: GameState }) {
+  const setFrameloop = useThree((t) => t.setFrameloop), advance = useThree((t) => t.advance);
+  useEffect(() => {
+    let slow = false, timer = 0;
+    const check = window.setInterval(() => {
+      const want = state.uiLock === "starter";
+      if (want === slow) return;
+      slow = want;
+      if (want) {
+        setFrameloop("never");
+        // (Each frame waits at least twice as long as the last one took, so on a slow device the panel still gets
+        // two thirds of the time.)
+        const tick = () => { const t = performance.now(); advance(t); timer = window.setTimeout(tick, Math.max(66, 2 * (performance.now() - t))); };
+        tick();
+      } else { window.clearTimeout(timer); setFrameloop("always"); }
+    }, 150);
+    return () => { window.clearInterval(check); window.clearTimeout(timer); if (slow) setFrameloop("always"); };
+  }, [state, setFrameloop, advance]);
+  return null;
+}
+
 function RenderGate({ state }: { state: GameState }) {
   useFrame((s) => { if (!state.home) s.gl.render(s.scene, s.camera); }, 1);
   return null;
@@ -120,6 +146,7 @@ function Precompile() {
   const step = useRef(0), next = useRef(performance.now() + 7000);
   useFrame(() => {
     if (step.current >= 3 || performance.now() < next.current) return;
+    if (uiBusy()) { next.current = performance.now() + 500; return; }
     let traffic = false, life = false; scene.traverse((o) => { if (o.name === "perf:traffic") traffic = true; if (o.name === "perf:life") life = true; });
     if (!traffic || !life) return;
     next.current = performance.now() + 1500;
@@ -151,6 +178,8 @@ function Later({ at, now = false, children }: { at: number; now?: boolean; child
   // (On a slow device a frame takes long: then a little time — 0.12 s a frame — is enough too.)
   useFrame(() => {
     if (on) return;
+    // (Someone tapping through a panel over the loading game: the next part waits for a pause.)
+    if (uiBusy()) { t0.current += 16; return; }
     if (++n.current >= at || performance.now() - t0.current >= at * 120) {
       setOn(true);
       if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") ((window as unknown as { __later?: Record<string, number> }).__later ??= {})[at] = Math.round(performance.now());
@@ -173,7 +202,7 @@ const GameScene = memo(function GameScene({ state, x, z, Extra }: { state: GameS
     <PerformanceGuard />
     <Precompile />
     <AimTracker />
-    <RenderGate state={state} />
+    <RenderGate state={state} /><StarterThrottle state={state} />
     {/* Each part of the scene in its own named group (no effect on the picture), so performance checks can
         measure what each costs. */}
     <group name="perf:sky"><SkyAndLights state={state} /></group>

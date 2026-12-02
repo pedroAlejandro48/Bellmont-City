@@ -34,3 +34,7 @@ android/app/release.jks
 desktop/node_modules/
 desktop/dist/
 dist-hair
+
+# The apps' game files (scripts/build-pack.mjs)
+.pack-cache/
+.pack-work/

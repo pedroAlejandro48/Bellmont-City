@@ -1261,3 +1261,7 @@
 1313|Dois coques
 1314|Meio preso
 1315|Trança lateral
+1316|Baixando arquivos adicionais
+1317|As roupas, os cabelos, os prédios e todo o resto do jogo ficam no seu dispositivo, para abrir mais rápido.
+1318|Não foi possível baixar os arquivos. Verifique sua conexão com a internet.
+1319|Seu progresso mais recente de outro dispositivo foi carregado

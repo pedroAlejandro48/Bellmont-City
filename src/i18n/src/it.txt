@@ -1261,3 +1261,7 @@
 1313|Due chignon
 1314|Semiraccolto
 1315|Treccia laterale
+1316|Download di file aggiuntivi
+1317|Vestiti, capelli, edifici e tutto il resto del gioco vengono salvati sul tuo dispositivo, così si apre più in fretta.
+1318|Impossibile scaricare i file. Controlla la connessione a internet.
+1319|Caricati i tuoi progressi più recenti da un altro dispositivo

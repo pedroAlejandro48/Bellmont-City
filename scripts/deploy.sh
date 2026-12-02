@@ -20,6 +20,8 @@ elif [ -n "${FIREBASE_CLIENT_EMAIL:-}" ]; then
   export GOOGLE_APPLICATION_CREDENTIALS="$creds"
 fi
 npm run build
+# The apps' downloadable game files: the released `pack` commit, built into dist/pack/<id>/ (see the script).
+node scripts/build-pack.mjs
 # DEPLOY_ONLY narrows what is published, e.g. "hosting,firestore:rules" when the Realtime Database rules are pasted
 # in the console instead (Realtime Database → Rules).
 npx firebase deploy --project "$VITE_FIREBASE_PROJECT_ID" --only "${DEPLOY_ONLY:-hosting,firestore:rules,database}" --non-interactive
