@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { HAIR_COLORS, type Hair } from "./hair";
+import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
 import { hairTex, type HairTexKind } from "./hairTex";
 
 const HEAD = 0.14;
@@ -58,6 +59,18 @@ const hangOf = (side: number, back: number, start = 0.95) => (a: number) => {
 const fadeLine = (side = 1.2) => (a: number) => Math.min(lineShort()(a), 0.95 + (side - 0.95) * smooth((Math.abs(a) - 0.35) / 0.5));
 const top = (th: number, p = 1) => Math.cos(Math.min(th, Math.PI / 2)) ** p;
 
+/** The top of what's under hanging hair at (x, z) round the head (head-relative, metres): the shoulder line and the
+ * tops of the arms (with a shirt over them) and the top of the trunk; null where nothing's under it. */
+function bodyTop(x: number, z: number): number | null {
+  let best = -Infinity;
+  const dx = Math.max(0, Math.abs(x) - SHOULDER.len / 2), q = (SHOULDER.r + 0.018) ** 2 - dx * dx - z * z;
+  if (q > 0) best = Math.max(best, -0.25 + Math.sqrt(q));
+  const ax = Math.abs(x) - SHOULDER.arm, qa = 0.077 ** 2 - ax * ax - z * z;
+  if (qa > 0) best = Math.max(best, -0.25 + Math.sqrt(qa));
+  const ex = x / (0.16 * TORSO_SHAPE.sx + 0.016), ez = z / (0.16 * TORSO_SHAPE.sz + 0.016), qt = 1 - ex * ex - ez * ez;
+  if (qt > 0) best = Math.max(best, -0.375 + 0.176 * Math.sqrt(qt));
+  return best > -Infinity ? best : null;
+}
 function shell(s: Shape, hatted: boolean): THREE.BufferGeometry | null {
   const segs = s.fine ? 140 : s.hang ? 144 : 64, capRings = s.fine ? 64 : 36, hangRings = s.hang ? 30 : 0, fold = 6, start = hatted ? HAT_TH : 0, tw = s.taper ?? 0.3;
   const rings = capRings + hangRings;
@@ -69,7 +82,22 @@ function shell(s: Shape, hatted: boolean): THREE.BufferGeometry | null {
   // (Where the length starts — beside the face, behind the ears — a column doesn't simply get shorter: it keeps its
   // neighbours' length and tucks in, into the head or the neck, so the hanging hair's side is a clean edge where it
   // comes out from behind them, never a slanted strip of stretched strands.)
-  const hangs = Array.from({ length: segs + 1 }, (_, j) => s.hang ? Math.max(0, s.hang(-Math.PI + (j / segs) * Math.PI * 2)) : 0);
+  const hangs = Array.from({ length: segs + 1 }, (_, j) => {
+    const a = -Math.PI + (j / segs) * Math.PI * 2, own = s.hang ? Math.max(0, s.hang(a)) : 0;
+    if (own <= 0) return 0;
+    // (Over the shoulders the hair comes down onto them and rests there — never a gap between its ends and the
+    // shoulder, never through it.)
+    const end = s.line(a), r0 = HEAD + Math.max(0, s.bump(end, a)), y0 = Math.cos(end) * r0;
+    let hang = own;
+    for (let it = 0; it < 3; it++) {
+      const rr = r0 * Math.sin(end) + smooth(hang / 0.14) * ((s.flare ?? 0) + (s.wave ?? 0) * Math.sin(hang * 38 + a * 2) - (s.curlIn ?? 0));
+      const top = bodyTop(Math.sin(a) * rr, Math.cos(a) * rr);
+      if (top === null) { hang = own; break; }
+      const rest = Math.max(0, y0 - top - 0.003);
+      hang = Math.min(own, rest) + (rest - Math.min(own, rest)) * smooth(own / 0.05);
+    }
+    return hang;
+  });
   const W = Math.ceil(0.3 / ((Math.PI * 2) / segs));
   const reach = hangs.map((h, j) => { let m = h; for (let d = 1; d <= W; d++) for (const k of [j - d, j + d]) { const v = hangs[(k + segs) % segs]! * (1 - (d / (W + 1)) ** 2); if (v > m) m = v; } return m; });
   for (let j = 0; j <= segs; j++) {
@@ -153,10 +181,14 @@ function strand(pts: THREE.Vector3[], r: (t: number) => number, twist = 0, tile 
     }
   }
   for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const p = i * (m + 1) + k, q = p + m + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); }
-  // A closed tip: the last ring drawn in to its middle.
+  // A closed tip: the last ring drawn in to its middle; and a closed root (the first ring's middle), so an end that
+  // shows never opens onto a hollow.
   const c = curve.getPointAt(1), last = n * (m + 1), tip = pos.length / 3;
   pos.push(c.x, c.y, c.z); uv.push(0.5, len / tile);
   for (let k = 0; k < m; k++) idx.push(last + k, tip, last + k + 1);
+  const c0 = curve.getPointAt(0), root = pos.length / 3;
+  pos.push(c0.x, c0.y, c0.z); uv.push(0.5, 0);
+  for (let k = 0; k < m; k++) idx.push(k + 1, root, k);
   return finish(pos, uv, idx);
 }
 /** A ball (bun, puff), its texture at real size (`tile` metres a tile). */
@@ -189,7 +221,7 @@ function ridge(bc: number, psi0: number, psi1: number, w: (u: number) => number,
     for (let c = 0; c <= cols; c++) {
       const x = (c / cols) * 2 - 1, b = bc + x * w(uu);
       const dir = V(Math.sin(b), Math.cos(b) * Math.cos(psi), Math.cos(b) * Math.sin(psi)).normalize();
-      const p = dir.multiplyScalar(HEAD + 0.001 + h(uu) * Math.sqrt(Math.max(0, 1 - x * x)));
+      const p = dir.multiplyScalar(HEAD + 0.001 + h(uu) * Math.sqrt(Math.max(0, 1 - x * x)) * Math.sqrt(smooth(u / 0.07) * smooth((1 - u) / 0.07)));
       pos.push(p.x, p.y, p.z); uv.push(c / cols, along / tile);
     }
   }
@@ -344,7 +376,7 @@ const SHAPES: Record<string, Def> = {
   ponytail: { parts: (h) => [
     sh({ bump: (th) => 0.009 + 0.005 * top(th), line: lineShort(0.92, 2.2), taper: 0.25 }, "slick", 0.34)(h),
     // Pulled back tight into a high ponytail at the crown, tied, swinging down the back.
-    h ? null : swings(part(strand([V(0, 0.115, -0.1), V(0, 0.12, -0.16), V(0, 0.06, -0.205), V(0, -0.06, -0.215), V(0, -0.2, -0.2), V(0, -0.3, -0.185), V(0, -0.36, -0.17)], (t) => 0.036 * (1 - 0.75 * t ** 1.4) + 0.004, 0, 0.1, 56, 16), "straight", 0.34), 0.07),
+    h ? null : swings(part(strand([V(0, 0.098, -0.088), V(0, 0.118, -0.125), V(0, 0.12, -0.16), V(0, 0.06, -0.205), V(0, -0.06, -0.215), V(0, -0.2, -0.2), V(0, -0.3, -0.185), V(0, -0.36, -0.17)], (t) => 0.036 * (1 - 0.75 * t ** 1.4) + 0.004, 0, 0.1, 56, 16), "straight", 0.34), 0.07),
     h ? null : part(tie(V(0, 0.117, -0.118), V(0, 0.1, -1), 0.03), "wrap", 0.5, true)] },
   bun: { parts: (h) => [
     sh({ bump: (th) => 0.009 + 0.005 * top(th), line: lineShort(0.92, 2.2), taper: 0.25 }, "slick", 0.36)(h),
@@ -382,7 +414,8 @@ const SHAPES: Record<string, Def> = {
     // Shoulder-length S-waves with a deep side part and volume on one side.
     sh({ bump: (th, a) => 0.016 + 0.012 * top(th) * (1 + 0.4 * Math.sin(a + 0.4)) - parting(th, a, -0.85, 0.012), line: lineLong(0.98, 0.35), hang: (a) => hangOf(0.15, 0.24, 0.7)(a) * (1 + 0.06 * jag(a)), flare: 0.03, wave: 0.016 }, "wavy", 0.42)(h)] },
   afroPuffs: { parts: (h) => [
-    sh({ bump: (th, a) => 0.012 + 0.006 * top(th) - parting(th, a, 0, 0.008, 0.035), line: lineShort(0.95, 2.15), taper: 0.3 }, "combed", 0.5)(h),
+    // Pulled up tight but still tightly coiled all over (the same coils as the puffs), a soft, slightly fuzzy surface.
+    sh({ bump: (th, a) => 0.014 + 0.006 * top(th) + 0.0025 * fuzz(th, a, 16) - parting(th, a, 0, 0.008, 0.035), line: lineShort(0.95, 2.15), taper: 0.3 }, "coil", 0.88)(h),
     // Two big round puffs high on either side, tightly coiled, tied at their base.
     ...(h ? [] : [-1, 1].flatMap((s) => [part(puff(0.072, s * 0.105, 0.13, -0.02, 0.95, 0.06), "coil", 0.88), part(tie(V(s * 0.086, 0.107, -0.015), V(s * 0.6, 0.8, 0), 0.04), "wrap", 0.5, true)]))] },
   boxBraids: { parts: (h) => [
