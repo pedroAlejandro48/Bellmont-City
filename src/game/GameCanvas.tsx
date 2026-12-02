@@ -16,6 +16,7 @@ import { touchMode } from "./touchMode";
 import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
 import { memo, startTransition, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { roomShadowsFailed } from "./roomLight";
 import { allCompiled, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
 import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
@@ -140,6 +141,9 @@ function PerformanceGuard() {
  * the game uses — day, day by a restaurant, and night — without waiting on it. Without this, the first dusk, the
  * first restaurant visit or the first close-up of a car would each freeze the game while that code is built.
  */
+/** Whether any drawing code failed to build (three fills in `diagnostics` once a program is first used). */
+const shaderFailed = (gl: THREE.WebGLRenderer) => !!gl.info.programs?.some((pr) => (pr as unknown as { diagnostics?: { runnable: boolean } }).diagnostics?.runnable === false);
+
 function Precompile() {
   const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
   // (Behind the loading sign, as soon as the world round you is all there, one lighting after another — each waits
@@ -160,7 +164,14 @@ function Precompile() {
     loadLog(`compile${step.current}`);
     // (Lights that are always there — the apartment's room lights — stay in every lighting.)
     lights.forEach((l) => { l.visible = !!l.userData["always"] || on(l); });
-    const finish = () => { busy.current = false; setCompileSteps(step.current); if (step.current >= 3) setCompiled(); };
+    const finish = () => {
+      busy.current = false; setCompileSteps(step.current);
+      if (step.current < 3) return;
+      // A lit material that didn't build means nothing solid would be drawn: if room lights cast shadows here, this
+      // device can't take them — start again without (remembered on the device).
+      if (shaderFailed(gl) && roomShadowsFailed()) { window.location.reload(); return; }
+      setCompiled();
+    };
     const timer = window.setTimeout(finish, 10000);
     void gl.compileAsync(scene, camera).catch(() => {}).finally(() => { window.clearTimeout(timer); if (busy.current) finish(); });
     lights.forEach((l, i) => { l.visible = was[i] ?? l.visible; });
@@ -220,7 +231,11 @@ function ReadyWatch({ state }: { state: GameState }) {
     if (m.phase !== 2) return;
     m.smooth = dt < 1 / 22 ? m.smooth + 1 : 0;
     setFinishing(0.4 + 0.6 * Math.max(m.smooth / 10, (now - m.from) / 3000));
-    if (m.smooth >= 10 || now - m.from > 3000) { m.phase = 3; setWorldReady(); }
+    if (m.smooth >= 10 || now - m.from > 3000) {
+      // (The same check as Precompile's, now that everything round you has been drawn.)
+      if (shaderFailed(gl) && roomShadowsFailed()) { window.location.reload(); return; }
+      m.phase = 3; setWorldReady();
+    }
   });
   return null;
 }
