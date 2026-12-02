@@ -42,7 +42,7 @@ export const STARTER_HAIR = {
   female: ["pixie", "bob", "long", "curls", "boxBraids"],
 } as const;
 /** The free colours a starter (or first) cut comes in. */
-export const NATURAL_COLORS = [0, 1, 2] as const;
+export const NATURAL_COLORS = [0, 1, 2, 4] as const; // the starter outfit's choice: black, dark brown, brown, blonde
 export const HAIR_COLORS: { name: string; hex: string }[] = [
   { name: "Black", hex: "#17140f" },
   { name: "Dark brown", hex: "#3a2618" },

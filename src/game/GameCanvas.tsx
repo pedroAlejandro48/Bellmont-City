@@ -321,6 +321,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       if (e.code === "KeyQ" && !e.repeat) { state.dropQueued = true; state.kitchenQ = true; e.preventDefault(); }
       if (e.code === "KeyF" && !e.repeat) { state.drinkQueued = true; e.preventDefault(); }
       // Seated at a restaurant table, Space stands up; during a scripted movement nothing else applies.
+      // (Pushing a Threads cart is a scripted pose too, but the movement keys steer it.)
+      if (state.thr.cart?.held && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) { state.keys.add(e.code); return; }
       if (state.seat || state.script) { if (e.code === "Space" && !e.repeat) state.standQueued = true; return; }
       if (state.bench) return;
       if (e.code === "Space" && !e.repeat && !state.scooter.riding && !state.scooter.action) state.jumpQueued = true;
