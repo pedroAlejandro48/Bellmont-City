@@ -1090,3 +1090,10 @@ body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(saf
 .pack-bar > div { height: 100%; border-radius: 999px; background: #f0b542; transition: width 0.2s; }
 .pack-count { font-size: 0.85rem; font-variant-numeric: tabular-nums; color: #e9e2cc; }
 .pack-box .pack-fail { color: #ff9b8a; }
+
+/* The world loading: a sign over the blurred, darkened city until the area round you is ready (GameCanvas LoadingCover). */
+.world-loading { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(6, 8, 16, 0.55); -webkit-backdrop-filter: blur(14px) brightness(0.7); backdrop-filter: blur(14px) brightness(0.7); opacity: 1; transition: opacity 0.45s ease; pointer-events: auto; touch-action: none; }
+.world-loading.done { opacity: 0; pointer-events: none; }
+.world-loading-box { display: flex; align-items: center; gap: 0.75rem; padding: 0.8rem 1.4rem; border-radius: 999px; background: rgba(20, 22, 34, 0.7); border: 1px solid rgba(255, 255, 255, 0.14); color: #f1eee6; font-weight: 700; font-size: 1.1rem; letter-spacing: 0.04em; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
+.world-loading-spin { width: 1.3rem; height: 1.3rem; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.22); border-top-color: #f0b04a; animation: world-spin 0.8s linear infinite; }
+@keyframes world-spin { to { transform: rotate(360deg); } }

@@ -15,7 +15,8 @@ import { useBack } from "@/lib/useBack";
 import { touchMode } from "./touchMode";
 import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
-import { memo, startTransition, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { memo, startTransition, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { allCompiled, loadLog, nearPartsLoaded, setCompiled, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
 import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
 import { Button } from "@/components/ui/button";
@@ -141,15 +142,13 @@ function PerformanceGuard() {
  */
 function Precompile() {
   const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
-  // (Once everything's there — the last of the scene arrives a few seconds in — and one lighting at a time, a second
-  // and a half apart: each is a lot of work at once, and all three together held the game up for a moment.)
-  const step = useRef(0), next = useRef(performance.now() + 7000);
+  // (Behind the loading sign, as soon as the world round you is all there, one lighting after another — each waits
+  // for the last to finish. Someone tapping through the starter outfit's panel meanwhile: it waits for a pause.)
+  const step = useRef(0), busy = useRef(false);
   useFrame(() => {
-    if (step.current >= 3 || performance.now() < next.current) return;
-    if (uiBusy()) { next.current = performance.now() + 500; return; }
-    let traffic = false, life = false; scene.traverse((o) => { if (o.name === "perf:traffic") traffic = true; if (o.name === "perf:life") life = true; });
-    if (!traffic || !life) return;
-    next.current = performance.now() + 1500;
+    if (step.current >= 3 || busy.current || !nearPartsLoaded()) return;
+    if (uiBusy()) return;
+    busy.current = true;
     const hidden: THREE.Object3D[] = [];
     scene.traverse((o) => { if (!o.visible && !(o as THREE.Light).isLight) { hidden.push(o); o.visible = true; } });
     const lights: THREE.Light[] = [];
@@ -158,8 +157,11 @@ function Precompile() {
     const restaurant = lights.filter((l) => (l as THREE.PointLight).isPointLight && (l as THREE.PointLight).distance === 11);
     const variants: ((l: THREE.Light) => boolean)[] = [() => false, (l) => restaurant.includes(l), () => true];
     const on = variants[step.current++]!;
+    loadLog(`compile${step.current}`);
     lights.forEach((l) => { l.visible = on(l); });
-    void gl.compileAsync(scene, camera).catch(() => {});
+    const finish = () => { busy.current = false; if (step.current >= 3) setCompiled(); };
+    const timer = window.setTimeout(finish, 10000);
+    void gl.compileAsync(scene, camera).catch(() => {}).finally(() => { window.clearTimeout(timer); if (busy.current) finish(); });
     lights.forEach((l, i) => { l.visible = was[i] ?? l.visible; });
     hidden.forEach((o) => { o.visible = false; });
   });
@@ -174,6 +176,7 @@ function Precompile() {
 function Later({ at, now = false, children }: { at: number; now?: boolean; children: React.ReactNode }) {
   const [on, setOn] = useState(now);
   const n = useRef(0), t0 = useRef(performance.now());
+  useEffect(() => { if (on) partLoaded(at); }, [on, at]);
   if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") ((window as unknown as { __later?: Record<string, number> }).__later ??= {})[`m${at}`] ??= Math.round(t0.current);
   // (On a slow device a frame takes long: then a little time — 0.12 s a frame — is enough too.)
   useFrame(() => {
@@ -188,19 +191,73 @@ function Later({ at, now = false, children }: { at: number; now?: boolean; child
   return on ? <>{children}</> : null;
 }
 
+/**
+ * Says when the world round the character is ready to play: every staged part is up, the drawing code for what's on
+ * screen has been built (so the first steps don't stall), and a few frames in a row came out smoothly. Until then
+ * the loading sign covers the game.
+ */
+function ReadyWatch({ state }: { state: GameState }) {
+  const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
+  const r = useRef({ start: performance.now(), phase: 0, from: 0, smooth: 0 });
+  useFrame((_, dt) => {
+    const m = r.current, now = performance.now();
+    if (m.phase === 3 || worldReady()) return;
+    // (Never more than 40 s behind the sign, whatever happens.)
+    if (now - m.start > 40000) { m.phase = 3; setWorldReady(); return; }
+    if (m.phase === 0) {
+      if (!nearPartsLoaded() || !allCompiled()) return;
+      m.phase = 1;
+      const done = () => { m.phase = 2; m.from = performance.now(); };
+      const timer = window.setTimeout(done, 8000);
+      void gl.compileAsync(scene, camera).catch(() => {}).finally(() => { window.clearTimeout(timer); if (m.phase === 1) done(); });
+      return;
+    }
+    if (m.phase !== 2) return;
+    // (The starter outfit's panel slows the city on purpose: its frames say nothing then.)
+    m.smooth = dt < 1 / 22 || state.uiLock === "starter" ? m.smooth + 1 : 0;
+    if (m.smooth >= 10 || now - m.from > 3000) { m.phase = 3; setWorldReady(); }
+  });
+  return null;
+}
+
+/** The loading sign over the blurred, darkened city, until the world round you is ready. */
+function LoadingCover() {
+  const ready = useSyncExternalStore(onWorldReady, worldReady);
+  const [gone, setGone] = useState(ready);
+  useEffect(() => { if (!ready) return; const id = window.setTimeout(() => setGone(true), 450); return () => window.clearTimeout(id); }, [ready]);
+  if (gone) return null;
+  return <div className={`world-loading ${ready ? "done" : ""}`} role="status" aria-live="polite">
+    <div className="world-loading-box"><span className="world-loading-spin" aria-hidden /><span>Loading…</span></div>
+  </div>;
+}
+
 // HUD ticks never reconcile the physics/scene tree. Only a streamed cell does.
 const GameScene = memo(function GameScene({ state, x, z, Extra }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"] }) {
   const q = useMemo(() => startQuality(), []);
-  const city = useMemo(() => generateCity(state.worldSeed, x, z, q.streamBlocks), [state.worldSeed, x, z, q]);
+  // Inside out: first only the blocks next to the character's (one block round), and once that's ready to play,
+  // a ring further every 1.2 s up to the full streamed area, then the far skyline — each a small step, so the game
+  // keeps running smoothly while the rest arrives.
+  const ready = useSyncExternalStore(onWorldReady, worldReady);
+  const [reach, setReach] = useState(1);
+  const [farOn, setFarOn] = useState(false);
+  useEffect(() => {
+    if (!ready) return;
+    if (reach < q.streamBlocks) { const id = window.setTimeout(() => startTransition(() => setReach((r) => r + 1)), 1200); return () => window.clearTimeout(id); }
+    if (!farOn) { const id = window.setTimeout(() => startTransition(() => setFarOn(true)), 1200); return () => window.clearTimeout(id); }
+    return undefined;
+  }, [ready, reach, farOn, q]);
+  const city = useMemo(() => generateCity(state.worldSeed, x, z, Math.min(reach, q.streamBlocks)), [state.worldSeed, x, z, q, reach]);
+  useEffect(() => { loadLog(`reach${reach}${farOn ? "+far" : ""}`); }, [reach, farOn]);
   // Everything else in the city, drawn (lit at night) out to the horizon.
   // (On low, none: less to build, hold in memory and draw.)
-  const whole = useMemo(() => (q.farCity ? wholeCity(state.worldSeed) : { buildings: [], lamps: [] }), [state.worldSeed, q]);
+  const whole = useMemo(() => (q.farCity && farOn ? wholeCity(state.worldSeed) : { buildings: [], lamps: [] }), [state.worldSeed, q, farOn]);
   const far = useMemo(() => farCity(whole, x, z), [whole, x, z]);
   // (Started indoors — a restaurant, a shop, an apartment floor — nothing's held back.)
   const indoors = useMemo(() => !!state.interior || !!state.level, [state]);
   return <Canvas shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: false }} camera={{ fov: 60, near: 0.1, far: q.far }}>
     <PerformanceGuard />
     <Precompile />
+    <ReadyWatch state={state} />
     <AimTracker />
     <RenderGate state={state} /><StarterThrottle state={state} />
     {/* Each part of the scene in its own named group (no effect on the picture), so performance checks can
@@ -235,6 +292,8 @@ const GameScene = memo(function GameScene({ state, x, z, Extra }: { state: GameS
 
 export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLabel = "Save & sign out", extras }: { state: GameState; onSignOut: () => void; onDeath: () => void; onReset: () => void; saving: boolean; exitLabel?: string; extras?: GameExtras | undefined }) {
   const Overlay = extras?.Overlay, Actions = extras?.Actions;
+  // (A new game, or the same one restarted after a death: the world loads again behind the sign.)
+  useState(() => { resetLoading(); return 0; });
   const [focus, setFocus] = useState(() => [Math.round(state.pos.x / PITCH) * PITCH, Math.round(state.pos.z / PITCH) * PITCH]);
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -332,6 +391,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
+      // (Nothing moves until the world round you has loaded.)
+      if (!worldReady()) return;
       // The phone: P opens and closes it, Escape closes it; while it's open the character stays put.
       // The phone is slot 1 of the inventory: P (or 1) takes it out and puts it away.
       if (e.code === "KeyP" && !e.repeat && !state.home) { pressInventorySlot(state, 0); e.preventDefault(); return; }
@@ -437,6 +498,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <Phone state={state} /><ShopPanel state={state} /><AptPanels state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
+      <LoadingCover />
       {dead && (
         <div role="alert" className="death-screen pointer-events-auto fixed inset-0 z-20 flex items-center justify-center">
           <h1 className="font-display text-5xl text-destructive sm:text-7xl">YOU DIED</h1>

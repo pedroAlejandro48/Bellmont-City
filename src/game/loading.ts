@@ -1,0 +1,34 @@
+/**
+ * The world's loading: the game shows a "Loading…" sign over a blurred, darkened view of the city until everything
+ * within a block of the character is there (every staged part mounted, the drawing code for the current light built,
+ * a few smooth frames), and only then can it be played. The rest of the city (the wider streamed area, the far
+ * skyline) comes in after, a little at a time, inside out.
+ */
+type Listener = () => void;
+
+/** The staged parts (GameCanvas `Later`'s `at`) that make up the near world. */
+export const NEAR_PARTS = [3, 5, 8, 10, 14, 18] as const;
+
+const done = new Set<number>();
+let ready = false, compiled = false;
+const listeners = new Set<Listener>();
+
+export function resetLoading() { done.clear(); ready = false; compiled = false; listeners.forEach((l) => l()); }
+export function partLoaded(at: number) { done.add(at); }
+export function nearPartsLoaded() { return NEAR_PARTS.every((p) => done.has(p)); }
+/** Every lighting's drawing code has been built (GameCanvas Precompile), behind the loading sign. */
+export function setCompiled() { compiled = true; }
+export function allCompiled() { return compiled; }
+export function worldReady() { return ready; }
+export function setWorldReady() {
+  if (ready) return;
+  ready = true;
+  if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __worldReady?: number }).__worldReady = Math.round(performance.now());
+  listeners.forEach((l) => l());
+}
+export function onWorldReady(l: Listener) { listeners.add(l); return () => { listeners.delete(l); }; }
+
+/** Test builds: what happened when, while loading (window.__loadLog). */
+export function loadLog(what: string) {
+  if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") ((window as unknown as { __loadLog?: [string, number][] }).__loadLog ??= []).push([what, Math.round(performance.now())]);
+}
