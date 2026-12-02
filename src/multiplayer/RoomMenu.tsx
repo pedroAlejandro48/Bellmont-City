@@ -4,6 +4,7 @@ import { Settings, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomLink } from "@/platform/rooms";
 import { InviteFriends } from "@/components/Friends";
+import { DeviceSpeedRow } from "@/components/QualityPicker";
 import type { Account } from "@/platform/account";
 
 /** The yellow gear left of "Save & exit": share the room's link, and (for its creator) delete the room. */
@@ -32,6 +33,7 @@ export function RoomMenu({ code, canDelete, onDelete, account }: { code: string;
       <li><button type="button" className="w-full px-3 py-2 text-left text-foreground hover:bg-white/5" onClick={() => void share()}>{copied ? "Link copied!" : "Copy link"}</button></li>
       <li><button type="button" className="w-full px-3 py-2 text-left text-foreground hover:bg-white/5" aria-expanded={inviting} onClick={() => setInviting((v) => !v)}>Invite friends</button></li>
       {inviting && <li className="border-t border-white/10"><InviteFriends account={account} code={code} /></li>}
+      <li className="border-t border-white/10"><DeviceSpeedRow /></li>
       {canDelete && <li><button type="button" className="w-full px-3 py-2 text-left text-red-500 hover:bg-white/5" onClick={() => { setOpen(false); setConfirming(true); }}>Delete room</button></li>}
     </ul>}
     {confirming && <div role="alertdialog" aria-modal="true" aria-labelledby="delete-room-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">

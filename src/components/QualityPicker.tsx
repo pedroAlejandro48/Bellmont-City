@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
-import { ChevronDown, Gauge } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useBack } from "@/lib/useBack";
+import { ChevronDown, Gauge, Settings } from "lucide-react";
 import { QUALITIES, readQuality, saveQuality, softwareRendering, type Quality } from "@/game/quality";
 
 const LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High" };
@@ -37,5 +39,29 @@ export function QualityPicker() {
     {choices}
   </div>}
   {software && <p className="gpu-warning hud-panel px-2.5 py-1.5 text-[11px] leading-snug text-foreground">This browser isn't using your graphics card, so the game will be slow. In Chrome or Edge: <b>Settings → System → “Use graphics acceleration when available”</b>, then restart the browser.</p>}
+  </div>;
+}
+
+/** "Device speed" inside a game (the ⚙ menu): picking one saves it and redraws the game with it at once — the same
+ * game, rebuilt behind the loading sign (GameCanvas listens for "bellmont-quality-change"). */
+export function DeviceSpeedRow() {
+  const [quality, setQuality] = useState<Quality>(readQuality);
+  return <div className="flex items-center justify-between gap-2 px-3 py-2 text-foreground">
+    <span className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground"><Gauge className="h-4 w-4 shrink-0" aria-hidden />Device speed</span>
+    <div className="flex overflow-hidden rounded-md border border-input" role="radiogroup" aria-label="Device speed">
+      {QUALITIES.map((q, i) => <button key={q} type="button" role="radio" aria-checked={quality === q} title={HINT[q]}
+        onClick={() => { if (q === quality) return; saveQuality(q); setQuality(q); window.dispatchEvent(new Event("bellmont-quality-change")); }}
+        className={`px-2 py-1 text-xs font-semibold transition-colors ${i > 0 ? "border-l border-input" : ""} ${quality === q ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-white/5"}`}>{LABEL[q]}</button>)}
+    </div>
+  </div>;
+}
+
+/** The ⚙ beside Exit in your own city (rooms have their own menu, with this row in it). */
+export function GameSettingsMenu() {
+  const [open, setOpen] = useState(false);
+  useBack(open, () => setOpen(false)); // (back closes it, staying in the game)
+  return <div className="pointer-events-auto relative">
+    <Button size="icon" className="h-8 w-8 sm:h-9 sm:w-9" aria-label="Settings" aria-expanded={open} onClick={() => setOpen((v) => !v)}><Settings aria-hidden /></Button>
+    {open && <div className="hud-panel absolute right-0 top-full z-30 mt-2 w-64 py-1.5 text-sm"><DeviceSpeedRow /></div>}
   </div>;
 }

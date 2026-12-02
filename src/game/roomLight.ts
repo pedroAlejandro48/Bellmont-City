@@ -17,6 +17,10 @@ let caps: boolean | null = null;
  */
 export function roomShadowsOK(): boolean {
   if (!quality().shadows) return false;
+  return gpuRoom();
+}
+/** (The GPU's part, checked once: the device speed can change mid-game.) */
+function gpuRoom(): boolean {
   if (caps !== null) return caps;
   caps = false;
   try {
@@ -35,7 +39,7 @@ export function roomShadowsOK(): boolean {
 /** A shader failed to build while room lights cast shadows: never use them on this device again (true if that's
  * new, so the game can start over without them). */
 export function roomShadowsFailed(): boolean {
-  if (!caps) return false;
+  if (!roomShadowsOK()) return false;
   try { localStorage.setItem(OFF_KEY, "1"); } catch { /* ignore */ }
   caps = false;
   return true;
