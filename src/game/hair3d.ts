@@ -41,6 +41,8 @@ type Shape = {
   fade?: { peak: number; low: number; width: number };
   /** Built finer (for small surface detail like tufts). */
   fine?: boolean;
+  /** The hanging part as `n` ringlets round the head: columns `depth` deep, each with a spiral groove of `pitch`. */
+  ringlets?: { n: number; depth: number; pitch: number };
 };
 /** The usual hairline: high on the forehead, over the ears at the sides, down to the nape at the back; temples a
  * little higher. */
@@ -82,34 +84,62 @@ function shell(s: Shape, hatted: boolean): THREE.BufferGeometry | null {
   // (Where the length starts — beside the face, behind the ears — a column doesn't simply get shorter: it keeps its
   // neighbours' length and tucks in, into the head or the neck, so the hanging hair's side is a clean edge where it
   // comes out from behind them, never a slanted strip of stretched strands.)
-  const hangs = Array.from({ length: segs + 1 }, (_, j) => {
-    const a = -Math.PI + (j / segs) * Math.PI * 2, own = s.hang ? Math.max(0, s.hang(a)) : 0;
+  // (A column that hangs at all hangs nearly its neighbours' length — the front of the curtain beside the face and its
+  // edge behind the ears drop straight down, never a slanted strip from the temple — and its sides are open: no
+  // strip joins it to a column that doesn't hang, so nothing folds in under the head (those flaps were the light
+  // slivers beside the face).)
+  const raw = Array.from({ length: segs + 1 }, (_, j) => s.hang ? Math.max(0, s.hang(-Math.PI + (j / segs) * Math.PI * 2)) : 0);
+  const W = Math.ceil(0.3 / ((Math.PI * 2) / segs));
+  const hangs = raw.map((own, j) => {
     if (own <= 0) return 0;
+    let m = own;
+    for (let d = 1; d <= W; d++) for (const k of [j - d, j + d]) m = Math.max(m, raw[(k + segs) % segs]! * (1 - (d / (W + 1)) ** 2));
+    const want = own + (m - own) * (1 - smooth(own / m / 0.6));
+    const a = -Math.PI + (j / segs) * Math.PI * 2;
     // (Over the shoulders the hair comes down onto them and rests there — never a gap between its ends and the
     // shoulder, never through it.)
     const end = s.line(a), r0 = HEAD + Math.max(0, s.bump(end, a)), y0 = Math.cos(end) * r0;
-    let hang = own;
+    let hang = want;
     for (let it = 0; it < 3; it++) {
       const rr = r0 * Math.sin(end) + smooth(hang / 0.14) * ((s.flare ?? 0) + (s.wave ?? 0) * Math.sin(hang * 38 + a * 2) - (s.curlIn ?? 0));
       const top = bodyTop(Math.sin(a) * rr, Math.cos(a) * rr);
-      if (top === null) { hang = own; break; }
+      if (top === null) { hang = want; break; }
       const rest = Math.max(0, y0 - top - 0.003);
-      hang = Math.min(own, rest) + (rest - Math.min(own, rest)) * smooth(own / 0.05);
+      hang = Math.min(want, rest) + (rest - Math.min(want, rest)) * smooth(want / 0.05);
     }
-    return hang;
+    return Math.max(hang, 0.0041);
   });
-  const W = Math.ceil(0.3 / ((Math.PI * 2) / segs));
-  const reach = hangs.map((h, j) => { let m = h; for (let d = 1; d <= W; d++) for (const k of [j - d, j + d]) { const v = hangs[(k + segs) % segs]! * (1 - (d / (W + 1)) ** 2); if (v > m) m = v; } return m; });
+  const full: number[][] = [];
   for (let j = 0; j <= segs; j++) {
     const a = -Math.PI + (j / segs) * Math.PI * 2, sa = Math.sin(a), ca = Math.cos(a);
-    const end = s.line(a), own = hangs[j]!, hang = reach[j]!, out = hang > 0 ? smooth(own / hang / 0.85) : 0;
+    const end = s.line(a), hang = hangs[j]!, grown = smooth(hang / 0.14), r0 = HEAD + Math.max(0, s.bump(end, a)), col: number[] = [];
+    for (let i = 1; i <= hangRings; i++) {
+      const f = i / hangRings, e = f * hang;
+      let rr = r0 * Math.sin(end) + grown * ((s.flare ?? 0) * smooth(f * 1.6) + (s.wave ?? 0) * Math.sin(e * 38 + a * 2) * smooth(f * 4)
+        + (s.layers ?? 0) * ((f * 3) % 1) - (s.curlIn ?? 0) * smooth((f - 0.75) / 0.25));
+      if (s.ringlets) {
+        // (Across a ringlet its round profile; along it a groove spiralling round — the phase runs with the angle
+        // across the column, so it reads as a twist; the tips round off.)
+        const R = s.ringlets, u = ((a * R.n) / (Math.PI * 2)) % 1, across = ((u % 1) + 1) % 1, prof = Math.sqrt(Math.max(0, Math.sin(across * Math.PI)));
+        const groove = 0.5 + 0.5 * Math.cos((e / R.pitch) * Math.PI * 2 - across * Math.PI * 2);
+        rr += grown * smooth(f * 3) * R.depth * (prof * (0.55 + 0.45 * groove) - 0.6) - grown * 0.01 * smooth((f - 0.85) / 0.15) * (1 - prof);
+      }
+      col.push(sa * rr, Math.cos(end) * r0 - e, ca * rr);
+    }
+    full.push(col);
+  }
+  for (let j = 0; j <= segs; j++) {
+    const a = -Math.PI + (j / segs) * Math.PI * 2, sa = Math.sin(a), ca = Math.cos(a);
+    const end = s.line(a), hang = hangs[j]!;
     const capLen = Math.max(0, end - start) * HEAD;
     if (capLen + hang > 0.002) any = true;
     // (Where nothing hangs on, the cap's end thins down onto the scalp, so its edge lies on the head with no lip or
     // gap under it.)
-    const taper = 1 - smooth(hang / 0.04);
-    // (How much of the style's spread, waves and curl a column gets: none where it barely hangs — at the face and
-    // round the ears where the length starts — so the hem never juts out there in points.)
+    // (Spread over the columns either side of where the hanging starts, so the cap's edge doesn't step from thick to
+    // thin between two neighbours — that step showed the shell's side as a light shard by the jaw.)
+    let near = 0;
+    for (let d = -4; d <= 4; d++) near += hangs[(j + d + segs) % segs]! > 0 ? (1 - Math.abs(d) / 5) : 0;
+    const taper = Math.max(1 - smooth(hang / 0.04), 1 - near / 3.4) * (hang > 0 ? 1 : 1);
     const grown = smooth(hang / 0.14), w = smooth(hang / 0.004);
     let hx = 0, hy = 0, hz = 0;
     // The cap: its own rows (the same in every column, so neighbouring columns always join row to row).
@@ -120,38 +150,37 @@ function shell(s: Shape, hatted: boolean): THREE.BufferGeometry | null {
       pos.push(x, y, z); uv.push(j / segs * 6, (i / capRings) * (capLen / 0.1)); col.push(1, 1, 1, cov(th, end));
       hx = x; hy = y; hz = z;
     }
-    // The hanging part: straight down from the cap's edge, spreading a little (waving, stepping in layers, curling in
-    // at the end). Where a column has (nearly) none, its rows tuck away just under the scalp instead.
-    const r0 = HEAD + Math.max(0, s.bump(end, a));
+    // The hanging part: straight down from the cap's edge (spreading, waving, stepping, curling in at the end); a
+    // column where the length only starts is drawn shrunk toward its hairline. Where nothing hangs near, the rows tuck
+    // away just under the scalp instead.
+    const mine = full[j]!;
     for (let i = 1; i <= hangRings; i++) {
-      const f = i / hangRings, e = f * hang;
-      const rr = r0 * Math.sin(end) + grown * ((s.flare ?? 0) * smooth(f * 1.6) + (s.wave ?? 0) * Math.sin(e * 38 + a * 2) * smooth(f * 4)
-        + (s.layers ?? 0) * ((f * 3) % 1) - (s.curlIn ?? 0) * smooth((f - 0.75) / 0.25));
+      const f = i / hangRings, e = f * hang, o = (i - 1) * 3;
       const [ux, uy, uz] = under(end + 0.03 * f, sa, ca, f);
-      const hy0 = Math.cos(end) * r0 - e, inner = Math.max(0.06, Math.sqrt(Math.max(0, HEAD * HEAD - hy0 * hy0)) - 0.015);
-      const r2 = inner + (rr - inner) * out;
-      const x = ux + (sa * r2 - ux) * w, y = uy + (hy0 - uy) * w, z = uz + (ca * r2 - uz) * w;
+      const x = ux + (mine[o]! - ux) * w, y = uy + (mine[o + 1]! - uy) * w, z = uz + (mine[o + 2]! - uz) * w;
       pos.push(x, y, z); uv.push(j / segs * 6, (capLen + e) / 0.1); col.push(1, 1, 1, 1);
       hx = x; hy = y; hz = z;
     }
-    // (The hem turns in under itself to the head — or the neck, below the head — so from underneath the hair is
-    // closed: its underside shows, never a hollow between it and the head. Where nothing hangs, the edge carries on a
-    // little way just under the scalp instead, so its last row has real neighbours and shades like the rest.)
-    const hr = Math.hypot(hx, hz), total = capLen + hang;
-    const ty = Math.min(hy + 0.012, 0.02), tr = Math.max(0.074, Math.sqrt(Math.max(0, HEAD * HEAD - ty * ty)) + 0.002);
+    // (The hem: hanging hair turns in by only its own thickness, like a real lock — a curtain with room between it and
+    // the back, never a wall filling down to the neck. Where nothing hangs, the edge carries on a little way just
+    // under the scalp instead, so its last row has real neighbours and shades like the rest.)
+    const hr = Math.max(1e-4, Math.hypot(hx, hz)), dx = hx / hr, dz = hz / hr, total = capLen + hang;
+    const ty0 = Math.min(hy + 0.012, 0.02), tr0 = Math.min(hr, Math.max(0.074, Math.sqrt(Math.max(0, HEAD * HEAD - ty0 * ty0)) + 0.002));
+    const ty = ty0 + (hy + 0.01 - ty0) * grown, tr = tr0 + (hr - 0.012 - tr0) * grown;
     for (let k = 1; k <= fold; k++) {
       const f = k / fold;
       const [ux, uy, uz] = under(end + 0.03 + 0.02 * f, sa, ca, 1 + f);
-      const rr = hr + (Math.min(tr, hr) - hr) * f * (0.12 + 0.88 * grown ** 3), yy = hy + (ty - hy) * Math.sin(f * Math.PI / 2) - 0.006 * Math.sin(f * Math.PI);
-      const fx = sa * rr, fz = ca * rr;
+      const rr = hr + (tr - hr) * f, yy = hy + (ty - hy) * Math.sin(f * Math.PI / 2) - 0.006 * Math.sin(f * Math.PI) * (1 - grown);
+      const fx = dx * rr, fz = dz * rr;
       pos.push(ux + (fx - ux) * w, uy + (yy - uy) * w, uz + (fz - uz) * w); uv.push(j / segs * 6, total / 0.1 + f * 0.5); col.push(1, 1, 1, s.fade ? s.fade.low * (1 - f) : 1);
     }
   }
   if (!any) return null;
   const R = rings + fold;
   for (let j = 0; j < segs; j++) for (let i = 0; i < R; i++) {
+    if (i >= capRings && (hangs[j]! > 0) !== (hangs[j + 1]! > 0)) continue;
     const p = j * (R + 1) + i, q = (j + 1) * (R + 1) + i;
-    idx.push(p, q, p + 1, q, q + 1, p + 1);
+    idx.push(p, p + 1, q, q, p + 1, q + 1); // (wound so the outside faces out: its inside is shaded as the side facing the head)
   }
   const g = finish(pos, uv, idx);
   if (s.fade) g.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
@@ -180,15 +209,15 @@ function strand(pts: THREE.Vector3[], r: (t: number) => number, twist = 0, tile 
       uv.push(k / m, t * len / tile);
     }
   }
-  for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const p = i * (m + 1) + k, q = p + m + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); }
+  for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const p = i * (m + 1) + k, q = p + m + 1; idx.push(p, p + 1, q, q, p + 1, q + 1); }
   // A closed tip: the last ring drawn in to its middle; and a closed root (the first ring's middle), so an end that
   // shows never opens onto a hollow.
   const c = curve.getPointAt(1), last = n * (m + 1), tip = pos.length / 3;
   pos.push(c.x, c.y, c.z); uv.push(0.5, len / tile);
-  for (let k = 0; k < m; k++) idx.push(last + k, tip, last + k + 1);
+  for (let k = 0; k < m; k++) idx.push(last + k, last + k + 1, tip);
   const c0 = curve.getPointAt(0), root = pos.length / 3;
   pos.push(c0.x, c0.y, c0.z); uv.push(0.5, 0);
-  for (let k = 0; k < m; k++) idx.push(k + 1, root, k);
+  for (let k = 0; k < m; k++) idx.push(k + 1, k, root);
   return finish(pos, uv, idx);
 }
 /** A ball (bun, puff), its texture at real size (`tile` metres a tile). */
@@ -395,21 +424,12 @@ const SHAPES: Record<string, Def> = {
         part(strand([V(s * 0.12, -0.392, 0.12), V(s * 0.121, -0.42, 0.122), V(s * 0.122, -0.445, 0.124)], (t) => 0.016 + 0.004 * Math.sin(t * Math.PI) - 0.012 * t ** 2, 0, 0.06, 10, 10), "straight", 0.4)];
     })] },
   curls: { parts: (h) => [
-    sh({ bump: (th, a) => 0.026 + 0.016 * top(th) + 0.007 * lumps(th, a), line: lineLong(1.0), hang: hangOf(0.1, 0.16), flare: 0.04, wave: 0.008 }, "curl", 0.6)(h),
-    // Full spiral ringlets falling from under the crown all round the sides and back, in two layers.
-    swings(part(merge(Array.from({ length: 34 }, (_, k) => {
-      const layer = k % 2, i = Math.floor(k / 2), sgn = i % 2 ? -1 : 1, a = sgn * (0.95 + (Math.floor(i / 2) / 8) * (Math.PI - 0.95)) + layer * 0.09 * sgn;
-      const endY = clearY(a, -0.4) - 0.03 * ((k * 7) % 3) + layer * 0.04, top0 = 0.02 - 0.06 * smooth((Math.abs(a) - 1.1) / 1.2), r0 = HEAD + 0.035 + layer * 0.02;
-      const pts: THREE.Vector3[] = [];
-      // (Turns as close as the strand is thick, so each ringlet reads as one coiled lock, not a spring.)
-      const turns = Math.max(4, Math.round((top0 - endY) / 0.021));
-      for (let s = 0; s <= turns * 12; s++) {
-        const t = s / (turns * 12), y = top0 + (endY - top0) * t, an = t * Math.PI * 2 * turns + k * 1.7, rc = 0.012 * (0.55 + 0.45 * smooth(t * 3));
-        const c = V(Math.sin(a) * r0, y, Math.cos(a) * r0), side = V(Math.cos(a), 0, -Math.sin(a)), out = V(Math.sin(a), 0, Math.cos(a));
-        pts.push(c.add(side.multiplyScalar(Math.cos(an) * rc)).add(out.multiplyScalar(Math.sin(an) * rc * 0.8)));
-      }
-      return strand(pts, (t) => 0.0118 - 0.003 * t, 0, 0.05, turns * 10, 8);
-    })), "curl", 0.55))] },
+    // A full mass of ringlet curls past the shoulders: the hanging part is itself made of ringlets — side by side
+    // columns, each twisting (a spiral groove running round it) and ending in its own rounded tip — so the curls are
+    // the hair, not springs hung on it.
+    sh({ bump: (th, a) => 0.026 + 0.016 * top(th) + 0.009 * lumps(th, a) + 0.004 * fuzz(th, a, 14), line: lineLong(1.0),
+      hang: (a) => { const b = hangOf(0.17, 0.27, 1.0)(a); return b > 0 ? b * (1 + 0.04 * jag(a)) + 0.035 * Math.sqrt(Math.abs(Math.sin(a * 15))) : 0; },
+      flare: 0.04, wave: 0.004, ringlets: { n: 30, depth: 0.018, pitch: 0.03 } }, "curl", 0.62)(h)] },
   waves: { parts: (h) => [
     // Shoulder-length S-waves with a deep side part and volume on one side.
     sh({ bump: (th, a) => 0.016 + 0.012 * top(th) * (1 + 0.4 * Math.sin(a + 0.4)) - parting(th, a, -0.85, 0.012), line: lineLong(0.98, 0.35), hang: (a) => hangOf(0.15, 0.24, 0.7)(a) * (1 + 0.06 * jag(a)), flare: 0.03, wave: 0.016 }, "wavy", 0.42)(h)] },
@@ -470,6 +490,13 @@ function hairMat(color: number, tex: HairTexKind, rough: number) {
       roughness: rough, metalness: 0, side: THREE.DoubleSide, anisotropy: look.aniso, anisotropyRotation: 0,
       ...(t.alphaMap ? { alphaMap: t.alphaMap, transparent: true, depthWrite: false, vertexColors: true } : {}),
     });
+    // (The inside of a hanging sheet is the side facing the head: in shadow, as real hair is underneath — lit like the
+    // outside it showed as light slivers beside the face.)
+    const inside = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+      sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n if ( !gl_FrontFacing ) diffuseColor.rgb *= 0.38;");
+    };
+    phys.onBeforeCompile = inside;
+    phys.customProgramCacheKey = () => "hair-in";
     if (t.alphaMap) {
       // (Shaved layers carry how thick the hairs grow in their vertex alpha: 0.5 is the painted stubble, more fills
       // in toward solid hair, less thins it out to bare skin — so a fade runs from the top's edge down to the skin.)
@@ -477,6 +504,7 @@ function hairMat(color: number, tex: HairTexKind, rough: number) {
         sh.fragmentShader = sh.fragmentShader
           .replace("#include <color_fragment>", "#if defined( USE_COLOR_ALPHA )\n diffuseColor.rgb *= vColor.rgb;\n#endif")
           .replace("#include <alphamap_fragment>", "#ifdef USE_ALPHAMAP\n diffuseColor.a *= clamp( texture2D( alphaMap, vAlphaMapUv ).g + vColor.a * 2.0 - 1.0, 0.0, 1.0 );\n#endif");
+        inside(sh);
       };
       phys.customProgramCacheKey = () => "hair-fade";
     }
@@ -492,7 +520,8 @@ function swayMat(color: number, tex: HairTexKind, rough: number) {
   const key = `${color}|${tex}|${rough}`;
   let m = swayMats.get(key);
   if (!m) {
-    m = hairMat(color, tex, rough).clone();
+    const src = hairMat(color, tex, rough);
+    m = src.clone(); m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey;
     m.userData["shared"] = true; swayMats.set(key, m);
   }
   return m;
@@ -506,7 +535,9 @@ const SWAY_VERTEX = `
   if ( swW > 0.0 && transformed.y > -0.14 && swR < 0.152 ) transformed *= 0.152 / swR;
 }`;
 function giveSway(m: THREE.Material, sway: { value: THREE.Vector3 }, top: number) {
-  m.onBeforeCompile = (sh) => {
+  const base = m.onBeforeCompile.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    base(sh, r);
     sh.uniforms["uSway"] = sway; sh.uniforms["uSwayTop"] = { value: top };
     sh.vertexShader = "uniform vec3 uSway;\nuniform float uSwayTop;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>" + SWAY_VERTEX);
   };
@@ -532,7 +563,7 @@ export function hairSway(objs: readonly THREE.Object3D[]): HairSway | null {
     giveSway(c, sway, m.userData["swayTop"] as number);
     m.material = c; own.push(c);
   }
-  const L = 0.3, K = 70, C = 7, CW = 1.2;
+  const L = 0.3, K = 70, C = 7, CW = 3.2;
   const T = new THREE.Vector3(), Tv = new THREE.Vector3(), lastQ = new THREE.Vector3();
   let fresh = true;
   return {
@@ -555,8 +586,7 @@ export function hairSway(objs: readonly THREE.Object3D[]): HairSway | null {
       // Its lean, in the head's frame: where the pendulum hangs, less straight down the head.
       const off = sway.value.copy(T).sub(_a).divideScalar(L).applyQuaternion(_iq);
       off.y += 1;
-      const gz = _g.copy(_d).applyQuaternion(_iq).z;
-      off.z = Math.min(off.z, Math.max(0, gz) + 0.06); // (not swung forward into the back of the neck)
+      off.z = Math.min(off.z, 0.02); // (never swung forward: it trails behind, into the back of the neck never)
       if (off.length() > 0.9) off.setLength(0.9);
       // (Lying down — a bed, the ground — it stays as it's built.)
       off.multiplyScalar(smooth((_up.y - 0.25) / 0.4));
