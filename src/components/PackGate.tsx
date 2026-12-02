@@ -19,7 +19,6 @@ export function PackGate() {
   // Opening the app (or reloading it): nothing can be started until it's known whether newer files are out, so a
   // new version always downloads first, never after you've gone into a city (at most 6 s, e.g. offline).
   const [checking, setChecking] = useState(packWanted);
-  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
     if (!packWanted()) return;
@@ -27,8 +26,8 @@ export function PackGate() {
       const m = await fetchPackManifest();
       if (m && m.id !== runningPack()) setNeed(m);
     };
-    const limit = window.setTimeout(() => setChecking(false), 6000), shown = window.setTimeout(() => setSlow(true), 350);
-    void check().finally(() => { window.clearTimeout(limit); window.clearTimeout(shown); setChecking(false); });
+    const limit = window.setTimeout(() => setChecking(false), 6000);
+    void check().finally(() => { window.clearTimeout(limit); setChecking(false); });
     window.addEventListener("bellmont-pack-check", check);
     return () => window.removeEventListener("bellmont-pack-check", check);
   }, []);
@@ -46,10 +45,7 @@ export function PackGate() {
   useEffect(() => { if (need && !inGame && phase === "idle") void run(need); }, [need, inGame]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (phase === "idle" && (checking || (need && !inGame))) {
-    // (Invisible at first, so a quick answer doesn't flash; it still holds back taps.)
-    return <div className="pack-gate" style={slow ? undefined : { background: "transparent" }} role="status" aria-label="Loading…">
-      {slow && <div className="pack-box"><h2>Loading…</h2></div>}
-    </div>;
+    return <div className="pack-gate" role="status" aria-label="Loading…"><div className="pack-box"><h2>Loading…</h2></div></div>;
   }
   if (phase === "idle") return null;
   const mb = (b: number) => (b / 1048576).toFixed(1);
