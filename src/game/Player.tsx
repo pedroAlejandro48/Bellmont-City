@@ -27,6 +27,7 @@ import { bumpOthers } from "@/multiplayer/bump";
 import { CHAIR, stepPerson, toLocal, toWorld } from "./restaurantRoom";
 import { rayProps, roomItems, roomProps, type Prop } from "./props";
 /** Hip height (above the floor) sat on a bed's edge, and lying on it. */
+const NO_KEYS: ReadonlySet<string> = new Set();
 export const BED_SIT_HIPS = 0.62, BED_LIE_HIPS = 0.71;
 
 // feel constants
@@ -156,7 +157,9 @@ export function Player({ state, city }: { state: GameState; city: City }) {
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05);
     const s = sim.current;
-    const k = state.keys;
+    // (Choosing a haircut: no walking at all — keys and joystick do nothing; a drag only turns the body round.)
+    const holdStill = state.shop === "salon" || state.thr.fit?.phase === "inside";
+    const k = holdStill ? NO_KEYS : state.keys;
     const p = state.pos;
 
     /** What a hand could be put on: along (dx, dz) from (ox, oz), the nearest thing's side (distance, height). */
@@ -255,7 +258,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     const shift = k.has("ShiftLeft") || k.has("ShiftRight");
     // The on-screen joystick: how far it is pushed sets the pace; after a double tap, running.
     // (Not while a panel holds you still: the fridge open, the closet, the elevator's buttons…)
-    const stick = state.uiLock ? null : state.stick, stickPush = stick ? Math.min(1, Math.hypot(stick.x, stick.y)) : 0;
+    const stick = state.uiLock || holdStill ? null : state.stick, stickPush = stick ? Math.min(1, Math.hypot(stick.x, stick.y)) : 0;
 
     let running = false;
     const dead = state.health === 0;
@@ -332,7 +335,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         state.rotY += angle * (1 - Math.exp(-12 * dt));
         state.camOrbit = state.camYaw - state.rotY - Math.PI;
       }
-      if (state.jumpQueued && !state.noJump) {
+      if (state.jumpQueued && !state.noJump && !holdStill) {
         // Under a ceiling (an apartment building's floors — hall and apartments — and its elevator), a jump only goes
         // as high as leaves the top of the head just short of it.
         const lv = state.level, clear = state.stairGround ? p.y + 2.5 : state.inCar ? p.y + CAR_CLEAR : lv && lv.floor >= 2 && lv.floor <= APT_FLOORS ? lv.y + FLOOR_CLEAR : Infinity;

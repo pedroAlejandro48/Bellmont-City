@@ -106,7 +106,7 @@ function Joystick({ state }: { state: GameState }) {
     className="touch-zone pointer-events-auto fixed bottom-0 left-0 z-[5]"
     style={{ touchAction: "none", WebkitUserSelect: "none" }}
     onPointerDown={(e) => {
-      if (finger.current !== null || e.pointerType === "mouse" || state.uiLock) return;
+      if (finger.current !== null || e.pointerType === "mouse" || state.uiLock || state.shop === "salon" || state.thr.fit?.phase === "inside") return;
       e.preventDefault(); e.stopPropagation();
       if (document.pointerLockElement) document.exitPointerLock();
       finger.current = e.pointerId;
