@@ -104,9 +104,10 @@ export function StarterOutfit({ state }: { state: GameState }) {
   };
   return <div className="starter-back" role="dialog" aria-label="Customize your character" onPointerDown={markUiInput} onPointerMove={(e) => { if (e.buttons) markUiInput(); }} onWheel={markUiInput} onTouchMove={markUiInput}>
     <div className="starter-box">
-      {need.clothes ? <><h2>Customize your character</h2>
-      <p>These clothes are yours. You'll wear what you pick from now on, and you can change in your closet or buy more in the Threads store.</p></>
-        : <><h2>Customize your character</h2><p>Pick what your character doesn't have yet in this world.</p></>}
+      <div className="starter-head"><div className="starter-intro"><h2>Customize your character</h2>
+      {need.clothes ? <p>These clothes are yours. You'll wear what you pick from now on, and you can change in your closet or buy more in the Threads store.</p>
+        : <p>Pick what your character doesn't have yet in this world.</p>}</div>
+      <div className="starter-look starter-look-phone" aria-hidden="true">{look ? <img src={look} alt="" /> : <span className="starter-look-wait starter-wait" />}</div></div>
       <div className="starter-layout"><div className="starter-main">
       {need.clothes && state.gender === null && <div className="starter-row starter-gender">
         <button type="button" className={gender === "male" ? "on" : ""} onClick={() => setGender("male")}>Men's</button>
@@ -129,7 +130,7 @@ export function StarterOutfit({ state }: { state: GameState }) {
         {pic(id) ? <img className="starter-pic starter-hair" src={pic(id)} alt="" /> : <span className="starter-pic starter-hair starter-wait" />}<span className="starter-sub">{hairStyle(id)?.name}</span></button>)}</div>
       <div className="starter-row starter-hair-colors">{NATURAL_COLORS.map((i) => <button key={i} type="button" className={`swatch ${hairColor === i ? "on" : ""}`} style={{ background: HAIR_COLORS[i]!.hex }} aria-label={HAIR_COLORS[i]!.name} onClick={() => setHairColor(i)} />)}</div></>}
       </div>
-      <aside className="starter-look" aria-label="How you'll look">{look ? <img src={look} alt="" /> : <span className="starter-look-wait starter-wait" />}</aside></div>
+      <aside className="starter-look starter-look-side" aria-label="How you'll look">{look ? <img src={look} alt="" /> : <span className="starter-look-wait starter-wait" />}</aside></div>
       <button type="button" className="starter-go" onClick={done}>Wear this</button>
     </div>
   </div>;
