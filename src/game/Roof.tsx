@@ -116,7 +116,7 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
       const lb = L ? byKey.get(L.building) : lvl && (lvl.floor === ROOF_FLOOR || lvl.floor === APT_FLOORS) ? b : undefined;
       if (lb) {
         const { plan, room } = of(lb), [x, z] = toWorld(room.frame, (plan.bulk.x0 + plan.bulk.x1) / 2, (plan.bulk.z0 + plan.bulk.z1) / 2);
-        lightFixture({ id: `${L?.building ?? lvl?.building}:roof`, x, y: roofY() + BULK_H - 0.3, z, power: quality().shadows ? 3.2 : 1.6, distance: quality().shadows ? 11 : 4.5, decay: 1.2, color: "#fff1dc" });
+        lightFixture({ id: `${L?.building ?? lvl?.building}:roof`, x, y: roofY() + BULK_H - 0.3, z, power: quality().shadows ? 5.5 : 1.6, distance: quality().shadows ? 14 : 4.5, decay: 1.1, color: "#fff1dc" });
       }
     }
     // ---------- the camera after a fall down the hatch ----------
