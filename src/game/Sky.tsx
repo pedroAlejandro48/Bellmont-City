@@ -234,10 +234,13 @@ export function SkyAndLights({ state }: { state: GameState }) {
       hemi.current.intensity = sunI * (quality().environment ? 0.7 : 1.6) * (1 - grey * 0.2) * (1 - 0.72 * k);
       scene.environmentIntensity = sunI * 0.48 * (1 - 0.7 * k);
       hemi.current.color.copy(ti.isDay ? color : NIGHT).lerp(new THREE.Color("#9fb4d8"), ti.isDay ? 0.3 : 0.4);
-      const solarAngle = state.elapsed / 1200 * Math.PI * 2;
-      const sx = Math.cos(solarAngle), sy = Math.sin(solarAngle);
-      sun.current.position.set(p.x + sx * 80, p.y + Math.max(4, sy * 80), p.z + 28);
-      moon.current.position.set(p.x - sx * 80, p.y + Math.max(4, -sy * 80), p.z + 28);
+      // Without shadows (Low) nothing stops the sun or moon at a wall, so indoors their direct light is left out:
+      // every wall looks as a wall the sun can't reach does.
+      if (!quality().shadows) { sun.current.intensity *= 1 - k; moon.current.intensity *= 1 - k; }
+      // The sun's and the moon's light come from where they are in the sky (the same direction they're drawn in).
+      const ly = Math.max(0.05, dir.y);
+      sun.current.position.set(p.x + dir.x * 80, p.y + ly * 80, p.z + dir.z * 80);
+      moon.current.position.set(p.x + dir.x * 80, p.y + ly * 80, p.z + dir.z * 80);
       sun.current.target.position.copy(p); moon.current.target.position.copy(p);
       sun.current.target.updateMatrixWorld(); moon.current.target.updateMatrixWorld();
       sun.current.castShadow = ti.isDay;
@@ -280,7 +283,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
       {quality().environment && <Environment resolution={64}><Lightformer intensity={1.5} position={[0, 8, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} /><Lightformer intensity={0.7} color="#abc6bb" position={[-8, 2, 0]} rotation-y={Math.PI / 2} scale={[15, 6, 1]} /></Environment>}
       <hemisphereLight ref={hemi} args={["#bcd3f0", "#3a3530", 0.5]} />
       <directionalLight ref={sun} castShadow {...shadow} />
-      <directionalLight ref={moon} color="#7591e6" {...shadow} />
+      <directionalLight ref={moon} color="#8a9fd6" {...shadow} />
       {/* The sun: a blinding ball of light with soft edges rather than a disc. */}
       <group ref={sunMesh}>
         <sprite material={bodies.sun} scale={[150, 150, 1]} />

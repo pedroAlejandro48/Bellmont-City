@@ -199,10 +199,14 @@ function Later({ at, now = false, children }: { at: number; now?: boolean; child
  */
 function ReadyWatch({ state }: { state: GameState }) {
   const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
-  const r = useRef({ start: performance.now(), phase: 0, from: 0, smooth: 0 });
+  const r = useRef({ start: performance.now(), phase: 0, from: 0, smooth: 0, last: performance.now() });
   useFrame((_, dt) => {
-    const m = r.current, now = performance.now();
+    const m = r.current, now = performance.now(), gap = now - m.last;
+    m.last = now;
     if (m.phase === 3 || worldReady()) return;
+    // While the character's look is being chosen the city is slowed on purpose: that time doesn't count towards
+    // any limit and its frames say nothing, so the sign is still up after the panel if the world isn't ready.
+    if (state.uiLock === "starter") { m.start += gap; m.from += gap; m.smooth = 0; return; }
     // (Never more than 40 s behind the sign, whatever happens.)
     if (now - m.start > 40000) { m.phase = 3; setWorldReady(); return; }
     if (m.phase === 0) {
@@ -214,8 +218,7 @@ function ReadyWatch({ state }: { state: GameState }) {
       return;
     }
     if (m.phase !== 2) return;
-    // (The starter outfit's panel slows the city on purpose: its frames say nothing then.)
-    m.smooth = dt < 1 / 22 || state.uiLock === "starter" ? m.smooth + 1 : 0;
+    m.smooth = dt < 1 / 22 ? m.smooth + 1 : 0;
     setFinishing(0.4 + 0.6 * Math.max(m.smooth / 10, (now - m.from) / 3000));
     if (m.smooth >= 10 || now - m.from > 3000) { m.phase = 3; setWorldReady(); }
   });

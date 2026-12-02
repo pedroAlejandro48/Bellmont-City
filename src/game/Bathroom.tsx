@@ -258,10 +258,11 @@ export function BathroomThings({ fl, state, link, m, lightOn = () => true }: { l
       <mesh position={[0, 0.44, 0.252]} material={mats.trim}>{B([0.006, 0.62, 0.004])}</mesh>
       {[-1, 1].map((sd) => <mesh key={sd} position={[sd * 0.05, 0.66, 0.26]} material={mats.chrome}>{B([0.015, 0.1, 0.02])}</mesh>)}
       <mesh position={[0, 0.815, 0.02]} material={mats.counter} castShadow receiveShadow>{B([0.64, 0.03, 0.5])}</mesh>
-      <mesh position={[0, 0.8, 0.05]} material={mats.porcelain} receiveShadow><cylinderGeometry args={[0.2, 0.15, 0.06, 28]} /></mesh>
-      <mesh position={[0, 0.833, 0.05]} rotation-x={-Math.PI / 2} material={mats.trim}><circleGeometry args={[0.165, 28]} /></mesh>
-      <mesh position={[0, 0.834, 0.05]} rotation-x={-Math.PI / 2} material={mats.porcelain}><ringGeometry args={[0.03, 0.17, 28]} /></mesh>
-      <mesh position={[0, 0.835, 0.05]} rotation-x={-Math.PI / 2} material={mats.chrome}><circleGeometry args={[0.022, 16]} /></mesh>
+      {/* The basin on the top: a porcelain rim round a bowl, the drain in its middle — each a few mm above the
+          last (the top's own face is at 0.83), so no two share a plane. */}
+      <mesh position={[0, 0.834, 0.05]} rotation-x={-Math.PI / 2} material={mats.porcelain} receiveShadow><ringGeometry args={[0.15, 0.19, 32]} /></mesh>
+      <mesh position={[0, 0.836, 0.05]} rotation-x={-Math.PI / 2} material={mats.porcelain} receiveShadow><circleGeometry args={[0.15, 32]} /></mesh>
+      <mesh position={[0, 0.839, 0.05]} rotation-x={-Math.PI / 2} material={mats.chrome}><circleGeometry args={[0.022, 16]} /></mesh>
       {/* The mirror above, in a thin dark frame. */}
       <mesh position={[0, 1.55, -0.225]} material={mats.trim}>{B([0.58, 0.72, 0.02])}</mesh>
       <mesh position={[0, 1.55, -0.213]} material={mats.mirror}>{B([0.54, 0.68, 0.006])}</mesh>
