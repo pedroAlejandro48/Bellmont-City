@@ -34,6 +34,35 @@
           ]
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:893211055022:android:5551c8142ce82595c0ee3f",
+        "android_client_info": {
+          "package_name": "bellmont.city"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "893211055022-je7ob2qb19gorft738kev2s9vbgd6vjm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD2Gsi9l1lTXwQvFhs2TGp7BGj2iuw3u4k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "893211055022-je7ob2qb19gorft738kev2s9vbgd6vjm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"
