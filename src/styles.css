@@ -1119,3 +1119,13 @@ body:has(.touch-buttons) .shop-panel.salon { bottom: calc(164px + 64px + 12px + 
 .world-loading-pct { margin-left: auto; font-variant-numeric: tabular-nums; color: #c9c5d4; font-size: 0.95rem; }
 .world-loading-track { height: 0.5rem; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .world-loading-bar { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #f0b04a, #f6cf7c); transform: scaleX(0); transform-origin: left center; }
+/* Starter panel on phones: the picture beside the title and text, fixed at the top; only the choices below scroll, full width. */
+.starter-look-phone { display: none; }
+@media (max-width: 520px) {
+  .starter-box { display: flex; flex-direction: column; overflow: hidden; }
+  .starter-head { display: grid; grid-template-columns: minmax(0, 1fr) 6.2rem; gap: 0.6rem; align-items: start; flex: none; margin-bottom: 0.3rem; }
+  .starter-look-phone { display: grid; position: static; }
+  .starter-look-side { display: none; }
+  .starter-layout { display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .starter-go { flex: none; margin-top: 0.7rem; }
+}
