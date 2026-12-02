@@ -1325,3 +1325,5 @@
 1324|Muy alto
 1325|Elige tu aspecto
 1326|Elige lo que tu personaje aún no tiene en este mundo.
+1327|Cómo te verás
+1328|Personaliza tu personaje

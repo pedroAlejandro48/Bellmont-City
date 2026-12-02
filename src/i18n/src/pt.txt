@@ -1272,3 +1272,5 @@
 1324|Muito alto
 1325|Escolha seu visual
 1326|Escolha o que seu personagem ainda não tem neste mundo.
+1327|Como você vai ficar
+1328|Personalize seu personagem
