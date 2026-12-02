@@ -38,3 +38,4 @@ dist-hair
 # The apps' game files (scripts/build-pack.mjs)
 .pack-cache/
 .pack-work/
+play-upload/

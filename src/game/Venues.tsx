@@ -118,6 +118,47 @@ function signTexture(text: string) {
   t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; signs.set(text, t);
   return t;
 }
+/** Shear Bliss's sign over its desk: the name in white script-like lettering with a pair of scissors, on pink. */
+let salonSign: THREE.CanvasTexture | null = null;
+function salonSignTexture() {
+  if (salonSign) return salonSign;
+  const c = document.createElement("canvas"); c.width = 1024; c.height = 266;
+  const g = c.getContext("2d")!;
+  const grad = g.createLinearGradient(0, 0, 1024, 0); grad.addColorStop(0, "#8f3673"); grad.addColorStop(1, "#c25aa2");
+  g.fillStyle = grad; g.fillRect(0, 0, 1024, 266);
+  // Scissors: two rings and two crossing blades.
+  g.strokeStyle = "#ffffff"; g.lineWidth = 12; g.lineCap = "round";
+  g.beginPath(); g.arc(120, 95, 30, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(120, 175, 30, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.moveTo(148, 108); g.lineTo(260, 160); g.moveTo(148, 162); g.lineTo(260, 110); g.stroke();
+  g.fillStyle = "#ffffff"; g.font = "italic 800 120px Georgia, 'Times New Roman', serif"; g.textAlign = "left"; g.textBaseline = "middle";
+  g.fillText("\u2060Shear Bliss", 300, 142);
+  salonSign = new THREE.CanvasTexture(c); salonSign.colorSpace = THREE.SRGBColorSpace; salonSign.anisotropy = 4;
+  return salonSign;
+}
+/** A style poster: a face in profile-ish front view with a men's or women's cut, on a soft colour. */
+const posters = new Map<boolean, THREE.CanvasTexture>();
+function hairPosterTexture(men: boolean) {
+  let t = posters.get(men);
+  if (t) return t;
+  const c = document.createElement("canvas"); c.width = 256; c.height = 320;
+  const g = c.getContext("2d")!;
+  g.fillStyle = men ? "#cfe0ea" : "#f3d6e4"; g.fillRect(0, 0, 256, 320);
+  g.fillStyle = men ? "#a9c4d4" : "#e7b5cd"; g.beginPath(); g.arc(128, 150, 110, 0, Math.PI * 2); g.fill();
+  // Neck and shoulders, then the face.
+  g.fillStyle = "#e0b08f"; g.fillRect(108, 190, 40, 50);
+  g.fillStyle = men ? "#2b3a55" : "#7a2f5e"; g.beginPath(); g.ellipse(128, 320, 110, 85, 0, Math.PI, 0); g.fill();
+  if (!men) { g.fillStyle = "#3a2418"; g.beginPath(); g.ellipse(128, 175, 78, 120, 0, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = "#e9bd9b"; g.beginPath(); g.ellipse(128, 145, 48, 60, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = men ? "#1e1612" : "#3a2418";
+  g.beginPath();
+  if (men) { g.ellipse(128, 105, 54, 34, 0, Math.PI, 0); g.moveTo(74, 108); g.quadraticCurveTo(128, 50, 186, 96); g.lineTo(182, 112); g.quadraticCurveTo(140, 92, 76, 118); }
+  else { g.ellipse(128, 108, 56, 42, 0, Math.PI, 0); g.moveTo(72, 110); g.quadraticCurveTo(110, 120, 150, 88); g.quadraticCurveTo(170, 104, 184, 112); }
+  g.fill();
+  g.fillStyle = "#2b2d33"; g.beginPath(); g.arc(110, 145, 4, 0, Math.PI * 2); g.arc(146, 145, 4, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = "#a85a4a"; g.lineWidth = 4; g.beginPath(); g.arc(128, 168, 14, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
+  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; posters.set(men, t);
+  return t;
+}
 /** The hospital's mural: a big heart with a heartbeat line across it, fruit, a runner, a water drop, a moon to sleep
  * by, and "Take care of yourself" (drawn once). */
 let mural: THREE.CanvasTexture | null = null;
@@ -327,7 +368,7 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       <mesh position={[0.1, 0.46, -0.2]} material={m.cloth[3]!}>{box([0.22, 0.03, 0.3])}</mesh>
       <mesh position={[-0.05, 0.5, 0.25]} material={m.white}><cylinderGeometry args={[0.05, 0.04, 0.1, 12]} /></mesh>
     </group>;
-    case "rug": return <mesh position={[0, 0.01, 0]} rotation-x={-Math.PI / 2} material={m.solid("#7a3f4f", 0.95)} receiveShadow><planeGeometry args={[w, d]} /></mesh>;
+    case "rug": return <mesh position={[0, 0.01, 0]} rotation-x={-Math.PI / 2} material={m.solid(f.tag ?? "#7a3f4f", 0.95)} receiveShadow><planeGeometry args={[w, d]} /></mesh>;
     case "mailboxes": return <group position={[0, 1.2, 0.08]}>
       <mesh material={m.solid("#8f8a80", 0.4, 0.6)}>{box([w, 0.9, 0.16])}</mesh>
       {Array.from({ length: 15 }, (_, k) => <mesh key={k} position={[-w / 2 + 0.18 + (k % 5) * (w - 0.36) / 4, 0.28 - Math.floor(k / 5) * 0.28, 0.085]} material={m.solid("#b9b3a8", 0.35, 0.7)}>{box([0.24, 0.2, 0.01])}</mesh>)}
@@ -353,6 +394,10 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       <mesh position={[0, 2.22, -d / 2 + 0.06]} material={m.solid("#fff6e0", 0.3)}>{box([0.95, 0.05, 0.05])}</mesh>
       {[-0.42, -0.34, 0.38].map((x, k) => <mesh key={x} position={[x, 0.92, 0.05]} material={m.solid(["#b0478f", "#3a8fb7", "#f2c94c"][k]!, 0.3)} castShadow><cylinderGeometry args={[0.028, 0.028, 0.14 + k * 0.03, 12]} /></mesh>)}
       <mesh position={[0.15, 0.88, 0.08]} rotation-z={Math.PI / 2} material={m.black}><cylinderGeometry args={[0.035, 0.03, 0.18, 12]} /></mesh>
+      {/* A pendant lamp hanging over the chair in front: a cord from the ceiling and a brass dome with a glowing bulb. */}
+      <mesh position={[0, (CEILING + 2.75) / 2, 0.9]} material={m.black}><cylinderGeometry args={[0.006, 0.006, CEILING - 2.75, 6]} /></mesh>
+      <mesh position={[0, 2.68, 0.9]} material={m.solid("#c9a24a", 0.35, 0.7)}><cylinderGeometry args={[0.05, 0.2, 0.16, 20, 1, true]} /></mesh>
+      <mesh position={[0, 2.62, 0.9]} material={m.lamp}><sphereGeometry args={[0.055, 12, 8]} /></mesh>
     </group>;
     case "salonChair": return <group>
       {/* A barber's chair: a round chrome foot, a pump column, a deep padded seat with arm rests, a tall back with a
@@ -376,6 +421,98 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       <mesh position={[0, 0.45, 0.15]} material={m.solid("#1f1f24", 0.45)} castShadow>{box([0.55, 0.1, 0.5])}</mesh>
       <mesh position={[0, 0.72, -0.05]} rotation-x={0.5} material={m.solid("#1f1f24", 0.45)}>{box([0.52, 0.55, 0.08])}</mesh>
       <mesh position={[0, 0.2, 0.15]} material={m.steel}>{box([0.3, 0.4, 0.3])}</mesh>
+    </group>;
+    case "salonCart": return <group>
+      {/* A rolling tool trolley: three black trays on chrome posts, on castors, with combs, brushes and clippers. */}
+      {[0.22, 0.52, 0.82].map((y) => <mesh key={y} position={[0, y, 0]} material={m.black} castShadow>{box([w, 0.03, d])}</mesh>)}
+      {[-1, 1].flatMap((a) => [-1, 1].map((b) => <group key={`${a}${b}`} position={[a * (w / 2 - 0.02), 0, b * (d / 2 - 0.02)]}>
+        <mesh position={[0, 0.48, 0]} material={m.steel}><cylinderGeometry args={[0.01, 0.01, 0.8, 6]} /></mesh>
+        <mesh position={[0, 0.035, 0]} rotation-z={Math.PI / 2} material={m.black}><cylinderGeometry args={[0.03, 0.03, 0.025, 10]} /></mesh>
+      </group>))}
+      <mesh position={[-0.06, 0.85, 0.05]} material={m.solid("#b0478f", 0.4)}>{box([0.18, 0.025, 0.04])}</mesh>
+      <mesh position={[0.08, 0.86, -0.06]} rotation-y={0.4} material={m.solid("#2b2d33", 0.5)}>{box([0.05, 0.04, 0.14])}</mesh>
+      <mesh position={[0.06, 0.88, 0.08]} rotation-x={Math.PI / 2} material={m.solid("#8a5a3a", 0.6)}><cylinderGeometry args={[0.03, 0.03, 0.2, 10]} /></mesh>
+      {[-0.08, 0.0, 0.08].map((x, k) => <mesh key={x} position={[x, 0.6, 0]} material={m.solid(["#f2c94c", "#3a8fb7", "#f2f3f7"][k]!, 0.35)}><cylinderGeometry args={[0.025, 0.025, 0.13, 10]} /></mesh>)}
+    </group>;
+    case "hoodDryer": return <group>
+      {/* A hood dryer: a padded chair with a tall stand behind it holding a big white dome over the seat. */}
+      <mesh position={[0, 0.22, 0.05]} material={m.steel}>{box([0.5, 0.04, 0.5])}</mesh>
+      {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * 0.22, 0.11, 0.05 + b * 0.2]} material={m.steel}>{box([0.03, 0.22, 0.03])}</mesh>))}
+      <mesh position={[0, 0.34, 0.06]} material={m.solid("#b0478f", 0.6)} castShadow>{box([0.58, 0.16, 0.52])}</mesh>
+      <mesh position={[0, 0.72, -0.22]} rotation-x={-0.1} material={m.solid("#b0478f", 0.6)} castShadow>{box([0.58, 0.66, 0.12])}</mesh>
+      {[-1, 1].map((s) => <mesh key={s} position={[s * 0.3, 0.52, 0.04]} material={m.solid("#8f3673", 0.6)}>{box([0.07, 0.06, 0.46])}</mesh>)}
+      <mesh position={[0, 0.75, -0.34]} material={m.steel}><cylinderGeometry args={[0.025, 0.025, 1.5, 10]} /></mesh>
+      <mesh position={[0, 1.42, -0.2]} rotation-x={0.6} material={m.steel}>{box([0.04, 0.04, 0.32])}</mesh>
+      <mesh position={[0, 1.38, 0.0]} rotation-x={0.45} material={m.white} castShadow><sphereGeometry args={[0.24, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+      <mesh position={[0, 1.38, 0.0]} rotation-x={0.45} material={m.solid("#d8d8dc", 0.4)}><cylinderGeometry args={[0.245, 0.245, 0.05, 24, 1, true]} /></mesh>
+    </group>;
+    case "productShelf": return <group>
+      {/* A white shelving unit of hair products: four shelves of bottles and tubs in the salon's colours. */}
+      {[-1, 1].map((s) => <mesh key={s} position={[s * (w / 2 - 0.02), 0.9, 0]} material={m.white}>{box([0.04, 1.8, d])}</mesh>)}
+      <mesh position={[0, 0.9, -d / 2 + 0.01]} material={m.solid("#efe4ea", 0.8)}>{box([w - 0.08, 1.8, 0.02])}</mesh>
+      {[0.08, 0.5, 0.92, 1.34, 1.76].map((y) => <mesh key={y} position={[0, y, 0.01]} material={m.white} castShadow>{box([w - 0.08, 0.03, d - 0.02])}</mesh>)}
+      {[0.5, 0.92, 1.34].flatMap((y, r) => Array.from({ length: 8 }, (_, k) => {
+        const x = -w / 2 + 0.16 + k * (w - 0.32) / 7, tall = 0.1 + ((k * 7 + r * 3) % 5) * 0.03, col = ["#b0478f", "#f2f3f7", "#2b2d33", "#f2c94c", "#3a8fb7", "#d9b8c8"][(k + r * 2) % 6]!;
+        return <mesh key={`${r}${k}`} position={[x, y + 0.015 + tall / 2, 0.03]} material={m.solid(col, 0.35)}><cylinderGeometry args={[k % 3 === 0 ? 0.045 : 0.03, k % 3 === 0 ? 0.045 : 0.032, tall, 12]} /></mesh>;
+      }))}
+    </group>;
+    case "plant": return <group>
+      {/* A tall leafy plant in a white pot. */}
+      <mesh position={[0, 0.22, 0]} material={m.white} castShadow><cylinderGeometry args={[0.2, 0.15, 0.44, 18]} /></mesh>
+      <mesh position={[0, 0.43, 0]} material={m.solid("#4a3526", 0.95)}><cylinderGeometry args={[0.18, 0.18, 0.02, 18]} /></mesh>
+      <mesh position={[0, 0.75, 0]} material={m.solid("#5a4030", 0.9)}><cylinderGeometry args={[0.02, 0.025, 0.65, 6]} /></mesh>
+      {Array.from({ length: 9 }, (_, k) => { const a = k * 2.4, y = 0.75 + (k % 3) * 0.22, r = 0.16 + (k % 2) * 0.05;
+        return <mesh key={k} position={[Math.cos(a) * r, y, Math.sin(a) * r]} rotation={[Math.sin(a) * 0.7, -a, Math.cos(a) * 0.7]} material={m.solid(k % 2 ? "#2e7d4a" : "#3d9a5a", 0.7)} castShadow><sphereGeometry args={[0.16, 10, 6]} /></mesh>; })}
+    </group>;
+    case "salonSign": return <group position={[0, 2.55, 0.03]}>
+      <mesh material={m.solid("#2b2d33", 0.5)}>{box([w + 0.1, 0.62, 0.04])}</mesh>
+      <mesh position-z={0.022}><planeGeometry args={[w, 0.52]} /><meshBasicMaterial map={salonSignTexture()} toneMapped={false} /></mesh>
+    </group>;
+    case "hairPoster": return <group position={[0, 2.55, 0.03]}>
+      <mesh material={m.solid("#c9a24a", 0.4, 0.6)}>{box([w + 0.06, w * 1.25 + 0.06, 0.03])}</mesh>
+      <mesh position-z={0.017}><planeGeometry args={[w, w * 1.25]} /><meshStandardMaterial map={hairPosterTexture(f.tag === "m")} roughness={0.6} /></mesh>
+    </group>;
+    case "coatRack": return <group>
+      {/* A coat stand: a round base, a tall pole and hooks at the top, a coat and a bag hanging from them. */}
+      <mesh position={[0, 0.02, 0]} material={m.darkWood}><cylinderGeometry args={[0.2, 0.22, 0.04, 18]} /></mesh>
+      <mesh position={[0, 0.9, 0]} material={m.darkWood}><cylinderGeometry args={[0.022, 0.026, 1.76, 10]} /></mesh>
+      <mesh position={[0, 1.8, 0]} material={m.darkWood}><sphereGeometry args={[0.04, 10, 8]} /></mesh>
+      {[0, 1, 2, 3].map((k) => <mesh key={k} position={[Math.cos(k * Math.PI / 2) * 0.08, 1.68, Math.sin(k * Math.PI / 2) * 0.08]} rotation={[Math.sin(k * Math.PI / 2) * 0.8, 0, -Math.cos(k * Math.PI / 2) * 0.8]} material={m.darkWood}><cylinderGeometry args={[0.01, 0.01, 0.18, 6]} /></mesh>)}
+      <mesh position={[0.13, 1.3, 0]} material={m.solid("#6d6446", 0.9)} castShadow>{box([0.08, 0.7, 0.36])}</mesh>
+      <mesh position={[-0.12, 1.42, 0]} material={m.solid("#b0478f", 0.6)}>{box([0.06, 0.26, 0.22])}</mesh>
+    </group>;
+    case "sideTable": return <group>
+      {/* A round side table with a pile of magazines and a little vase. */}
+      <mesh position={[0, 0.55, 0]} material={m.white} castShadow><cylinderGeometry args={[w / 2, w / 2, 0.03, 24]} /></mesh>
+      <mesh position={[0, 0.27, 0]} material={m.solid("#c9a24a", 0.35, 0.7)}><cylinderGeometry args={[0.025, 0.025, 0.54, 8]} /></mesh>
+      <mesh position={[0, 0.015, 0]} material={m.solid("#c9a24a", 0.35, 0.7)}><cylinderGeometry args={[0.16, 0.17, 0.03, 18]} /></mesh>
+      {[0, 1, 2].map((k) => <mesh key={k} position={[-0.05 + k * 0.01, 0.575 + k * 0.012, 0.03]} rotation-y={k * 0.35} material={m.cloth[[0, 3, 4][k]!]!}>{box([0.2, 0.01, 0.27])}</mesh>)}
+      <mesh position={[0.13, 0.63, -0.1]} material={m.solid("#3a8fb7", 0.2)}><cylinderGeometry args={[0.035, 0.03, 0.13, 12]} /></mesh>
+    </group>;
+    case "nailTable": return <group>
+      {/* A manicure table: a white top on a cabinet, a lamp and polish bottles, a padded stool either side. */}
+      <mesh position={[0, 0.74, 0]} material={m.white} castShadow>{box([0.62, 0.04, d])}</mesh>
+      <mesh position={[0, 0.36, 0]} material={m.solid("#d9b8c8", 0.7)}>{box([0.5, 0.72, d - 0.1])}</mesh>
+      {[-0.12, -0.06, 0, 0.06].map((x, k) => <mesh key={x} position={[x, 0.79, 0.15]} material={m.solid(["#d62f3a", "#b0478f", "#f2c94c", "#3a8fb7"][k]!, 0.25)}><cylinderGeometry args={[0.018, 0.02, 0.06, 10]} /></mesh>)}
+      <mesh position={[0.18, 0.95, -0.15]} material={m.black}><cylinderGeometry args={[0.01, 0.01, 0.38, 6]} /></mesh>
+      <mesh position={[0.18, 1.12, -0.06]} rotation-x={0.8} material={m.white}><coneGeometry args={[0.07, 0.1, 14, 1, true]} /></mesh>
+      <mesh position={[-0.1, 0.77, -0.12]} material={m.solid("#f2f3f7", 0.9)}>{box([0.22, 0.02, 0.16])}</mesh>
+      {[-1, 1].map((s) => <group key={s} position={[s * (w / 2 - 0.22), 0, 0]}>
+        <mesh position={[0, 0.25, 0]} material={m.steel}><cylinderGeometry args={[0.03, 0.03, 0.42, 10]} /></mesh>
+        <mesh position={[0, 0.02, 0]} material={m.steel}><cylinderGeometry args={[0.18, 0.2, 0.03, 18]} /></mesh>
+        <mesh position={[0, 0.5, 0]} material={m.solid("#b0478f", 0.6)} castShadow><cylinderGeometry args={[0.2, 0.2, 0.12, 20]} /></mesh>
+      </group>)}
+    </group>;
+    case "roundRug": return <mesh position={[0, 0.01, 0]} rotation-x={-Math.PI / 2} material={m.solid("#e9c6d6", 0.95)} receiveShadow><circleGeometry args={[w / 2, 40]} /></mesh>;
+    case "chandelier": return <group position={[0, CEILING, 0]}>
+      {/* A brass ring of glowing bulbs hanging from the ceiling, with crystal drops. */}
+      <mesh position={[0, -0.35, 0]} material={m.solid("#c9a24a", 0.35, 0.7)}><cylinderGeometry args={[0.008, 0.008, 0.7, 6]} /></mesh>
+      <mesh position={[0, -0.72, 0]} rotation-x={Math.PI / 2} material={m.solid("#c9a24a", 0.35, 0.7)}><torusGeometry args={[w / 2, 0.02, 8, 36]} /></mesh>
+      {Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * Math.PI * 2; return <group key={k} position={[Math.cos(a) * w / 2, -0.72, Math.sin(a) * w / 2]}>
+        <mesh position={[0, 0.07, 0]} material={m.lamp}><sphereGeometry args={[0.045, 10, 8]} /></mesh>
+        <mesh position={[0, -0.1, 0]} material={m.solid("#e8f4ff", 0.05, 0.2)}><octahedronGeometry args={[0.035, 0]} /></mesh>
+      </group>; })}
+      {[0.6, 0.85].map((y, k) => <mesh key={y} position={[0, -y - 0.1, 0]} rotation-x={Math.PI / 2} material={m.solid("#c9a24a", 0.35, 0.7)}><torusGeometry args={[w / 2 * (0.55 - k * 0.2), 0.012, 6, 28]} /></mesh>)}
     </group>;
     case "cabinet": return <group>
       <mesh position={[0, 0.9, 0]} material={m.white} castShadow>{box([w, 1.8, d])}</mesh>

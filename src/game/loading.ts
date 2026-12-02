@@ -10,14 +10,25 @@ type Listener = () => void;
 export const NEAR_PARTS = [3, 5, 8, 10, 14, 18] as const;
 
 const done = new Set<number>();
-let ready = false, compiled = false;
+let ready = false, compiled = false, compileSteps = 0, finishing = 0;
 const listeners = new Set<Listener>();
 
-export function resetLoading() { done.clear(); ready = false; compiled = false; listeners.forEach((l) => l()); }
+export function resetLoading() { done.clear(); ready = false; compiled = false; compileSteps = 0; finishing = 0; listeners.forEach((l) => l()); }
 export function partLoaded(at: number) { done.add(at); }
 export function nearPartsLoaded() { return NEAR_PARTS.every((p) => done.has(p)); }
 /** Every lighting's drawing code has been built (GameCanvas Precompile), behind the loading sign. */
 export function setCompiled() { compiled = true; }
+/** How many of the three lightings have been built so far. */
+export function setCompileSteps(n: number) { compileSteps = n; }
+/** The last stretch (the view built, smooth frames counted), 0..1. */
+export function setFinishing(k: number) { finishing = Math.max(finishing, Math.min(1, k)); }
+/** How far the loading is, 0..1, for the loading bar: the staged parts (half), the three lightings' drawing code,
+ * then the last checks. */
+export function loadProgress() {
+  if (ready) return 1;
+  const parts = NEAR_PARTS.filter((p) => done.has(p)).length / NEAR_PARTS.length;
+  return Math.min(0.99, 0.5 * parts + 0.35 * (compiled ? 1 : compileSteps / 3) + 0.15 * finishing);
+}
 export function allCompiled() { return compiled; }
 export function worldReady() { return ready; }
 export function setWorldReady() {

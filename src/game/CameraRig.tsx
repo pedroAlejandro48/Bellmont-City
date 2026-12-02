@@ -32,6 +32,8 @@ export function CameraRig({ state }: { state: GameState }) {
       // In a fitting room a finger or the mouse turns the body round in front of the mirror (the view stays).
       const fit = state.thr.fit;
       if (!pinch && fit?.phase === "inside") { fit.spin -= x * 0.008; return; }
+      // At the salon's desk a drag turns the character round to see the haircut from every side.
+      if (!pinch && state.shop === "salon") { state.rotY += x * 0.008; return; }
       if (pinch || lookCaptured(state)) return;
       state.lastMouseLookAt = performance.now();
       state.camYaw -= x * 0.006;

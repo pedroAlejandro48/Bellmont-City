@@ -16,7 +16,7 @@ export type FixtureType =
   | "shelf" | "crate" | "baskets" | "checkout"
   | "shaft" | "sofa" | "armchair" | "coffeeTable" | "rug" | "mailboxes" | "painting"
   | "mural" | "cooler" | "cabinet"
-  | "salonStation" | "salonChair" | "washBasin";
+  | "salonStation" | "salonChair" | "washBasin" | "salonCart" | "hoodDryer" | "productShelf" | "plant" | "salonSign" | "hairPoster" | "coatRack" | "sideTable" | "nailTable" | "roundRug" | "chandelier";
 /** A fixture: centre (x, z), its front facing local yaw `rot` (0 = toward the entrance, +z), its size across (`w`,
  * along its front) and deep (`d`), and whether people bump into it. `tag` picks a variant (a fruit, a paint…). */
 export type Fixture = { type: FixtureType; x: number; z: number; rot: number; w: number; d: number; solid: boolean; tag?: string };
@@ -174,6 +174,27 @@ export function venueLayout(b: Building): VenueLayout {
     add("washBasin", w * (maxX - 0.4), minZ + 1.0, w * -Math.PI / 2, 0.7, 0.75);
     add("washBasin", w * (maxX - 0.4), minZ + 1.9, w * -Math.PI / 2, 0.7, 0.75);
     add("sofa", w * (maxX - 0.48), -3.0, w * -Math.PI / 2, 2.2, 0.85);
+    // Filling it out: a trolley of tools between the stations, a rug and a magazine table by the sofa, two hood
+    // dryers on the window side, product shelves either side of the desk with the salon's sign over the desk and
+    // style posters over the shelves, plants in the corners and a coat stand by the door.
+    for (let z = -2.4; z > minZ + 3.3; z -= 2.0) add("salonCart", p * (maxX - 0.3), z - 1.0, p * -Math.PI / 2, 0.36, 0.4);
+    add("rug", w * (maxX - 1.25), -3.0, w * -Math.PI / 2, 2.8, 2.0, false, "#c98fb0");
+    add("sideTable", w * (maxX - 0.35), -1.55, w * -Math.PI / 2, 0.5, 0.5);
+    for (const z of [-5.3, -6.7]) if (z - 0.45 > minZ + 2.35) add("hoodDryer", w * (maxX - 0.5), z, w * -Math.PI / 2, 0.66, 0.8);
+    const shelfX = Math.min(maxX - 1.2, 2.9);
+    for (const s of [-1, 1]) {
+      add("productShelf", s * shelfX, minZ + 0.2, 0, 1.4, 0.34);
+      add("hairPoster", s * shelfX, minZ + 0.03, 0, 0.8, 0.04, false, s === p ? "m" : "f");
+      add("plant", s * 1.62, minZ + 0.35, 0, 0.44, 0.44);
+    }
+    add("salonSign", 0, minZ + 0.03, 0, 2.0, 0.04, false);
+    add("plant", w * (maxX - 0.35), -0.55, 0, 0.44, 0.44);
+    add("plant", p * (maxX - 0.35), -0.55, 0, 0.44, 0.44);
+    add("coatRack", p * 1.55, -0.5, 0, 0.4, 0.4);
+    // A manicure table with a chair either side on the window side, and in the middle a round rug under a chandelier.
+    add("nailTable", w * (maxX - 2.4), -6.0, 0, 1.5, 0.6);
+    add("roundRug", 0, (minZ + 3.4 - 0.8) / 2, 0, 2.8, 2.8, false);
+    add("chandelier", 0, (minZ + 3.4 - 0.8) / 2, 0, 0.9, 0.9, false);
   } else if (venue === "apartments") {
     // The lobby: the reception desk along the left wall, the elevator's shaft in the back-left corner with its
     // doors facing the reception, a sitting corner on the right (a sofa and two armchairs round a rug, all to sit

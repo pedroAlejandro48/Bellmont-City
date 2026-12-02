@@ -181,14 +181,28 @@ function Salon({ state, refresh }: Props) {
   const price = preview ? hairPrice(current, preview) : 0;
   const changed = !!preview && (!current || preview.style !== current.style || preview.color !== current.color);
   const tryOn = (h: Hair) => { state.hairPreview = h; refresh(); };
-  // The camera in front of the face while choosing (the face above the panel on phones, beside it on wide screens).
+  // While choosing: the character turns round to face the room (the desk is behind), and the camera looks at them
+  // from the front, framed in the free part of the screen left of the panel (docked at the right), far enough back
+  // that the head and shoulders fit there. When the panel closes the lock is let go at once, so the camera eases
+  // back to following (it used to stay where it was, in front of the desk).
   useEffect(() => {
-    let raf = 0;
+    let raf = 0, turned = false, face = 0;
     const tick = () => {
       if (state.shop === "salon") {
-        const p = state.pos, y = state.rotY, fx = Math.sin(y), fz = Math.cos(y), rx = Math.cos(y), rz = -Math.sin(y);
-        const wide = window.innerWidth >= 900, side = wide ? 0.32 : 0, up = wide ? 0 : 0.22;
-        state.camLock = { pos: [p.x + fx * 1.05 + rx * side, p.y + 1.72, p.z + fz * 1.05 + rz * side], at: [p.x + rx * side, p.y + 1.62 - up, p.z + rz * side], snap: true, by: "salon" };
+        // (Faces the room once; the camera stays on that line while a finger or the mouse turns the body — CameraRig
+        // turns state.rotY while the salon panel is open.)
+        if (!turned) { turned = true; state.rotY += Math.PI; face = state.rotY; }
+        const p = state.pos, y = face, fx = Math.sin(y), fz = Math.cos(y), rx = Math.cos(y), rz = -Math.sin(y);
+        const W = window.innerWidth, H = window.innerHeight, aspect = W / Math.max(1, H), FOV = 50, t = Math.tan((FOV / 2) * Math.PI / 180);
+        const panel = document.querySelector(".shop-panel.salon") as HTMLElement | null;
+        const left = panel ? Math.max(W * 0.3, Math.min(W, panel.getBoundingClientRect().left)) : W;
+        const free = left / W, ndc = free - 1; // the free part's middle, in -1..1 across the screen
+        const D = Math.min(4.4, Math.max(2.4, 1.05 / (2 * free * t * aspect), 0.8 / t));
+        const shift = -ndc * D * t * aspect, sx = rx * shift, sz = rz * shift;
+        state.camLock = { pos: [p.x + fx * D + sx, p.y + 1.62, p.z + fz * D + sz], at: [p.x + sx, p.y + 1.52, p.z + sz], snap: true, fov: FOV, by: "salon" };
+      } else {
+        turned = false;
+        if (state.camLock?.by === "salon") state.camLock = null;
       }
       raf = requestAnimationFrame(tick);
     };

@@ -42,7 +42,8 @@ jobs:
           VERSION_CODE: ${{ github.run_number }}
           VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
-          gradle -p android assembleRelease bundleRelease --no-daemon
+          gradle -p android assembleRelease --no-daemon
+          gradle -p android bundleRelease -PappId=bellmont.city --no-daemon
           mkdir -p out && cp android/app/build/outputs/apk/release/app-release.apk out/Bellmont-City.apk
           cp android/app/build/outputs/bundle/release/app-release.aab out/Bellmont-City.aab
       - uses: actions/upload-artifact@v4

@@ -11,8 +11,10 @@ android {
     namespace "app.bellmont.city"
     compileSdk 36
     defaultConfig {
-        applicationId "app.bellmont.city"
-        minSdk 21
+        // Google Play's copy is "bellmont.city" (the .aab, built with -PappId=bellmont.city); the downloadable .apk stays
+        // "app.bellmont.city" so phones that installed it keep updating. Both are in google-services.json.
+        applicationId project.findProperty("appId") ?: "app.bellmont.city"
+        minSdk 24
         targetSdk 36
         versionCode Integer.parseInt(System.getenv("VERSION_CODE") ?: "1")
         versionName System.getenv("VERSION_NAME") ?: "1.0"
