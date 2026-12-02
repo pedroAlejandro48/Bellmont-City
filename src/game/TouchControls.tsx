@@ -18,7 +18,12 @@ export function TouchControls({ state }: { state: GameState }) {
   const use = useInHandUse(state);
   useEffect(() => { if (!show) state.stick = null; }, [show, state]);
   useEffect(() => () => { state.stick = null; }, [state]);
-  if (!show) return null;
+  // (At the salon's desk there's nothing to walk or press: the joystick and buttons go, so a finger anywhere on the
+  // view — bottom half too — turns the character round.)
+  const [salon, setSalon] = useState(false);
+  useEffect(() => { const id = window.setInterval(() => setSalon(state.shop === "salon"), 150); return () => window.clearInterval(id); }, [state]);
+  useEffect(() => { if (salon) { state.stick = null; state.stickRun = false; } }, [salon, state]);
+  if (!show || salon) return null;
   return <>
     <Joystick state={state} />
     <div className="touch-buttons pointer-events-none fixed z-20 flex items-center gap-3" aria-label="Actions">
