@@ -60,7 +60,7 @@ export function GameSettingsMenu() {
   useBack(open, () => setOpen(false)); // (back closes it, staying in the game)
   return <div className="pointer-events-auto relative">
     <Button size="icon" className="h-8 w-8 sm:h-9 sm:w-9" aria-label="Settings" aria-expanded={open} onClick={() => { setOpen((v) => !v); setSpeed(false); }}><Settings aria-hidden /></Button>
-    {open && <ul className="hud-panel absolute right-0 top-full z-30 mt-2 w-56 py-1.5 text-sm">
+    {open && <ul className="hud-panel absolute right-0 top-full z-30 mt-2 w-max py-1.5 text-sm">
       {speed ? <SpeedChoices onDone={() => { setOpen(false); setSpeed(false); }} />
         : <li><button type="button" className={SPEED_ITEM} onClick={() => setSpeed(true)}><Gauge className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />Device speed</button></li>}
     </ul>}

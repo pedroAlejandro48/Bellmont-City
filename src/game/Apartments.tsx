@@ -518,7 +518,9 @@ function ElevatorCar({ m, state, open, shown }: { m: FMats; state: GameState; op
   return <group>
     {/* (Its front edge stays behind the floors' own doors: passing a floor, no line of it shows in front of them.) */}
     <mesh position={[0, 0.01, 0.0325]} rotation-x={-Math.PI / 2} material={m.s("#3a3d44", 0.8)}><planeGeometry args={[s, s + 0.065]} /></mesh>
-    <mesh position={[0, 2.38, 0]} rotation-x={Math.PI / 2} material={m.lamp}><planeGeometry args={[s * 0.7, s * 0.7]} /></mesh>
+    <mesh position={[0, 2.38, 0]} rotation-x={Math.PI / 2} material={m.lamp} userData={{ noShadow: true }}><planeGeometry args={[s * 0.7, s * 0.7]} /></mesh>
+    {/* The bulb in the middle of the ceiling (its light: the pool light CarAt offers just under it). */}
+    <mesh position={[0, 2.375, 0]} rotation-x={Math.PI} material={m.lamp} userData={{ noShadow: true }}><sphereGeometry args={[0.09, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
     <mesh position={[0, 2.42, 0]} rotation-x={Math.PI / 2} material={m.steel}><planeGeometry args={[s, s]} /></mesh>
     {[-1, 1].map((k) => <mesh key={k} position={[k * (s / 2 - 0.02), 1.21, 0]} material={m.steel}>{B([0.04, 2.42, s])}</mesh>)}
     {/* The back wall, with a window (looking out of the building, through the slot up its back). */}
@@ -562,7 +564,7 @@ function ShaftAt({ state, fl, m }: { state: GameState; fl: AptFloor; m: FMats })
 
 /** The elevator's car, wherever it is: at its building's shaft, at the height of the floor it's at. */
 function CarAt({ state, buildings, m, carY, light, doors, shown }: { state: GameState; buildings: Map<string, Building>; m: FMats; carY: (bkey: string) => number; light: React.RefObject<THREE.PointLight | null>; doors: (bkey: string) => number; shown: (bkey: string) => { floor: number; dir: number } }) {
-  const g = useRef<THREE.Group>(null), shownKey = useRef<string | null>(null);
+  const g = useRef<THREE.Group>(null), shownKey = useRef<string | null>(null), shadowed = useRef(false);
   useFrame(() => {
     // The car of the building you're in (the lobby or up on a floor), where it really is: resting, coming, going.
     const inside = state.level?.building ?? (state.interior?.phase === "inside" ? state.interior.key.split("#")[0] : undefined);
@@ -572,13 +574,17 @@ function CarAt({ state, buildings, m, carY, light, doors, shown }: { state: Game
     const b = bkey ? buildings.get(bkey) : undefined, el = g.current;
     if (!el) return;
     el.visible = !!b;
-    if (light.current) light.current.intensity = b ? 0.9 : 0;
+    // Seen from outside (through the slot) its own small light; from inside the building a real (shadowed) pool
+    // light takes its ceiling bulb, so the car is bright and its light stays in it.
+    if (light.current) light.current.intensity = b && !inside ? 1.4 : 0;
     shownKey.current = bkey ?? null;
     if (!b || !bkey) return;
     const L = venueLayout(b), [x, z] = toWorld(L.frame, L.bounds.minX + SHAFT / 2, L.bounds.minZ + SHAFT / 2), y = carY(bkey);
     el.position.set(x, y, z); el.rotation.y = L.frame.rot;
     // Its own dim light, just under the ceiling.
     if (light.current) light.current.position.set(x, y + 2.25, z);
+    if (inside) lightFixture({ id: `car:${bkey}`, x, y: y + 2.26, z, power: 2.6, distance: 4.2, color: "#fff1dc" });
+    if (!shadowed.current) { shadowEverything(el); shadowed.current = true; }
   });
   return <group ref={g} visible={false}><ElevatorCar m={m} state={state} open={() => (shownKey.current ? doors(shownKey.current) : 0)} shown={() => (shownKey.current ? shown(shownKey.current) : null)} /></group>;
 }
@@ -1465,7 +1471,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       const offer = (id: string, at: [number, number], on: boolean, power: number, distance: number, color: string) => {
         if (!floor || !on) return;
         const [x, z] = toW(at[0], at[1]);
-        lightFixture({ id: `${floor.key}:${id}`, x, y: yNow + 2.45, z, power, distance, color });
+        lightFixture({ id: `${floor.key}:${id}`, x, y: yNow + 2.36, z, power, distance, color });
       };
       const F = floor;
       if (F) {
