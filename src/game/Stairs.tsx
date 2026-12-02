@@ -84,10 +84,11 @@ function stairGeometry(p: StairPlan) {
     const y = floorY(f), next = f < APT_FLOORS ? floorY(f + 1) : top;
     box(walls, o0, o1, y + 2.3, next, p.z1, p.z1 + SW);
   }
-  // A light panel on the ceiling over each half-way landing — the underside of the landing above it (or the top) —
+  // A light panel on the ceiling over each half-way landing, past the end of the wall between the flights — the
+  // underside of the landing above it (or the top) —
   // reaching a centimetre into it, so no face of it shares the ceiling's plane.
   p.east.forEach((e, i) => {
-    const above = p.east[i + 1], ceil = above ? above.y - 0.2 : top, cx = (e.x + p.xe) / 2, cz = (p.z0 + p.z1) / 2;
+    const above = p.east[i + 1], ceil = above ? above.y - 0.2 : top, cx = (p.xb + p.xe) / 2, cz = (p.z0 + p.z1) / 2;
     box(lights, cx - 0.25, cx + 0.25, ceil - 0.025, ceil + 0.01, cz - 0.25, cz + 0.25);
   });
   const merge = (gs: THREE.BufferGeometry[]) => { const g = mergeGeometries(gs.map((x) => x.toNonIndexed()))!; gs.forEach((x) => x.dispose()); return g; };
@@ -155,10 +156,10 @@ export function Stairs({ state, city }: { state: GameState; city: City }) {
     // The panels over the half-way landings are real lights (the light pool lights the nearest): within two floors.
     if (b) {
       const { plan, layout } = of(b), top = topOf(), py = state.pos.y;
-      plan.east.forEach((e, i) => {
+      plan.east.forEach((_e, i) => {
         const above = plan.east[i + 1], ceil = above ? above.y - 0.2 : top;
         if (Math.abs(ceil - py) > 8) return;
-        const [x, z] = toWorld(layout.frame, (e.x + plan.xe) / 2, (plan.z0 + plan.z1) / 2);
+        const [x, z] = toWorld(layout.frame, (plan.xb + plan.xe) / 2, (plan.z0 + plan.z1) / 2);
         lightFixture({ id: `${aptKey(b)}:stair${i}`, x, y: ceil - 0.3, z, power: 3, distance: 11, decay: 1.2, color: "#fff3dc" });
       });
     }
