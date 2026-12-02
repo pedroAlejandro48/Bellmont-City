@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useBack } from "@/lib/useBack";
-import { Settings, TriangleAlert } from "lucide-react";
+import { Gauge, Settings, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { roomLink } from "@/platform/rooms";
 import { InviteFriends } from "@/components/Friends";
+import { SPEED_ITEM, SpeedChoices } from "@/components/QualityPicker";
 import type { Account } from "@/platform/account";
 
 /** The yellow gear left of "Save & exit": share the room's link, and (for its creator) delete the room. */
@@ -14,9 +15,10 @@ export function RoomMenu({ code, canDelete, onDelete, account }: { code: string;
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [speed, setSpeed] = useState(false);
   useBack(open, () => { setOpen(false); setInviting(false); setConfirming(false); }); // (back closes it, staying in the game)
 
-  const toggle = () => { setOpen((v) => !v); setCopied(false); setInviting(false); };
+  const toggle = () => { setOpen((v) => !v); setCopied(false); setInviting(false); setSpeed(false); };
   async function share() {
     try { await navigator.clipboard.writeText(roomLink(code)); setCopied(true); }
     catch { window.prompt("Copy this link to share the room:", roomLink(code)); }
@@ -29,10 +31,13 @@ export function RoomMenu({ code, canDelete, onDelete, account }: { code: string;
   return <div className="pointer-events-auto relative">
     <Button size="icon" className="h-8 w-8 sm:h-9 sm:w-9" aria-label="Room settings" aria-expanded={open} onClick={toggle}><Settings aria-hidden /></Button>
     {open && <ul className="hud-panel absolute right-0 top-full z-30 mt-2 w-56 py-1.5 text-sm">
+      {speed ? <SpeedChoices onDone={() => { setOpen(false); setSpeed(false); }} /> : <>
       <li><button type="button" className="w-full px-3 py-2 text-left text-foreground hover:bg-white/5" onClick={() => void share()}>{copied ? "Link copied!" : "Copy link"}</button></li>
       <li><button type="button" className="w-full px-3 py-2 text-left text-foreground hover:bg-white/5" aria-expanded={inviting} onClick={() => setInviting((v) => !v)}>Invite friends</button></li>
       {inviting && <li className="border-t border-white/10"><InviteFriends account={account} code={code} /></li>}
+      <li><button type="button" className={SPEED_ITEM} onClick={() => { setInviting(false); setSpeed(true); }}><Gauge className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />Device speed</button></li>
       {canDelete && <li><button type="button" className="w-full px-3 py-2 text-left text-red-500 hover:bg-white/5" onClick={() => { setOpen(false); setConfirming(true); }}>Delete room</button></li>}
+      </>}
     </ul>}
     {confirming && <div role="alertdialog" aria-modal="true" aria-labelledby="delete-room-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
       <div className="hud-panel w-full max-w-sm space-y-4 p-6 text-center text-foreground">

@@ -9,6 +9,7 @@ import { genderOfColor, npcOutfit } from "./npcOutfits";
 import { hairSway, type HairSway } from "./hair3d";
 import { heightOf } from "./bodyHeight";
 import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, type Dressed, type SegKey } from "./clothes3d";
+import { ankleOf, levelFeet } from "./feet";
 
 type Worn = { dressed: Dressed; holders: THREE.Object3D[]; sway?: HairSway | null };
 
@@ -18,8 +19,13 @@ function attach(dressed: Dressed, target: (k: SegKey) => THREE.Object3D | null |
     const parent = target(k);
     if (!parent) continue;
     const h = new THREE.Group(); h.position.y = dy(k); h.name = "outfit";
-    for (const o of objs) h.add(o);
+    // (On the body, what's on the foot hangs from the ankle joint, so it stays flat on the floor: feet.ts.)
+    const ankle = k === "shinL" || k === "shinR" ? ankleOf(parent) : null;
+    const f = ankle ? new THREE.Group() : null;
+    if (f) { f.position.y = 0.46; f.name = "outfit"; }
+    for (const o of objs) (f && o.userData["foot"] ? f : h).add(o);
     parent.add(h); holders.push(h);
+    if (f && ankle) { ankle.add(f); holders.push(f); }
   }
   return holders;
 }
@@ -54,10 +60,12 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
       // In heels the body's own feet tip toe-down inside the shoes (Player lifts the body by the heel).
       const th = footPitch(list);
       for (const shin of [rig.shinL.current, rig.shinR.current]) {
-        const f = shin?.children.find((c) => c.name === "foot");
-        if (f) { f.position.set(0, -0.46 - 0.06 * Math.sin(th), 0.06 * Math.cos(th)); f.rotation.x = Math.PI / 2 + th; }
+        const f = ankleOf(shin)?.children.find((c) => c.name === "foot");
+        if (f) { f.position.set(0, -0.06 * Math.sin(th), 0.06 * Math.cos(th)); f.rotation.x = Math.PI / 2 + th; }
       }
     }
+    // Feet flat on the floor (feet.ts).
+    levelFeet(rig);
     // The same outfit on the ragdoll (built once its parts exist).
     const parts = ragdoll?.() ?? [];
     const rk = `${k}|${parts.length}`;

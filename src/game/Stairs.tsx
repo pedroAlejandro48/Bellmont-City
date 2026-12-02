@@ -75,7 +75,8 @@ function stairGeometry(p: StairPlan) {
   box(walls, p.xa, p.xa + SW, topFloor, top, p.zm + SW / 2, p.z1);
   // (The lobby only: that wall carries on beside the landing to the elevator's wall, up to the first floor's
   // landing — nobody walks round under the stairs; from the lobby you see the flight going up and the wall.)
-  box(walls, p.x0 + 0.01, p.xa, bottom, floorY(2) - 0.2, p.zm - SW / 2, p.zm + SW / 2);
+  // (Its top goes a centimetre up into the first floor's landing: a top level with the landing's underside flickered.)
+  box(walls, p.x0 + 0.01, p.xa, bottom, floorY(2) - 0.19, p.zm - SW / 2, p.zm + SW / 2);
   const o0 = p.x0 + 0.05, o1 = p.x0 + LAND_W - 0.05;
   // (From the elevator's own wall to the hallway on: no gap at the corner.)
   box(walls, p.x0, o0, bottom, top, p.z1, p.z1 + SW);

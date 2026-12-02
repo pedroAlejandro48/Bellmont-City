@@ -37,10 +37,15 @@ export function LightPool({ state }: { state: GameState }) {
       // drawn at all — so each light's map is drawn once even while it's off, parked far below the city.)
       if (L.castShadow && !L.shadow.map) L.shadow.needsUpdate = true;
       if (!f) { L.intensity = 0; L.position.set(0, -1000, 0); continue; }
+      let farChanged = false;
       const moved = L.position.distanceToSquared(new THREE.Vector3(f.x, f.y, f.z)) > 1e-6;
       L.position.set(f.x, f.y, f.z); L.intensity = f.power; L.distance = f.distance; L.decay = f.decay ?? 1.4;
+      // (Its shadow reaches as far as its light: past the shadow camera's far plane everything counts as in shadow —
+      // a stair light reaching 11 m with a 9 m shadow left the far end of the stair wall cut off dark.)
+      const cam = L.shadow.camera as THREE.PerspectiveCamera;
+      if (L.castShadow && cam.far !== f.distance + 0.5) { cam.far = f.distance + 0.5; cam.updateProjectionMatrix(); farChanged = true; }
       L.color.set(f.color ?? "#fff1dc");
-      list.push({ light: L, fresh: fresh.has(i) || moved });
+      list.push({ light: L, fresh: fresh.has(i) || moved || farChanged });
     }
     updateRoomShadows(list, new THREE.Vector3(p.x, p.y + 1, p.z), frame.current++, performance.now());
   }, 0.4);

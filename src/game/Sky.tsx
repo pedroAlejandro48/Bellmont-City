@@ -272,9 +272,12 @@ export function SkyAndLights({ state }: { state: GameState }) {
     "shadow-camera-right": 50,
     "shadow-camera-top": 50,
     "shadow-camera-bottom": -50,
-    "shadow-camera-near": 1,
-    "shadow-camera-far": 220,
-    "shadow-bias": -0.0004,
+    // (The bias is a share of the depth range: -0.0004 over 219 m pushed every shadow ~9 cm away from what cast it,
+    // so bodies looked like they floated. Now ~1.4 cm, with a small push along the surface's normal against acne.)
+    "shadow-camera-near": 5,
+    "shadow-camera-far": 180,
+    "shadow-bias": -0.00008,
+    "shadow-normalBias": 0.02,
   };
 
   return (

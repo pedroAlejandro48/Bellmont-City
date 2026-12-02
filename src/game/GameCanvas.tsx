@@ -17,6 +17,7 @@ import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
 import { memo, startTransition, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { roomShadowsFailed } from "./roomLight";
+import { GameSettingsMenu } from "@/components/QualityPicker";
 import { allCompiled, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
 import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
@@ -333,6 +334,13 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   const Overlay = extras?.Overlay, Actions = extras?.Actions;
   // (A new game, or the same one restarted after a death: the world loads again behind the sign.)
   useState(() => { resetLoading(); return 0; });
+  // The device speed changed in the ⚙ menu: the same game is drawn again with it (behind the loading sign).
+  const [sceneKey, setSceneKey] = useState(0);
+  useEffect(() => {
+    const f = () => { resetLoading(); setSceneKey((k) => k + 1); };
+    window.addEventListener("bellmont-quality-change", f);
+    return () => window.removeEventListener("bellmont-quality-change", f);
+  }, []);
   const [focus, setFocus] = useState(() => [Math.round(state.pos.x / PITCH) * PITCH, Math.round(state.pos.z / PITCH) * PITCH]);
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -473,7 +481,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
 
   return (
     <div className="fixed inset-0 bg-background">
-      <GameScene state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />
+      <GameScene key={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />
 
       <div className="pointer-events-none fixed inset-0 z-10">
         {/* Phones: a smaller day box, centred, the same height as the buttons beside it (placed by fitDayBox). */}
@@ -493,7 +501,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
         <div className="absolute right-4 top-4 flex flex-col items-end gap-1.5">
           <div ref={actionsRow} className="hud-actions relative flex items-center gap-2 sm:gap-3">
             {/* (Saving happens on its own, all the time: nothing to show.) */}
-            {Actions && <Actions />}
+            {Actions ? <Actions /> : <GameSettingsMenu />}
             <Button data-no-multitap disabled={dead} onClick={onSignOut} className="pointer-events-auto h-8 px-3 text-xs sm:h-9 sm:px-4 sm:text-sm">
               {exitLabel}
             </Button>
@@ -537,7 +545,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <Phone state={state} /><ShopPanel state={state} /><AptPanels state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
-      <LoadingCover />
+      <LoadingCover key={sceneKey} />
       {dead && (
         <div role="alert" className="death-screen pointer-events-auto fixed inset-0 z-20 flex items-center justify-center">
           <h1 className="font-display text-5xl text-destructive sm:text-7xl">YOU DIED</h1>

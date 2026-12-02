@@ -12,6 +12,7 @@ import { poseAt, stageAt } from "./gym";
 import { applyJoints } from "./gymPose";
 import { Outfit } from "./Outfit";
 import { heelLift, soleContacts } from "./clothes3d";
+import { ankleOf, levelFeet } from "./feet";
 import { HIPS_Y, heightScale, withHeight } from "./bodyHeight";
 const SOLE_V = new THREE.Vector3();
 import { HoodMove } from "./HoodMove";
@@ -855,11 +856,16 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // Shoes on the floor: the lowest point under either foot (soleContacts, in each shin's frame) is put exactly on the
     // floor (the body starts each frame at the last frame's lift, so hands posed toward things in the world are off by
     // only this frame's small change); in the air it keeps the last lift it had on the ground.
+    // (The feet are first laid flat on the floor — feet.ts — so it's the level soles that are measured.)
+    levelFeet(rig);
     if (footFix && root.current && shinL.current && shinR.current) {
       if (s.grounded) {
         root.current.updateMatrixWorld(true);
         let low = Infinity;
-        for (const shin of [shinL.current, shinR.current]) for (const [y, z] of soleContacts(state.life.wearing)) low = Math.min(low, SOLE_V.set(0, y, z).applyMatrix4(shin.matrixWorld).y);
+        for (const shin of [shinL.current, shinR.current]) {
+          const ankle = ankleOf(shin);
+          if (ankle) for (const [y, z] of soleContacts(state.life.wearing)) low = Math.min(low, SOLE_V.set(0, y + 0.46, z).applyMatrix4(ankle.matrixWorld).y);
+        }
         if (Number.isFinite(low)) { root.current.position.y += p.y - low; s.footLift = root.current.position.y - p.y; }
       }
     }

@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
-import { ChevronDown, Gauge } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useBack } from "@/lib/useBack";
+import { ChevronDown, Gauge, Settings } from "lucide-react";
 import { QUALITIES, readQuality, saveQuality, softwareRendering, type Quality } from "@/game/quality";
 
 const LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High" };
@@ -37,5 +39,30 @@ export function QualityPicker() {
     {choices}
   </div>}
   {software && <p className="gpu-warning hud-panel px-2.5 py-1.5 text-[11px] leading-snug text-foreground">This browser isn't using your graphics card, so the game will be slow. In Chrome or Edge: <b>Settings → System → “Use graphics acceleration when available”</b>, then restart the browser.</p>}
+  </div>;
+}
+
+/** "Device speed" inside a game (an item of the ⚙ menu): tapping it turns the menu into just Low / Medium / High
+ * (the current one yellow); picking one — or the same again — closes the menu. A new speed is saved and the game is
+ * redrawn with it at once — the same game, rebuilt behind the loading sign (GameCanvas listens for
+ * "bellmont-quality-change"). */
+export function SpeedChoices({ onDone }: { onDone: () => void }) {
+  const current = readQuality();
+  return <>{QUALITIES.map((q) => <li key={q}><button type="button" role="menuitemradio" aria-checked={current === q} title={HINT[q]}
+    onClick={() => { if (q !== current) { saveQuality(q); window.dispatchEvent(new Event("bellmont-quality-change")); } onDone(); }}
+    className={`w-full px-3 py-2 text-left font-semibold transition-colors ${current === q ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-white/5"}`}>{LABEL[q]}</button></li>)}</>;
+}
+export const SPEED_ITEM = "flex w-full items-center gap-2 px-3 py-2 text-left text-foreground hover:bg-white/5";
+
+/** The ⚙ beside Exit in your own city (rooms have their own menu, with the same item in it). */
+export function GameSettingsMenu() {
+  const [open, setOpen] = useState(false), [speed, setSpeed] = useState(false);
+  useBack(open, () => setOpen(false)); // (back closes it, staying in the game)
+  return <div className="pointer-events-auto relative">
+    <Button size="icon" className="h-8 w-8 sm:h-9 sm:w-9" aria-label="Settings" aria-expanded={open} onClick={() => { setOpen((v) => !v); setSpeed(false); }}><Settings aria-hidden /></Button>
+    {open && <ul className="hud-panel absolute right-0 top-full z-30 mt-2 w-56 py-1.5 text-sm">
+      {speed ? <SpeedChoices onDone={() => { setOpen(false); setSpeed(false); }} />
+        : <li><button type="button" className={SPEED_ITEM} onClick={() => setSpeed(true)}><Gauge className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />Device speed</button></li>}
+    </ul>}
   </div>;
 }
