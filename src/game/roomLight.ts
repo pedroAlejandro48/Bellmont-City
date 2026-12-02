@@ -54,8 +54,10 @@ export function roomShadow(distance: number) {
     "shadow-mapSize-height": 512,
     "shadow-camera-near": 0.05,
     "shadow-camera-far": distance,
-    "shadow-bias": -0.004,
-    "shadow-normalBias": 0.025,
+    // (Small bias: the map holds the far faces of walls and slabs, so a bigger one let light past a wall's far
+    // face — bright strips along the next room's ceiling where it meets the wall.)
+    "shadow-bias": -0.0004,
+    "shadow-normalBias": 0.012,
     "shadow-radius": 3,
     "shadow-autoUpdate": false,
   } as const;

@@ -231,8 +231,8 @@ export function SkyAndLights({ state }: { state: GameState }) {
       const inside = (state.level && state.level.floor < ROOF_FLOOR) || state.interior?.phase === "inside" ? 1 : 0;
       indoor.current += (inside - indoor.current) * Math.min(1, Math.min(raw, 0.1) * 2.5);
       const k = indoor.current;
-      hemi.current.intensity = sunI * (quality().environment ? 0.7 : 1.6) * (1 - grey * 0.2) * (1 - 0.72 * k);
-      scene.environmentIntensity = sunI * 0.48 * (1 - 0.7 * k);
+      hemi.current.intensity = sunI * (quality().environment ? 0.7 : 1.6) * (1 - grey * 0.2) * (1 - 0.6 * k);
+      scene.environmentIntensity = sunI * 0.48 * (1 - 0.56 * k);
       hemi.current.color.copy(ti.isDay ? color : NIGHT).lerp(new THREE.Color("#9fb4d8"), ti.isDay ? 0.3 : 0.4);
       // Without shadows (Low) nothing stops the sun or moon at a wall, so indoors their direct light is left out:
       // every wall looks as a wall the sun can't reach does.

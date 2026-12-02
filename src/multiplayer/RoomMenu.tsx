@@ -30,7 +30,7 @@ export function RoomMenu({ code, canDelete, onDelete, account }: { code: string;
 
   return <div className="pointer-events-auto relative">
     <Button size="icon" className="h-8 w-8 sm:h-9 sm:w-9" aria-label="Room settings" aria-expanded={open} onClick={toggle}><Settings aria-hidden /></Button>
-    {open && <ul className="hud-panel absolute right-0 top-full z-30 mt-2 w-56 py-1.5 text-sm">
+    {open && <ul className="hud-panel absolute right-0 top-full z-30 mt-2 w-max py-1.5 text-sm">
       {speed ? <SpeedChoices onDone={() => { setOpen(false); setSpeed(false); }} /> : <>
       <li><button type="button" className="w-full px-3 py-2 text-left text-foreground hover:bg-white/5" onClick={() => void share()}>{copied ? "Link copied!" : "Copy link"}</button></li>
       <li><button type="button" className="w-full px-3 py-2 text-left text-foreground hover:bg-white/5" aria-expanded={inviting} onClick={() => setInviting((v) => !v)}>Invite friends</button></li>
