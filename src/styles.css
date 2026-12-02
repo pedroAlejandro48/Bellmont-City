@@ -1072,10 +1072,11 @@ body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(saf
 .salon-style { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; padding: 0.55rem 0.7rem; border-radius: 0.8rem; background: rgba(255,255,255,0.06); border: 2px solid transparent; font-size: 0.82rem; text-align: left; }
 .salon-style b { color: #ffb547; font-size: 0.78rem; }
 .salon-style.on { border-color: #ffb547; background: rgba(255,181,71,0.12); }
-@media (min-width: 900px) {
-  .shop-panel.salon { left: auto; right: 1.5rem; bottom: 50%; transform: translate(calc(100% + 3rem), 50%); }
-  .shop-panel.salon.open { transform: translate(0, 50%); }
-}
+/* (Docked at the right on every screen, the character framed in the free part on the left.) */
+.shop-panel.salon { left: auto; right: 0.75rem; bottom: 50%; width: min(26rem, 46vw); max-height: calc(100dvh - 1.5rem); transform: translate(calc(100% + 3rem), 50%); }
+.shop-panel.salon.open { transform: translate(0, 50%); }
+@media (max-width: 640px) { .shop-panel.salon .salon-styles { grid-template-columns: 1fr; } .shop-panel.salon .swatches.hair-swatches { grid-template-columns: repeat(5, 1fr); } .shop-panel.salon .salon-style { font-size: 0.74rem; padding: 0.4rem 0.5rem; } }
+@media (max-height: 560px) and (orientation: landscape) { .shop-panel.salon { width: min(24rem, 48vw); } }
 .swatches.hair-swatches { grid-template-columns: repeat(10, 1fr); gap: 0.3rem; }
 .hair-swatches .swatch { border-width: 2px; }
 .salon-style { padding: 0.45rem 0.65rem; }
