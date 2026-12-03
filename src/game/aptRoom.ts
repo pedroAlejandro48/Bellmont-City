@@ -152,6 +152,8 @@ export function aptFloor(b: Building, floor: number): AptFloor {
   items.push({ kind: "chair", x: divX - INNER_WALL / 2 - 0.75, z: maxZ - 0.95, f: [0, 1] });
   // (Wide and deep enough for 15 hangers side by side across both halves, each garment's width across its depth.)
   add("closet", minX + 1.05, inside0 + 0.38, 0, 1.6, 0.7);
+  // (The closet is wall for the camera too: it stops in front of it, never inside it.)
+  walls.push({ x: minX + 1.05, z: inside0 + 0.38, hx: 0.8, hz: 0.35 });
   add("lamp", minX + 0.3, maxZ - 2.85, 0, 0.3, 0.3);
 
   // The bathroom's fixtures: the shower tray (a low curb where one steps in), the toilet, the sink.
