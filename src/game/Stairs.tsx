@@ -10,7 +10,7 @@ import { APT_FLOORS, aptKey, floorKey, floorY } from "./apartments";
 import { FLOOR_CLEAR, aptFloorOf } from "./aptRoom";
 import type { Building, City } from "./config";
 import { toLocal, toWorld, type Box } from "./restaurantRoom";
-import { lightFixture } from "./roomLight";
+import { LAMP, lightFixture } from "./roomLight";
 import { LAND_W, SW, TREAD, flightUnder, floorAtHeight, footNow, footReach, legsToFeet, legsToFeetAt, stairGround, stairPlan, stepFeet, treadMiddle, type Feet, type StairPlan } from "./stairs";
 import type { GameState } from "./state";
 import { venueLayout, type VenueLayout } from "./venueRoom";
@@ -161,7 +161,7 @@ export function Stairs({ state, city }: { state: GameState; city: City }) {
         const above = plan.east[i + 1], ceil = above ? above.y - 0.2 : top;
         if (Math.abs(ceil - py) > 8) return;
         const [x, z] = toWorld(layout.frame, (plan.xb + plan.xe) / 2, (plan.z0 + plan.z1) / 2);
-        lightFixture({ id: `${aptKey(b)}:stair${i}`, x, y: ceil - 0.3, z, power: 3, distance: 11, decay: 1.2, color: "#fff3dc" });
+        lightFixture({ id: `${aptKey(b)}:stair${i}`, x, y: ceil - 0.3, z, power: LAMP.power, distance: 13, decay: LAMP.decay, color: "#fff3dc", room: "stairs" });
       });
     }
     if (!b) { feet.current = null; return; }

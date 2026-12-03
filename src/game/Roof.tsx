@@ -16,7 +16,7 @@ import { toLocal, toWorld, worldYaw, type Room } from "./restaurantRoom";
 import { BULK_H, CLIMB, climbPose, outZ, inHatch, onRoof, ROOF_FLOOR, roofPlan, roofY, type RoofPlan } from "./roof";
 import { fallHurt, FALL_STOREY } from "./roofFall";
 import type { GameState, Script } from "./state";
-import { lightFixture } from "./roomLight";
+import { LAMP, lightFixture } from "./roomLight";
 import { quality } from "./quality";
 import { venueLayout } from "./venueRoom";
 
@@ -118,7 +118,7 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
       const lb = L ? byKey.get(L.building) : lvl && (lvl.floor === ROOF_FLOOR || lvl.floor === APT_FLOORS) ? b : undefined;
       if (lb) {
         const { plan, room } = of(lb), K = plan.bulk, [x, z] = toWorld(room.frame, (K.x0 + K.x1) / 2, (K.z0 + K.z1) / 2);
-        lightFixture({ id: `${aptKey(lb)}:roof`, x, y: roofY() + BULK_H - 0.3, z, power: quality().shadows ? 5.5 : 1.6, distance: quality().shadows ? 14 : 4.5, decay: 1.1, color: "#fff1dc" });
+        lightFixture({ id: `${aptKey(lb)}:roof`, x, y: roofY() + BULK_H - 0.3, z, power: LAMP.power, distance: 14, decay: LAMP.decay, color: "#fff1dc" });
       }
     }
     // ---------- the camera after a fall down the hatch ----------

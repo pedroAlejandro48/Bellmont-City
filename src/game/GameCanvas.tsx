@@ -1,6 +1,7 @@
 import { MoonTalk } from "@/components/MoonTalk";
 import { StarterOutfit } from "@/components/StarterOutfit";
 import { uiBusy } from "@/lib/uiBusy";
+import { patchLightCuts } from "./lightCut";
 import { WallPicker } from "@/components/WallPicker";
 import { AimDot, AimTracker } from "./AimTracker";
 import { eAllowed } from "./aim";
@@ -59,6 +60,9 @@ import { MiniMap } from "@/components/MiniMap";
 import { guideDone } from "./lifeRuntime";
 import { autoLowerQuality, qualityChosen, quality, readQuality, softwareRendering, startQuality, qualitySettings, type QualitySettings } from "./quality";
 import { useFrame } from "@react-three/fiber";
+
+// (Lights cut off at doorways: set up before any lit material is built.)
+patchLightCuts();
 
 const BLOCKED = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
@@ -159,7 +163,7 @@ function Precompile() {
     const lights: THREE.Light[] = [];
     scene.traverse((o) => { const l = o as THREE.Light; if ((l as THREE.PointLight).isPointLight || (l as THREE.SpotLight).isSpotLight) lights.push(l); });
     const was = lights.map((l) => l.visible);
-    const restaurant = lights.filter((l) => (l as THREE.PointLight).isPointLight && (l as THREE.PointLight).distance === 11);
+    const restaurant = lights.filter((l) => (l as THREE.PointLight).isPointLight && !!l.userData["restaurant"]);
     const variants: ((l: THREE.Light) => boolean)[] = [() => false, (l) => restaurant.includes(l), () => true];
     const on = variants[step.current++]!;
     loadLog(`compile${step.current}`);

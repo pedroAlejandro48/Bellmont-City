@@ -1,7 +1,7 @@
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
 import { displayFootwear } from "./clothes3d";
-import { lightFixture, roomShadowsOK, shadowEverything } from "./roomLight";
+import { LAMP, lightFixture, roomShadowsOK, shadowEverything } from "./roomLight";
 import { LightPool } from "./LightPool";
 import { aimBox, type AimBox } from "./aim";
 import { NpcOutfit } from "./Outfit";
@@ -34,7 +34,7 @@ import type { Held } from "./kitchen";
  *  bedroom `bd`, bathroom `ba`), the fridge `fr` and closet `cl` doors, the bathroom (`bath`: tap, shower, curtain,
  *  sway, flush seconds, paper and how long ago it dropped), the bed sheet (`sh`, while they're in or out of bed) and
  *  the light switches (`lt`: bedroom, bathroom, when last flicked — Date.now()). */
-type FloorFx = { d: number; bd: number; ba: number; fr: number; cl: number; bath: { si: number; sh: number; cu: number; sw: number; fl: number; pp: BathLink["paper"]; pa: number } | null; sh: { f: SheetShape; t: SheetShape; k: number; l: SheetLead; li: number } | null; lt: { b: boolean; ba: boolean; at: number } | null };
+type FloorFx = { d: number; bd: number; ba: number; fr: number; cl: number; bath: { si: number; sh: number; cu: number; sw: number; fl: number; pp: BathLink["paper"]; pa: number } | null; sh: { f: SheetShape; t: SheetShape; k: number; l: SheetLead; li: number } | null; lt: { b: boolean; ba: boolean; l?: boolean; at: number } | null };
 type KShowWire = { fx?: FloorFx; key: string; at: string[]; hands: { left: Held | null; right: Held | null }; v: Partial<Pick<KView, "door" | "lid" | "canOpen" | "canTilt" | "potTilt" | "water" | "stream" | "can" | "washing" | "drying" | "pourK" | "pourInto" | "holdL" | "holdR">> & { tossAge?: number; eat?: { chair: number; age: number; T: number; bites: number } | null } };
 import { SHOWER, TOILET, WASH, showerAt, showerSpots, showerView, toiletAt, washAt, washStand, type BathPose } from "./bathMoves";
 import { BedSheet, MATTRESS_TOP, PILLOW_TOP, SHEET_NX, SHEET_NZ, sheetGrips, sheetPoint, type SheetLead, type SheetLink, type SheetShape } from "./BedSheet";
@@ -269,12 +269,16 @@ function RoofLadder({ plan, m, ceiling }: { plan: RoofPlan; m: FMats; ceiling: n
 }
 /** A doorway's light lying on a floor: the opening's shape spreading out as it goes, bright at the door (its top
  *  edge) fading to nothing, added onto whatever's there. */
-function doorGlowMat() {
+function doorGlowMat(long?: { near: number }) {
+  // (`long`: the roof's, reaching the roof's edge and barely fading on the way; `near` is the doorway's share of the
+  // far end's width.)
   const c = document.createElement("canvas"); c.width = 64; c.height = 128;
   const g = c.getContext("2d")!, grad = g.createLinearGradient(0, 0, 0, 128);
-  grad.addColorStop(0, "rgba(255,236,200,1)"); grad.addColorStop(0.35, "rgba(150,130,100,1)"); grad.addColorStop(1, "rgba(0,0,0,1)");
+  if (long) { grad.addColorStop(0, "rgba(255,236,200,1)"); grad.addColorStop(0.12, "rgba(220,200,165,1)"); grad.addColorStop(0.7, "rgba(160,142,112,1)"); grad.addColorStop(1, "rgba(110,98,78,1)"); }
+  else { grad.addColorStop(0, "rgba(255,236,200,1)"); grad.addColorStop(0.35, "rgba(150,130,100,1)"); grad.addColorStop(1, "rgba(0,0,0,1)"); }
+  const a = long ? 32 * long.near : 16;
   g.fillStyle = "#000"; g.fillRect(0, 0, 64, 128);
-  g.filter = "blur(4px)"; g.fillStyle = grad; g.beginPath(); g.moveTo(16, 0); g.lineTo(48, 0); g.lineTo(62, 128); g.lineTo(2, 128); g.closePath(); g.fill();
+  g.filter = "blur(4px)"; g.fillStyle = grad; g.beginPath(); g.moveTo(32 - a, 0); g.lineTo(32 + a, 0); g.lineTo(62, 128); g.lineTo(2, 128); g.closePath(); g.fill();
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshBasicMaterial({ map: tex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false, fog: false });
 }
@@ -309,7 +313,10 @@ function RoofTop({ b, mat, y, state }: { b: Building; mat: THREE.Material; y: nu
   useEffect(() => () => lampMat.dispose(), [lampMat]);
   // From outside, the lamp's light on the roof is this glow in front of the doorway (the real light is on only
   // while you're inside the little room: a light without shadows would shine through its walls).
-  const glow = useMemo(() => doorGlowMat(), []);
+  // (It reaches the roof's edge, widening as light from a doorway does, no wider than the roof.)
+  const out = K.doorZ === K.z1 ? 1 : -1, GL = Math.max(2.2, out > 0 ? -K.doorZ : K.doorZ + L.depth), dw = K.door[1] - K.door[0];
+  const GW = Math.min(L.width, dw * 1.2 + GL * 1.1), gx = Math.max(-L.width / 2 + GW / 2, Math.min(L.width / 2 - GW / 2, (K.door[0] + K.door[1]) / 2));
+  const glow = useMemo(() => doorGlowMat({ near: Math.min(1, (dw * 1.15) / GW) }), [dw, GW]);
   useEffect(() => () => { glow.map?.dispose(); glow.dispose(); }, [glow]);
   // The roof's slab takes no point light outside the little room (its lamp, without shadows, lit it through the
   // walls; with them, along the walls' bottoms): only inside, where the lamp is.
@@ -330,12 +337,11 @@ function RoofTop({ b, mat, y, state }: { b: Building; mat: THREE.Material; y: nu
   }, [mat, K, t]);
   useEffect(() => () => slabMat.dispose(), [slabMat]);
   useFrame(() => {
-    glow.opacity = 0.55 * Math.min(1, Math.max(0, (state.darkness - 0.25) / 0.4)); glow.visible = glow.opacity > 0.01;
+    glow.opacity = 0.7 * Math.min(1, Math.max(0, (state.darkness - 0.25) / 0.4)); glow.visible = glow.opacity > 0.01;
     if (root.current) (slabMat.userData["uInv"] as { value: THREE.Matrix4 }).value.copy(root.current.matrixWorld).invert();
   });
-  const out = K.doorZ === K.z1 ? 1 : -1, GL = 2.2, GW = (K.door[1] - K.door[0]) * 2.2;
   return <group ref={root}>
-    <mesh position={[(K.door[0] + K.door[1]) / 2, y + 0.5 + 0.004, K.doorZ + out * GL / 2]} rotation-x={-Math.PI / 2} rotation-z={out > 0 ? 0 : Math.PI} material={glow}><planeGeometry args={[GW, GL]} /></mesh>
+    <mesh position={[gx, y + 0.5 + 0.004, K.doorZ + out * GL / 2]} rotation-x={-Math.PI / 2} rotation-z={out > 0 ? 0 : Math.PI} material={glow}><planeGeometry args={[GW, GL]} /></mesh>
     {/* The ceiling lamp (its light is the light pool's), reaching up into the roof's slab: no shared faces. */}
     <mesh position={[(K.x0 + K.x1) / 2, y + 0.5 + wallH - 0.01, (K.z0 + K.z1) / 2]} material={lampMat}><boxGeometry args={[0.36, 0.04, 0.36]} /></mesh>
     <HoledSlab x0={-L.width / 2 - 0.2} x1={L.width / 2 + 0.2} z0={-L.depth - 0.2} z1={0.2} y0={y} y1={y + 0.5} holes={[plan.hatch]} mat={slabMat} />
@@ -636,7 +642,10 @@ function CarAt({ state, buildings, m, carY, light, doors, shown }: { state: Game
     el.position.set(x, y, z); el.rotation.y = L.frame.rot;
     // Its own dim light, just under the ceiling.
     if (light.current) light.current.position.set(x, y + 2.25, z);
-    if (inside) lightFixture({ id: `car:${bkey}`, x, y: y + 2.26, z, power: 2.6, distance: 4.2, color: "#fff1dc", room: "car" });
+    // (Seen through its open doors from outside it's lit too, its light kept to the car's side of the doorway.)
+    const look = state.liftLook && state.liftLook.b === bkey && !state.inCar ? state.liftLook : null;
+    if (inside) lightFixture({ id: `car:${bkey}`, x, y: y + 2.26, z, power: LAMP.power, distance: 6, decay: LAMP.decay, color: "#fff1dc", room: "car",
+      ...(look ? { plainOK: true, must: true, cut: { x: look.x + look.nx * 0.12, z: look.z + look.nz * 0.12, nx: -look.nx, nz: -look.nz } } : {}) });
     if (!shadowed.current) { shadowEverything(el); shadowed.current = true; }
   });
   return <group ref={g} visible={false}><ElevatorCar m={m} state={state} open={() => (shownKey.current ? doors(shownKey.current) : 0)} shown={() => (shownKey.current ? shown(shownKey.current) : null)} /></group>;
@@ -758,7 +767,7 @@ function DoorCasing({ at, rot, m, white = false }: { at: [number, number]; rot: 
 function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, closetDoor, elevatorOpen, called, sheet, lift, bathDoor, bath, kview, lightsOf }: { called: () => boolean; actorsAt: (key: string) => KitchenActor[]; lightsOf: (key: string) => Lights; kview: KView; bathDoor: () => number; bath: BathLink; lift: () => { floor: number; dir: number }; sheet: SheetLink; fl: AptFloor; state: GameState; m: FMats; door: () => number; bedDoor: () => number; fridgeDoor: () => number; closetDoor: () => number; elevatorOpen: () => number }) {
   const { frame, bounds, windowSide: ws, hallZ, wallZ, divX, bedroomDoor } = fl;
   const { minX, maxX, minZ, maxZ } = bounds;
-  const bathLeaf = useRef<THREE.Group>(null), bedLamp = useRef<THREE.Mesh>(null), bedToggle = useRef<THREE.Mesh>(null), bathToggle = useRef<THREE.Mesh>(null);
+  const bathLeaf = useRef<THREE.Group>(null), bedLamp = useRef<THREE.Mesh>(null), bedToggle = useRef<THREE.Mesh>(null), bathToggle = useRef<THREE.Mesh>(null), livToggle = useRef<THREE.Mesh>(null), livLamps = useRef<(THREE.Mesh | null)[]>([]);
   const leaf = useRef<THREE.Group>(null), bedLeaf = useRef<THREE.Group>(null), fridgeLeaf = useRef<THREE.Group>(null), closetL = useRef<THREE.Group>(null), closetR = useRef<THREE.Group>(null);
   const closet = fl.furniture.find((f) => f.type === "closet")!;
   // Only your own apartment's doors move (and only its fridge shows your food).
@@ -771,6 +780,8 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     if (bedLamp.current) bedLamp.current.material = lt.bedroom ? m.lamp : m.lampOff;
     if (bedToggle.current) bedToggle.current.position.y = lt.bedroom ? 0.012 : -0.012;
     if (bathToggle.current) bathToggle.current.position.y = lt.bathroom ? 0.012 : -0.012;
+    if (livToggle.current) livToggle.current.position.y = lt.living ? 0.012 : -0.012;
+    for (const l of livLamps.current) if (l) l.material = lt.living ? m.lamp : m.lampOff;
     // (The fridge and the closet move for everyone on the floor — the tenant, guests, and whoever is watching
     // someone else use them: fridgeDoor/closetDoor carry the other players' moves too.)
     if (fridgeLeaf.current) fridgeLeaf.current.rotation.y = fridgeDoor();
@@ -940,14 +951,14 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     {hallLamps(minX, maxX).map((x) => <mesh key={x} position={[x, H - 0.02, (hallZ[0] + hallZ[1]) / 2]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[0.18, 18]} /></mesh>)}
     <group position={[maxX - 0.35, 0, hallZ[0] + 0.35]}><mesh position-y={0.25} material={m.pot}><cylinderGeometry args={[0.2, 0.16, 0.5, 14]} /></mesh><mesh position-y={0.85} material={m.plant}><icosahedronGeometry args={[0.38, 1]} /></mesh></group>
     {/* The apartment's ceiling lights. */}
-    <mesh position={[(divX + maxX) / 2, H - 0.02, (inside0 + maxZ) / 2]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[0.25, 20]} /></mesh>
+    {livingLamps(fl).map(([x, z], i) => <mesh key={i} ref={(el) => { livLamps.current[i] = el; }} position={[x, H - 0.02, z]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[i === 0 ? 0.25 : 0.2, 20]} /></mesh>)}
     <mesh ref={bedLamp} position={[(minX + divX) / 2, H - 0.02, (inside0 + maxZ) / 2]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[0.25, 20]} /></mesh>
     {/* Light switches: in the bedroom by its door, in the bathroom by its door (E flips them). */}
-    {[[lightSwitches(fl).bedroom, "bedroom"], [lightSwitches(fl).bathroom, "bathroom"]].map(([sw, which]) => {
+    {[[lightSwitches(fl).bedroom, "bedroom"], [lightSwitches(fl).bathroom, "bathroom"], [lightSwitches(fl).living, "living"]].map(([sw, which]) => {
       const w = sw as ReturnType<typeof lightSwitches>["bedroom"];
       return <group key={which as string} position={[w.x, 1.2, w.z]} rotation-y={w.rot}>
         <mesh material={m.white}>{B([0.08, 0.12, 0.012])}</mesh>
-        <mesh ref={which === "bedroom" ? bedToggle : bathToggle} position={[0, 0, 0.01]} material={m.s("#e8e4dc", 0.4)}>{B([0.022, 0.04, 0.014])}</mesh>
+        <mesh ref={which === "bedroom" ? bedToggle : which === "living" ? livToggle : bathToggle} position={[0, 0, 0.01]} material={m.s("#e8e4dc", 0.4)}>{B([0.022, 0.04, 0.014])}</mesh>
       </group>;
     })}
     {fl.furniture.map((f, i) => <group key={i} position={[f.x, 0, f.z]} rotation-y={f.rot}><Furniture f={f} m={m} /></group>)}
@@ -972,7 +983,7 @@ function RoomChairs({ fl, m }: { fl: AptFloor; m: FMats }) {
 
 // ---------- moving about: the elevator, the apartment door, bed and fridge ----------
 type Seat = { x: number; z: number; yaw: number; approach: [number, number]; surface: { x: number; z: number; y: number; lx: number; lz: number } };
-type Move = { kind: "board" | "alight" | "keyIn" | "push" | "pull" | "fridge" | "closet" | "sit" | "bed" | "wash" | "toilet" | "shower" | "switch"; plan: Plan | null; t0: number; which?: "apartment" | "bedroom" | "bathroom"; from?: [number, number]; fromYaw?: number; keyT?: number; /** The key only locks or unlocks (no going in). */ lockOnly?: boolean; /** …from inside the apartment. */ inside?: boolean; phase?: "open" | "held" | "close" | "down" | "seated" | "up" | "in" | "asleep" | "out" | "sitting"; /** Getting up only as far as sitting on the bed's edge. */ sitStop?: boolean; seat?: Seat; slept?: number; /** The sheet point a hand lifts it by. */ flap?: [number, number] | null };
+type Move = { kind: "board" | "alight" | "keyIn" | "push" | "pull" | "fridge" | "closet" | "sit" | "bed" | "wash" | "toilet" | "shower" | "switch"; plan: Plan | null; t0: number; which?: "apartment" | "bedroom" | "bathroom"; /** The light switch flicked. */ light?: "bedroom" | "bathroom" | "living"; from?: [number, number]; fromYaw?: number; keyT?: number; /** The key only locks or unlocks (no going in). */ lockOnly?: boolean; /** …from inside the apartment. */ inside?: boolean; phase?: "open" | "held" | "close" | "down" | "seated" | "up" | "in" | "asleep" | "out" | "sitting"; /** Getting up only as far as sitting on the bed's edge. */ sitStop?: boolean; seat?: Seat; slept?: number; /** The sheet point a hand lifts it by. */ flap?: [number, number] | null };
 /**
  * The bed, step by step (seconds). Getting in: beside it facing it, the left hand takes the sheet's top corner and
  * folds it back diagonally (baring the mattress there), let go; turn round and sit on the bare edge; the left hand
@@ -1084,7 +1095,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
   const floorsGroup = useRef<THREE.Group>(null), shadowTick = useRef(0);
   const carLight = useRef<THREE.PointLight>(null);
   const lights = useRef(new Map<string, Lights>());
-  const lightsOf = (key: string) => { let l = lights.current.get(key); if (!l) { l = { bedroom: true, bathroom: true }; lights.current.set(key, l); } return l; };
+  const lightsOf = (key: string) => { let l = lights.current.get(key); if (!l) { l = { bedroom: true, bathroom: true, living: true }; lights.current.set(key, l); } return l; };
   const bathLink = (key: string) => { let l = baths.current.get(key); if (!l) { l = newBathLink(); baths.current.set(key, l); } return l; };
   const [shown, setShown] = useState<AptFloor[]>([]);
   const shownKeys = useRef("");
@@ -1250,12 +1261,18 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       // (Shut doors are a wall for the camera — inside the car and out: a closed elevator is part of the wall.)
       const shutNow = !atFloor(car, myFloor) || doorsOf(car) < 0.12;
       if (shutNow) { const sh = shaftOf(bOb); state.liftShut = { x: sh.cx, z: sh.front, hx: LIFT_DOOR / 2 + 0.1 }; } else state.liftShut = null;
+      // Its doors open here: the car's light seen from outside, the hallway's from inside (kept each to its own side
+      // of the doorway). The normal points out of the car.
+      if (!shutNow) {
+        const sh = shaftOf(bOb), [x, z] = toWorld(sh.L.frame, sh.cx, sh.front), [x1, z1] = toWorld(sh.L.frame, sh.cx, sh.front + 1);
+        state.liftLook = { b: bHere, x, z, nx: x1 - x, nz: z1 - z };
+      } else state.liftLook = null;
       if (floor) setLiftDoor(floor.liftDoor, !doorOpen);
       const lr = lobby ? state.rooms.get(aptKey(lobby.b)) as (VenueLayout | undefined) : undefined;
       if (lr?.liftDoor) setLiftDoor(lr.liftDoor, !doorOpen);
       // The buttons' view of it.
       if (state.uiLock === "elevator") state.liftView = { b: bHere, floor: cf, dir: carDir(car), stops: [...car.stops] };
-    } else { state.liftShown = null; state.inCar = false; state.liftShut = null; }
+    } else { state.liftShown = null; state.inCar = false; state.liftShut = null; state.liftLook = null; }
     if (state.uiLock === "elevator" && !insideCar) { state.uiLock = null; state.liftView = null; }
     const eRide = insideCar && !!car && car.phase === "moving" ? car : null;
     function here(): { x: number; z: number; yaw: number } { const [x, z] = frameNow ? toLocal(frameNow, p.x, p.z) : [p.x, p.z]; return { x, z, yaw: hereYaw() }; }
@@ -1344,7 +1361,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       if (!(mv.kind === "keyIn" && mv.lockOnly)) {
         const inner = which === "apartment" ? "main" : which === "bathroom" ? "bath" : "bed", outer = which === "apartment" ? "hall" : "main";
         const goingIn = mv.kind !== "pull", dest = goingIn ? inner : outer, src = goingIn ? outer : inner;
-        const lt = lightsOf(floor.key), lit = (r: string) => r === "bed" ? !!lt.bedroom : r === "bath" ? !!lt.bathroom : true;
+        const lt = lightsOf(floor.key), lit = (r: string) => r === "bed" ? !!lt.bedroom : r === "bath" ? !!lt.bathroom : r === "main" ? !!lt.living : true;
         const a = which === "apartment" ? doorAngle.current : which === "bathroom" ? bathAngle.current : bedAngle.current;
         // The doorway's face on the room beyond's side, and its normal pointing into that room (in the world).
         const pz = goingIn ? 0 : -INNER_WALL, n = goingIn ? 1 : -1;
@@ -1538,25 +1555,30 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       const lt = floor ? lightsOf(floor.key) : null;
       // The floor's ceiling lights (the room ones by their switches; the hallway's three always on), offered to
       // the light pool, which lights the nearest of them for real.
-      const offer = (id: string, at: [number, number], on: boolean, power: number, distance: number, color: string, decay?: number) => {
+      const offer = (id: string, at: [number, number], on: boolean, power: number, distance: number, color: string, decay?: number, seen?: { x: number; z: number; nx: number; nz: number } | null) => {
         if (!floor || !on) return;
         const [x, z] = toW(at[0], at[1]);
-        lightFixture({ id: `${floor.key}:${id}`, x, y: yNow + 2.36, z, power, distance, color, ...(decay !== undefined ? { decay } : {}), room: id.startsWith("hall") ? "hall" : id });
+        lightFixture({ id: `${floor.key}:${id}`, x, y: (state.inCar ? floorY(floor.upper) : yNow) + 2.36, z, power, distance, color, ...(decay !== undefined ? { decay } : {}), room: id.startsWith("hall") ? "hall" : id.startsWith("main") ? "main" : id,
+          ...(seen ? { plainOK: true, must: true, cut: seen } : {}) });
       };
       const F = floor;
       // Which of the floor's rooms you're in (for lights that can't cast shadows: only that room's are lit).
       if (state.inCar) state.lightRoom = "car";
+      else if (state.stairGround) state.lightRoom = "stairs";
       else if (F) {
         const [lx, lz] = toLocal(F.frame, p.x, p.z), B = F.bath;
         state.lightRoom = lz < F.wallZ + INNER_WALL / 2 ? "hall" : lx >= B.x0 && lx <= B.x1 && lz >= B.z0 ? "bath" : lx < F.divX ? "bed" : "main";
       } else state.lightRoom = null;
       if (F) {
         const hz = (F.hallZ[0] + F.hallZ[1]) / 2, rz = (F.wallZ + INNER_WALL + F.bounds.maxZ) / 2;
-        offer("bath", [(F.bath.x0 + F.bath.x1) / 2, (F.bath.z0 + F.bath.z1) / 2], !!lt?.bathroom, 2.2, 3.4, "#fff4e6");
-        hallLamps(F.bounds.minX, F.bounds.maxX).forEach((x, i) => offer(`hall${i}`, [x, hz], true, 1.7, 9, "#ffefd6"));
-        offer("main", [(F.divX + F.bounds.maxX) / 2, rz], true, 3.0, 7, "#fff2df");
-        // (Reaches the whole bedroom: farther and fading more slowly, the same strength near the lamp.)
-        offer("bed", [(F.bounds.minX + F.divX) / 2, rz], !!lt?.bedroom, 2.6, 8, "#ffe9cf", 1.0);
+        // (Every lamp as bright as the bedroom's, reaching LAMP.distance.)
+        const { power: Pw, distance: D, decay: K } = LAMP;
+        offer("bath", [(F.bath.x0 + F.bath.x1) / 2, (F.bath.z0 + F.bath.z1) / 2], !!lt?.bathroom, Pw, D, "#fff4e6", K);
+        // (The hallway's three are all lit while you're in it — LightPool takes every lamp of your room. From the
+        // elevator with its doors open here they're lit too, kept to the hallway's side of its doorway.)
+        hallLamps(F.bounds.minX, F.bounds.maxX).forEach((x, i) => offer(`hall${i}`, [x, hz], true, Pw, D, "#ffefd6", K, state.inCar && state.liftLook ? { x: state.liftLook.x - state.liftLook.nx * 0.12, z: state.liftLook.z - state.liftLook.nz * 0.12, nx: state.liftLook.nx, nz: state.liftLook.nz } : null));
+        livingLamps(F).forEach((at, i) => offer(i ? "main2" : "main", at, !!lt?.living, Pw, D, "#fff2df", K));
+        offer("bed", [(F.bounds.minX + F.divX) / 2, rz], !!lt?.bedroom, Pw, D, "#ffe9cf", K);
       }
       // Everything on the floors drawn casts and takes shadows (so each room's light stays in its room).
       const n = shadowTick.current++;
@@ -1660,7 +1682,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         // Lights: the latest flick anyone made.
         for (const a of list) {
           const lt = a.fx!.lt;
-          if (lt && lt.at > (lightsAt.current.get(key) ?? 0)) { const l = lightsOf(key); l.bedroom = lt.b; l.bathroom = lt.ba; lightsAt.current.set(key, lt.at); }
+          if (lt && lt.at > (lightsAt.current.get(key) ?? 0)) { const l = lightsOf(key); l.bedroom = lt.b; l.bathroom = lt.ba; l.living = lt.l ?? true; lightsAt.current.set(key, lt.at); }
         }
       }
       // (Someone who left mid-shower or out of bed: things go back to still.)
@@ -1688,7 +1710,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         d: r3(doorAngle.current), bd: r3(bedAngle.current), ba: r3(bathAngle.current), fr: r3(fridgeAngle.current), cl: r3(closetAngle.current),
         bath: inBath && bl0 ? { si: r3(bl0.sink), sh: r3(bl0.shower), cu: r3(bl0.curtain), sw: r3(bl0.sway), fl: r3(bl0.flush), pp: bl0.paper, pa: r3(now - bl0.paperAt) } : null,
         sh: mvNow?.kind === "bed" && sl0 ? { f: sl0.from, t: sl0.to, k: r3(sl0.k), l: sl0.lead, li: r3(sl0.lift) } : null,
-        lt: lightsAt.current.has(floor.key) ? { b: lightsOf(floor.key).bedroom, ba: lightsOf(floor.key).bathroom, at: lightsAt.current.get(floor.key)! } : null,
+        lt: lightsAt.current.has(floor.key) ? { b: lightsOf(floor.key).bedroom, ba: lightsOf(floor.key).bathroom, l: lightsOf(floor.key).living, at: lightsAt.current.get(floor.key)! } : null,
       } : null;
       // (Places you're using, so nobody else does at the same time: the kitchen's, and the fridge and bathroom.)
       const using: string[] = [...(kc && kr0.busy ? kr0.stations : [])];
@@ -1722,7 +1744,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     if (!eRide && mv && floor && mv.kind === "switch" && mv.plan) {
       const t = now - mv.t0, r = planAt(mv.plan, t, mv.keyT ?? -1);
       mv.keyT = t;
-      if (r.events.includes("flick") && mv.which) { const lt = lightsOf(floor.key), w = mv.which as "bedroom" | "bathroom"; lt[w] = !lt[w]; lightsAt.current.set(floor.key, Date.now()); }
+      if (r.events.includes("flick") && mv.light) { const lt = lightsOf(floor.key), w = mv.light; lt[w] = !lt[w]; lightsAt.current.set(floor.key, Date.now()); }
       script = scriptFrom(r.pose);
       if (r.done) { move.current = null; script = null; }
     }
@@ -1871,12 +1893,12 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
           show(dx - 0.5, wz + INNER_WALL / 2, 1.05, "LOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
           act = () => toast(state, mine ? "It's locked" : "It's locked", "info", mine ? "Take out your key (its number) and press E to unlock it." : "Whoever lives here has locked it.");
         };
-      } else if (mine && heldKind(state) === "key" && lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL)) {
+      } else if (mine && heldKind(state) === "key" && lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL) && switchNear(floor, lx, lz, yawL) !== "living") {
         // Inside, the key out: it locks (or unlocks) the door from in here — a reach to the knob, a turn.
         const unlocked = !!state.life.home?.unlocked, stand: [number, number] = [dx - 0.45, wz + INNER_WALL + 0.72];
         show(dx - 0.5, wz + INNER_WALL / 2, 1.05, unlocked ? "E  LOCK" : "E  LOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
         act = () => { move.current = { kind: "keyIn", t0: now, keyT: KEY.walk + KEY.reach + KEY.turn + KEY.back, lockOnly: true, inside: true, plan: makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, Math.PI, { basket: false, bag: !!state.groceryBag })]) }; state.keys.clear(); };
-      } else if (lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL)) {
+      } else if (lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL) && switchNear(floor, lx, lz, yawL) !== "living") {
         show(dx - 0.5, wz + INNER_WALL / 2, 1.05, "E  OUT", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
         act = () => {
           // Opening it from inside unlocks it: once out, it stays unlocked until it's locked again with the key.
@@ -1896,7 +1918,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
             { dur: 0.35, pose: (k) => ({ x: at[0], z: at[1], yaw: yaw0, crouch: 0, lean: 0.05 * k, left: null, right: { at: to, blend: smooth(k), pole: "out" } }) },
             { dur: 0.3, end: "flick", pose: (k) => ({ x: at[0], z: at[1], yaw: yaw0, crouch: 0, lean: 0.05, left: null, right: { at: [to[0], to[1] + (lt[which] ? -0.02 : 0.02) * k, to[2]], blend: 1, pole: "out" } }) },
             { dur: 0.3, pose: (k) => ({ x: at[0], z: at[1], yaw: yaw0, crouch: 0, lean: 0.05 * (1 - k), left: null, right: { at: to, blend: 1 - smooth(k), pole: "out" } }) },
-          ]), which: which === "bedroom" ? "bedroom" : "bathroom" };
+          ]), light: which };
           state.keys.clear();
         };
       } else if (use && lz > floor.bath.z0 && lx > floor.bath.x0 && lx < floor.bath.x1 && bathNear(floor, lx, lz, yawL)) {
@@ -2014,7 +2036,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <LiftRider key={i} state={state} get={() => lift().riders[i] ?? null} buildings={byKey} carY={carY} />)}
     <LightPool state={state} />
     <DoorGlow state={state} />
-    <pointLight ref={carLight} intensity={0} distance={2.6} decay={1.6} color="#ffeccc" />
+    <pointLight ref={carLight} intensity={0} distance={3.6} decay={1.6} color="#ffeccc" />
     {/* The thing being put in the fridge, in the right hand. */}
     <group ref={carry} visible={false}>
       {carryName && <FridgeThing name={carryName} fit={0.14} />}
@@ -2059,7 +2081,13 @@ function doorSide(fl: AptFloor, which: "bathroom" | "bedroom", lx: number, lz: n
   if (v > 0.05 && v < 1.6) return [u, v];
   return null;
 }
-export type Lights = { bedroom: boolean; bathroom: boolean };
+/** The living room's two ceiling lights (floor frame): the middle of its open part, between the couch and the TV,
+ * and the one in front of the bedroom's and bathroom's doors. */
+export function livingLamps(fl: AptFloor): [number, number][] {
+  const couch = fl.furniture.find((f) => f.type === "couch")!, tv = fl.furniture.find((f) => f.type === "tv")!;
+  return [[(couch.x + tv.x) / 2, (couch.z + tv.z) / 2], [(fl.divX + fl.bath.door[1]) / 2, (fl.bedroomDoor[0] + fl.bath.wallZ) / 2]];
+}
+export type Lights = { bedroom: boolean; bathroom: boolean; living: boolean };
 /** Where the light switches are (floor frame; `rot` turns the plate to face into its room). */
 function lightSwitches(fl: AptFloor) {
   const b = fl.bath;
@@ -2069,12 +2097,14 @@ function lightSwitches(fl: AptFloor) {
     // On the bathroom's short wall, to the right of its door as you face it from inside (its hinge side; the
     // leaf swings into the room, clear of it).
     bathroom: { x: b.door[1] + 0.25, z: b.z0 + 0.006, rot: 0 },
+    // The living room's (both its lights): inside, to the left of the entrance door as you face it.
+    living: { x: fl.door.x - 1.25, z: fl.door.z + INNER_WALL + 0.006, rot: 0 },
   };
 }
 /** Near a light switch and facing it: which one. */
-function switchNear(fl: AptFloor, lx: number, lz: number, yaw: number): "bedroom" | "bathroom" | null {
+function switchNear(fl: AptFloor, lx: number, lz: number, yaw: number): "bedroom" | "bathroom" | "living" | null {
   const S = lightSwitches(fl);
-  for (const w of ["bedroom", "bathroom"] as const) { const sw = S[w]; if (Math.hypot(lx - sw.x, lz - sw.z) < 0.95 && facesAt(yaw, lx, lz, sw.x, sw.z, 0.8)) return w; }
+  for (const w of ["bedroom", "bathroom", "living"] as const) { const sw = S[w]; if (Math.hypot(lx - sw.x, lz - sw.z) < 0.95 && facesAt(yaw, lx, lz, sw.x, sw.z, 0.8)) return w; }
   return null;
 }
 /**

@@ -77,7 +77,20 @@ export function roomShadow(distance: number) {
 export type Fixture = { id: string; x: number; y: number; z: number; distance: number; power: number; color?: string; decay?: number;
   /** The room it's in (an apartment's "hall" / "main" / "bed" / "bath", the car…): without shadows only the room
    * you're in (state.lightRoom) is lit, so no light comes through a wall. */
-  room?: string };
+  room?: string;
+  /** Lit even without shadows from outside its room (a room seen through an open door, the elevator through its
+   * doors) — then only on the `cut` side of that doorway (lightCut.ts). */
+  plainOK?: boolean; cut?: { x: number; z: number; nx: number; nz: number };
+  /** Always among the lights taken (the room you're in, the room beyond a door being opened). */
+  must?: boolean };
+/** Every ceiling light's brightness and reach (the bedroom's, which looked right, with more reach). */
+export const LAMP = { power: 2.6, distance: 10, decay: 1.0 } as const;
+/** The pool: shadowed lights (they stay in their rooms by their shadows) and plain ones (only for lights in the
+ * room you're in, or cut at a doorway). */
+export function poolSizes(full: number): { shadowed: number; plain: number } {
+  if (!roomShadowsOK()) return { shadowed: 0, plain: 4 };
+  return tier >= 2 ? { shadowed: full, plain: 0 } : { shadowed: 2, plain: 3 };
+}
 let offered: Fixture[] = [];
 /** Offer a lit ceiling light for this frame. */
 export function lightFixture(f: Fixture) { offered.push(f); }

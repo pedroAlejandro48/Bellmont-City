@@ -9,7 +9,7 @@ import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_W
 
 /** How many vehicles carry real headlight spotlights at once (the ones nearest the player). */
 /** How far a headlight reaches (m). */
-export const HEADLIGHT_REACH = 100;
+export const HEADLIGHT_REACH = 130;
 /** How near (m, on either axis) a vehicle is drawn in full detail; further it is a single box. */
 const VEHICLE_DETAIL_REACH = 60;
 /** The pool of headlight on the road: bright by the bumper, widening and fading toward its far end. */

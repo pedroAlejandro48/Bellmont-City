@@ -284,7 +284,7 @@ export function LampLights({ city, state }: { city: CityT; state: GameState }) {
             lights.current[i] = el;
           }}
           color="#ffc27a"
-          distance={45}
+          distance={60}
           decay={1}
           intensity={0}
         />

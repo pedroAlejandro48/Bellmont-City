@@ -6,11 +6,12 @@ import { drawMoonFace, moonPhotoReady } from "@/game/moonFace";
 import { ROOF_FLOOR } from "@/game/roof";
 import type { GameState } from "@/game/state";
 
-/** At night, up on a building's roof, nothing else open: the moon is there to talk to. */
+/** At night, up on a building's roof, nothing else open, the sky clear enough to see her (not while it rains):
+ * the moon is there to talk to. */
 function canTalk(s: GameState) {
   const ti = timeInfo(s.elapsed);
   return !ti.isDay && ti.darkness > 0.55 && s.level?.floor === ROOF_FLOOR && !s.ladder && !s.scooter.riding && !s.scooter.action && !s.accident && s.health > 0
-    && !s.phone.open && !s.shop && !s.foodUi.open && !s.inventoryOpen && (!s.uiLock || s.uiLock === "moon") && !s.seat;
+    && s.weather.rain < 0.01 && s.weather.clouds < 0.5 && !s.phone.open && !s.shop && !s.foodUi.open && !s.inventoryOpen && (!s.uiLock || s.uiLock === "moon") && !s.seat;
 }
 
 /**

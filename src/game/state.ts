@@ -207,6 +207,8 @@ export type GameState = {
   /** The elevator's doorway where you are while its doors are shut (in the room's frame): the camera treats it as
    *  wall, from inside the car and from the hallway or lobby. */
   liftShut: { x: number; z: number; hx: number } | null;
+  /** The elevator's doorway while its doors are open at your floor (world; n points out of the car). */
+  liftLook: { b: string; x: number; z: number; nx: number; nz: number } | null;
   /** The room of an apartment floor you're in ("hall" / "main" / "bed" / "bath", "car" in the elevator), for lights
    * without shadows (LightPool lights only that room's). */
   lightRoom: string | null;
@@ -482,7 +484,7 @@ export function createState(save: SaveData): GameState {
     extraDoorUses: [],
     level: save.apt && save.apt.floor >= 2 ? { building: save.apt.building, floor: save.apt.floor, y: floorY(save.apt.floor) } : null,
     seatSurface: null,
-    inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, lightRoom: null, lightPeek: null, liftBridge: null, aptHere: null,
+    inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftLook: null, lightRoom: null, lightPeek: null, liftBridge: null, aptHere: null,
     uiLock: null, fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
     keys: new Set(),
     jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, take: null, regrip: null, carry: { left: null, right: null }, pick: null, lay: null, fit: null, pay: null, exit: null, checkout: false, ask: null, letGo: false }, thrBags: [], thrPicker: null, thrPickN: null, thrBoxes: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,

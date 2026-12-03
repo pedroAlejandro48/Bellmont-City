@@ -37,6 +37,29 @@ function skyColors(e: number, out: { zenith: THREE.Color; sun: THREE.Color; away
   out.glow.copy(GLOW_LOW).lerp(GLOW_DAY, smooth(0, 0.5, e));
   out.glowK = smooth(-0.25, 0.04, e) * (0.75 - 0.4 * smooth(0.1, 0.6, e));
 }
+/** Clouds: a dome of drifting noise in front of the stars, the moon and the sun, as thick as the weather's clouds —
+ * broken at "cloudy", one grey cover hiding everything when it rains. */
+const CLOUD_FRAG = `uniform float uCover; uniform float uTime; uniform vec3 uLit; uniform vec3 uDark; uniform vec3 uHaze; uniform vec3 uSun; uniform float uSunK;
+varying vec3 vDir;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return s; }
+void main() {
+  vec3 d = normalize(vDir);
+  vec2 uv = d.xz / (max(d.y, 0.0) + 0.14) * 0.9 + vec2(uTime * 0.012, uTime * 0.005);
+  float n = fbm(uv), m = fbm(uv * 2.7 + 3.1);
+  float c = uCover;
+  // Broken clouds where the noise is high; past 0.75 cover they close into one sheet.
+  float a = smoothstep(0.95 - c * 0.95, 1.12 - c * 0.75, n);
+  a = max(a, smoothstep(0.72, 0.98, c));
+  a *= smoothstep(-0.12, 0.04, d.y);
+  vec3 col = mix(uDark, uLit, clamp(n * 0.9 + m * 0.35 - 0.15, 0.0, 1.0));
+  col += uLit * uSunK * pow(max(dot(d, uSun), 0.0), 6.0) * (1.0 - a * 0.6) * 0.35;
+  col = mix(col, uHaze, (1.0 - smoothstep(0.0, 0.3, d.y)) * 0.7);
+  gl_FragColor = vec4(col, a * clamp(c * 3.0, 0.0, 1.0));
+  #include <colorspace_fragment>
+}`;
 const SKY_VERT = `varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const SKY_FRAG = `uniform vec3 zenith; uniform vec3 sunH; uniform vec3 awayH; uniform vec3 glowC; uniform float glowK; uniform vec3 sunDir;
 varying vec3 vDir;
@@ -55,6 +78,7 @@ void main() {
 }`;
 const OVERCAST = new THREE.Color("#8d96a3");
 const OVERCAST_NIGHT = new THREE.Color("#0b0e15");
+const CLOUD_NIGHT_LIT = new THREE.Color("#3a363d"), CLOUD_NIGHT_DARK = new THREE.Color("#17181d");
 const FOGGY = new THREE.Color("#b7bec7");
 
 function canvas(size: number) {
@@ -122,6 +146,12 @@ export function SkyAndLights({ state }: { state: GameState }) {
     return { u, mat, c: { zenith: u.zenith.value, sun: u.sunH.value, away: u.awayH.value, glow: u.glowC.value, glowK: 0 } };
   }, []);
   const skyMesh = useRef<THREE.Mesh>(null);
+  const clouds = useMemo(() => {
+    const u = { uCover: { value: 0 }, uTime: { value: 0 }, uLit: { value: new THREE.Color() }, uDark: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunK: { value: 0 } };
+    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: SKY_VERT, fragmentShader: CLOUD_FRAG, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false, toneMapped: false });
+    return { u, mat };
+  }, []);
+  const cloudMesh = useRef<THREE.Mesh>(null);
 
   const starGeo = useMemo(() => {
     const r = rng(7);
@@ -248,6 +278,20 @@ export function SkyAndLights({ state }: { state: GameState }) {
       // Nearer, smaller in proportion: the same size in the sky either way.
       shown.position.copy(body); shown.scale.setScalar(away / 450);
     }
+    // The clouds: lit grey by day (darker the heavier the rain), dark grey at night with a little of the city's glow.
+    if (cloudMesh.current) {
+      const cover = Math.max(w.clouds, w.fog * 0.6), cm = cloudMesh.current;
+      cm.visible = cover > 0.01;
+      if (cm.visible) {
+        cm.position.copy(camera.position); cm.scale.setScalar(Math.min(420, quality().far * 0.8));
+        const u = clouds.u, dk = ti.darkness, wet = 1 - 0.4 * w.rain * (1 - 0.6 * dk);
+        u.uCover.value = cover; u.uTime.value = state.elapsed;
+        u.uLit.value.set("#c9ced6").lerp(CLOUD_NIGHT_LIT, dk).multiplyScalar(wet);
+        u.uDark.value.set("#868c97").lerp(CLOUD_NIGHT_DARK, dk).multiplyScalar(wet);
+        u.uHaze.value.copy(fog.color);
+        u.uSun.value.copy(dir); u.uSunK.value = ti.isDay ? 1 - dk : 0;
+      }
+    }
     if (stars.current) {
       stars.current.position.copy(camera.position);
       starMat.opacity = ti.darkness * (1 - grey);
@@ -279,18 +323,20 @@ export function SkyAndLights({ state }: { state: GameState }) {
       <directionalLight ref={moon} color="#b8c9f2" {...shadow} />
       {/* The sun: a blinding ball of light with soft edges rather than a disc. */}
       <group ref={sunMesh}>
-        <sprite material={bodies.sun} scale={[150, 150, 1]} />
+        <sprite material={bodies.sun} scale={[150, 150, 1]} renderOrder={-19} />
       </group>
       {/* The moon (the photo), in a soft halo of its own light. */}
       <group ref={moonMesh}>
-        <sprite material={bodies.halo} scale={[120, 120, 1]} renderOrder={-1} />
-        <sprite material={bodies.moon} scale={[40, 40, 1]} />
+        <sprite material={bodies.halo} scale={[120, 120, 1]} renderOrder={-19} />
+        <sprite material={bodies.moon} scale={[40, 40, 1]} renderOrder={-18} />
         {/* Her face (only while you talk to her, and a little after). */}
-        <sprite ref={faceSprite} material={face.mat} scale={[34, 34, 1]} visible={false} renderOrder={1} />
+        <sprite ref={faceSprite} material={face.mat} scale={[34, 34, 1]} visible={false} renderOrder={-17} />
       </group>
       {/* The sky's colours all round (drawn first, behind everything). */}
       <mesh ref={skyMesh} material={sky.mat} renderOrder={-1000} frustumCulled={false}><sphereGeometry args={[1, 48, 24]} /></mesh>
-      <points ref={stars} geometry={starGeo} material={starMat} />
+      <points ref={stars} geometry={starGeo} material={starMat} renderOrder={-20} />
+      {/* The clouds, in front of the stars, the moon and the sun (drawn before every other see-through thing). */}
+      <mesh ref={cloudMesh} material={clouds.mat} renderOrder={-10} frustumCulled={false} visible={false}><sphereGeometry args={[1, 48, 24]} /></mesh>
       <Rain state={state} />
     </>
   );
