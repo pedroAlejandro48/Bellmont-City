@@ -15,7 +15,7 @@ import { useBack } from "@/lib/useBack";
 import { touchMode } from "./touchMode";
 import * as THREE from "three";
 import { Canvas, useThree } from "@react-three/fiber";
-import { memo, startTransition, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { roomShadowsFailed } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
 import { allCompiled, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
@@ -284,8 +284,25 @@ const GameScene = memo(function GameScene({ state, x, z, Extra, speed }: { state
 
 function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: GameState; x: number; z: number; Extra?: GameExtras["Scene"] | undefined }) {
   // (The canvas keeps its first camera: the new view distance goes on it.)
-  const camera = useThree((t) => t.camera);
+  const camera = useThree((t) => t.camera), scene = useThree((t) => t.scene), gl = useThree((t) => t.gl);
   useEffect(() => { if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera && camera.far !== q.far) { camera.far = q.far; camera.updateProjectionMatrix(); } }, [camera, q]);
+  // Rebuilt for another device speed: everything the old parts had on the graphics card (drawing code, textures,
+  // buffers — shared ones too) is let go first, so only the new setting's are built (behind the loading sign) and
+  // nothing of the old one is kept. Three uploads/compiles whatever is used again on its next draw.
+  useLayoutEffect(() => () => {
+    const mats = new Set<THREE.Material>(), geos = new Set<THREE.BufferGeometry>();
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) geos.add(m.geometry);
+      if (m.material) for (const x of Array.isArray(m.material) ? m.material : [m.material]) mats.add(x);
+    });
+    for (const m of mats) {
+      for (const v of Object.values(m)) { const t = v as THREE.Texture | null; if (t && t.isTexture && !(t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture && !(t as THREE.VideoTexture).isVideoTexture) t.dispose(); }
+      m.dispose();
+    }
+    for (const g of geos) g.dispose();
+    gl.renderLists.dispose();
+  }, [scene, gl]);
   // Inside out: first only the blocks next to the character's (one block round), and once that's ready to play,
   // a ring further every 1.2 s up to the full streamed area, then the far skyline — each a small step, so the game
   // keeps running smoothly while the rest arrives.
