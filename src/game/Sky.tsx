@@ -109,7 +109,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
   const bodies = useMemo(() => ({
     sun: new THREE.SpriteMaterial({ map: makeSunGlow(), color: "#ffffff", transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending }),
     moon: new THREE.SpriteMaterial({ map: makeMoon(), transparent: true, depthWrite: false, fog: false, toneMapped: false }),
-    halo: new THREE.SpriteMaterial({ map: makeHalo(), color: "#cfdcff", transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending, opacity: 0.85 }),
+    halo: new THREE.SpriteMaterial({ map: makeHalo(), color: "#eef2ff", transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending, opacity: 0.85 }),
   }), []);
   const stars = useRef<THREE.Points>(null);
   const color = useMemo(() => new THREE.Color(), []);
