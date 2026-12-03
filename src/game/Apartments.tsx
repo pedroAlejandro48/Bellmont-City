@@ -1,7 +1,7 @@
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
 import { displayFootwear } from "./clothes3d";
-import { lightFixture, roofLamp, roomShadowsOK, shadowEverything } from "./roomLight";
+import { lightFixture, roomShadowsOK, shadowEverything } from "./roomLight";
 import { LightPool } from "./LightPool";
 import { aimBox, type AimBox } from "./aim";
 import { NpcOutfit } from "./Outfit";
@@ -311,14 +311,34 @@ function RoofTop({ b, mat, y, state }: { b: Building; mat: THREE.Material; y: nu
   // while you're inside the little room: a light without shadows would shine through its walls).
   const glow = useMemo(() => doorGlowMat(), []);
   useEffect(() => () => { glow.map?.dispose(); glow.dispose(); }, [glow]);
-  const key = aptKey(b);
-  useFrame(() => { glow.opacity = roofLamp.key === key ? 0 : 0.55 * Math.min(1, Math.max(0, (state.darkness - 0.25) / 0.4)); glow.visible = glow.opacity > 0.01; });
+  // The roof's slab takes no point light outside the little room (its lamp, without shadows, lit it through the
+  // walls; with them, along the walls' bottoms): only inside, where the lamp is.
+  const slabMat = useMemo(() => {
+    const m = (Array.isArray(mat) ? mat[0]! : mat).clone() as THREE.MeshStandardMaterial;
+    const uInv = { value: new THREE.Matrix4() }, uBox = { value: new THREE.Vector4(K.x0 + t, K.x1 - t, K.z0 + t, K.z1 - t) };
+    m.userData["uInv"] = uInv;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms["uRoofInv"] = uInv; sh.uniforms["uRoofBox"] = uBox;
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoofW;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvRoofW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoofW;\nuniform mat4 uRoofInv;\nuniform vec4 uRoofBox;")
+        .replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace("getPointLightInfo( pointLight, geometryPosition, directLight );",
+          "getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\t{ vec3 rl = (uRoofInv * vec4(vRoofW, 1.0)).xyz; if (rl.x < uRoofBox.x || rl.x > uRoofBox.y || rl.z < uRoofBox.z || rl.z > uRoofBox.w) directLight.color = vec3(0.0); }"));
+    };
+    m.customProgramCacheKey = () => "roof-slab";
+    return m;
+  }, [mat, K, t]);
+  useEffect(() => () => slabMat.dispose(), [slabMat]);
+  useFrame(() => {
+    glow.opacity = 0.55 * Math.min(1, Math.max(0, (state.darkness - 0.25) / 0.4)); glow.visible = glow.opacity > 0.01;
+    if (root.current) (slabMat.userData["uInv"] as { value: THREE.Matrix4 }).value.copy(root.current.matrixWorld).invert();
+  });
   const out = K.doorZ === K.z1 ? 1 : -1, GL = 2.2, GW = (K.door[1] - K.door[0]) * 2.2;
   return <group ref={root}>
     <mesh position={[(K.door[0] + K.door[1]) / 2, y + 0.5 + 0.004, K.doorZ + out * GL / 2]} rotation-x={-Math.PI / 2} rotation-z={out > 0 ? 0 : Math.PI} material={glow}><planeGeometry args={[GW, GL]} /></mesh>
     {/* The ceiling lamp (its light is the light pool's), reaching up into the roof's slab: no shared faces. */}
     <mesh position={[(K.x0 + K.x1) / 2, y + 0.5 + wallH - 0.01, (K.z0 + K.z1) / 2]} material={lampMat}><boxGeometry args={[0.36, 0.04, 0.36]} /></mesh>
-    <HoledSlab x0={-L.width / 2 - 0.2} x1={L.width / 2 + 0.2} z0={-L.depth - 0.2} z1={0.2} y0={y} y1={y + 0.5} holes={[plan.hatch]} mat={mat} />
+    <HoledSlab x0={-L.width / 2 - 0.2} x1={L.width / 2 + 0.2} z0={-L.depth - 0.2} z1={0.2} y0={y} y1={y + 0.5} holes={[plan.hatch]} mat={slabMat} />
     {walls.map(([a, c, d, e, y0, y1], i) => <mesh key={i} position={[(a + c) / 2, y + 0.5 + (y0 + y1) / 2, (d + e) / 2]} material={mat} castShadow receiveShadow><boxGeometry args={[c - a, y1 - y0, e - d]} /></mesh>)}
     <mesh position={[(K.x0 + K.x1) / 2, y + 0.5 + wallH + 0.06, (K.z0 + K.z1) / 2]} material={mat} castShadow><boxGeometry args={[K.x1 - K.x0 + 0.1, 0.12, K.z1 - K.z0 + 0.1]} /></mesh>
   </group>;

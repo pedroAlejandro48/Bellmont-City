@@ -125,6 +125,3 @@ export function shadowEverything(root: THREE.Object3D) {
   });
 }
 
-/** Which apartment building's roof lamp is a real light right now (the player is inside its little room, or on the
- *  ladder): only then. From outside its doorway's light on the roof is a drawn glow (no light through walls). */
-export const roofLamp = { key: null as string | null };
