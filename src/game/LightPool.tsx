@@ -3,10 +3,10 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { GameState } from "./state";
 import { quality } from "./quality";
-import { roomShadow, roomShadowsOK, takeFixtures, updateRoomShadows, type Fixture } from "./roomLight";
+import { roomShadow, roomShadowCount, roomShadowsOK, takeFixtures, updateRoomShadows, type Fixture } from "./roomLight";
 
 /** How many real (shadow-casting) ceiling lights there are: a fixed number, so drawing code never rebuilds. */
-export const POOL_SIZE = () => (roomShadowsOK() ? (quality().shadowMap >= 4096 ? 6 : 5) : 3);
+export const POOL_SIZE = () => (roomShadowsOK() ? roomShadowCount(quality().shadowMap >= 4096 ? 6 : 5) : 3);
 
 /**
  * The real ceiling lights: apartment rooms and hallways, the stairwells' landings, the little room on the roof all
@@ -19,7 +19,9 @@ export function LightPool({ state }: { state: GameState }) {
   const held = useRef<(string | null)[]>(Array.from({ length: n }, () => null));
   const frame = useRef(0);
   useFrame(() => {
-    const fx = takeFixtures(), p = state.pos;
+    const all0 = takeFixtures(), p = state.pos;
+    // (No shadows: a light would shine through every wall, so only fixtures in the room you're in.)
+    const fx = roomShadowsOK() ? all0 : all0.filter((f) => !f.room || f.room === state.lightRoom);
     // The nearest lit fixtures (a light that reaches you counts closer than one that doesn't).
     const score = (f: Fixture) => Math.hypot(f.x - p.x, (f.y - p.y - 1) * 1.6, f.z - p.z) - f.distance * 0.25;
     const chosen = [...fx].sort((a, b) => score(a) - score(b)).slice(0, n);

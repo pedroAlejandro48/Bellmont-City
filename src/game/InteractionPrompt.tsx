@@ -5,6 +5,40 @@ import * as THREE from "three";
 import { SCOOTER_PROMPT_FADE_SECONDS } from "./config";
 import { aimCount, aimedAt, type AimBox } from "./aim";
 import type { GameState } from "./state";
+import { toLocal, type Box } from "./restaurantRoom";
+
+/**
+ * Whether a sign is behind a wall, a floor or a ceiling from where the camera is (signs are drawn over the picture,
+ * so nothing hides them by itself): inside a building, a sign more than a storey below or above the floor you're on,
+ * or one the camera's line to it crosses a wall of your room for (all the way through the wall before reaching it —
+ * a sign on a wall or a door is in the wall's box, so it still shows).
+ */
+export function signHidden(state: GameState, cam: THREE.Vector3, x: number, y: number, z: number): boolean {
+  const inter = state.interior;
+  const inside = !!state.level || (!!inter && inter.phase === "inside");
+  if (!inside) return false;
+  const room = inter ? state.rooms.get(inter.key) as ({ frame: Parameters<typeof toLocal>[0]; walls?: Box[]; roof?: boolean } | undefined) : undefined;
+  if (room?.roof) return false;
+  const base = state.level ? state.level.y : 0;
+  const top = state.level ? 2.9 : 5.2;
+  if (y < base - 0.3 || y > base + top) return true;
+  const walls = room?.walls;
+  if (!room || !walls) return false;
+  const [ax, az] = toLocal(room.frame, cam.x, cam.z), [bx, bz] = toLocal(room.frame, x, z);
+  const dx = bx - ax, dz = bz - az;
+  for (const w of walls) {
+    let t0 = 0, t1 = 1;
+    const slab = (o: number, d: number, lo: number, hi: number) => {
+      if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) t0 = 2; return; }
+      let a = (lo - o) / d, b = (hi - o) / d; if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    };
+    slab(ax, dx, w.x - w.hx, w.x + w.hx); slab(az, dz, w.z - w.hz, w.z + w.hz);
+    // (Right through the wall, out of its far side, before the sign.)
+    if (t0 < t1 && t0 > 0.001 && t1 < 0.995 && (bx < w.x - w.hx || bx > w.x + w.hx || bz < w.z - w.hz || bz > w.z + w.hz)) return true;
+  }
+  return false;
+}
 
 /**
  * What a sign says: only the key (E, Q…). The few signs with words: an apartment door's LOCKED / UNLOCKED, the
@@ -25,10 +59,13 @@ export function signText(label: string | undefined): string | null {
 /** A key hint (still, not bobbing) ("E" by default; `label` shows a word instead, such as "CLOSED"), always the same size on screen however near or far (first person too). */
 /** In first person a sign only shows while the dot is on its thing (`state` given; every E sign passes it): anywhere
  * on the thing's whole shape, `box` (each sign gives its thing's). */
+const camPos = new THREE.Vector3();
 export function InteractionPrompt({ sample, state }: { sample: () => { visible: boolean; x: number; y: number; z: number; time: number; label?: string | undefined; box?: AimBox | readonly AimBox[] | null | undefined }; state?: GameState }) {
   const group = useRef<THREE.Group>(null), label = useRef<HTMLDivElement>(null), alpha = useRef(0);
-  useFrame((_, dt) => {
-    const p0 = sample(), shown = p0.visible ? signText(p0.label) : null;
+  useFrame(({ camera }, dt) => {
+    const p0 = sample();
+    const hidden = p0.visible && !!state && signHidden(state, camera.getWorldPosition(camPos), p0.x, p0.y, p0.z);
+    const shown = p0.visible && !hidden ? signText(p0.label) : null;
     const aimed = !state || shown === null || aimedAt(state, p0.x, p0.y, p0.z, p0.box);
     if (shown !== null) { aimCount.shown++; if (aimed) aimCount.aimed++; }
     const p = { ...p0, visible: p0.visible && shown !== null && aimed, label: shown ?? undefined }, target = Number(p.visible);

@@ -583,7 +583,7 @@ function CarAt({ state, buildings, m, carY, light, doors, shown }: { state: Game
     el.position.set(x, y, z); el.rotation.y = L.frame.rot;
     // Its own dim light, just under the ceiling.
     if (light.current) light.current.position.set(x, y + 2.25, z);
-    if (inside) lightFixture({ id: `car:${bkey}`, x, y: y + 2.26, z, power: 2.6, distance: 4.2, color: "#fff1dc" });
+    if (inside) lightFixture({ id: `car:${bkey}`, x, y: y + 2.26, z, power: 2.6, distance: 4.2, color: "#fff1dc", room: "car" });
     if (!shadowed.current) { shadowEverything(el); shadowed.current = true; }
   });
   return <group ref={g} visible={false}><ElevatorCar m={m} state={state} open={() => (shownKey.current ? doors(shownKey.current) : 0)} shown={() => (shownKey.current ? shown(shownKey.current) : null)} /></group>;
@@ -1471,9 +1471,15 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       const offer = (id: string, at: [number, number], on: boolean, power: number, distance: number, color: string) => {
         if (!floor || !on) return;
         const [x, z] = toW(at[0], at[1]);
-        lightFixture({ id: `${floor.key}:${id}`, x, y: yNow + 2.36, z, power, distance, color });
+        lightFixture({ id: `${floor.key}:${id}`, x, y: yNow + 2.36, z, power, distance, color, room: id.startsWith("hall") ? "hall" : id });
       };
       const F = floor;
+      // Which of the floor's rooms you're in (for lights that can't cast shadows: only that room's are lit).
+      if (state.inCar) state.lightRoom = "car";
+      else if (F) {
+        const [lx, lz] = toLocal(F.frame, p.x, p.z), B = F.bath;
+        state.lightRoom = lz < F.wallZ + INNER_WALL / 2 ? "hall" : lx >= B.x0 && lx <= B.x1 && lz >= B.z0 ? "bath" : lx < F.divX ? "bed" : "main";
+      } else state.lightRoom = null;
       if (F) {
         const hz = (F.hallZ[0] + F.hallZ[1]) / 2, rz = (F.wallZ + INNER_WALL + F.bounds.maxZ) / 2;
         offer("bath", [(F.bath.x0 + F.bath.x1) / 2, (F.bath.z0 + F.bath.z1) / 2], !!lt?.bathroom, 2.2, 3.4, "#fff4e6");

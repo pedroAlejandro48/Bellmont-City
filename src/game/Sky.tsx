@@ -161,6 +161,9 @@ export function SkyAndLights({ state }: { state: GameState }) {
     scene.fog = fog;
     if (sun.current) scene.add(sun.current.target);
     if (moon.current) scene.add(moon.current.target);
+    // (Taken out again when the scene's parts are rebuilt — a device speed change — so none are left behind.)
+    const s = sun.current?.target, m = moon.current?.target;
+    return () => { if (s) scene.remove(s); if (m) scene.remove(m); };
   }, [scene, color, fog]);
 
   useFrame((_, raw) => {

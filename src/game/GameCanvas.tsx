@@ -14,8 +14,8 @@ import { useGameFullscreen } from "@/lib/gameFullscreen";
 import { useBack } from "@/lib/useBack";
 import { touchMode } from "./touchMode";
 import * as THREE from "three";
-import { Canvas, useThree } from "@react-three/fiber";
-import { memo, startTransition, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Canvas, unmountComponentAtNode, useThree } from "@react-three/fiber";
+import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { roomShadowsFailed } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
 import { allCompiled, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
@@ -57,7 +57,7 @@ import { pressInventorySlot } from "./invRuntime";
 import { LevelBadge, Phone, Toasts } from "@/components/Phone";
 import { MiniMap } from "@/components/MiniMap";
 import { guideDone } from "./lifeRuntime";
-import { autoLowerQuality, qualityChosen, quality, readQuality, softwareRendering, startQuality } from "./quality";
+import { autoLowerQuality, qualityChosen, quality, readQuality, softwareRendering, startQuality, qualitySettings, type QualitySettings } from "./quality";
 import { useFrame } from "@react-three/fiber";
 
 const BLOCKED = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
@@ -272,8 +272,37 @@ function LoadingCover() {
 }
 
 // HUD ticks never reconcile the physics/scene tree. Only a streamed cell does.
-const GameScene = memo(function GameScene({ state, x, z, Extra }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"] }) {
-  const q = useMemo(() => startQuality(), []);
+// (One canvas for the whole game: a device speed change rebuilds everything inside it — `speed` re-keys SceneParts —
+// but never the canvas. Swapping the canvas left the old one on the page, still drawing its whole world under the
+// new one: the game ran at a fraction of its speed until it was left and opened again.)
+const GameScene = memo(function GameScene({ state, x, z, Extra, speed, canvas }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"]; speed: number; canvas: React.RefObject<HTMLCanvasElement | null> }) {
+  const q = useMemo(() => { void speed; return startQuality(); }, [speed]);
+  return <Canvas ref={canvas} shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: false }} camera={{ fov: 60, near: 0.1, far: q.far }}>
+    <SceneParts key={speed} q={q} state={state} x={x} z={z} Extra={Extra} />
+  </Canvas>;
+});
+
+function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: GameState; x: number; z: number; Extra?: GameExtras["Scene"] | undefined }) {
+  // (The canvas keeps its first camera: the new view distance goes on it.)
+  const camera = useThree((t) => t.camera), scene = useThree((t) => t.scene), gl = useThree((t) => t.gl);
+  useEffect(() => { if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera && camera.far !== q.far) { camera.far = q.far; camera.updateProjectionMatrix(); } }, [camera, q]);
+  // Rebuilt for another device speed: everything the old parts had on the graphics card (drawing code, textures,
+  // buffers — shared ones too) is let go first, so only the new setting's are built (behind the loading sign) and
+  // nothing of the old one is kept. Three uploads/compiles whatever is used again on its next draw.
+  useLayoutEffect(() => () => {
+    const mats = new Set<THREE.Material>(), geos = new Set<THREE.BufferGeometry>();
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) geos.add(m.geometry);
+      if (m.material) for (const x of Array.isArray(m.material) ? m.material : [m.material]) mats.add(x);
+    });
+    for (const m of mats) {
+      for (const v of Object.values(m)) { const t = v as THREE.Texture | null; if (t && t.isTexture && !(t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture && !(t as THREE.VideoTexture).isVideoTexture) t.dispose(); }
+      m.dispose();
+    }
+    for (const g of geos) g.dispose();
+    gl.renderLists.dispose();
+  }, [scene, gl]);
   // Inside out: first only the blocks next to the character's (one block round), and once that's ready to play,
   // a ring further every 1.2 s up to the full streamed area, then the far skyline — each a small step, so the game
   // keeps running smoothly while the rest arrives.
@@ -294,7 +323,7 @@ const GameScene = memo(function GameScene({ state, x, z, Extra }: { state: GameS
   const far = useMemo(() => farCity(whole, x, z), [whole, x, z]);
   // (Started indoors — a restaurant, a shop, an apartment floor — nothing's held back.)
   const indoors = useMemo(() => !!state.interior || !!state.level, [state]);
-  return <Canvas shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: false }} camera={{ fov: 60, near: 0.1, far: q.far }}>
+  return <>
     <PerformanceGuard />
     <Precompile />
     <ReadyWatch state={state} />
@@ -327,8 +356,8 @@ const GameScene = memo(function GameScene({ state, x, z, Extra }: { state: GameS
         <Later at={18} now={indoors}><group name="perf:life"><LifeWorld state={state} /><VenueSeats state={state} /><Hospital state={state} city={city} /><Gym state={state} city={city} /><Threads state={state} city={city} /><Grocery state={state} city={city} /><Apartments state={state} city={city} /><Stairs state={state} city={city} /><RoofAccess state={state} city={city} /></group></Later>
       </Physics>
     </Suspense>
-  </Canvas>;
-});
+  </>;
+}
 
 export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLabel = "Save & sign out", extras }: { state: GameState; onSignOut: () => void; onDeath: () => void; onReset: () => void; saving: boolean; exitLabel?: string; extras?: GameExtras | undefined }) {
   const Overlay = extras?.Overlay, Actions = extras?.Actions;
@@ -336,11 +365,37 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   useState(() => { resetLoading(); return 0; });
   // The device speed changed in the ⚙ menu: the same game is drawn again with it (behind the loading sign).
   const [sceneKey, setSceneKey] = useState(0);
+  // A change of smoothing (antialias) needs a new canvas: the old one is taken off the page first (`gen` null for a
+  // moment) and only then the new one put in — swapped in one go, the old canvas stayed on the page, still drawing.
+  const [gen, setGen] = useState<number | null>(0);
+  const aa = useRef(quality().antialias), canvasEl = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
-    const f = () => { resetLoading(); setSceneKey((k) => k + 1); };
+    const f = () => {
+      resetLoading(); setSceneKey((k) => k + 1);
+      const want = qualitySettings(readQuality()).antialias;
+      if (want !== aa.current) {
+        aa.current = want;
+        // (The old canvas's 3D world is shut down first, on its own: left to React's removal of the canvas, it
+        // never was — the old canvas stayed on the page, drawing its world under the new one.)
+        const c = canvasEl.current;
+        if (c) unmountComponentAtNode(c);
+        setGen(null);
+      }
+    };
     window.addEventListener("bellmont-quality-change", f);
     return () => window.removeEventListener("bellmont-quality-change", f);
   }, []);
+  const lastGen = useRef(0);
+  const root = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (gen !== null) return undefined;
+    const id = window.setTimeout(() => {
+      // (React leaves the old canvas's box on the page; with no canvas rendered now, any still there is that one.)
+      for (const c of root.current?.querySelectorAll(":scope > div > div > canvas") ?? []) c.parentElement?.parentElement?.remove();
+      setGen(++lastGen.current);
+    }, 50);
+    return () => window.clearTimeout(id);
+  }, [gen]);
   const [focus, setFocus] = useState(() => [Math.round(state.pos.x / PITCH) * PITCH, Math.round(state.pos.z / PITCH) * PITCH]);
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -480,8 +535,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   }, [state]);
 
   return (
-    <div className="fixed inset-0 bg-background">
-      <GameScene key={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />
+    <div ref={root} className="fixed inset-0 bg-background">
+      {gen !== null && <GameScene key={gen} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
 
       <div className="pointer-events-none fixed inset-0 z-10">
         {/* Phones: a smaller day box, centred, the same height as the buttons beside it (placed by fitDayBox). */}
