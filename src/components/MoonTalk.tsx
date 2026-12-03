@@ -1,3 +1,4 @@
+import { touchMode } from "@/game/touchMode";
 import { useEffect, useRef, useState } from "react";
 import { timeInfo } from "@/game/config";
 import { ROUNDS, blushFor, choices, goodbye, greeting, moonFor, say, stageOf, startTalk, type Line, type Mood } from "@/game/moon";
@@ -88,7 +89,7 @@ export function MoonTalk({ state }: { state: GameState }) {
 
   const hearts = Math.round(bond.affection / 20);
   return <>
-    {available && lookingUp && !open && <button type="button" className="moon-button" onClick={start} aria-label={`Talk to ${who.name}`}>🌙 <span>Talk to the moon</span> <kbd>M</kbd></button>}
+    {available && lookingUp && !open && <button type="button" className="moon-button" onClick={start} aria-label={`Talk to ${who.name}`}>🌙 <span>Talk to the moon</span>{!touchMode() && <> <kbd>M</kbd></>}</button>}
     {open && <div className="moon-talk" role="dialog" aria-label={`Talking to ${who.name}`}>
       <div className="moon-head">
         <canvas ref={face} width={128} height={128} className="moon-face" />
