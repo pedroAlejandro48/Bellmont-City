@@ -21,9 +21,27 @@ export function LightPool({ state }: { state: GameState }) {
   useFrame(() => {
     const all0 = takeFixtures(), p = state.pos;
     // (No shadows: a light would shine through every wall, so only fixtures in the room you're in.)
-    const fx = roomShadowsOK() ? all0 : all0.filter((f) => !f.room || f.room === state.lightRoom);
+    // Opening a door: the room beyond is lit from the start of the move, its lights taken first. Without shadows
+    // its lights only reach as far as the doorway's plane (a light's reach is a sphere: nothing on this side of the
+    // wall is lit through it), filling the room more evenly meanwhile.
+    const pk = state.lightPeek, shadows = roomShadowsOK();
+    const peeked = (f: Fixture): Fixture | null => {
+      if (!pk || f.room !== pk.room) return null;
+      if (shadows) return f;
+      const len = Math.hypot(pk.nx, pk.nz) || 1, d = ((f.x - pk.x) * pk.nx + (f.z - pk.z) * pk.nz) / len - 0.03;
+      return d > 0.6 ? { ...f, distance: Math.min(f.distance, d), decay: Math.min(f.decay ?? 1.4, 0.7) } : null;
+    };
+    const fx: Fixture[] = [];
+    for (const f of all0) {
+      const q = peeked(f);
+      if (q) fx.push(q);
+      else if (shadows || !f.room || f.room === state.lightRoom) fx.push(f);
+    }
     // The nearest lit fixtures (a light that reaches you counts closer than one that doesn't).
-    const score = (f: Fixture) => Math.hypot(f.x - p.x, (f.y - p.y - 1) * 1.6, f.z - p.z) - f.distance * 0.25;
+    // (Only the room beyond's lamp nearest the doorway goes first: the room you're in keeps its own lights.)
+    let first: string | null = null, best = Infinity;
+    if (pk) for (const f of fx) if (f.room === pk.room) { const d = Math.hypot(f.x - pk.x, f.z - pk.z); if (d < best) { best = d; first = f.id; } }
+    const score = (f: Fixture) => Math.hypot(f.x - p.x, (f.y - p.y - 1) * 1.6, f.z - p.z) - f.distance * 0.25 - (f.id === first ? 100 : 0);
     const chosen = [...fx].sort((a, b) => score(a) - score(b)).slice(0, n);
     const byId = new Map(chosen.map((f) => [f.id, f]));
     const slots = held.current, free: number[] = [];

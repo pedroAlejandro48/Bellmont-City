@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { timeInfo } from "@/game/config";
 import { ROUNDS, blushFor, choices, goodbye, greeting, moonFor, say, stageOf, startTalk, type Line, type Mood } from "@/game/moon";
-import { drawMoonFace } from "@/game/moonFace";
+import { drawMoonFace, moonPhotoReady } from "@/game/moonFace";
 import { ROOF_FLOOR } from "@/game/roof";
 import type { GameState } from "@/game/state";
 
@@ -82,7 +82,8 @@ export function MoonTalk({ state }: { state: GameState }) {
   // Her face in the panel.
   useEffect(() => {
     const c = face.current, g = c?.getContext("2d");
-    if (c && g) drawMoonFace(g, c.width, mood, blushFor(state.life.moon.affection, mood), who.she, true);
+    const draw = () => { if (c && g) drawMoonFace(g, c.width, mood, blushFor(state.life.moon.affection, mood), who.she, true); };
+    draw(); void moonPhotoReady.then(draw);
   });
 
   const hearts = Math.round(bond.affection / 20);

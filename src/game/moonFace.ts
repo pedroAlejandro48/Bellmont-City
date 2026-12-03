@@ -1,4 +1,11 @@
 import type { Mood } from "./moon";
+import moonUrl from "../assets/moon.webp";
+
+/** The moon's photo (the same one as in the sky), loaded once; `moonPhotoReady` resolves when it can be drawn. */
+let photo: HTMLImageElement | null = null;
+export const moonPhotoReady: Promise<void> = typeof Image === "undefined" ? Promise.resolve() : new Promise<void>((done) => {
+  const im = new Image(); im.onload = () => { photo = im; done(); }; im.onerror = () => done(); im.src = moonUrl;
+});
 
 /**
  * The moon's face, drawn on a canvas (transparent round it): eyes, brows, mouth and — once she's fond of you —
@@ -9,12 +16,13 @@ export function drawMoonFace(g: CanvasRenderingContext2D, S: number, mood: Mood,
   g.clearRect(0, 0, S, S);
   const c = S / 2, u = S / 100;
   if (withDisc) {
-    // The moon itself (for the panel): pale, a few soft craters.
-    const grd = g.createRadialGradient(c - 12 * u, c - 14 * u, 6 * u, c, c, 48 * u);
-    grd.addColorStop(0, "#fbfaf2"); grd.addColorStop(1, "#cfcabb");
-    g.fillStyle = grd; g.beginPath(); g.arc(c, c, 46 * u, 0, Math.PI * 2); g.fill();
-    g.fillStyle = "rgba(150,145,130,0.22)";
-    for (const [x, y, r] of [[30, 30, 7], [70, 26, 5], [74, 66, 8], [26, 70, 5], [52, 82, 4]] as const) { g.beginPath(); g.arc(x * u, y * u, r * u, 0, Math.PI * 2); g.fill(); }
+    // The moon itself (for the panel): the photo, as in the sky (a plain pale disc until it has loaded).
+    if (photo) { g.save(); g.beginPath(); g.arc(c, c, 46 * u, 0, Math.PI * 2); g.clip(); g.drawImage(photo, c - 46 * u, c - 46 * u, 92 * u, 92 * u); g.restore(); }
+    else {
+      const grd = g.createRadialGradient(c - 12 * u, c - 14 * u, 6 * u, c, c, 48 * u);
+      grd.addColorStop(0, "#fbfaf2"); grd.addColorStop(1, "#dfe5ea");
+      g.fillStyle = grd; g.beginPath(); g.arc(c, c, 46 * u, 0, Math.PI * 2); g.fill();
+    }
   }
   const ink = "rgba(70,62,58,0.92)";
   g.strokeStyle = ink; g.fillStyle = ink; g.lineCap = "round"; g.lineJoin = "round";

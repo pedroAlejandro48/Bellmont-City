@@ -160,7 +160,7 @@ function draw(W: number, H: number, time: BackdropTime) {
     g.fillStyle = disc; g.beginPath(); g.arc(MX, MY, SR, 0, 7); g.fill();
   } else {
     const h = g.createRadialGradient(MX, MY, 0, MX, MY, MR * 2.3);
-    h.addColorStop(0, "rgba(220,230,255,0.75)"); h.addColorStop(0.3, "rgba(200,215,255,0.38)"); h.addColorStop(0.6, "rgba(180,200,255,0.1)"); h.addColorStop(1, "rgba(170,190,255,0)");
+    h.addColorStop(0, "rgba(240,244,255,0.85)"); h.addColorStop(0.3, "rgba(225,232,255,0.45)"); h.addColorStop(0.6, "rgba(205,218,255,0.12)"); h.addColorStop(1, "rgba(190,205,255,0)");
     g.fillStyle = h; g.fillRect(MX - MR * 2.3, MY - MR * 2.3, MR * 4.6, MR * 4.6);
     g.save(); g.beginPath(); g.arc(MX, MY, MR, 0, 7); g.clip();
     if (moonImg) g.drawImage(moonImg, MX - MR, MY - MR, MR * 2, MR * 2);
