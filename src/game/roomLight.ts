@@ -9,6 +9,14 @@ import { quality } from "./quality";
  */
 const OFF_KEY = "bellmont-room-shadows-off";
 let caps: boolean | null = null;
+/** How many shadowed room lights the GPU has room for (0: none). Most Windows PCs (Chrome/Edge on Direct3D) report
+ * 16 texture units: two shadowed lights fit there (each takes one sampler in every lit material); 32+ take the
+ * full pool. Without any, lights would shine through walls — LightPool then only lights your own room. */
+let tier = 0;
+export function roomShadowCount(full: number): number {
+  if (!roomShadowsOK()) return 0;
+  return tier >= 2 ? full : 2;
+}
 /**
  * Whether room lights may cast shadows here. Each shadowed point light takes a cube-map sampler and a block of
  * uniforms in every lit material; phones and small GPUs (16 texture units, a few hundred uniform vectors) run out,
@@ -30,7 +38,8 @@ function gpuRoom(): boolean {
     const c = document.createElement("canvas"), gl = c.getContext("webgl2");
     if (gl) {
       const tex = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number, uni = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
-      caps = tex >= 32 && uni >= 1024;
+      tier = tex >= 32 && uni >= 1024 ? 2 : tex >= 16 && uni >= 1024 ? 1 : 0;
+      caps = tier > 0;
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
   } catch { caps = false; }
@@ -65,7 +74,10 @@ export function roomShadow(distance: number) {
 
 /** A ceiling light that is on this frame, offered to the light pool (LightPool) — `id` keeps it on the same light
  * from frame to frame. Lights that are off are simply not offered (so switching one off is instant). */
-export type Fixture = { id: string; x: number; y: number; z: number; distance: number; power: number; color?: string; decay?: number };
+export type Fixture = { id: string; x: number; y: number; z: number; distance: number; power: number; color?: string; decay?: number;
+  /** The room it's in (an apartment's "hall" / "main" / "bed" / "bath", the car…): without shadows only the room
+   * you're in (state.lightRoom) is lit, so no light comes through a wall. */
+  room?: string };
 let offered: Fixture[] = [];
 /** Offer a lit ceiling light for this frame. */
 export function lightFixture(f: Fixture) { offered.push(f); }
