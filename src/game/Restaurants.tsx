@@ -775,6 +775,6 @@ export function Restaurants({ city, state }: { city: City; state: GameState }) {
   return <>
     {here.map((b) => <Restaurant key={`${b.x}:${b.z}`} b={b} mats={mats} state={state} ready={ready} />)}
     {venues.map((b) => <Venue key={`${b.x}:${b.z}`} b={b} mats={mats} state={state} />)}
-    {[0, 1].map((i) => <pointLight key={i} ref={(el) => { lights.current[i] = el; }} distance={11} decay={1.3} intensity={0} />)}
+    {[0, 1].map((i) => <pointLight key={i} ref={(el) => { lights.current[i] = el; }} distance={14} decay={1.3} intensity={0} userData={{ restaurant: true }} />)}
   </>;
 }

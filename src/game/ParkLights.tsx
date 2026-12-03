@@ -73,7 +73,7 @@ export function ParkLights({ state }: { state: GameState }) {
     {assets.parts.map((p, i) => <Instances key={i} geometry={p.geometry} material={p.material} items={p.items} />)}
     <primitive object={target} />
     {lit.map((u, i) => (
-      <spotLight key={i} ref={(el) => { spots.current[i] = el; }} position={[u.x, SIDEWALK_H + 0.15, u.z]} target={target} color="#ffe4b0" intensity={0} distance={22} angle={0.42} penumbra={0.5} decay={1} />
+      <spotLight key={i} ref={(el) => { spots.current[i] = el; }} position={[u.x, SIDEWALK_H + 0.15, u.z]} target={target} color="#ffe4b0" intensity={0} distance={30} angle={0.42} penumbra={0.5} decay={1} />
     ))}
   </>;
 }
