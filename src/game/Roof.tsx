@@ -16,7 +16,7 @@ import { toLocal, toWorld, worldYaw, type Room } from "./restaurantRoom";
 import { BULK_H, CLIMB, climbPose, outZ, inHatch, onRoof, ROOF_FLOOR, roofPlan, roofY, type RoofPlan } from "./roof";
 import { fallHurt, FALL_STOREY } from "./roofFall";
 import type { GameState, Script } from "./state";
-import { lightFixture } from "./roomLight";
+import { lightFixture, roofLamp } from "./roomLight";
 import { quality } from "./quality";
 import { venueLayout } from "./venueRoom";
 
@@ -114,9 +114,17 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
       // The little room's ceiling lamp, a real light (the light pool's): its walls' shadows let it out only
       // through the doorway, a lit door shape on the roof at night.
       const lb = L ? byKey.get(L.building) : lvl && (lvl.floor === ROOF_FLOOR || lvl.floor === APT_FLOORS) ? b : undefined;
+      roofLamp.key = null;
       if (lb) {
-        const { plan, room } = of(lb), [x, z] = toWorld(room.frame, (plan.bulk.x0 + plan.bulk.x1) / 2, (plan.bulk.z0 + plan.bulk.z1) / 2);
-        lightFixture({ id: `${L?.building ?? lvl?.building}:roof`, x, y: roofY() + BULK_H - 0.3, z, power: quality().shadows ? 5.5 : 1.6, distance: quality().shadows ? 14 : 4.5, decay: 1.1, color: "#fff1dc" });
+        const { plan, room } = of(lb), K = plan.bulk, [x, z] = toWorld(room.frame, (K.x0 + K.x1) / 2, (K.z0 + K.z1) / 2);
+        // Only a real light while you're in the little room (or climbing): from outside, its light through walls
+        // and along their bottoms showed on the roof; there the doorway's glow is drawn instead (RoofTop).
+        const [lx, lz] = toLocal(room.frame, state.pos.x, state.pos.z);
+        const inside = !!L || (lvl?.floor === ROOF_FLOOR && lx > K.x0 && lx < K.x1 && lz > K.z0 && lz < K.z1);
+        if (inside) {
+          roofLamp.key = aptKey(lb);
+          lightFixture({ id: `${aptKey(lb)}:roof`, x, y: roofY() + BULK_H - 0.3, z, power: quality().shadows ? 5.5 : 1.6, distance: quality().shadows ? 14 : 4.5, decay: 1.1, color: "#fff1dc" });
+        }
       }
     }
     // ---------- the camera after a fall down the hatch ----------

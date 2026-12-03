@@ -1,7 +1,7 @@
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
 import { displayFootwear } from "./clothes3d";
-import { lightFixture, shadowEverything } from "./roomLight";
+import { lightFixture, roofLamp, shadowEverything } from "./roomLight";
 import { LightPool } from "./LightPool";
 import { aimBox, type AimBox } from "./aim";
 import { NpcOutfit } from "./Outfit";
@@ -213,7 +213,7 @@ function AptExterior({ b, state }: { b: Building; state: GameState }) {
         <mesh position={[-ws * (width / 2 + 0.03), y, -depth / 2]} rotation-y={-ws * Math.PI / 2} material={p.blank} castShadow receiveShadow><planeGeometry args={[depth + 0.06, h]} /></mesh>
       </group>;
     })}
-    <RoofTop b={b} mat={faces.roof} y={H(UPPER)} />
+    <RoofTop b={b} mat={faces.roof} y={H(UPPER)} state={state} />
     {/* The slab between the lobby and the first floor (seen from the open band, and from the lobby's windows). */}
     <HoledSlab x0={-width / 2 + 0.01} x1={width / 2 - 0.01} z0={-depth + 0.01} z1={-0.01} y0={-0.12} y1={0} holes={[shaftHole(layout.bounds.minX, layout.bounds.minZ), slotHole(layout.bounds.minX, layout.bounds.minZ, -depth + 0.01), stairHole(stairPlan(layout.bounds))]} mat={faces.roof} />
     {/* The elevator's window slot up the back: dark glass, a mullion at every floor. */}
@@ -268,7 +268,7 @@ function RoofLadder({ plan, m, ceiling }: { plan: RoofPlan; m: FMats; ceiling: n
   </group>;
 }
 /** The roof (with the ladder's hatch) and the little room on it round the hatch, open by a doorway. */
-function RoofTop({ b, mat, y }: { b: Building; mat: THREE.Material; y: number }) {
+function RoofTop({ b, mat, y, state }: { b: Building; mat: THREE.Material; y: number; state: GameState }) {
   const plan = useMemo(() => roofPlan(b), [b]), L = useMemo(() => venueLayout(b), [b]);
   const { bulk: K } = plan, t = K.t, wallH = BULK_H, doorH = 2.05;
   // (The doorway in the wall at K.doorZ; the solid wall at the other end.)
@@ -282,7 +282,24 @@ function RoofTop({ b, mat, y }: { b: Building; mat: THREE.Material; y: number })
   useEffect(() => { if (root.current) shadowEverything(root.current); }, []);
   const lampMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#fffaf0", emissive: new THREE.Color("#fff3d8"), emissiveIntensity: 1.2 }), []);
   useEffect(() => () => lampMat.dispose(), [lampMat]);
+  // From outside, the lamp's light on the roof is this glow in front of the doorway (the real light is on only
+  // while you're inside the little room: a light without shadows would shine through its walls).
+  const glow = useMemo(() => {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 128;
+    const g = c.getContext("2d")!, grad = g.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, "rgba(255,236,200,1)"); grad.addColorStop(0.35, "rgba(150,130,100,1)"); grad.addColorStop(1, "rgba(0,0,0,1)");
+    g.fillStyle = "#000"; g.fillRect(0, 0, 64, 128);
+    // The doorway's shape spreading out as it goes (a trapezoid), softened at its sides.
+    g.filter = "blur(4px)"; g.fillStyle = grad; g.beginPath(); g.moveTo(16, 0); g.lineTo(48, 0); g.lineTo(62, 128); g.lineTo(2, 128); g.closePath(); g.fill();
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({ map: tex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false, fog: false });
+  }, []);
+  useEffect(() => () => { glow.map?.dispose(); glow.dispose(); }, [glow]);
+  const key = aptKey(b);
+  useFrame(() => { glow.opacity = roofLamp.key === key ? 0 : 0.55 * Math.min(1, Math.max(0, (state.darkness - 0.25) / 0.4)); glow.visible = glow.opacity > 0.01; });
+  const out = K.doorZ === K.z1 ? 1 : -1, GL = 2.2, GW = (K.door[1] - K.door[0]) * 2.2;
   return <group ref={root}>
+    <mesh position={[(K.door[0] + K.door[1]) / 2, y + 0.5 + 0.004, K.doorZ + out * GL / 2]} rotation-x={-Math.PI / 2} rotation-z={out > 0 ? 0 : Math.PI} material={glow}><planeGeometry args={[GW, GL]} /></mesh>
     {/* The ceiling lamp (its light is the light pool's), reaching up into the roof's slab: no shared faces. */}
     <mesh position={[(K.x0 + K.x1) / 2, y + 0.5 + wallH - 0.01, (K.z0 + K.z1) / 2]} material={lampMat}><boxGeometry args={[0.36, 0.04, 0.36]} /></mesh>
     <HoledSlab x0={-L.width / 2 - 0.2} x1={L.width / 2 + 0.2} z0={-L.depth - 0.2} z1={0.2} y0={y} y1={y + 0.5} holes={[plan.hatch]} mat={mat} />
@@ -1995,8 +2012,9 @@ function lightSwitches(fl: AptFloor) {
   return {
     // On the bedroom side of its wall, just past the door.
     bedroom: { x: fl.divX - INNER_WALL / 2 - 0.006, z: fl.bedroomDoor[1] + 0.25, rot: -Math.PI / 2 },
-    // On the bathroom's short wall, beside its door (inside).
-    bathroom: { x: b.door[0] - 0.25, z: b.z0 + 0.006, rot: 0 },
+    // On the bathroom's short wall, to the right of its door as you face it from inside (its hinge side; the
+    // leaf swings into the room, clear of it).
+    bathroom: { x: b.door[1] + 0.25, z: b.z0 + 0.006, rot: 0 },
   };
 }
 /** Near a light switch and facing it: which one. */

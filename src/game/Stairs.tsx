@@ -173,7 +173,8 @@ export function Stairs({ state, city }: { state: GameState; city: City }) {
     const lobby = state.rooms.get(aptKey(b)) as (VenueLayout & { stairGate?: Box & { home?: [number, number] } }) | undefined;
     const gate = lobby?.stairGate;
     if (gate?.home) { const up = g !== null && p.y > floorY(1) + 0.9; gate.x = up ? gate.home[0] : 1e6; gate.z = up ? gate.home[1] : 1e6; }
-    if (g === null || state.inCar || state.ladder) { feet.current = null; return; }
+    // (Up on the roof the stairwell is under a solid roof: never walked into from there.)
+    if (g === null || state.inCar || state.ladder || (state.level && state.level.floor > APT_FLOORS)) { feet.current = null; return; }
     // Underfoot: the stairs (a slope for the body).
     state.stairGround = (x, z) => here(x, z) ?? (state.level ? state.level.y : g);
     // Which floor this is now: the one nearest your feet (the stairs' room is the same on every floor).
