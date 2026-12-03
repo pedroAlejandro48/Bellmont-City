@@ -10,6 +10,7 @@
  * picture stands in until it is ready.
  */
 
+import moonUrl from "../assets/moon.webp";
 import { backdropTime, onThemeChange } from "@/lib/theme";
 
 const S = 512;
@@ -24,31 +25,19 @@ function rng(seed: number) {
   };
 }
 
-/** The game's moon surface (as Sky.tsx draws it), at four times the detail. */
-function moonTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 2048;
-  const m = c.getContext("2d")!;
-  m.scale(4, 4);
-  m.fillStyle = "#d9dde3"; m.fillRect(0, 0, 512, 512);
-  const r = rng(11);
-  for (let i = 0; i < 9; i++) {
-    const x = 80 + r() * 352, y = 120 + r() * 272, rad = 30 + r() * 70;
-    const sea = m.createRadialGradient(x, y, 0, x, y, rad);
-    sea.addColorStop(0, "rgba(120,126,138,0.55)"); sea.addColorStop(1, "rgba(120,126,138,0)");
-    m.fillStyle = sea; m.beginPath(); m.ellipse(x, y, rad * 1.4, rad, r() * 3, 0, Math.PI * 2); m.fill();
-  }
-  for (let i = 0; i < 140; i++) {
-    const x = r() * 512, y = 40 + r() * 432, rad = 2 + r() ** 3 * 22;
-    m.fillStyle = "rgba(90,96,108,0.35)"; m.beginPath(); m.arc(x, y, rad, 0, Math.PI * 2); m.fill();
-    m.strokeStyle = "rgba(255,255,255,0.35)"; m.lineWidth = Math.max(1, rad * 0.18);
-    m.beginPath(); m.arc(x - rad * 0.15, y - rad * 0.15, rad, Math.PI * 0.9, Math.PI * 1.7); m.stroke();
-  }
-  for (let i = 0; i < 4000; i++) { m.fillStyle = `rgba(0,0,0,${r() * 0.06})`; m.fillRect(r() * 512, r() * 512, 0.5, 0.5); }
-  return c;
+/** The game's moon: the photo of the full moon (src/assets/moon.webp), loaded once. */
+let moonImg: HTMLImageElement | null = null, moonLoad: Promise<void> | null = null;
+export function loadMoon(): Promise<void> {
+  moonLoad ??= new Promise<void>((done) => {
+    const im = new Image();
+    im.onload = () => { moonImg = im; done(); };
+    im.onerror = () => done();
+    im.src = moonUrl;
+  });
+  return moonLoad;
 }
 
-let moon: HTMLCanvasElement | null = null;
+
 
 /** Day (the park at 10 am, the sun up) or night (the moon, the park lit from the ground). */
 export type BackdropTime = "day" | "night";
@@ -173,11 +162,11 @@ function draw(W: number, H: number, time: BackdropTime) {
     const h = g.createRadialGradient(MX, MY, 0, MX, MY, MR * 2.3);
     h.addColorStop(0, "rgba(220,230,255,0.75)"); h.addColorStop(0.3, "rgba(200,215,255,0.38)"); h.addColorStop(0.6, "rgba(180,200,255,0.1)"); h.addColorStop(1, "rgba(170,190,255,0)");
     g.fillStyle = h; g.fillRect(MX - MR * 2.3, MY - MR * 2.3, MR * 4.6, MR * 4.6);
-    moon ??= moonTexture();
     g.save(); g.beginPath(); g.arc(MX, MY, MR, 0, 7); g.clip();
-    g.drawImage(moon, 256, 256, 1536, 1536, MX - MR, MY - MR, MR * 2, MR * 2);
+    if (moonImg) g.drawImage(moonImg, MX - MR, MY - MR, MR * 2, MR * 2);
+    else { g.fillStyle = "#c6d6dc"; g.fillRect(MX - MR, MY - MR, MR * 2, MR * 2); }
     const shade = g.createRadialGradient(MX - MR * 0.3, MY - MR * 0.3, MR * 0.2, MX, MY, MR);
-    shade.addColorStop(0, "rgba(255,255,255,0.12)"); shade.addColorStop(1, "rgba(40,50,80,0.35)");
+    shade.addColorStop(0, "rgba(255,255,255,0.06)"); shade.addColorStop(1, "rgba(40,50,80,0.12)");
     g.fillStyle = shade; g.fillRect(MX - MR, MY - MR, MR * 2, MR * 2); g.restore();
   }
 
@@ -262,7 +251,7 @@ export function startCityBackdrop() {
     let p = made.get(key);
     if (!p) {
       p = new Promise<string | null>((done) => {
-        try { draw(W, H, time).toBlob((blob) => done(blob ? URL.createObjectURL(blob) : null), "image/png"); } catch { done(null); }
+        void (time === "night" ? loadMoon() : Promise.resolve()).then(() => { try { draw(W, H, time).toBlob((blob) => done(blob ? URL.createObjectURL(blob) : null), "image/png"); } catch { done(null); } });
       });
       made.set(key, p);
     }

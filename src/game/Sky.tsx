@@ -1,4 +1,5 @@
 import { drawMoonFace } from "./moonFace";
+import moonUrl from "../assets/moon.webp";
 import { stepEnergy, stepNeeds } from "./needs";
 import { quality } from "./quality";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -77,25 +78,11 @@ function makeSunGlow() {
   g.fillStyle = r; g.fillRect(0, 0, 256, 256);
   return texture(c);
 }
-/** The moon's surface: pale grey with darker seas and craters. */
+/** The moon: a photo of the full moon (pale blue-white with grey-blue seas), round, always facing you. */
 function makeMoon() {
-  const [c, g] = canvas(512);
-  g.fillStyle = "#d9dde3"; g.fillRect(0, 0, 512, 512);
-  const r = rng(11);
-  for (let i = 0; i < 9; i++) {
-    // The dark seas (maria).
-    const x = 80 + r() * 352, y = 120 + r() * 272, rad = 30 + r() * 70;
-    const sea = g.createRadialGradient(x, y, 0, x, y, rad);
-    sea.addColorStop(0, "rgba(120,126,138,0.55)"); sea.addColorStop(1, "rgba(120,126,138,0)");
-    g.fillStyle = sea; g.beginPath(); g.ellipse(x, y, rad * 1.4, rad, r() * 3, 0, Math.PI * 2); g.fill();
-  }
-  for (let i = 0; i < 140; i++) {
-    const x = r() * 512, y = 40 + r() * 432, rad = 2 + r() ** 3 * 22;
-    g.fillStyle = "rgba(90,96,108,0.35)"; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = "rgba(255,255,255,0.35)"; g.lineWidth = Math.max(1, rad * 0.18); g.beginPath(); g.arc(x - rad * 0.15, y - rad * 0.15, rad, Math.PI * 0.9, Math.PI * 1.7); g.stroke();
-  }
-  for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(0,0,0,${r() * 0.06})`; g.fillRect(r() * 512, r() * 512, 2, 2); }
-  return texture(c);
+  const tex = new THREE.TextureLoader().load(moonUrl);
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  return tex;
 }
 /** The soft glow around the moon. */
 function makeHalo() {
@@ -121,7 +108,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
   }, []);
   const bodies = useMemo(() => ({
     sun: new THREE.SpriteMaterial({ map: makeSunGlow(), color: "#ffffff", transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending }),
-    moon: new THREE.MeshBasicMaterial({ map: makeMoon(), fog: false, toneMapped: false }),
+    moon: new THREE.SpriteMaterial({ map: makeMoon(), transparent: true, depthWrite: false, fog: false, toneMapped: false }),
     halo: new THREE.SpriteMaterial({ map: makeHalo(), color: "#cfdcff", transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending, opacity: 0.85 }),
   }), []);
   const stars = useRef<THREE.Points>(null);
@@ -223,7 +210,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
     const p = state.pos;
     if (sun.current && moon.current && hemi.current) {
       const sunI = 1 - ti.darkness;
-      const moonI = ti.darkness * (0.13 + e * 0.22);
+      const moonI = ti.darkness * (0.3 + e * 0.36);
       // Under cloud the sun is dimmer and the shadows softer (the sky light makes up some of it).
       sun.current.intensity = sunI * 2.6 * (1 - grey * 0.6);
       sun.current.color.setHSL(0.1, 0.6, 0.6 + Math.min(1, e * 2) * 0.35);
@@ -255,7 +242,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
       const body = new THREE.Vector3().copy(camera.position).addScaledVector(dir, away);
       sunMesh.current.visible = ti.isDay;
       // Behind cloud the sun and moon fade (a glow is left in thin cloud).
-      bodies.sun.opacity = 1 - grey * 0.92; bodies.halo.opacity = 0.85 * (1 - grey * 0.9); bodies.moon.opacity = 1 - grey * 0.85; bodies.moon.transparent = grey > 0.01; face.mat.opacity *= 1 - grey * 0.85;
+      bodies.sun.opacity = 1 - grey * 0.92; bodies.halo.opacity = 0.85 * (1 - grey * 0.9); bodies.moon.opacity = 1 - grey * 0.85; face.mat.opacity *= 1 - grey * 0.85;
       moonMesh.current.visible = !ti.isDay;
       const shown = ti.isDay ? sunMesh.current : moonMesh.current;
       // Nearer, smaller in proportion: the same size in the sky either way.
@@ -289,15 +276,15 @@ export function SkyAndLights({ state }: { state: GameState }) {
       {quality().environment && <Environment resolution={64}><Lightformer intensity={1.5} position={[0, 8, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} /><Lightformer intensity={0.7} color="#abc6bb" position={[-8, 2, 0]} rotation-y={Math.PI / 2} scale={[15, 6, 1]} /></Environment>}
       <hemisphereLight ref={hemi} args={["#bcd3f0", "#3a3530", 0.5]} />
       <directionalLight ref={sun} castShadow {...shadow} />
-      <directionalLight ref={moon} color="#8a9fd6" {...shadow} />
+      <directionalLight ref={moon} color="#b8c9f2" {...shadow} />
       {/* The sun: a blinding ball of light with soft edges rather than a disc. */}
       <group ref={sunMesh}>
         <sprite material={bodies.sun} scale={[150, 150, 1]} />
       </group>
-      {/* The moon: twice its old size, cratered, in a soft halo of its own light. */}
+      {/* The moon (the photo), in a soft halo of its own light. */}
       <group ref={moonMesh}>
         <sprite material={bodies.halo} scale={[120, 120, 1]} renderOrder={-1} />
-        <mesh material={bodies.moon} rotation={[0.3, -1.2, 0]}><sphereGeometry args={[20, 32, 24]} /></mesh>
+        <sprite material={bodies.moon} scale={[40, 40, 1]} />
         {/* Her face (only while you talk to her, and a little after). */}
         <sprite ref={faceSprite} material={face.mat} scale={[34, 34, 1]} visible={false} renderOrder={1} />
       </group>
