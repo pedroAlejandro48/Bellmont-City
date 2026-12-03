@@ -1468,10 +1468,10 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       const lt = floor ? lightsOf(floor.key) : null;
       // The floor's ceiling lights (the room ones by their switches; the hallway's three always on), offered to
       // the light pool, which lights the nearest of them for real.
-      const offer = (id: string, at: [number, number], on: boolean, power: number, distance: number, color: string) => {
+      const offer = (id: string, at: [number, number], on: boolean, power: number, distance: number, color: string, decay?: number) => {
         if (!floor || !on) return;
         const [x, z] = toW(at[0], at[1]);
-        lightFixture({ id: `${floor.key}:${id}`, x, y: yNow + 2.36, z, power, distance, color, room: id.startsWith("hall") ? "hall" : id });
+        lightFixture({ id: `${floor.key}:${id}`, x, y: yNow + 2.36, z, power, distance, color, ...(decay !== undefined ? { decay } : {}), room: id.startsWith("hall") ? "hall" : id });
       };
       const F = floor;
       // Which of the floor's rooms you're in (for lights that can't cast shadows: only that room's are lit).
@@ -1485,7 +1485,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         offer("bath", [(F.bath.x0 + F.bath.x1) / 2, (F.bath.z0 + F.bath.z1) / 2], !!lt?.bathroom, 2.2, 3.4, "#fff4e6");
         hallLamps(F.bounds.minX, F.bounds.maxX).forEach((x, i) => offer(`hall${i}`, [x, hz], true, 1.7, 9, "#ffefd6"));
         offer("main", [(F.divX + F.bounds.maxX) / 2, rz], true, 3.0, 7, "#fff2df");
-        offer("bed", [(F.bounds.minX + F.divX) / 2, rz], !!lt?.bedroom, 2.6, 5, "#ffe9cf");
+        // (Reaches the whole bedroom: farther and fading more slowly, the same strength near the lamp.)
+        offer("bed", [(F.bounds.minX + F.divX) / 2, rz], !!lt?.bedroom, 2.6, 8, "#ffe9cf", 1.0);
       }
       // Everything on the floors drawn casts and takes shadows (so each room's light stays in its room).
       const n = shadowTick.current++;
