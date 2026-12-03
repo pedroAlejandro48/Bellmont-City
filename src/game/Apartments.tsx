@@ -13,7 +13,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { APT_FLOORS, STOREY, aptKey, floorKey, floorY, freeFloors } from "./apartments";
-import { aptFloor, aptFloorOf, FLOOR_CLEAR, INNER_WALL, type AptFloor, type AptFurniture } from "./aptRoom";
+import { aptFloor, aptFloorOf, FLOOR_CLEAR, INNER_WALL, WIN, type AptFloor, type AptFurniture } from "./aptRoom";
+import { setWindowFloor } from "./lightCut";
 import { CharacterBody, useBodyRig } from "./CharacterBody";
 import { BUILDING_ENTRANCE, SIDEWALK_H, timeInfo, type Building, type City } from "./config";
 import { plan as makePlan, planAt, walkSeg, type GPose, type Plan } from "./groceryRun";
@@ -1569,6 +1570,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         const [lx, lz] = toLocal(F.frame, p.x, p.z), B = F.bath;
         state.lightRoom = lz < F.wallZ + INNER_WALL / 2 ? "hall" : lx >= B.x0 && lx <= B.x1 && lz >= B.z0 ? "bath" : lx < F.divX ? "bed" : "main";
       } else state.lightRoom = null;
+      // Headlights and other spot lights reach this floor only through its windows (lightCut winPass).
+      setWindowFloor(F && F.upper >= 2 && F.upper <= APT_FLOORS ? { frame: F.frame, bounds: F.bounds, y: F.y, ceiling: FLOOR_CLEAR, ws: F.windowSide, hallEnd: F.wallZ + INNER_WALL / 2, divX: F.divX, bath: F.bath, front: F.front, side: F.side, top: WIN.y1 } : null);
       if (F) {
         const hz = (F.hallZ[0] + F.hallZ[1]) / 2, rz = (F.wallZ + INNER_WALL + F.bounds.maxZ) / 2;
         // (Every lamp as bright as the bedroom's, reaching LAMP.distance.)

@@ -12,6 +12,16 @@ import * as THREE from "three";
  */
 export const LIGHT_CUTS = 6;
 const POS = new Float32Array(LIGHT_CUTS * 4), PLANE = new Float32Array(LIGHT_CUTS * 4);
+/**
+ * Spot lights (headlights…) into the apartment floor you're on, only through its windows: for a surface inside that
+ * floor, the line to the light must leave the floor through a window opening of the room the surface is in, so the
+ * light falls in the window's shape, at the angle it really comes from (from the street below: up onto the ceiling).
+ * WIN_FRAME: (ox, oz, cos, sin) of the floor's frame, WIN_B: (minX, maxX, minZ, maxZ), WIN_H: (on, floor y, ceiling,
+ * window side), WIN_R: (hallway's end z, bedroom wall x, bathroom x0, x1), WIN_R2: (bathroom z0), WIN_F: front windows
+ * (a0, a1, y0, y1), WIN_S: the window side's.
+ */
+export const WIN_FRAME = new Float32Array(4), WIN_B = new Float32Array(4), WIN_H = new Float32Array(4), WIN_R = new Float32Array(4), WIN_R2 = new Float32Array(4);
+export const WIN_F = new Float32Array(16), WIN_S = new Float32Array(8);
 
 let patched = false;
 export function patchLightCuts() {
@@ -34,7 +44,50 @@ float lightCut( const in vec3 lightView, const in vec3 pView ) {
 	return 1.0;
 }
 #endif
+#if NUM_SPOT_LIGHTS > 0
+uniform vec4 winFrame; uniform vec4 winB; uniform vec4 winH; uniform vec4 winR; uniform vec4 winR2;
+uniform vec4 winF[ 4 ]; uniform vec4 winS[ 2 ];
+vec3 winLocal( const in vec3 pv ) {
+	vec3 w = transpose( mat3( viewMatrix ) ) * ( pv - viewMatrix[ 3 ].xyz );
+	vec2 d = w.xz - winFrame.xy;
+	return vec3( d.x * winFrame.z - d.y * winFrame.w, w.y - winH.y, d.x * winFrame.w + d.y * winFrame.z );
+}
+float winZone( const in vec3 q ) {
+	if ( q.z < winR.x ) return 0.0;
+	if ( q.x >= winR.z && q.x <= winR.w && q.z >= winR2.x ) return 2.0;
+	return q.x < winR.y ? 1.0 : 3.0;
+}
+float winIn( const in vec4 w, const in float a, const in float y ) {
+	float e = min( min( a - w.x, w.y - a ), min( y - w.z, w.w - y ) );
+	return smoothstep( 0.0, 0.04, e );
+}
+float winPass( const in vec3 lightView, const in vec3 pView ) {
+	if ( winH.x < 0.5 ) return 1.0;
+	vec3 p = winLocal( pView );
+	if ( abs( p.x ) > winB.y + 0.03 || p.z < winB.z - 0.03 || p.z > winB.w + 0.03 || p.y < -0.25 || p.y > winH.z + 0.25 ) return 1.0;
+	vec3 l = winLocal( lightView );
+	vec3 d = l - p;
+	// Where the line leaves the floor's box: the first outside wall it crosses.
+	float t = 1e9; int face = -1;
+	if ( d.z > 1e-5 ) { float k = ( winB.w - p.z ) / d.z; if ( k < t ) { t = k; face = 0; } }
+	if ( d.z < -1e-5 ) { float k = ( winB.z - p.z ) / d.z; if ( k < t ) { t = k; face = 2; } }
+	if ( d.x > 1e-5 ) { float k = ( winB.y - p.x ) / d.x; if ( k < t ) { t = k; face = winH.w > 0.0 ? 1 : 3; } }
+	if ( d.x < -1e-5 ) { float k = ( winB.x - p.x ) / d.x; if ( k < t ) { t = k; face = winH.w < 0.0 ? 1 : 3; } }
+	if ( face < 0 || t >= 1.0 ) return 1.0;
+	vec3 e = p + d * max( t, 0.0 );
+	if ( e.y < 0.0 || e.y > winH.z ) return 0.0;
+	// (Only the room the surface is in: its own windows.)
+	vec3 ein = e - vec3( face == 1 ? sign( winH.w ) * 0.05 : 0.0, 0.0, face == 0 ? 0.05 : 0.0 );
+	if ( winZone( ein ) != winZone( p ) ) return 0.0;
+	float k = 0.0;
+	if ( face == 0 ) { for ( int i = 0; i < 4; i ++ ) k = max( k, winIn( winF[ i ], e.x, e.y ) ); }
+	else if ( face == 1 ) { for ( int i = 0; i < 2; i ++ ) k = max( k, winIn( winS[ i ], e.z, e.y ) ); }
+	return k;
+}
+#endif
 `;
+  const spot = "getSpotLightInfo( spotLight, geometryPosition, directLight );";
+  if (C["lights_fragment_begin"]!.includes(spot)) C["lights_fragment_begin"] = C["lights_fragment_begin"]!.replace(spot, `${spot}\n\t\tdirectLight.color *= winPass( spotLight.position, geometryPosition );`);
   const call = "getPointLightInfo( pointLight, geometryPosition, directLight );";
   if (!C["lights_fragment_begin"]!.includes(call)) return;
   C["lights_fragment_begin"] = C["lights_fragment_begin"]!.replace(call, `${call}\n\t\tdirectLight.color *= lightCut( pointLight.position, geometryPosition );`);
@@ -43,6 +96,8 @@ float lightCut( const in vec3 lightView, const in vec3 pView ) {
     if (!s) continue;
     s.uniforms["lightCutPos"] = { value: POS };
     s.uniforms["lightCutPlane"] = { value: PLANE };
+    s.uniforms["winFrame"] = { value: WIN_FRAME }; s.uniforms["winB"] = { value: WIN_B }; s.uniforms["winH"] = { value: WIN_H };
+    s.uniforms["winR"] = { value: WIN_R }; s.uniforms["winR2"] = { value: WIN_R2 }; s.uniforms["winF"] = { value: WIN_F }; s.uniforms["winS"] = { value: WIN_S };
   }
 }
 
@@ -52,4 +107,20 @@ export function setLightCut(k: number, light: THREE.Vector3 | null, cut?: { x: n
   const l = Math.hypot(cut.nx, cut.nz) || 1, nx = cut.nx / l, nz = cut.nz / l;
   POS[k * 4] = light.x; POS[k * 4 + 1] = light.y; POS[k * 4 + 2] = light.z; POS[k * 4 + 3] = 1;
   PLANE[k * 4] = nx; PLANE[k * 4 + 1] = 0; PLANE[k * 4 + 2] = nz; PLANE[k * 4 + 3] = -(nx * cut.x + nz * cut.z);
+}
+
+/** The apartment floor the spot lights reach only through the windows of (null: none). */
+export function setWindowFloor(f: null | {
+  frame: { ox: number; oz: number; c: number; s: number }; bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  y: number; ceiling: number; ws: number; hallEnd: number; divX: number; bath: { x0: number; x1: number; z0: number };
+  front: { a0: number; a1: number; y0: number }[]; side: { a0: number; a1: number; y0: number }[]; top: number;
+}) {
+  if (!f) { WIN_H[0] = 0; return; }
+  WIN_FRAME.set([f.frame.ox, f.frame.oz, f.frame.c, f.frame.s]);
+  WIN_B.set([f.bounds.minX, f.bounds.maxX, f.bounds.minZ, f.bounds.maxZ]);
+  WIN_H.set([1, f.y, f.ceiling, f.ws]);
+  WIN_R.set([f.hallEnd, f.divX, f.bath.x0, f.bath.x1]); WIN_R2[0] = f.bath.z0;
+  WIN_F.fill(0); WIN_S.fill(0);
+  f.front.slice(0, 4).forEach((w, i) => WIN_F.set([w.a0, w.a1, w.y0, f.top], i * 4));
+  f.side.slice(0, 2).forEach((w, i) => WIN_S.set([w.a0, w.a1, w.y0, f.top], i * 4));
 }
