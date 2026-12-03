@@ -57,7 +57,7 @@ import { pressInventorySlot } from "./invRuntime";
 import { LevelBadge, Phone, Toasts } from "@/components/Phone";
 import { MiniMap } from "@/components/MiniMap";
 import { guideDone } from "./lifeRuntime";
-import { autoLowerQuality, qualityChosen, quality, readQuality, softwareRendering, startQuality, type QualitySettings } from "./quality";
+import { autoLowerQuality, qualityChosen, quality, readQuality, softwareRendering, startQuality, qualitySettings, type QualitySettings } from "./quality";
 import { useFrame } from "@react-three/fiber";
 
 const BLOCKED = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
@@ -365,11 +365,21 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   useState(() => { resetLoading(); return 0; });
   // The device speed changed in the ⚙ menu: the same game is drawn again with it (behind the loading sign).
   const [sceneKey, setSceneKey] = useState(0);
+  // A change of smoothing (antialias) needs a new canvas: the old one is taken off the page first (`gen` null for a
+  // moment) and only then the new one put in — swapped in one go, the old canvas stayed on the page, still drawing.
+  const [gen, setGen] = useState<number | null>(0);
+  const aa = useRef(quality().antialias);
   useEffect(() => {
-    const f = () => { resetLoading(); setSceneKey((k) => k + 1); };
+    const f = () => {
+      resetLoading(); setSceneKey((k) => k + 1);
+      const want = qualitySettings(readQuality()).antialias;
+      if (want !== aa.current) { aa.current = want; setGen(null); }
+    };
     window.addEventListener("bellmont-quality-change", f);
     return () => window.removeEventListener("bellmont-quality-change", f);
   }, []);
+  const lastGen = useRef(0);
+  useEffect(() => { if (gen === null) { const id = window.setTimeout(() => setGen(++lastGen.current), 50); return () => window.clearTimeout(id); } return undefined; }, [gen]);
   const [focus, setFocus] = useState(() => [Math.round(state.pos.x / PITCH) * PITCH, Math.round(state.pos.z / PITCH) * PITCH]);
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -510,7 +520,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
 
   return (
     <div className="fixed inset-0 bg-background">
-      <GameScene speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />
+      {gen !== null && <GameScene key={gen} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
 
       <div className="pointer-events-none fixed inset-0 z-10">
         {/* Phones: a smaller day box, centred, the same height as the buttons beside it (placed by fitDayBox). */}
