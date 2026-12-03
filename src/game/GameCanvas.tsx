@@ -378,14 +378,24 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
         // (The old canvas's 3D world is shut down first, on its own: left to React's removal of the canvas, it
         // never was — the old canvas stayed on the page, drawing its world under the new one.)
         const c = canvasEl.current;
-        if (c) unmountComponentAtNode(c, () => setGen(null)); else setGen(null);
+        if (c) unmountComponentAtNode(c);
+        setGen(null);
       }
     };
     window.addEventListener("bellmont-quality-change", f);
     return () => window.removeEventListener("bellmont-quality-change", f);
   }, []);
   const lastGen = useRef(0);
-  useEffect(() => { if (gen === null) { const id = window.setTimeout(() => setGen(++lastGen.current), 50); return () => window.clearTimeout(id); } return undefined; }, [gen]);
+  const root = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (gen !== null) return undefined;
+    const id = window.setTimeout(() => {
+      // (React leaves the old canvas's box on the page; with no canvas rendered now, any still there is that one.)
+      for (const c of root.current?.querySelectorAll(":scope > div > div > canvas") ?? []) c.parentElement?.parentElement?.remove();
+      setGen(++lastGen.current);
+    }, 50);
+    return () => window.clearTimeout(id);
+  }, [gen]);
   const [focus, setFocus] = useState(() => [Math.round(state.pos.x / PITCH) * PITCH, Math.round(state.pos.z / PITCH) * PITCH]);
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -525,7 +535,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   }, [state]);
 
   return (
-    <div className="fixed inset-0 bg-background">
+    <div ref={root} className="fixed inset-0 bg-background">
       {gen !== null && <GameScene key={gen} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
 
       <div className="pointer-events-none fixed inset-0 z-10">
