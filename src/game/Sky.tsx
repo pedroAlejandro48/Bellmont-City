@@ -13,6 +13,14 @@ import { Rain } from "./Rain";
 import { ROOF_FLOOR } from "./roof";
 
 const NIGHT = new THREE.Color("#060a17");
+const SKY_TINT = new THREE.Color("#9fb4d8");
+const GROUND = new THREE.Color("#3a3530");
+const MOON_FILL = new THREE.Color("#8fa3cf");
+const CITY_FILL = new THREE.Color("#8c7a68");
+const BOUNCE = new THREE.Color("#9a9184");
+const TMP = new THREE.Color();
+// How much moonlight and city glow lights a dark room at night (hemisphere intensity at full darkness).
+const NIGHT_FILL = 0.45;
 // The sky's colours: overhead, the horizon on the sun's side and the horizon on the other side (see skyColors).
 const ZENITH_DAY = new THREE.Color("#3f7fd4"), ZENITH_LOW = new THREE.Color("#2b4f8c");
 const AWAY_DAY = new THREE.Color("#a8cdee"), AWAY_LOW = new THREE.Color("#1c2d58");
@@ -251,9 +259,20 @@ export function SkyAndLights({ state }: { state: GameState }) {
       const inside = (state.level && state.level.floor < ROOF_FLOOR) || state.interior?.phase === "inside" ? 1 : 0;
       indoor.current += (inside - indoor.current) * Math.min(1, Math.min(raw, 0.1) * 2.5);
       const k = indoor.current;
-      hemi.current.intensity = sunI * (quality().environment ? 0.7 : 1.6) * (1 - grey * 0.2) * (1 - 0.6 * k);
-      scene.environmentIntensity = sunI * 0.48 * (1 - 0.56 * k);
-      hemi.current.color.copy(ti.isDay ? color : NIGHT).lerp(new THREE.Color("#9fb4d8"), ti.isDay ? 0.3 : 0.4);
+      hemi.current.intensity = sunI * (quality().environment ? 0.7 : 1.6) * (1 - grey * 0.2) * (1 - 0.4 * k);
+      scene.environmentIntensity = sunI * 0.48 * (1 - 0.38 * k);
+      hemi.current.color.copy(ti.isDay ? color : NIGHT).lerp(SKY_TINT, ti.isDay ? 0.3 : 0.4);
+      // Indoors the floor and walls bounce daylight up: the ceiling isn't black, just the darkest part of the room.
+      hemi.current.groundColor.copy(GROUND).lerp(BOUNCE, k);
+      // At night a room with its lights off isn't pitch black: moonlight and the city's glow come in through the
+      // windows and bounce round it — a dim blue-grey from above, a warm sodium-orange from the street below.
+      const nightFill = k * ti.darkness * (quality().environment ? NIGHT_FILL : NIGHT_FILL * 1.6);
+      if (nightFill > 0.001) {
+        const day = hemi.current.intensity, all = day + nightFill;
+        hemi.current.color.multiplyScalar(day / all).add(TMP.copy(MOON_FILL).multiplyScalar(nightFill / all));
+        hemi.current.groundColor.lerp(CITY_FILL, nightFill / all);
+        hemi.current.intensity = all;
+      }
       // Without shadows (Low) nothing stops the sun or moon at a wall, so indoors their direct light is left out:
       // every wall looks as a wall the sun can't reach does.
       if (!quality().shadows) { sun.current.intensity *= 1 - k; moon.current.intensity *= 1 - k; }
