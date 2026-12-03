@@ -57,7 +57,7 @@ import { pressInventorySlot } from "./invRuntime";
 import { LevelBadge, Phone, Toasts } from "@/components/Phone";
 import { MiniMap } from "@/components/MiniMap";
 import { guideDone } from "./lifeRuntime";
-import { autoLowerQuality, qualityChosen, quality, readQuality, softwareRendering, startQuality } from "./quality";
+import { autoLowerQuality, qualityChosen, quality, readQuality, softwareRendering, startQuality, type QualitySettings } from "./quality";
 import { useFrame } from "@react-three/fiber";
 
 const BLOCKED = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
@@ -272,8 +272,20 @@ function LoadingCover() {
 }
 
 // HUD ticks never reconcile the physics/scene tree. Only a streamed cell does.
-const GameScene = memo(function GameScene({ state, x, z, Extra }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"] }) {
-  const q = useMemo(() => startQuality(), []);
+// (One canvas for the whole game: a device speed change rebuilds everything inside it — `speed` re-keys SceneParts —
+// but never the canvas. Swapping the canvas left the old one on the page, still drawing its whole world under the
+// new one: the game ran at a fraction of its speed until it was left and opened again.)
+const GameScene = memo(function GameScene({ state, x, z, Extra, speed }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"]; speed: number }) {
+  const q = useMemo(() => { void speed; return startQuality(); }, [speed]);
+  return <Canvas shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: false }} camera={{ fov: 60, near: 0.1, far: q.far }}>
+    <SceneParts key={speed} q={q} state={state} x={x} z={z} Extra={Extra} />
+  </Canvas>;
+});
+
+function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: GameState; x: number; z: number; Extra?: GameExtras["Scene"] | undefined }) {
+  // (The canvas keeps its first camera: the new view distance goes on it.)
+  const camera = useThree((t) => t.camera);
+  useEffect(() => { if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera && camera.far !== q.far) { camera.far = q.far; camera.updateProjectionMatrix(); } }, [camera, q]);
   // Inside out: first only the blocks next to the character's (one block round), and once that's ready to play,
   // a ring further every 1.2 s up to the full streamed area, then the far skyline — each a small step, so the game
   // keeps running smoothly while the rest arrives.
@@ -294,7 +306,7 @@ const GameScene = memo(function GameScene({ state, x, z, Extra }: { state: GameS
   const far = useMemo(() => farCity(whole, x, z), [whole, x, z]);
   // (Started indoors — a restaurant, a shop, an apartment floor — nothing's held back.)
   const indoors = useMemo(() => !!state.interior || !!state.level, [state]);
-  return <Canvas shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: false }} camera={{ fov: 60, near: 0.1, far: q.far }}>
+  return <>
     <PerformanceGuard />
     <Precompile />
     <ReadyWatch state={state} />
@@ -327,8 +339,8 @@ const GameScene = memo(function GameScene({ state, x, z, Extra }: { state: GameS
         <Later at={18} now={indoors}><group name="perf:life"><LifeWorld state={state} /><VenueSeats state={state} /><Hospital state={state} city={city} /><Gym state={state} city={city} /><Threads state={state} city={city} /><Grocery state={state} city={city} /><Apartments state={state} city={city} /><Stairs state={state} city={city} /><RoofAccess state={state} city={city} /></group></Later>
       </Physics>
     </Suspense>
-  </Canvas>;
-});
+  </>;
+}
 
 export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLabel = "Save & sign out", extras }: { state: GameState; onSignOut: () => void; onDeath: () => void; onReset: () => void; saving: boolean; exitLabel?: string; extras?: GameExtras | undefined }) {
   const Overlay = extras?.Overlay, Actions = extras?.Actions;
@@ -481,7 +493,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
 
   return (
     <div className="fixed inset-0 bg-background">
-      <GameScene key={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />
+      <GameScene speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />
 
       <div className="pointer-events-none fixed inset-0 z-10">
         {/* Phones: a smaller day box, centred, the same height as the buttons beside it (placed by fitDayBox). */}
