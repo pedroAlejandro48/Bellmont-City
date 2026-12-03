@@ -14,7 +14,7 @@ import { useGameFullscreen } from "@/lib/gameFullscreen";
 import { useBack } from "@/lib/useBack";
 import { touchMode } from "./touchMode";
 import * as THREE from "three";
-import { Canvas, useThree } from "@react-three/fiber";
+import { Canvas, unmountComponentAtNode, useThree } from "@react-three/fiber";
 import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { roomShadowsFailed } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
@@ -275,9 +275,9 @@ function LoadingCover() {
 // (One canvas for the whole game: a device speed change rebuilds everything inside it — `speed` re-keys SceneParts —
 // but never the canvas. Swapping the canvas left the old one on the page, still drawing its whole world under the
 // new one: the game ran at a fraction of its speed until it was left and opened again.)
-const GameScene = memo(function GameScene({ state, x, z, Extra, speed }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"]; speed: number }) {
+const GameScene = memo(function GameScene({ state, x, z, Extra, speed, canvas }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"]; speed: number; canvas: React.RefObject<HTMLCanvasElement | null> }) {
   const q = useMemo(() => { void speed; return startQuality(); }, [speed]);
-  return <Canvas shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: false }} camera={{ fov: 60, near: 0.1, far: q.far }}>
+  return <Canvas ref={canvas} shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: false }} camera={{ fov: 60, near: 0.1, far: q.far }}>
     <SceneParts key={speed} q={q} state={state} x={x} z={z} Extra={Extra} />
   </Canvas>;
 });
@@ -368,12 +368,18 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   // A change of smoothing (antialias) needs a new canvas: the old one is taken off the page first (`gen` null for a
   // moment) and only then the new one put in — swapped in one go, the old canvas stayed on the page, still drawing.
   const [gen, setGen] = useState<number | null>(0);
-  const aa = useRef(quality().antialias);
+  const aa = useRef(quality().antialias), canvasEl = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const f = () => {
       resetLoading(); setSceneKey((k) => k + 1);
       const want = qualitySettings(readQuality()).antialias;
-      if (want !== aa.current) { aa.current = want; setGen(null); }
+      if (want !== aa.current) {
+        aa.current = want;
+        // (The old canvas's 3D world is shut down first, on its own: left to React's removal of the canvas, it
+        // never was — the old canvas stayed on the page, drawing its world under the new one.)
+        const c = canvasEl.current;
+        if (c) unmountComponentAtNode(c, () => setGen(null)); else setGen(null);
+      }
     };
     window.addEventListener("bellmont-quality-change", f);
     return () => window.removeEventListener("bellmont-quality-change", f);
@@ -520,7 +526,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
 
   return (
     <div className="fixed inset-0 bg-background">
-      {gen !== null && <GameScene key={gen} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
+      {gen !== null && <GameScene key={gen} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
 
       <div className="pointer-events-none fixed inset-0 z-10">
         {/* Phones: a smaller day box, centred, the same height as the buttons beside it (placed by fitDayBox). */}
