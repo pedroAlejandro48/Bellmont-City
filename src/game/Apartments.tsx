@@ -1,7 +1,7 @@
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
 import { displayFootwear } from "./clothes3d";
-import { lightFixture, roofLamp, shadowEverything } from "./roomLight";
+import { lightFixture, roofLamp, roomShadowsOK, shadowEverything } from "./roomLight";
 import { LightPool } from "./LightPool";
 import { aimBox, type AimBox } from "./aim";
 import { NpcOutfit } from "./Outfit";
@@ -267,6 +267,31 @@ function RoofLadder({ plan, m, ceiling }: { plan: RoofPlan; m: FMats; ceiling: n
     {[[H.x0 - 0.03, H.x1 + 0.03, Math.min(far, far + plan.n * 0.06), Math.max(far, far + plan.n * 0.06)], [H.x0 - 0.03, H.x0, H.z0, H.z1], [H.x1, H.x1 + 0.03, H.z0, H.z1]].map(([a, b, c, d], i) => <mesh key={`t${i}`} position={[(a! + b!) / 2, ceiling - 0.02, (c! + d!) / 2]} material={m.white}><boxGeometry args={[b! - a!, 0.028, d! - c!]} /></mesh>)}
   </group>;
 }
+/** A doorway's light lying on a floor: the opening's shape spreading out as it goes, bright at the door (its top
+ *  edge) fading to nothing, added onto whatever's there. */
+function doorGlowMat() {
+  const c = document.createElement("canvas"); c.width = 64; c.height = 128;
+  const g = c.getContext("2d")!, grad = g.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0, "rgba(255,236,200,1)"); grad.addColorStop(0.35, "rgba(150,130,100,1)"); grad.addColorStop(1, "rgba(0,0,0,1)");
+  g.fillStyle = "#000"; g.fillRect(0, 0, 64, 128);
+  g.filter = "blur(4px)"; g.fillStyle = grad; g.beginPath(); g.moveTo(16, 0); g.lineTo(48, 0); g.lineTo(62, 128); g.lineTo(2, 128); g.closePath(); g.fill();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({ map: tex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false, fog: false });
+}
+/** Opening a door from a dark room into a lit one (without room-light shadows, whose lights can't come through a
+ *  gap): the light beyond falls through the opening onto this room's floor, growing as the door opens. */
+function DoorGlow({ state }: { state: GameState }) {
+  const mat = useMemo(() => doorGlowMat(), []);
+  useEffect(() => () => { mat.map?.dispose(); mat.dispose(); }, [mat]);
+  const g = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const pk = state.lightPeek, on = !!pk && pk.glow > 0 && !roomShadowsOK();
+    mat.opacity = on ? 0.6 * pk!.open : 0; mat.visible = mat.opacity > 0.01;
+    if (on && g.current) { g.current.position.set(pk!.gx, pk!.y + 0.012, pk!.gz); g.current.rotation.y = Math.atan2(-pk!.nx, -pk!.nz); }
+  });
+  // (The group's +z points into the dark room; the plane's bright edge at the doorway.)
+  return <group ref={g}><mesh position={[0, 0, 1.1]} rotation-x={-Math.PI / 2} material={mat}><planeGeometry args={[1.9, 2.2]} /></mesh></group>;
+}
 /** The roof (with the ladder's hatch) and the little room on it round the hatch, open by a doorway. */
 function RoofTop({ b, mat, y, state }: { b: Building; mat: THREE.Material; y: number; state: GameState }) {
   const plan = useMemo(() => roofPlan(b), [b]), L = useMemo(() => venueLayout(b), [b]);
@@ -284,16 +309,7 @@ function RoofTop({ b, mat, y, state }: { b: Building; mat: THREE.Material; y: nu
   useEffect(() => () => lampMat.dispose(), [lampMat]);
   // From outside, the lamp's light on the roof is this glow in front of the doorway (the real light is on only
   // while you're inside the little room: a light without shadows would shine through its walls).
-  const glow = useMemo(() => {
-    const c = document.createElement("canvas"); c.width = 64; c.height = 128;
-    const g = c.getContext("2d")!, grad = g.createLinearGradient(0, 0, 0, 128);
-    grad.addColorStop(0, "rgba(255,236,200,1)"); grad.addColorStop(0.35, "rgba(150,130,100,1)"); grad.addColorStop(1, "rgba(0,0,0,1)");
-    g.fillStyle = "#000"; g.fillRect(0, 0, 64, 128);
-    // The doorway's shape spreading out as it goes (a trapezoid), softened at its sides.
-    g.filter = "blur(4px)"; g.fillStyle = grad; g.beginPath(); g.moveTo(16, 0); g.lineTo(48, 0); g.lineTo(62, 128); g.lineTo(2, 128); g.closePath(); g.fill();
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.MeshBasicMaterial({ map: tex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false, fog: false });
-  }, []);
+  const glow = useMemo(() => doorGlowMat(), []);
   useEffect(() => () => { glow.map?.dispose(); glow.dispose(); }, [glow]);
   const key = aptKey(b);
   useFrame(() => { glow.opacity = roofLamp.key === key ? 0 : 0.55 * Math.min(1, Math.max(0, (state.darkness - 0.25) / 0.4)); glow.visible = glow.opacity > 0.01; });
@@ -1235,6 +1251,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     });
     // ---------- the hinged doors (the apartment's and the bedroom's) ----------
     const mv = move.current;
+    state.lightPeek = null;
     if (!eRide && mv && floor && (mv.kind === "keyIn" || mv.kind === "push" || mv.kind === "pull")) {
       const t = now - mv.t0, which = mv.which ?? "apartment", F = floor.hinged[which], c = Math.cos(F.theta), sn = Math.sin(F.theta);
       const setAngle = (a: number) => { if (which === "apartment") doorAngle.current = a; else if (which === "bathroom") bathAngle.current = a; else bedAngle.current = a; };
@@ -1301,6 +1318,22 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         script = scriptFrom(toRoom(pose, true));
         setAngle(pose.door.right);
         if (t >= free) release("enter", from, mv.fromYaw!, mv.t0);
+      }
+      // The room beyond the door is lit from the moment the move starts (not once you're through), and, when the room
+      // you're leaving is dark, its light comes through the opening onto the floor (LightPool / DoorGlow).
+      if (!(mv.kind === "keyIn" && mv.lockOnly)) {
+        const inner = which === "apartment" ? "main" : which === "bathroom" ? "bath" : "bed", outer = which === "apartment" ? "hall" : "main";
+        const goingIn = mv.kind !== "pull", dest = goingIn ? inner : outer, src = goingIn ? outer : inner;
+        const lt = lightsOf(floor.key), lit = (r: string) => r === "bed" ? !!lt.bedroom : r === "bath" ? !!lt.bathroom : true;
+        const a = which === "apartment" ? doorAngle.current : which === "bathroom" ? bathAngle.current : bedAngle.current;
+        // The doorway's face on the room beyond's side, and its normal pointing into that room (in the world).
+        const pz = goingIn ? 0 : -INNER_WALL, n = goingIn ? 1 : -1;
+        const [rx, rz] = fr(-0.5, pz), [qx, qz] = fr(-0.5, pz + n);
+        const [wx, wz] = toW(rx, rz), [ux, uz] = toW(qx, qz);
+        // (The source side's face, for the glow on its floor.)
+        const [sx0, sz0] = fr(-0.5, goingIn ? -INNER_WALL : 0), [gx, gz] = toW(sx0, sz0);
+        state.lightPeek = { room: dest, x: wx, z: wz, nx: ux - wx, nz: uz - wz, open: Math.sin(Math.min(Math.PI / 2, Math.max(0, a))),
+          glow: lit(dest) && !lit(src) ? 1 : 0, gx, gz, y: yNow };
       }
     }
     // ---------- the fridge ----------
@@ -1960,6 +1993,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     <CarAt state={state} buildings={byKey} m={m} carY={carY} light={carLight} doors={(bkey) => doorsOf(lift().car(bkey))} shown={carShown} />
     {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <LiftRider key={i} state={state} get={() => lift().riders[i] ?? null} buildings={byKey} carY={carY} />)}
     <LightPool state={state} />
+    <DoorGlow state={state} />
     <pointLight ref={carLight} intensity={0} distance={2.6} decay={1.6} color="#ffeccc" />
     {/* The thing being put in the fridge, in the right hand. */}
     <group ref={carry} visible={false}>
