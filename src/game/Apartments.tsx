@@ -2085,7 +2085,11 @@ function doorSide(fl: AptFloor, which: "bathroom" | "bedroom", lx: number, lz: n
  * and the one in front of the bedroom's and bathroom's doors. */
 export function livingLamps(fl: AptFloor): [number, number][] {
   const couch = fl.furniture.find((f) => f.type === "couch")!, tv = fl.furniture.find((f) => f.type === "tv")!;
-  return [[(couch.x + tv.x) / 2, (couch.z + tv.z) / 2], [(fl.divX + fl.bath.door[1]) / 2, (fl.bedroomDoor[0] + fl.bath.wallZ) / 2]];
+  // (In front of both doors and as far from each: on the diagonal between the bedroom wall's face and the
+  // bathroom's short wall, d out from each, d the mean of the two doors' middles' distances from the other wall.)
+  const bedFace = fl.divX + INNER_WALL / 2, bathFace = fl.bath.wallZ;
+  const a = (fl.bath.door[0] + fl.bath.door[1]) / 2 - bedFace, b = bathFace - (fl.bedroomDoor[0] + fl.bedroomDoor[1]) / 2, d = (a + b) / 2;
+  return [[(couch.x + tv.x) / 2, (couch.z + tv.z) / 2], [bedFace + d, bathFace - d]];
 }
 export type Lights = { bedroom: boolean; bathroom: boolean; living: boolean };
 /** Where the light switches are (floor frame; `rot` turns the plate to face into its room). */
