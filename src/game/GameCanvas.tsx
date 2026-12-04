@@ -131,9 +131,8 @@ function PerformanceGuard() {
     r.frames = 0; r.from = now;
     if (fps >= 30) return;
     r.done = true;
+    // (Only the resolution drops: Low keeps the same lights and shadows.)
     setDpr(0.65);
-    gl.shadowMap.enabled = false;
-    scene.traverse((o) => { if ((o as THREE.Light).isLight && o.castShadow) o.castShadow = false; });
     autoLowerQuality();
     window.dispatchEvent(new CustomEvent("bellmont-notice", { detail: "lowered" }));
   });
