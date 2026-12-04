@@ -24,20 +24,25 @@ export function signHidden(state: GameState, cam: THREE.Vector3, x: number, y: n
   if (y < base - 0.3 || y > base + top) return true;
   const walls = room?.walls;
   if (!room || !walls) return false;
-  const [ax, az] = toLocal(room.frame, cam.x, cam.z), [bx, bz] = toLocal(room.frame, x, z);
-  const dx = bx - ax, dz = bz - az;
-  for (const w of walls) {
-    let t0 = 0, t1 = 1;
-    const slab = (o: number, d: number, lo: number, hi: number) => {
-      if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) t0 = 2; return; }
-      let a = (lo - o) / d, b = (hi - o) / d; if (a > b) [a, b] = [b, a];
-      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
-    };
-    slab(ax, dx, w.x - w.hx, w.x + w.hx); slab(az, dz, w.z - w.hz, w.z + w.hz);
-    // (Right through the wall, out of its far side, before the sign.)
-    if (t0 < t1 && t0 > 0.001 && t1 < 0.995 && (bx < w.x - w.hx || bx > w.x + w.hx || bz < w.z - w.hz || bz > w.z + w.hz)) return true;
-  }
-  return false;
+  const [bx, bz] = toLocal(room.frame, x, z);
+  // (A wall between: the line enters it and comes out of its far side before the sign — a sign on that far face,
+  // however close to it, is in the next room. Checked from the camera and from the character, so only the signs
+  // of the room you're in show.)
+  const through = (px: number, pz: number) => {
+    const [ax, az] = toLocal(room.frame, px, pz), dx = bx - ax, dz = bz - az;
+    for (const w of walls) {
+      let t0 = 0, t1 = 1;
+      const slab = (o: number, d: number, lo: number, hi: number) => {
+        if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) t0 = 2; return; }
+        let a = (lo - o) / d, b = (hi - o) / d; if (a > b) [a, b] = [b, a];
+        t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+      };
+      slab(ax, dx, w.x - w.hx, w.x + w.hx); slab(az, dz, w.z - w.hz, w.z + w.hz);
+      if (t0 < t1 && t0 > 0.001 && t1 < 1 && (bx < w.x - w.hx || bx > w.x + w.hx || bz < w.z - w.hz || bz > w.z + w.hz)) return true;
+    }
+    return false;
+  };
+  return through(cam.x, cam.z) || through(state.pos.x, state.pos.z);
 }
 
 /**
@@ -75,6 +80,7 @@ export function InteractionPrompt({ sample, state }: { sample: () => { visible: 
     if (el) {
       el.style.opacity = String(alpha.current); el.style.visibility = alpha.current ? "visible" : "hidden";
       if (p.visible) {
+        if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1" && !el.dataset["src"]) el.dataset["src"] = sample.toString().slice(0, 160);
         const text = p.label ?? "E";
         // (A named sign: the key, then the thing's name in its own span — which the language swap translates.)
         if (el.dataset["raw"] !== text) {

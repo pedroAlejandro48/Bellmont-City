@@ -384,6 +384,8 @@ function useFloorMats() {
       screen: new THREE.MeshStandardMaterial({ color: "#10161f", emissive: new THREE.Color("#2d4f7a"), emissiveIntensity: 0.4 }),
       lamp: new THREE.MeshStandardMaterial({ color: "#fffaf0", emissive: new THREE.Color("#fff3d8"), emissiveIntensity: 1.2 }),
       lampOff: new THREE.MeshStandardMaterial({ color: "#d9d6cf", roughness: 0.5 }),
+      // (The lamp's shade is an open cylinder: both sides drawn, on or off, so it never looks hollow from outside.)
+      shadeOff: s("#d8cdbd", 0.9, 0, THREE.DoubleSide),
       shadeOn: new THREE.MeshStandardMaterial({ color: "#f4e6cc", emissive: new THREE.Color("#ffd9a0"), emissiveIntensity: 0.9, roughness: 0.9, side: THREE.DoubleSide }),
       plant: s("#3f7d3a", 0.9), pot: s("#d9cbb5", 0.7), brass: s("#c9a54a", 0.3, 0.8),
       shaft: s("#2b2d32", 0.9, 0.2, THREE.DoubleSide),
@@ -475,7 +477,7 @@ function Furniture({ f, m }: { f: AptFurniture; m: FMats }) {
       <mesh position={[0, 0.6, 0]} material={m.s("#c4c9ce", 0.25, 0.45)}><torusGeometry args={[0.165, 0.008, 6, 28]} /></mesh>
       <mesh position={[0, 0.015, 0.17]} material={m.black}>{B([0.12, 0.02, 0.08])}</mesh>
     </group>;
-    case "lamp": return <group><mesh position={[0, 0.7, 0]} material={m.brass}><cylinderGeometry args={[0.015, 0.015, 1.4, 6]} /></mesh><mesh name="lampShade" userData={{ noShadow: true }} position={[0, 1.45, 0]} material={m.fabric2}><cylinderGeometry args={[0.12, 0.18, 0.22, 14, 1, true]} /></mesh><mesh position={[0, 1.25, 0]} material={m.black}><boxGeometry args={[0.03, 0.05, 0.04]} /></mesh><mesh position={[0, 0.02, 0]} material={m.brass}><cylinderGeometry args={[0.12, 0.12, 0.03, 12]} /></mesh></group>;
+    case "lamp": return <group><mesh position={[0, 0.7, 0]} material={m.brass}><cylinderGeometry args={[0.015, 0.015, 1.4, 6]} /></mesh><mesh name="lampShade" userData={{ noShadow: true }} position={[0, 1.45, 0]} material={m.shadeOff}><cylinderGeometry args={[0.12, 0.18, 0.22, 14, 1, true]} /></mesh><mesh position={[0, 1.25, 0]} material={m.black}><boxGeometry args={[0.03, 0.05, 0.04]} /></mesh><mesh position={[0, 0.02, 0]} material={m.brass}><cylinderGeometry args={[0.12, 0.12, 0.03, 12]} /></mesh></group>;
   }
 }
 
@@ -786,7 +788,7 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     for (const l of livLamps.current) if (l) l.material = lt.living ? m.lamp : m.lampOff;
     // The floor lamp's shade glows while it's on.
     if (!shade.current) shade.current = (interior.current?.getObjectByName("lampShade") as THREE.Mesh | undefined) ?? null;
-    if (shade.current) shade.current.material = lt.lamp ? m.shadeOn : m.fabric2;
+    if (shade.current) shade.current.material = lt.lamp ? m.shadeOn : m.shadeOff;
     // (The fridge and the closet move for everyone on the floor — the tenant, guests, and whoever is watching
     // someone else use them: fridgeDoor/closetDoor carry the other players' moves too.)
     if (fridgeLeaf.current) fridgeLeaf.current.rotation.y = fridgeDoor();
@@ -1380,7 +1382,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
           glow: lit(dest) && !lit(src) ? 1 : 0, gx, gz, y: yNow };
         // The room being left stays lit (on its side of the doorway) through the whole move and until the door has
         // swung shut behind you (kept on by the door's closing, `closing` above).
-        state.lightKeep = { room: src, cut: { x: gx, z: gz, nx: wx - ux, nz: wz - uz }, until: performance.now() + 600 };
+        // (Not the living room through the bathroom's door: its front part, by the TV, lies past that wall's line.)
+        state.lightKeep = { room: src, cut: which === "bathroom" && src === "main" ? null : { x: gx, z: gz, nx: wx - ux, nz: wz - uz }, until: performance.now() + 600 };
       }
     }
     // ---------- the fridge ----------
@@ -1929,9 +1932,20 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         show(sw.x, sw.z, which === "lamp" ? 1.45 : 1.4, lt[which] ? "E  LIGHT OFF" : "E  LIGHT ON",
           which === "lamp" ? [sw.x, sw.z, 0.4, 1.62, 0.4, 0, 0] : [sw.x, sw.z, 0.16, 0.18, 0.16, 0, 1.11]);
         act = () => {
-          // A reach to the switch and a flick (the lamp's is a little knob on its stem under the shade).
-          const yaw0 = yawL, at: [number, number] = [lx, lz], to: [number, number, number] = [sw.x, sw.y, sw.z];
+          // Like pressing the elevator's button: a step up to the switch (standing a little to its left, facing the
+          // wall, so the right arm goes straight out to it), then the hand onto it and a flick (the lamp's is a
+          // little knob on its stem under the shade: stepped up to from where you are).
+          let out: [number, number];
+          if (which === "lamp") { const dx = lx - sw.x, dz = lz - sw.z, d = Math.hypot(dx, dz) || 1; out = [dx / d, dz / d]; }
+          else { const r = lightSwitches(floor)[which].rot; out = [Math.sin(r), Math.cos(r)]; }
+          const fx = -out[0], fz = -out[1], yaw0 = Math.atan2(fx, fz);
+          const off = which === "lamp" ? 0.4 : 0.45, side = which === "lamp" ? 0.14 : 0.17;
+          const at: [number, number] = [sw.x + out[0] * off + fz * side, sw.z + out[1] * off - fx * side];
+          // (The fingertip on the switch's face, just off the wall / the stem.)
+          const to: [number, number, number] = [sw.x + out[0] * (which === "lamp" ? 0.03 : 0.025), sw.y, sw.z + out[1] * (which === "lamp" ? 0.03 : 0.025)];
+          const walk = Math.hypot(at[0] - lx, at[1] - lz) > 0.06 ? [walkSeg([lx, lz], yawL, at, yaw0, { basket: false, bag: !!state.groceryBag })] : [];
           move.current = { kind: "switch", t0: now, plan: makePlan([
+            ...walk,
             { dur: 0.35, pose: (k) => ({ x: at[0], z: at[1], yaw: yaw0, crouch: 0, lean: 0.05 * k, left: null, right: { at: to, blend: smooth(k), pole: "out" } }) },
             { dur: 0.3, end: "flick", pose: (k) => ({ x: at[0], z: at[1], yaw: yaw0, crouch: 0, lean: 0.05, left: null, right: { at: [to[0], to[1] + (lt[which] ? -0.02 : 0.02) * k, to[2]], blend: 1, pole: "out" } }) },
             { dur: 0.3, pose: (k) => ({ x: at[0], z: at[1], yaw: yaw0, crouch: 0, lean: 0.05 * (1 - k), left: null, right: { at: to, blend: 1 - smooth(k), pole: "out" } }) },
@@ -2130,9 +2144,32 @@ function lampSwitch(fl: AptFloor) {
   return f ? { x: f.x, z: f.z, y: 1.25 } : null;
 }
 /** Near a light switch and facing it: which one. */
+const SWITCH_REACH = 3.5;
+/** Whether the straight line from (ax, az) to (bx, bz) (the floor's frame) misses every solid of the floor. */
+function clearTo(fl: AptFloor, ax: number, az: number, bx: number, bz: number) {
+  const dx = bx - ax, dz = bz - az;
+  for (const w of fl.solids) {
+    let t0 = 0, t1 = 1, out = false;
+    const slab = (o: number, d: number, lo: number, hi: number) => {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) out = true; return; }
+      let a = (lo - o) / d, b = (hi - o) / d; if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    };
+    slab(ax, dx, w.x - w.hx - 0.2, w.x + w.hx + 0.2); slab(az, dz, w.z - w.hz - 0.2, w.z + w.hz + 0.2);
+    if (!out && t0 < t1) return false;
+  }
+  return true;
+}
 function switchNear(fl: AptFloor, lx: number, lz: number, yaw: number): "bedroom" | "bathroom" | "living" | "lamp" | null {
   const S = lightSwitches(fl);
-  for (const w of ["bedroom", "bathroom", "living"] as const) { const sw = S[w]; if (Math.hypot(lx - sw.x, lz - sw.z) < 0.95 && facesAt(yaw, lx, lz, sw.x, sw.z, 0.8)) return w; }
+  // (Only from the switch's own side of its wall: never through it from the next room.)
+  // (From anywhere in the room up to SWITCH_REACH: he walks up to it. Near it, roughly facing it is enough; farther
+  // off, facing it more squarely — and nothing solid between, so the straight walk up is clear too.)
+  for (const w of ["bedroom", "bathroom", "living"] as const) {
+    const sw = S[w], side = (lx - sw.x) * Math.sin(sw.rot) + (lz - sw.z) * Math.cos(sw.rot), d = Math.hypot(lx - sw.x, lz - sw.z);
+    if (side <= 0.05 || d > SWITCH_REACH || !facesAt(yaw, lx, lz, sw.x, sw.z, d < 1.3 ? 0.8 : 0.4)) continue;
+    if (d < 1.3 || clearTo(fl, lx, lz, sw.x + Math.sin(sw.rot) * 0.3, sw.z + Math.cos(sw.rot) * 0.3)) return w;
+  }
   const L = lampSwitch(fl);
   if (L && Math.hypot(lx - L.x, lz - L.z) < 1.05 && facesAt(yaw, lx, lz, L.x, L.z, 0.8)) return "lamp";
   return null;

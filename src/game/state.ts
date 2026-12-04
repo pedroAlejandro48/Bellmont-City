@@ -217,7 +217,7 @@ export type GameState = {
    *  onto the dark room's floor (gx, gz: the doorway's face on that side; y the floor). */
   /** The room being left through a door: its lights stay on (on its side of the doorway) until the door has shut
    * (`until`, performance.now() ms). */
-  lightKeep: { room: string; cut: { x: number; z: number; nx: number; nz: number }; until: number } | null;
+  lightKeep: { room: string; cut: { x: number; z: number; nx: number; nz: number } | null; until: number } | null;
   lightPeek: { room: string; x: number; z: number; nx: number; nz: number; open: number; glow: number; gx: number; gz: number; y: number } | null;
   /** The store basket you carry, as it shows (what's in it and where), for the others in a room. */
   basketShown?: { kind: string; x: number; y: number; z: number; rot: number }[] | null;

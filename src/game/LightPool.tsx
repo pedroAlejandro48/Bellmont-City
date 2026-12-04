@@ -8,6 +8,8 @@ import { LIGHT_CUTS, setLightCut } from "./lightCut";
 
 /** How long a room you've walked out of (not through a door) keeps its lights on. */
 const KEEP_MS = 2500;
+/** How long a room left behind takes to fade out once it's no longer kept. */
+const FADE_MS = 2000;
 /** How many real ceiling lights there are (shadowed + plain): a fixed number, so drawing code never rebuilds. */
 export const POOL = () => poolSizes(quality().shadowMap >= 4096 ? 6 : 5);
 export const POOL_SIZE = () => { const p = POOL(); return p.shadowed + p.plain; };
@@ -29,37 +31,50 @@ export function LightPool({ state }: { state: GameState }) {
   const held = useRef<(string | null)[]>(Array.from({ length: n }, () => null));
   const frame = useRef(0);
   const lastRoom = useRef<string | null>(null), lastPos = useRef({ x: 0, z: 0 });
-  const lastOffered = useRef<Fixture[]>([]);
+  const lastByRoom = useRef(new Map<string, { at: number; list: Fixture[] }>());
   const keep = useRef<{ room: string; until: number; fixtures: Fixture[]; cut?: { x: number; z: number; nx: number; nz: number } | undefined } | null>(null);
   useFrame(() => {
     const all0 = takeFixtures(), p = state.pos, pk = state.lightPeek, tNow = performance.now();
     // Leaving a room (through a door, out of the elevator, off the stairs, up or down the ladder): its lights stay
     // on until you're well through — for a door, until it has shut behind you (state.lightKeep); otherwise for
-    // KEEP_MS after you crossed, on its side of where you crossed. Fixtures it no longer offers (another floor,
+    // KEEP_MS after you crossed. Fixtures it no longer offers (another floor,
     // the roof) are kept from the last frame they were.
     const room = state.lightRoom;
+    // The last fixtures offered for each room (kept ones may no longer be offered: another floor, the roof).
+    for (const f of all0) if (f.room) { const l = lastByRoom.current.get(f.room); if (l && l.at === tNow) l.list.push(f); else lastByRoom.current.set(f.room, { at: tNow, list: [f] }); }
+    // (What a room has lit right now: a room that was dark when left stays dark.)
+    const litNow = (r: string) => { const e = lastByRoom.current.get(r); return e && tNow - e.at < 400 ? e.list : []; };
     if (room !== lastRoom.current) {
       const from = lastRoom.current;
       if (from) {
-        const dx = lastPos.current.x - p.x, dz = lastPos.current.z - p.z, d = Math.hypot(dx, dz);
-        keep.current = { room: from, until: tNow + KEEP_MS, fixtures: lastOffered.current.filter((f) => f.room === from),
-          cut: d > 1e-3 && d < 3 ? { x: (lastPos.current.x + p.x) / 2, z: (lastPos.current.z + p.z) / 2, nx: dx / d, nz: dz / d } : undefined };
+        keep.current = { room: from, until: tNow + KEEP_MS, fixtures: litNow(from) };
       }
       lastRoom.current = room;
     }
     lastPos.current = { x: p.x, z: p.z };
+    // A door being used: the room being left stays lit (cut at its side of the doorway) until the door is shut.
     const lk = state.lightKeep && state.lightKeep.until > tNow ? state.lightKeep : null;
-    const k = keep.current && keep.current.until > tNow && keep.current.room !== room ? keep.current : null;
-    if (!k) keep.current = null;
-    const kept = (f: Fixture) => !!f.room && f.room !== room && (lk?.room === f.room || k?.room === f.room);
-    const cutOf = (f: Fixture) => (lk?.room === f.room ? lk!.cut : k?.cut);
+    if (lk && lk.room !== room) {
+      if (keep.current?.room !== lk.room) keep.current = { room: lk.room, until: lk.until, cut: lk.cut ?? undefined, fixtures: litNow(lk.room) };
+      else { keep.current.until = Math.max(keep.current.until, lk.until); keep.current.cut = lk.cut ?? undefined; }
+    }
+    // Then it fades out over FADE_MS (never just switched off).
+    let k = keep.current;
+    if (k && (k.room === room || tNow > k.until + FADE_MS)) { keep.current = null; k = null; }
+    const fade = k ? (tNow <= k.until ? 1 : 1 - (tNow - k.until) / FADE_MS) : 1;
+    const kept = (f: Fixture) => !!k && f.room === k.room;
     const offered = [...all0];
     if (k) for (const f of k.fixtures) if (!offered.some((o) => o.id === f.id)) offered.push(f);
-    lastOffered.current = all0;
     // Opening a door: the room beyond is lit from the start of the move, cut at the doorway (its light stays on
-    // that side, coming through the opening only).
-    const fx: Fixture[] = offered.map((f) => (pk && f.room === pk.room ? { ...f, must: true, plainOK: true, cut: { x: pk.x, z: pk.z, nx: pk.nx, nz: pk.nz } }
-      : kept(f) ? (() => { const c = cutOf(f); return c ? { ...f, must: true, plainOK: true, cut: c } : { ...f, must: true }; })() : f));
+    // that side, coming through the opening only); the room you're in is cut at that doorway too while the door's
+    // in use (without shadows its light would otherwise spill through the opening — and the walls — into the room
+    // beyond).
+    const fx: Fixture[] = offered.map((f) => {
+      if (pk && f.room === pk.room) return { ...f, must: true, plainOK: true, cut: { x: pk.x, z: pk.z, nx: pk.nx, nz: pk.nz } };
+      if (kept(f)) { const c = k!.cut, g = { ...f, must: true, plainOK: true, power: f.power * Math.max(0, fade) }; return c ? { ...g, cut: c } : g; }
+      if (lk?.cut && f.room === lk.room && f.room === room) return { ...f, cut: lk.cut };
+      return f;
+    });
     const local = (f: Fixture) => !f.room || f.room === room;
     const plainOK = (f: Fixture) => local(f) || !!f.plainOK;
     const must = (f: Fixture) => !!f.must || (!!f.room && f.room === room);
@@ -97,7 +112,7 @@ export function LightPool({ state }: { state: GameState }) {
       const moved = L.position.distanceToSquared(new THREE.Vector3(f.x, f.y, f.z)) > 1e-6;
       L.userData["fx"] = f.id; L.position.set(f.x, f.y, f.z); L.intensity = f.power; L.distance = f.distance; L.decay = f.decay ?? 1.4;
       // A plain light outside your room keeps to the far side of its doorway.
-      if (i >= S && !local(f) && f.cut && cut < LIGHT_CUTS) setLightCut(cut++, L.position, f.cut);
+      if (i >= S && f.cut && cut < LIGHT_CUTS) setLightCut(cut++, L.position, f.cut);
       // (Its shadow reaches as far as its light: past the shadow camera's far plane everything counts as in shadow.)
       const cam = L.shadow.camera as THREE.PerspectiveCamera;
       if (L.castShadow && cam.far !== f.distance + 0.5) { cam.far = f.distance + 0.5; cam.updateProjectionMatrix(); farChanged = true; }
