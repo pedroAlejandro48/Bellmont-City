@@ -176,7 +176,8 @@ export function aptFloor(b: Building, floor: number): AptFloor {
   const side = ws === 1 ? [{ a0: living0 + 0.1, a1: living1 - 0.1, y0: WIN.y0 }] : [{ a0: inside0 + 0.45, a1: maxZ - 2.85, y0: WIN.y0 }];
 
   return {
-    ...base, items, doors: { left: 0, right: 0 },
+    // (None of the lobby's fixtures — its sofa, armchairs, desk — are up here: they gave seat signs on every floor.)
+    ...base, ...{ fixtures: [] as unknown[] }, items, doors: { left: 0, right: 0 },
     key: floorKey(b, floor), upper: floor, y: floorY(floor),
     solids, walls, plants: [], stairs: st, hallZ: [hall0, hall1], wallZ, divX, door: { x: doorX, z: wallZ }, bedroomDoor: [bd0, bd1], furniture: F, front, side,
     // (The bedroom door opens into the bedroom, toward −x: its frame's +z is the room's −x.)
