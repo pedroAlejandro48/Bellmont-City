@@ -59,6 +59,8 @@ export function roomShadowsFailed(): boolean {
 
 /** How much of a lamp's light its shadow takes away (1 = all). */
 export const ROOM_SHADOW = 0.6;
+/** How much of a room's whole lamp light one shadow takes away (LightPool sets each lamp's shadow.intensity from it). */
+export const SHADOW_SHARE = 0.3;
 export function roomShadow(distance: number) {
   if (!roomShadowsOK()) return { userData: { always: true } };
   return {
