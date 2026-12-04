@@ -92,6 +92,8 @@ export const LAMP = { power: 2.6, distance: 10, decay: 1.0 } as const;
  * room you're in, or cut at a doorway). */
 export function poolSizes(full: number): { shadowed: number; plain: number } {
   if (!roomShadowsOK()) return { shadowed: 0, plain: 4 };
+  // (Low: at most two shadowed lights, the rest plain.)
+  if (quality().shadowMap <= 1024 && tier >= 1) return { shadowed: 2, plain: 3 };
   return tier >= 2 ? { shadowed: full, plain: 0 } : tier >= 1 ? { shadowed: 2, plain: 3 } : { shadowed: 1, plain: 3 };
 }
 let offered: Fixture[] = [];
