@@ -120,7 +120,7 @@ export function LightPool({ state }: { state: GameState }) {
       if (L.castShadow) list.push({ light: L, fresh: fresh.has(i) || moved || farChanged });
     }
     for (; cut < LIGHT_CUTS; cut++) setLightCut(cut, null);
-    updateRoomShadows(list, new THREE.Vector3(p.x, p.y + 1, p.z), frame.current++, performance.now());
+    updateRoomShadows(list, new THREE.Vector3(p.x, p.y + 1, p.z), frame.current++, performance.now(), !!pk || !!lk || !!k);
   }, 0.4);
   return <>{Array.from({ length: n }, (_, i) => <pointLight key={i} ref={(l) => { refs.current[i] = l; }} intensity={0} distance={8} decay={1.4} position={[0, -1000, 0]} {...(i < S ? roomShadow(9) : { userData: { always: true } })} />)}</>;
 }

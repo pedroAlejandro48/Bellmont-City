@@ -108,11 +108,14 @@ export function takeFixtures(): Fixture[] { const out = offered; offered = []; r
  * two nearest; any others every other frame), one that has just come on or moved at once, and the rest about once
  * a second (one a frame at most).
  */
-export function updateRoomShadows(lights: { light: THREE.PointLight; fresh: boolean }[], player: THREE.Vector3, frame: number, now: number) {
+export function updateRoomShadows(lights: { light: THREE.PointLight; fresh: boolean }[], player: THREE.Vector3, frame: number, now: number, busy = false) {
   const on = lights.filter((l) => l.light.castShadow && l.light.intensity > 0);
   const near = on.filter((l) => l.light.position.distanceTo(player) < l.light.distance + 0.5)
     .sort((a, b) => a.light.position.distanceToSquared(player) - b.light.position.distanceToSquared(player));
   const redraw = (l: THREE.PointLight) => { l.shadow.needsUpdate = true; l.userData["drawnAt"] = now; };
+  // (While a door swings — busy — every lit light is redrawn every frame: a map a frame behind put the moving leaf's
+  // shadow where it was, so the door and the walls by it flickered between lit and dark.)
+  if (busy) { for (const l of on) redraw(l.light); return; }
   near.forEach((l, i) => { if (i < 2 || (frame + i) % 2 === 0) redraw(l.light); });
   let slow = false;
   for (const l of on) {
@@ -143,30 +146,42 @@ export function shadowEverything(root: THREE.Object3D) {
   });
 }
 
-const wallBox = new THREE.Box3(), wallScale = new THREE.Vector3(), wallSize = new THREE.Vector3();
-/** A wall, floor, ceiling or door leaf: thin one way (≤ 0.3 m) and at least 0.9 m both other ways. On Low only
- *  these cast shadows, so a room's light stays in its room and comes in round an opening door. */
+const wallScale = new THREE.Vector3(), wallAxis = new THREE.Vector3();
+/** A wall, a strip of wall over a doorway, a floor or ceiling slab, or a door leaf: thin one way (≤ 0.3 m). Upright
+ *  ones at least 0.9 m long and 0.25 m the other way; lying ones (slabs) at least 2 m both ways — so table tops,
+ *  shelves and posts don't count. On Low only these cast shadows, so a room's light stays in its room and comes in
+ *  round an opening door. */
 export function wallLike(mesh: THREE.Mesh): boolean {
   const g = mesh.geometry;
   if (!g || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return false;
-  mesh.getWorldScale(wallScale);
-  const key = `${g.uuid}|${wallScale.x.toFixed(3)},${wallScale.y.toFixed(3)},${wallScale.z.toFixed(3)}`;
+  const e = mesh.matrixWorld.elements;
+  wallScale.set(Math.hypot(e[0]!, e[1]!, e[2]!), Math.hypot(e[4]!, e[5]!, e[6]!), Math.hypot(e[8]!, e[9]!, e[10]!));
+  const key = `${g.uuid}|${wallScale.x.toFixed(3)},${wallScale.y.toFixed(3)},${wallScale.z.toFixed(3)}|${e[1]!.toFixed(2)},${e[5]!.toFixed(2)},${e[9]!.toFixed(2)}`;
   if (mesh.userData["wallKey"] === key) return mesh.userData["wallLike"] as boolean;
   if (!g.boundingBox) g.computeBoundingBox();
-  wallBox.copy(g.boundingBox!).getSize(wallSize).multiply(wallScale);
-  const d = [Math.abs(wallSize.x), Math.abs(wallSize.y), Math.abs(wallSize.z)].sort((a, b) => a - b);
-  const ok = d[0]! <= 0.3 && d[1]! >= 0.9;
+  const bb = g.boundingBox!;
+  const d = [0, 1, 2].map((i) => ({ i, n: Math.abs((bb.max.getComponent(i) - bb.min.getComponent(i)) * wallScale.getComponent(i)) })).sort((a, b) => a.n - b.n);
+  const thin = d[0]!, mid = d[1]!, big = d[2]!;
+  // Which way the thin side points in the world: across (an upright wall or door) or up (a slab).
+  wallAxis.set(e[thin.i * 4]!, e[thin.i * 4 + 1]!, e[thin.i * 4 + 2]!).normalize();
+  const lying = Math.abs(wallAxis.y) > 0.7;
+  const ok = thin.n <= 0.3 && (lying ? mid.n >= 2 : big.n >= 0.9 && mid.n >= 0.25);
   mesh.userData["wallKey"] = key; mesh.userData["wallLike"] = ok;
   return ok;
 }
 
-/** Low: every so often, things other than walls/floors/doors stop casting shadows (characters, furniture, props
- *  set to cast anywhere in the scene). */
-export function dropObjectShadows(root: THREE.Object3D) {
-  if (quality().objectShadows) return;
+/** Every so often over the whole scene: every solid wall-like piece casts shadows (also ones drawn outside the
+ *  floors' groups: the hallway's long wall, strips over doorways — light came over doors), and on Low nothing else
+ *  does (characters, furniture, props stop). */
+export function wallShadowPass(root: THREE.Object3D) {
+  const objects = quality().objectShadows;
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (mesh.isMesh && mesh.castShadow && !wallLike(mesh)) mesh.castShadow = false;
+    if (!mesh.isMesh || o.userData["noShadow"]) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const cast = wallLike(mesh) && mats.every(solid);
+    if (cast && !mesh.castShadow) mesh.castShadow = true;
+    else if (!cast && !objects && mesh.castShadow) mesh.castShadow = false;
   });
 }
 

@@ -17,7 +17,7 @@ import { touchMode } from "./touchMode";
 import * as THREE from "three";
 import { Canvas, unmountComponentAtNode, useThree } from "@react-three/fiber";
 import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { roomShadowsFailed, dropObjectShadows } from "./roomLight";
+import { roomShadowsFailed, wallShadowPass } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
 import { allCompiled, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
 import { Physics } from "@react-three/rapier";
@@ -285,10 +285,10 @@ const GameScene = memo(function GameScene({ state, x, z, Extra, speed, canvas }:
   </Canvas>;
 });
 
-/** Low: only walls, floors and door leaves cast shadows — checked over the whole scene every 45 frames. */
+/** Walls, slabs and door leaves always cast shadows (on Low only they do) — checked over the whole scene every 45 frames. */
 function ObjectShadowGuard() {
   const n = useRef(0);
-  useFrame((t) => { if (n.current++ % 45 === 0) dropObjectShadows(t.scene); });
+  useFrame((t) => { if (n.current++ % 45 === 0) wallShadowPass(t.scene); });
   return null;
 }
 
@@ -335,7 +335,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
   const indoors = useMemo(() => !!state.interior || !!state.level, [state]);
   return <>
     <PerformanceGuard />
-    {!q.objectShadows && <ObjectShadowGuard />}
+    <ObjectShadowGuard />
     <Precompile />
     <ReadyWatch state={state} />
     <AimTracker />
