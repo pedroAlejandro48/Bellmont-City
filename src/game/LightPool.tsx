@@ -78,7 +78,12 @@ export function LightPool({ state }: { state: GameState }) {
     const local = (f: Fixture) => !f.room || f.room === room;
     const plainOK = (f: Fixture) => local(f) || !!f.plainOK;
     const must = (f: Fixture) => !!f.must || (!!f.room && f.room === room);
-    const score = (f: Fixture) => Math.hypot(f.x - p.x, (f.y - p.y - 1) * 1.6, f.z - p.z) - f.distance * 0.25 - (must(f) ? 100 : 0);
+    // A fixture that already has a shadowed light keeps it unless another is clearly nearer (1.5 m), and keeps it
+    // outright while a door is moving — handing the shadow back and forth as you walked through a doorway made the
+    // room you left flicker between shadowed and plain light.
+    const busy = !!pk || !!lk || !!k;
+    const shadowedNow = new Set(held.current.slice(0, S).filter((x): x is string => !!x));
+    const score = (f: Fixture) => Math.hypot(f.x - p.x, (f.y - p.y - 1) * 1.6, f.z - p.z) - f.distance * 0.25 - (must(f) ? 100 : 0) - (shadowedNow.has(f.id) ? (busy ? 50 : 1.5) : 0);
     const sorted = [...fx].sort((a, b) => score(a) - score(b));
     // Shadowed lights go to the nearest wanted fixtures first (so the lamps over you cast shadows: furniture, you,
     // everyone in the room); plain ones take the rest that may do without (your room's, or cut at a doorway).
@@ -120,7 +125,7 @@ export function LightPool({ state }: { state: GameState }) {
       if (L.castShadow) list.push({ light: L, fresh: fresh.has(i) || moved || farChanged });
     }
     for (; cut < LIGHT_CUTS; cut++) setLightCut(cut, null);
-    updateRoomShadows(list, new THREE.Vector3(p.x, p.y + 1, p.z), frame.current++, performance.now(), !!pk || !!lk || !!k);
+    updateRoomShadows(list, new THREE.Vector3(p.x, p.y + 1, p.z), frame.current++, performance.now(), busy);
   }, 0.4);
   return <>{Array.from({ length: n }, (_, i) => <pointLight key={i} ref={(l) => { refs.current[i] = l; }} intensity={0} distance={8} decay={1.4} position={[0, -1000, 0]} {...(i < S ? roomShadow(9) : { userData: { always: true } })} />)}</>;
 }

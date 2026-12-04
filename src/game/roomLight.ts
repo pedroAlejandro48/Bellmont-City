@@ -57,6 +57,8 @@ export function roomShadowsFailed(): boolean {
   return true;
 }
 
+/** How much of a lamp's light its shadow takes away (1 = all). */
+export const ROOM_SHADOW = 0.6;
 export function roomShadow(distance: number) {
   if (!roomShadowsOK()) return { userData: { always: true } };
   return {
@@ -71,6 +73,8 @@ export function roomShadow(distance: number) {
     "shadow-bias": -0.0004,
     "shadow-normalBias": 0.012,
     "shadow-radius": 3,
+    // (Each lamp's shadow takes away only part of its light, so where two lamps' shadows meet it's darker still.)
+    "shadow-intensity": ROOM_SHADOW,
     "shadow-autoUpdate": false,
   } as const;
 }
@@ -94,7 +98,9 @@ export function poolSizes(full: number): { shadowed: number; plain: number } {
   if (!roomShadowsOK()) return { shadowed: 0, plain: 4 };
   // (Low: at most two shadowed lights, the rest plain.)
   if (quality().shadowMap <= 1024 && tier >= 1) return { shadowed: 2, plain: 3 };
-  return tier >= 2 ? { shadowed: full, plain: 0 } : tier >= 1 ? { shadowed: 2, plain: 3 } : { shadowed: 1, plain: 3 };
+  // (Phones: two — a room's two lamps, ceiling and bedside or the living room's pair, each cast their own shadow;
+  // Low keeps one.)
+  return tier >= 2 ? { shadowed: full, plain: 0 } : tier >= 1 ? { shadowed: 2, plain: 3 } : quality().shadowMap <= 1024 ? { shadowed: 1, plain: 3 } : { shadowed: 2, plain: 3 };
 }
 let offered: Fixture[] = [];
 /** Offer a lit ceiling light for this frame. */

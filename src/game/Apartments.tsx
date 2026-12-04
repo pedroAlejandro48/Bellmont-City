@@ -35,7 +35,7 @@ import type { Held } from "./kitchen";
  *  bedroom `bd`, bathroom `ba`), the fridge `fr` and closet `cl` doors, the bathroom (`bath`: tap, shower, curtain,
  *  sway, flush seconds, paper and how long ago it dropped), the bed sheet (`sh`, while they're in or out of bed) and
  *  the light switches (`lt`: bedroom, bathroom, when last flicked — Date.now()). */
-type FloorFx = { d: number; bd: number; ba: number; fr: number; cl: number; bath: { si: number; sh: number; cu: number; sw: number; fl: number; pp: BathLink["paper"]; pa: number } | null; sh: { f: SheetShape; t: SheetShape; k: number; l: SheetLead; li: number } | null; lt: { b: boolean; ba: boolean; l?: boolean; lp?: boolean; at: number } | null };
+type FloorFx = { d: number; bd: number; ba: number; fr: number; cl: number; bath: { si: number; sh: number; cu: number; sw: number; fl: number; pp: BathLink["paper"]; pa: number } | null; sh: { f: SheetShape; t: SheetShape; k: number; l: SheetLead; li: number } | null; lt: { b: boolean; ba: boolean; l?: boolean; l2?: boolean; lp?: boolean; at: number } | null };
 type KShowWire = { fx?: FloorFx; key: string; at: string[]; hands: { left: Held | null; right: Held | null }; v: Partial<Pick<KView, "door" | "lid" | "canOpen" | "canTilt" | "potTilt" | "water" | "stream" | "can" | "washing" | "drying" | "pourK" | "pourInto" | "holdL" | "holdR">> & { tossAge?: number; eat?: { chair: number; age: number; T: number; bites: number } | null } };
 import { SHOWER, TOILET, WASH, showerAt, showerSpots, showerView, toiletAt, washAt, washStand, type BathPose } from "./bathMoves";
 import { BedSheet, MATTRESS_TOP, PILLOW_TOP, SHEET_NX, SHEET_NZ, sheetGrips, sheetPoint, type SheetLead, type SheetLink, type SheetShape } from "./BedSheet";
@@ -771,7 +771,7 @@ function DoorCasing({ at, rot, m, white = false }: { at: [number, number]; rot: 
 function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, closetDoor, elevatorOpen, called, sheet, lift, bathDoor, bath, kview, lightsOf }: { called: () => boolean; actorsAt: (key: string) => KitchenActor[]; lightsOf: (key: string) => Lights; kview: KView; bathDoor: () => number; bath: BathLink; lift: () => { floor: number; dir: number }; sheet: SheetLink; fl: AptFloor; state: GameState; m: FMats; door: () => number; bedDoor: () => number; fridgeDoor: () => number; closetDoor: () => number; elevatorOpen: () => number }) {
   const { frame, bounds, windowSide: ws, hallZ, wallZ, divX, bedroomDoor } = fl;
   const { minX, maxX, minZ, maxZ } = bounds;
-  const bathLeaf = useRef<THREE.Group>(null), bedLamp = useRef<THREE.Mesh>(null), bedToggle = useRef<THREE.Mesh>(null), bathToggle = useRef<THREE.Mesh>(null), livToggle = useRef<THREE.Mesh>(null), livLamps = useRef<(THREE.Mesh | null)[]>([]), shade = useRef<THREE.Mesh | null>(null), interior = useRef<THREE.Group>(null);
+  const bathLeaf = useRef<THREE.Group>(null), bedLamp = useRef<THREE.Mesh>(null), bedToggle = useRef<THREE.Mesh>(null), bathToggle = useRef<THREE.Mesh>(null), livToggle = useRef<THREE.Mesh>(null), liv2Toggle = useRef<THREE.Mesh>(null), livLamps = useRef<(THREE.Mesh | null)[]>([]), shade = useRef<THREE.Mesh | null>(null), interior = useRef<THREE.Group>(null);
   const leaf = useRef<THREE.Group>(null), bedLeaf = useRef<THREE.Group>(null), fridgeLeaf = useRef<THREE.Group>(null), closetL = useRef<THREE.Group>(null), closetR = useRef<THREE.Group>(null);
   const closet = fl.furniture.find((f) => f.type === "closet")!;
   // Only your own apartment's doors move (and only its fridge shows your food).
@@ -785,7 +785,8 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     if (bedToggle.current) bedToggle.current.position.y = lt.bedroom ? 0.012 : -0.012;
     if (bathToggle.current) bathToggle.current.position.y = lt.bathroom ? 0.012 : -0.012;
     if (livToggle.current) livToggle.current.position.y = lt.living ? 0.012 : -0.012;
-    for (const l of livLamps.current) if (l) l.material = lt.living ? m.lamp : m.lampOff;
+    if (liv2Toggle.current) liv2Toggle.current.position.y = lt.living2 ? 0.012 : -0.012;
+    livLamps.current.forEach((l, i) => { if (l) l.material = (i ? lt.living2 : lt.living) ? m.lamp : m.lampOff; });
     // The floor lamp's shade glows while it's on.
     if (!shade.current) shade.current = (interior.current?.getObjectByName("lampShade") as THREE.Mesh | undefined) ?? null;
     if (shade.current) shade.current.material = lt.lamp ? m.shadeOn : m.shadeOff;
@@ -961,11 +962,11 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     {livingLamps(fl).map(([x, z], i) => <mesh key={i} ref={(el) => { livLamps.current[i] = el; }} position={[x, H - 0.02, z]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[i === 0 ? 0.25 : 0.2, 20]} /></mesh>)}
     <mesh ref={bedLamp} position={[(minX + divX) / 2, H - 0.02, (inside0 + maxZ) / 2]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[0.25, 20]} /></mesh>
     {/* Light switches: in the bedroom by its door, in the bathroom by its door (E flips them). */}
-    {[[lightSwitches(fl).bedroom, "bedroom"], [lightSwitches(fl).bathroom, "bathroom"], [lightSwitches(fl).living, "living"]].map(([sw, which]) => {
+    {[[lightSwitches(fl).bedroom, "bedroom"], [lightSwitches(fl).bathroom, "bathroom"], [lightSwitches(fl).living, "living"], [lightSwitches(fl).living2, "living2"]].map(([sw, which]) => {
       const w = sw as ReturnType<typeof lightSwitches>["bedroom"];
       return <group key={which as string} position={[w.x, 1.2, w.z]} rotation-y={w.rot}>
         <mesh material={m.white}>{B([0.08, 0.12, 0.012])}</mesh>
-        <mesh ref={which === "bedroom" ? bedToggle : which === "living" ? livToggle : bathToggle} position={[0, 0, 0.01]} material={m.s("#e8e4dc", 0.4)}>{B([0.022, 0.04, 0.014])}</mesh>
+        <mesh ref={which === "bedroom" ? bedToggle : which === "living" ? livToggle : which === "living2" ? liv2Toggle : bathToggle} position={[0, 0, 0.01]} material={m.s("#e8e4dc", 0.4)}>{B([0.022, 0.04, 0.014])}</mesh>
       </group>;
     })}
     {fl.furniture.map((f, i) => <group key={i} position={[f.x, 0, f.z]} rotation-y={f.rot}><Furniture f={f} m={m} /></group>)}
@@ -990,7 +991,7 @@ function RoomChairs({ fl, m }: { fl: AptFloor; m: FMats }) {
 
 // ---------- moving about: the elevator, the apartment door, bed and fridge ----------
 type Seat = { x: number; z: number; yaw: number; approach: [number, number]; surface: { x: number; z: number; y: number; lx: number; lz: number } };
-type Move = { kind: "board" | "alight" | "keyIn" | "push" | "pull" | "fridge" | "closet" | "sit" | "bed" | "wash" | "toilet" | "shower" | "switch"; plan: Plan | null; t0: number; which?: "apartment" | "bedroom" | "bathroom"; /** The light switch flicked. */ light?: "bedroom" | "bathroom" | "living" | "lamp"; from?: [number, number]; fromYaw?: number; keyT?: number; /** The key only locks or unlocks (no going in). */ lockOnly?: boolean; /** …from inside the apartment. */ inside?: boolean; phase?: "open" | "held" | "close" | "down" | "seated" | "up" | "in" | "asleep" | "out" | "sitting"; /** Getting up only as far as sitting on the bed's edge. */ sitStop?: boolean; seat?: Seat; slept?: number; /** The sheet point a hand lifts it by. */ flap?: [number, number] | null };
+type Move = { kind: "board" | "alight" | "keyIn" | "push" | "pull" | "fridge" | "closet" | "sit" | "bed" | "wash" | "toilet" | "shower" | "switch"; plan: Plan | null; t0: number; which?: "apartment" | "bedroom" | "bathroom"; /** The light switch flicked. */ light?: "bedroom" | "bathroom" | "living" | "living2" | "lamp"; from?: [number, number]; fromYaw?: number; keyT?: number; /** The key only locks or unlocks (no going in). */ lockOnly?: boolean; /** …from inside the apartment. */ inside?: boolean; phase?: "open" | "held" | "close" | "down" | "seated" | "up" | "in" | "asleep" | "out" | "sitting"; /** Getting up only as far as sitting on the bed's edge. */ sitStop?: boolean; seat?: Seat; slept?: number; /** The sheet point a hand lifts it by. */ flap?: [number, number] | null };
 /**
  * The bed, step by step (seconds). Getting in: beside it facing it, the left hand takes the sheet's top corner and
  * folds it back diagonally (baring the mattress there), let go; turn round and sit on the bare edge; the left hand
@@ -1102,7 +1103,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
   const floorsGroup = useRef<THREE.Group>(null), shadowTick = useRef(0);
   const carLight = useRef<THREE.PointLight>(null);
   const lights = useRef(new Map<string, Lights>());
-  const lightsOf = (key: string) => { let l = lights.current.get(key); if (!l) { l = { bedroom: true, bathroom: true, living: true, lamp: false }; lights.current.set(key, l); } return l; };
+  const lightsOf = (key: string) => { let l = lights.current.get(key); if (!l) { l = { bedroom: true, bathroom: true, living: true, living2: true, lamp: false }; lights.current.set(key, l); } return l; };
   const bathLink = (key: string) => { let l = baths.current.get(key); if (!l) { l = newBathLink(); baths.current.set(key, l); } return l; };
   const [shown, setShown] = useState<AptFloor[]>([]);
   const shownKeys = useRef("");
@@ -1370,7 +1371,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       if (!(mv.kind === "keyIn" && mv.lockOnly)) {
         const inner = which === "apartment" ? "main" : which === "bathroom" ? "bath" : "bed", outer = which === "apartment" ? "hall" : "main";
         const goingIn = mv.kind !== "pull", dest = goingIn ? inner : outer, src = goingIn ? outer : inner;
-        const lt = lightsOf(floor.key), lit = (r: string) => r === "bed" ? !!lt.bedroom : r === "bath" ? !!lt.bathroom : r === "main" ? !!lt.living : true;
+        const lt = lightsOf(floor.key), lit = (r: string) => r === "bed" ? !!lt.bedroom : r === "bath" ? !!lt.bathroom : r === "main" ? !!lt.living || !!lt.living2 : true;
         const a = which === "apartment" ? doorAngle.current : which === "bathroom" ? bathAngle.current : bedAngle.current;
         // The doorway's face on the room beyond's side, and its normal pointing into that room (in the world).
         const pz = goingIn ? 0 : -INNER_WALL, n = goingIn ? 1 : -1;
@@ -1592,7 +1593,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         // (The hallway's three are all lit while you're in it — LightPool takes every lamp of your room. From the
         // elevator with its doors open here they're lit too, kept to the hallway's side of its doorway.)
         hallLamps(F.bounds.minX, F.bounds.maxX).forEach((x, i) => offer(`hall${i}`, [x, hz], true, Pw, D, "#ffefd6", K, state.inCar && state.liftLook ? { x: state.liftLook.x - state.liftLook.nx * 0.12, z: state.liftLook.z - state.liftLook.nz * 0.12, nx: state.liftLook.nx, nz: state.liftLook.nz } : null));
-        livingLamps(F).forEach((at, i) => offer(i ? "main2" : "main", at, !!lt?.living, Pw, D, "#fff2df", K));
+        livingLamps(F).forEach((at, i) => offer(i ? "main2" : "main", at, !!(i ? lt?.living2 : lt?.living), Pw, D, "#fff2df", K));
         offer("bed", [(F.bounds.minX + F.divX) / 2, rz], !!lt?.bedroom, Pw, D, "#ffe9cf", K);
         // The bedside floor lamp: a real light like the ceiling's, a little dimmer, inside its shade.
         const fl0 = F.furniture.find((f) => f.type === "lamp");
@@ -1700,7 +1701,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         // Lights: the latest flick anyone made.
         for (const a of list) {
           const lt = a.fx!.lt;
-          if (lt && lt.at > (lightsAt.current.get(key) ?? 0)) { const l = lightsOf(key); l.bedroom = lt.b; l.bathroom = lt.ba; l.living = lt.l ?? true; l.lamp = !!lt.lp; lightsAt.current.set(key, lt.at); }
+          if (lt && lt.at > (lightsAt.current.get(key) ?? 0)) { const l = lightsOf(key); l.bedroom = lt.b; l.bathroom = lt.ba; l.living = lt.l ?? true; l.living2 = lt.l2 ?? lt.l ?? true; l.lamp = !!lt.lp; lightsAt.current.set(key, lt.at); }
         }
       }
       // (Someone who left mid-shower or out of bed: things go back to still.)
@@ -1728,7 +1729,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         d: r3(doorAngle.current), bd: r3(bedAngle.current), ba: r3(bathAngle.current), fr: r3(fridgeAngle.current), cl: r3(closetAngle.current),
         bath: inBath && bl0 ? { si: r3(bl0.sink), sh: r3(bl0.shower), cu: r3(bl0.curtain), sw: r3(bl0.sway), fl: r3(bl0.flush), pp: bl0.paper, pa: r3(now - bl0.paperAt) } : null,
         sh: mvNow?.kind === "bed" && sl0 ? { f: sl0.from, t: sl0.to, k: r3(sl0.k), l: sl0.lead, li: r3(sl0.lift) } : null,
-        lt: lightsAt.current.has(floor.key) ? { b: lightsOf(floor.key).bedroom, ba: lightsOf(floor.key).bathroom, l: lightsOf(floor.key).living, lp: !!lightsOf(floor.key).lamp, at: lightsAt.current.get(floor.key)! } : null,
+        lt: lightsAt.current.has(floor.key) ? { b: lightsOf(floor.key).bedroom, ba: lightsOf(floor.key).bathroom, l: lightsOf(floor.key).living, l2: lightsOf(floor.key).living2, lp: !!lightsOf(floor.key).lamp, at: lightsAt.current.get(floor.key)! } : null,
       } : null;
       // (Places you're using, so nobody else does at the same time: the kitchen's, and the fridge and bathroom.)
       const using: string[] = [...(kc && kr0.busy ? kr0.stations : [])];
@@ -1911,12 +1912,12 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
           show(dx - 0.5, wz + INNER_WALL / 2, 1.05, "LOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
           act = () => toast(state, mine ? "It's locked" : "It's locked", "info", mine ? "Take out your key (its number) and press E to unlock it." : "Whoever lives here has locked it.");
         };
-      } else if (mine && heldKind(state) === "key" && lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL) && switchNear(floor, lx, lz, yawL) !== "living") {
+      } else if (mine && heldKind(state) === "key" && lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL) && !/^living/.test(switchNear(floor, lx, lz, yawL) ?? "")) {
         // Inside, the key out: it locks (or unlocks) the door from in here — a reach to the knob, a turn.
         const unlocked = !!state.life.home?.unlocked, stand: [number, number] = [dx - 0.45, wz + INNER_WALL + 0.72];
         show(dx - 0.5, wz + INNER_WALL / 2, 1.05, unlocked ? "E  LOCK" : "E  LOCKED", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
         act = () => { move.current = { kind: "keyIn", t0: now, keyT: KEY.walk + KEY.reach + KEY.turn + KEY.back, lockOnly: true, inside: true, plan: makePlan([walkSeg([lx, lz], state.rotY - floor.frame.rot, stand, Math.PI, { basket: false, bag: !!state.groceryBag })]) }; state.keys.clear(); };
-      } else if (lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL) && switchNear(floor, lx, lz, yawL) !== "living") {
+      } else if (lx > dx - 1.6 && lx < dx + 0.3 && lz > wz + INNER_WALL && lz < wz + INNER_WALL + 1.5 && sees(dx - 0.5, wz + INNER_WALL) && !/^living/.test(switchNear(floor, lx, lz, yawL) ?? "")) {
         show(dx - 0.5, wz + INNER_WALL / 2, 1.05, "E  OUT", [dx - 0.5, wz + INNER_WALL / 2, 1.0, 2.1, INNER_WALL + 0.2]);
         act = () => {
           // Opening it from inside unlocks it: once out, it stays unlocked until it's locked again with the key.
@@ -2122,7 +2123,7 @@ export function livingLamps(fl: AptFloor): [number, number][] {
   const a = (fl.bath.door[0] + fl.bath.door[1]) / 2 - bedFace, b = bathFace - (fl.bedroomDoor[0] + fl.bedroomDoor[1]) / 2, d = (a + b) / 2;
   return [[(couch.x + tv.x) / 2, (couch.z + tv.z) / 2], [bedFace + d, bathFace - d]];
 }
-export type Lights = { bedroom: boolean; bathroom: boolean; living: boolean; /** The bedside floor lamp (off until switched on). */ lamp?: boolean };
+export type Lights = { bedroom: boolean; bathroom: boolean; /** The living room's lamp between the couch and the TV (the right-hand switch by the entrance). */ living: boolean; /** …and the one in front of the bedroom's and bathroom's doors (the left-hand switch). */ living2: boolean; /** The bedside floor lamp (off until switched on). */ lamp?: boolean };
 /** The floor lamp's bulb height (inside its shade) and its brightness against a ceiling light. */
 const LAMP_BULB = 1.42, LAMP_SHARE = 0.62;
 /** Where the light switches are (floor frame; `rot` turns the plate to face into its room). */
@@ -2134,8 +2135,10 @@ function lightSwitches(fl: AptFloor) {
     // On the bathroom's short wall, to the right of its door as you face it from inside (its hinge side; the
     // leaf swings into the room, clear of it).
     bathroom: { x: b.door[1] + 0.25, z: b.z0 + 0.006, rot: 0 },
-    // The living room's (both its lights): inside, to the left of the entrance door as you face it.
+    // The living room's two: inside, to the left of the entrance door as you face it — the right-hand one for the
+    // lamp between the couch and the TV, the one left of it for the lamp in front of the bedroom and bathroom doors.
     living: { x: fl.door.x - 1.25, z: fl.door.z + INNER_WALL + 0.006, rot: 0 },
+    living2: { x: fl.door.x - 1.25 - SWITCH_GAP, z: fl.door.z + INNER_WALL + 0.006, rot: 0 },
   };
 }
 /** The bedside floor lamp's switch: on its stem just under the shade (floor frame). */
@@ -2145,6 +2148,8 @@ function lampSwitch(fl: AptFloor) {
 }
 /** Near a light switch and facing it: which one. */
 const SWITCH_REACH = 3.5;
+/** How far apart the living room's two switches are (plates 8 cm wide, 3 cm between). */
+const SWITCH_GAP = 0.11;
 /** Whether the straight line from (ax, az) to (bx, bz) (the floor's frame) misses every solid of the floor. */
 function clearTo(fl: AptFloor, ax: number, az: number, bx: number, bz: number) {
   const dx = bx - ax, dz = bz - az;
@@ -2160,16 +2165,21 @@ function clearTo(fl: AptFloor, ax: number, az: number, bx: number, bz: number) {
   }
   return true;
 }
-function switchNear(fl: AptFloor, lx: number, lz: number, yaw: number): "bedroom" | "bathroom" | "living" | "lamp" | null {
+function switchNear(fl: AptFloor, lx: number, lz: number, yaw: number): "bedroom" | "bathroom" | "living" | "living2" | "lamp" | null {
   const S = lightSwitches(fl);
   // (Only from the switch's own side of its wall: never through it from the next room.)
   // (From anywhere in the room up to SWITCH_REACH: he walks up to it. Near it, roughly facing it is enough; farther
   // off, facing it more squarely — and nothing solid between, so the straight walk up is clear too.)
-  for (const w of ["bedroom", "bathroom", "living"] as const) {
+  // (Of the ones that qualify, the one most nearly straight ahead: the living room's two sit side by side.)
+  let best: "bedroom" | "bathroom" | "living" | "living2" | null = null, bestDot = -2;
+  for (const w of ["bedroom", "bathroom", "living", "living2"] as const) {
     const sw = S[w], side = (lx - sw.x) * Math.sin(sw.rot) + (lz - sw.z) * Math.cos(sw.rot), d = Math.hypot(lx - sw.x, lz - sw.z);
     if (side <= 0.05 || d > SWITCH_REACH || !facesAt(yaw, lx, lz, sw.x, sw.z, d < 1.3 ? 0.8 : 0.4)) continue;
-    if (d < 1.3 || clearTo(fl, lx, lz, sw.x + Math.sin(sw.rot) * 0.3, sw.z + Math.cos(sw.rot) * 0.3)) return w;
+    if (!(d < 1.3 || clearTo(fl, lx, lz, sw.x + Math.sin(sw.rot) * 0.3, sw.z + Math.cos(sw.rot) * 0.3))) continue;
+    const dot = d < 1e-6 ? 1 : (Math.sin(yaw) * (sw.x - lx) + Math.cos(yaw) * (sw.z - lz)) / d;
+    if (dot > bestDot) { bestDot = dot; best = w; }
   }
+  if (best) return best;
   const L = lampSwitch(fl);
   if (L && Math.hypot(lx - L.x, lz - L.z) < 1.05 && facesAt(yaw, lx, lz, L.x, L.z, 0.8)) return "lamp";
   return null;
