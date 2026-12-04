@@ -154,7 +154,9 @@ export function aptFloor(b: Building, floor: number): AptFloor {
   add("closet", minX + 1.05, inside0 + 0.38, 0, 1.6, 0.7);
   // (The closet is wall for the camera too: it stops in front of it, never inside it.)
   walls.push({ x: minX + 1.05, z: inside0 + 0.38, hx: 0.8, hz: 0.35 });
-  add("lamp", minX + 0.3, maxZ - 2.85, 0, 0.3, 0.3);
+  // The floor lamp is solid as wide as its shade (and a wall for the camera), so nothing walks or looks into it.
+  add("lamp", minX + 0.3, maxZ - 2.85, 0, 0.44, 0.44);
+  walls.push({ x: minX + 0.3, z: maxZ - 2.85, hx: 0.22, hz: 0.22 });
 
   // The bathroom's fixtures: the shower tray (a low curb where one steps in), the toilet, the sink.
   const SH = 0.95, shower = { x0: bx0, x1: bx0 + SH, z0: maxZ - SH, z1: maxZ, curtainZ: maxZ - SH, outside: [bx0 + SH / 2, maxZ - SH - 0.55] as [number, number], inside: [bx0 + SH / 2, maxZ - SH / 2 - 0.05] as [number, number] };
