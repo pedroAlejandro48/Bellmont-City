@@ -1124,7 +1124,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
   const fromOthers = useRef({ bath: new Set<string>(), sheet: new Set<string>() });
   const showTimer = useRef(0);
   /** Doors closing behind someone who has walked on: which, how it was used (pushed open: leave; pulled: enter), when. */
-  const closing = useRef<{ which: "apartment" | "bedroom" | "bathroom"; kind: "leave" | "enter"; from: [number, number]; fromYaw: number; start: number }[]>([]);
+  const closing = useRef<{ which: "apartment" | "bedroom" | "bathroom"; kind: "leave" | "enter"; from: [number, number]; fromYaw: number; start: number; keep: GameState["lightKeep"] }[]>([]);
   /** Each floor's bedsheet and the hand holding its corner. */
   const sheets = useRef(new Map<string, SheetLink>());
   const sheetLink = (key: string) => { let l = sheets.current.get(key); if (!l) { l = { from: "made", to: "made", k: 1, lead: "top", lift: 0, points: null }; sheets.current.set(key, l); } return l; };
@@ -1289,6 +1289,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       const tt = now - c.start, done = c.kind === "leave" ? LEAVE.done + leaveLead(c.from) : ENTER.done + enterLead(c.from);
       const a = tt >= done ? 0 : c.kind === "leave" ? leavePose(tt, c.from, c.fromYaw).door.left : enterPose(tt, c.from, c.fromYaw).door.right;
       if (c.which === "apartment") doorAngle.current = a; else if (c.which === "bathroom") bathAngle.current = a; else bedAngle.current = a;
+      // The room you came out of stays lit until this door is shut.
+      if (c.keep && tt < done) state.lightKeep = { ...c.keep, until: performance.now() + 600 };
       return tt < done;
     });
     // ---------- the hinged doors (the apartment's and the bedroom's) ----------
@@ -1321,7 +1323,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       };
       const finish = () => { state.pos.x = script!.x; state.pos.z = script!.z; state.rotY = script!.yaw; move.current = null; script = null; };
       // Through the doorway and clear of the door: free to walk on; the door swings shut behind on its own.
-      const release = (kind: "leave" | "enter", from: [number, number], fromYaw: number, start: number) => { closing.current.push({ which, kind, from, fromYaw, start }); finish(); };
+      const release = (kind: "leave" | "enter", from: [number, number], fromYaw: number, start: number) => { closing.current.push({ which, kind, from, fromYaw, start, keep: state.lightKeep }); finish(); };
       if (mv.kind === "keyIn" && t < mv.keyT!) {
         // Walk up, the key goes into the lock, turns, comes back out (into the pocket).
         // (The lock's inside knob when locking from inside the apartment.)
@@ -1376,6 +1378,9 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         const [sx0, sz0] = fr(-0.5, goingIn ? -INNER_WALL : 0), [gx, gz] = toW(sx0, sz0);
         state.lightPeek = { room: dest, x: wx, z: wz, nx: ux - wx, nz: uz - wz, open: Math.sin(Math.min(Math.PI / 2, Math.max(0, a))),
           glow: lit(dest) && !lit(src) ? 1 : 0, gx, gz, y: yNow };
+        // The room being left stays lit (on its side of the doorway) through the whole move and until the door has
+        // swung shut behind you (kept on by the door's closing, `closing` above).
+        state.lightKeep = { room: src, cut: { x: gx, z: gz, nx: wx - ux, nz: wz - uz }, until: performance.now() + 600 };
       }
     }
     // ---------- the fridge ----------
