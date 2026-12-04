@@ -6,6 +6,8 @@ import { quality } from "./quality";
 import { poolSizes, roomShadow, takeFixtures, updateRoomShadows, type Fixture } from "./roomLight";
 import { LIGHT_CUTS, setLightCut } from "./lightCut";
 
+/** How long a room you've walked out of (not through a door) keeps its lights on. */
+const KEEP_MS = 2500;
 /** How many real ceiling lights there are (shadowed + plain): a fixed number, so drawing code never rebuilds. */
 export const POOL = () => poolSizes(quality().shadowMap >= 4096 ? 6 : 5);
 export const POOL_SIZE = () => { const p = POOL(); return p.shadowed + p.plain; };
@@ -26,25 +28,51 @@ export function LightPool({ state }: { state: GameState }) {
   const refs = useRef<(THREE.PointLight | null)[]>([]);
   const held = useRef<(string | null)[]>(Array.from({ length: n }, () => null));
   const frame = useRef(0);
+  const lastRoom = useRef<string | null>(null), lastPos = useRef({ x: 0, z: 0 });
+  const lastOffered = useRef<Fixture[]>([]);
+  const keep = useRef<{ room: string; until: number; fixtures: Fixture[]; cut?: { x: number; z: number; nx: number; nz: number } | undefined } | null>(null);
   useFrame(() => {
-    const all0 = takeFixtures(), p = state.pos, pk = state.lightPeek;
+    const all0 = takeFixtures(), p = state.pos, pk = state.lightPeek, tNow = performance.now();
+    // Leaving a room (through a door, out of the elevator, off the stairs, up or down the ladder): its lights stay
+    // on until you're well through — for a door, until it has shut behind you (state.lightKeep); otherwise for
+    // KEEP_MS after you crossed, on its side of where you crossed. Fixtures it no longer offers (another floor,
+    // the roof) are kept from the last frame they were.
+    const room = state.lightRoom;
+    if (room !== lastRoom.current) {
+      const from = lastRoom.current;
+      if (from) {
+        const dx = lastPos.current.x - p.x, dz = lastPos.current.z - p.z, d = Math.hypot(dx, dz);
+        keep.current = { room: from, until: tNow + KEEP_MS, fixtures: lastOffered.current.filter((f) => f.room === from),
+          cut: d > 1e-3 && d < 3 ? { x: (lastPos.current.x + p.x) / 2, z: (lastPos.current.z + p.z) / 2, nx: dx / d, nz: dz / d } : undefined };
+      }
+      lastRoom.current = room;
+    }
+    lastPos.current = { x: p.x, z: p.z };
+    const lk = state.lightKeep && state.lightKeep.until > tNow ? state.lightKeep : null;
+    const k = keep.current && keep.current.until > tNow && keep.current.room !== room ? keep.current : null;
+    if (!k) keep.current = null;
+    const kept = (f: Fixture) => !!f.room && f.room !== room && (lk?.room === f.room || k?.room === f.room);
+    const cutOf = (f: Fixture) => (lk?.room === f.room ? lk!.cut : k?.cut);
+    const offered = [...all0];
+    if (k) for (const f of k.fixtures) if (!offered.some((o) => o.id === f.id)) offered.push(f);
+    lastOffered.current = all0;
     // Opening a door: the room beyond is lit from the start of the move, cut at the doorway (its light stays on
     // that side, coming through the opening only).
-    const fx: Fixture[] = all0.map((f) => (pk && f.room === pk.room ? { ...f, must: true, plainOK: true, cut: { x: pk.x, z: pk.z, nx: pk.nx, nz: pk.nz } } : f));
-    const local = (f: Fixture) => !f.room || f.room === state.lightRoom;
+    const fx: Fixture[] = offered.map((f) => (pk && f.room === pk.room ? { ...f, must: true, plainOK: true, cut: { x: pk.x, z: pk.z, nx: pk.nx, nz: pk.nz } }
+      : kept(f) ? (() => { const c = cutOf(f); return c ? { ...f, must: true, plainOK: true, cut: c } : { ...f, must: true }; })() : f));
+    const local = (f: Fixture) => !f.room || f.room === room;
     const plainOK = (f: Fixture) => local(f) || !!f.plainOK;
-    const must = (f: Fixture) => !!f.must || (!!f.room && f.room === state.lightRoom);
+    const must = (f: Fixture) => !!f.must || (!!f.room && f.room === room);
     const score = (f: Fixture) => Math.hypot(f.x - p.x, (f.y - p.y - 1) * 1.6, f.z - p.z) - f.distance * 0.25 - (must(f) ? 100 : 0);
     const sorted = [...fx].sort((a, b) => score(a) - score(b));
-    // Which kind of light each takes: in your room a plain one (shadowed ones are for what's seen through doors),
-    // a peeked or doorway-cut one a shadowed one if any is free, the rest only shadowed.
+    // Shadowed lights go to the nearest wanted fixtures first (so the lamps over you cast shadows: furniture, you,
+    // everyone in the room); plain ones take the rest that may do without (your room's, or cut at a doorway).
     const want = new Map<string, { f: Fixture; kind: "s" | "p" }>();
     let s = S, q = P;
     for (const f of sorted) {
       if (s + q === 0) break;
-      if (local(f)) { if (q > 0) { q--; want.set(f.id, { f, kind: "p" }); } else if (s > 0) { s--; want.set(f.id, { f, kind: "s" }); } }
-      else if (plainOK(f)) { if (s > 0) { s--; want.set(f.id, { f, kind: "s" }); } else if (q > 0) { q--; want.set(f.id, { f, kind: "p" }); } }
-      else if (s > 0) { s--; want.set(f.id, { f, kind: "s" }); }
+      if (s > 0) { s--; want.set(f.id, { f, kind: "s" }); }
+      else if (q > 0 && plainOK(f)) { q--; want.set(f.id, { f, kind: "p" }); }
     }
     // Lights keep what they have (if it's still wanted of their kind); the rest take what's left.
     const slots = held.current, fresh = new Set<number>(), taken = new Set<string>();
@@ -67,7 +95,7 @@ export function LightPool({ state }: { state: GameState }) {
       if (!f) { L.intensity = 0; L.position.set(0, -1000, 0); continue; }
       let farChanged = false;
       const moved = L.position.distanceToSquared(new THREE.Vector3(f.x, f.y, f.z)) > 1e-6;
-      L.position.set(f.x, f.y, f.z); L.intensity = f.power; L.distance = f.distance; L.decay = f.decay ?? 1.4;
+      L.userData["fx"] = f.id; L.position.set(f.x, f.y, f.z); L.intensity = f.power; L.distance = f.distance; L.decay = f.decay ?? 1.4;
       // A plain light outside your room keeps to the far side of its doorway.
       if (i >= S && !local(f) && f.cut && cut < LIGHT_CUTS) setLightCut(cut++, L.position, f.cut);
       // (Its shadow reaches as far as its light: past the shadow camera's far plane everything counts as in shadow.)

@@ -15,7 +15,7 @@ let caps: boolean | null = null;
 let tier = 0;
 export function roomShadowCount(full: number): number {
   if (!roomShadowsOK()) return 0;
-  return tier >= 2 ? full : 2;
+  return tier >= 2 ? full : tier >= 1 ? 2 : 1;
 }
 /**
  * Whether room lights may cast shadows here. Each shadowed point light takes a cube-map sampler and a block of
@@ -38,7 +38,10 @@ function gpuRoom(): boolean {
     const c = document.createElement("canvas"), gl = c.getContext("webgl2");
     if (gl) {
       const tex = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number, uni = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS) as number;
-      tier = tex >= 32 && uni >= 1024 ? 2 : tex >= 16 && uni >= 1024 ? 1 : 0;
+      // (Phones: 16 units and a few hundred uniform vectors — room for one shadowed light, the rest plain.)
+      tier = tex >= 32 && uni >= 1024 ? 2 : tex >= 16 && uni >= 1024 ? 1 : tex >= 16 && uni >= 200 ? 0.5 : 0;
+      // (Audit builds: localStorage bellmont-room-tier forces a tier, to check smaller GPUs' light pools.)
+      if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") { const t = localStorage.getItem("bellmont-room-tier"); if (t !== null) tier = Number(t); }
       caps = tier > 0;
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
@@ -89,7 +92,7 @@ export const LAMP = { power: 2.6, distance: 10, decay: 1.0 } as const;
  * room you're in, or cut at a doorway). */
 export function poolSizes(full: number): { shadowed: number; plain: number } {
   if (!roomShadowsOK()) return { shadowed: 0, plain: 4 };
-  return tier >= 2 ? { shadowed: full, plain: 0 } : { shadowed: 2, plain: 3 };
+  return tier >= 2 ? { shadowed: full, plain: 0 } : tier >= 1 ? { shadowed: 2, plain: 3 } : { shadowed: 1, plain: 3 };
 }
 let offered: Fixture[] = [];
 /** Offer a lit ceiling light for this frame. */
