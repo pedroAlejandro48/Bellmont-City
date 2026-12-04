@@ -22,6 +22,7 @@ const POS = new Float32Array(LIGHT_CUTS * 4), PLANE = new Float32Array(LIGHT_CUT
  */
 export const WIN_FRAME = new Float32Array(4), WIN_B = new Float32Array(4), WIN_H = new Float32Array(4), WIN_R = new Float32Array(4), WIN_R2 = new Float32Array(4);
 export const WIN_F = new Float32Array(16), WIN_S = new Float32Array(8);
+WIN_R2[3] = 1;
 
 let patched = false;
 export function patchLightCuts() {
@@ -44,7 +45,7 @@ float lightCut( const in vec3 lightView, const in vec3 pView ) {
 	return 1.0;
 }
 #endif
-#if NUM_SPOT_LIGHTS > 0
+#if NUM_SPOT_LIGHTS > 0 || NUM_DIR_LIGHTS > 0 || NUM_HEMI_LIGHTS > 0
 uniform vec4 winFrame; uniform vec4 winB; uniform vec4 winH; uniform vec4 winR; uniform vec4 winR2;
 uniform vec4 winF[ 4 ]; uniform vec4 winS[ 2 ];
 vec3 winLocal( const in vec3 pv ) {
@@ -61,10 +62,13 @@ float winIn( const in vec4 w, const in float a, const in float y ) {
 	float e = min( min( a - w.x, w.y - a ), min( y - w.z, w.w - y ) );
 	return smoothstep( 0.0, 0.04, e );
 }
+bool winInside( const in vec3 p ) {
+	return !( abs( p.x ) > winB.y + 0.03 || p.z < winB.z - 0.03 || p.z > winB.w + 0.03 || p.y < -0.25 || p.y > winH.z + 0.25 );
+}
 float winPass( const in vec3 lightView, const in vec3 pView ) {
 	if ( winH.x < 0.5 ) return 1.0;
 	vec3 p = winLocal( pView );
-	if ( abs( p.x ) > winB.y + 0.03 || p.z < winB.z - 0.03 || p.z > winB.w + 0.03 || p.y < -0.25 || p.y > winH.z + 0.25 ) return 1.0;
+	if ( !winInside( p ) ) return 1.0;
 	vec3 l = winLocal( lightView );
 	vec3 d = l - p;
 	// Where the line leaves the floor's box: the first outside wall it crosses.
@@ -84,10 +88,24 @@ float winPass( const in vec3 lightView, const in vec3 pView ) {
 	else if ( face == 1 ) { for ( int i = 0; i < 2; i ++ ) k = max( k, winIn( winS[ i ], e.z, e.y ) ); }
 	return k;
 }
+// The sun or moon (no shadows: Low) into the room you're in only through its windows; and the sky's fill, which
+// Sky turns down while you're inside, kept at its outdoor strength for everything outside that room.
+float winSun( const in vec3 dirView, const in vec3 pView ) {
+	if ( winH.x < 0.5 || winR2.y < 0.5 ) return 1.0;
+	return winPass( pView + dirView * 400.0, pView );
+}
+float winSky( const in vec3 pView ) {
+	if ( winH.x < 0.5 ) return 1.0;
+	return winInside( winLocal( pView ) ) ? 1.0 : winR2.w;
+}
 #endif
 `;
   const spot = "getSpotLightInfo( spotLight, geometryPosition, directLight );";
   if (C["lights_fragment_begin"]!.includes(spot)) C["lights_fragment_begin"] = C["lights_fragment_begin"]!.replace(spot, `${spot}\n\t\tdirectLight.color *= winPass( spotLight.position, geometryPosition );`);
+  const dir = "getDirectionalLightInfo( directionalLight, directLight );";
+  if (C["lights_fragment_begin"]!.includes(dir)) C["lights_fragment_begin"] = C["lights_fragment_begin"]!.replace(dir, `${dir}\n\t\tdirectLight.color *= winSun( directionalLight.direction, geometryPosition );`);
+  const hemi = "irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );";
+  if (C["lights_fragment_begin"]!.includes(hemi)) C["lights_fragment_begin"] = C["lights_fragment_begin"]!.replace(hemi, "irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal ) * winSky( geometryPosition );");
   const call = "getPointLightInfo( pointLight, geometryPosition, directLight );";
   if (!C["lights_fragment_begin"]!.includes(call)) return;
   C["lights_fragment_begin"] = C["lights_fragment_begin"]!.replace(call, `${call}\n\t\tdirectLight.color *= lightCut( pointLight.position, geometryPosition );`);
@@ -116,11 +134,20 @@ export function setWindowFloor(f: null | {
   front: { a0: number; a1: number; y0: number }[]; side: { a0: number; a1: number; y0: number }[]; top: number;
 }) {
   if (!f) { WIN_H[0] = 0; return; }
+  const sun = WIN_R2[1]!, sky = WIN_R2[3]!;
   WIN_FRAME.set([f.frame.ox, f.frame.oz, f.frame.c, f.frame.s]);
   WIN_B.set([f.bounds.minX, f.bounds.maxX, f.bounds.minZ, f.bounds.maxZ]);
   WIN_H.set([1, f.y, f.ceiling, f.ws]);
-  WIN_R.set([f.hallEnd, f.divX, f.bath.x0, f.bath.x1]); WIN_R2[0] = f.bath.z0;
+  WIN_R.set([f.hallEnd, f.divX, f.bath.x0, f.bath.x1]); WIN_R2[0] = f.bath.z0; WIN_R2[1] = sun; WIN_R2[3] = sky;
   WIN_F.fill(0); WIN_S.fill(0);
   f.front.slice(0, 4).forEach((w, i) => WIN_F.set([w.a0, w.a1, w.y0, f.top], i * 4));
   f.side.slice(0, 2).forEach((w, i) => WIN_S.set([w.a0, w.a1, w.y0, f.top], i * 4));
 }
+
+/** Whether a room box is set (an apartment floor, or the venue/restaurant you're inside). */
+export function windowBoxOn() { return WIN_H[0]! > 0.5; }
+/**
+ * Sky's part: `sun` = the sun and moon reach the room's inside only through its windows (Low: no shadows to stop
+ * them); `outside` = how much stronger the sky's fill is for everything outside the room than inside it.
+ */
+export function setWindowSky(sun: boolean, outside: number) { WIN_R2[1] = sun ? 1 : 0; WIN_R2[3] = outside; }

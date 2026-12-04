@@ -11,6 +11,9 @@ import type { GameState } from "./state";
 import { weatherAt } from "./weather";
 import { Rain } from "./Rain";
 import { ROOF_FLOOR } from "./roof";
+import { setWindowFloor, setWindowSky, windowBoxOn } from "./lightCut";
+import { APT_FLOORS } from "./apartments";
+import { LEAF, WINDOW } from "./restaurantRoom";
 
 const NIGHT = new THREE.Color("#060a17");
 const SKY_TINT = new THREE.Color("#9fb4d8");
@@ -259,6 +262,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
       const inside = (state.level && state.level.floor < ROOF_FLOOR) || state.interior?.phase === "inside" ? 1 : 0;
       indoor.current += (inside - indoor.current) * Math.min(1, Math.min(raw, 0.1) * 2.5);
       const k = indoor.current;
+      const outdoorHemi = sunI * (quality().environment ? 0.7 : 1.6) * (1 - grey * 0.2);
       hemi.current.intensity = sunI * (quality().environment ? 0.7 : 1.6) * (1 - grey * 0.2) * (1 - 0.4 * k);
       scene.environmentIntensity = sunI * 0.48 * (1 - 0.38 * k);
       hemi.current.color.copy(ti.isDay ? color : NIGHT).lerp(SKY_TINT, ti.isDay ? 0.3 : 0.4);
@@ -275,7 +279,22 @@ export function SkyAndLights({ state }: { state: GameState }) {
       }
       // Without shadows (Low) nothing stops the sun or moon at a wall, so indoors their direct light is left out:
       // every wall looks as a wall the sun can't reach does.
-      if (!quality().shadows) { sun.current.intensity *= 1 - k; moon.current.intensity *= 1 - k; }
+      // The room you're in as a box for the shaders (lightCut): the sun and moon come into it only through its
+      // windows, and everything outside it (the city through the windows) keeps the outdoor sky fill — so the street
+      // isn't dimmed just because you're looking at it from indoors. Apartment floors are set by Apartments.
+      const lv = state.level;
+      if (!(lv && lv.floor >= 2 && lv.floor <= APT_FLOORS)) {
+        const room = state.interior?.phase === "inside" ? state.rooms.get(state.interior.key) : undefined;
+        setWindowFloor(room && !(room as { upper?: number }).upper ? {
+          frame: room.frame, bounds: room.bounds, y: 0, ceiling: 5.2, ws: room.windowSide, hallEnd: -1e9, divX: 1e9, bath: { x0: 1, x1: 0, z0: 1e9 },
+          front: [...room.frontWindows.map(([a0, a1]) => ({ a0, a1, y0: WINDOW.y0 })), { a0: -LEAF, a1: LEAF, y0: 0 }],
+          side: room.sideWindows.slice(0, 2).map(([a, b]) => ({ a0: Math.min(a, b), a1: Math.max(a, b), y0: WINDOW.y0 })), top: WINDOW.y1,
+        } : null);
+      }
+      const box = windowBoxOn();
+      setWindowSky(!quality().shadows, Math.min(6, outdoorHemi / Math.max(1e-4, hemi.current.intensity)));
+      // Without shadows (Low) and without a room box, nothing stops the sun or moon at a wall: left out indoors.
+      if (!quality().shadows && !box) { sun.current.intensity *= 1 - k; moon.current.intensity *= 1 - k; }
       // The sun's and the moon's light come from where they are in the sky (the same direction they're drawn in).
       const ly = Math.max(0.05, dir.y);
       sun.current.position.set(p.x + dir.x * 80, p.y + ly * 80, p.z + dir.z * 80);
