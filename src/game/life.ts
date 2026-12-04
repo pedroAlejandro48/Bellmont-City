@@ -81,6 +81,9 @@ export type Life = {
   kitchen: Kitchen;
   /** How things stand with the moon (talked to at night). */
   moon: MoonBond;
+  /** Apartment light switches as left, per floor key (`x:z#floor`): bedroom, bathroom, living, living2, lamp. A
+   *  floor not listed has every light off. */
+  aptLights: Record<string, AptLights>;
   /** Job applications: when each was sent (ms, real time) — accepted a game day (CYCLE) later — and the jobs got. */
   applied: Partial<Record<JobId, number>>;
   hired: JobId[];
@@ -94,7 +97,7 @@ export function newLife(day = 1): Life {
     bank: 300, loan: 0, credit: 650, xp: 0,
     skills: { fitness: 0, riding: 0, work: 0, charm: 0 },
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, hair: null, workoutDay: 0, inventory: newInventory(), closet: [], kitchen: newKitchen(), moon: newMoonBond(), applied: {}, hired: [],
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, hair: null, workoutDay: 0, inventory: newInventory(), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [],
   };
 }
 
@@ -138,6 +141,7 @@ export function readLife(value: unknown, day = 1): Life {
     closet: Array.isArray(v["closet"]) ? (v["closet"] as Clothing[]).filter((c) => c && typeof c.name === "string" && (c.part === "upper" || c.part === "lower") && typeof c.color === "string" && /^#[0-9a-f]{6}$/i.test(c.color)).slice(0, CLOSET_MAX) : [],
     kitchen: readKitchen(v["kitchen"]),
     moon: readMoonBond(v["moon"]),
+    aptLights: readAptLights(v["aptLights"]),
     applied: v["applied"] && typeof v["applied"] === "object" ? Object.fromEntries(Object.entries(v["applied"] as Record<string, unknown>).filter(([k, t]) => k in JOBS && typeof t === "number")) as Partial<Record<JobId, number>> : {},
     hired: Array.isArray(v["hired"]) ? (v["hired"] as unknown[]).filter((j): j is JobId => typeof j === "string" && j in JOBS) : [],
   };
@@ -424,4 +428,18 @@ export function settleApplications(life: Life, now: number, wait: number): JobId
     if (now - at >= wait) { delete life.applied[id]; if (!life.hired.includes(id)) { life.hired.push(id); got.push(id); } }
   }
   return got;
+}
+
+export type AptLights = { bedroom: boolean; bathroom: boolean; living: boolean; living2: boolean; lamp: boolean };
+export const LIGHTS_OFF = (): AptLights => ({ bedroom: false, bathroom: false, living: false, living2: false, lamp: false });
+function readAptLights(v: unknown): Record<string, AptLights> {
+  const out: Record<string, AptLights> = {};
+  if (!v || typeof v !== "object") return out;
+  for (const [k, x] of Object.entries(v as Record<string, unknown>).slice(0, 200)) {
+    if (!x || typeof x !== "object") continue;
+    const o = x as Record<string, unknown>, l = LIGHTS_OFF();
+    for (const n of Object.keys(l) as (keyof AptLights)[]) l[n] = o[n] === true;
+    out[k] = l;
+  }
+  return out;
 }

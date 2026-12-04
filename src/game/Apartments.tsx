@@ -1,3 +1,4 @@
+import { LIGHTS_OFF } from "./life";
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
 import { displayFootwear } from "./clothes3d";
@@ -55,6 +56,9 @@ import { POLES, reachArm } from "./arms";
 import { atFloor, CAPACITY, carDir, carFloor, carWorldY, doorsOf, type Car } from "./liftCar";
 import { LIFT_DOOR, SHAFT, SHAFT_WALL, setLiftDoor, venueLayout, type VenueLayout } from "./venueRoom";
 import { bodyColor } from "@/platform/account";
+/** Drawn nowhere (no colour, no depth), but casts shadows. */
+const SHADOW_ONLY = new THREE.MeshStandardMaterial({ colorWrite: false, depthWrite: false });
+const NO_AUTO_SHADOW = { noShadow: true };
 
 const FH = BUILDING_ENTRANCE.floorHeight;
 const UPPER = APT_FLOORS - 1;
@@ -894,6 +898,8 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     <group position={[fl.door.x - 1, 0, wallZ + INNER_WALL]}>
       <group ref={leaf}>
         <mesh position={[0.5, 1.05, -0.024]} material={m.door} castShadow>{B([0.996, 2.096, 0.045])}</mesh>
+        {/* (A shadow-only plate a little bigger than the leaf: the slit round a shut door lets no lamp light through.) */}
+        <mesh position={[0.5, 1.065, -0.024]} material={SHADOW_ONLY} castShadow userData={NO_AUTO_SHADOW}>{B([1.04, 2.13, 0.03])}</mesh>
         {[-1, 1].map((s) => <mesh key={s} position={[0.88, 1.02, -0.024 + s * 0.04]} material={m.brass}>{B([0.12, 0.025, 0.025])}</mesh>)}
         <mesh position={[0.88, 1.12, -0.07]} material={m.brass}><cylinderGeometry args={[0.018, 0.018, 0.01, 10]} /></mesh>
       </group>
@@ -909,6 +915,8 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     <group position={[fl.hinged.bedroom.ox, 0, bedroomDoor[0]]} rotation-y={fl.hinged.bedroom.theta}>
       <group ref={bedLeaf}>
         <mesh position={[0.5, 1.05, -0.024]} material={m.doorWhite} castShadow>{B([0.996, 2.096, 0.04])}</mesh>
+        {/* (A shadow-only plate a little bigger than the leaf: the slit round a shut door lets no lamp light through.) */}
+        <mesh position={[0.5, 1.065, -0.024]} material={SHADOW_ONLY} castShadow userData={NO_AUTO_SHADOW}>{B([1.04, 2.13, 0.03])}</mesh>
         {[-1, 1].flatMap((s) => [0.6, 1.5].map((y) => <mesh key={`${s}${y}`} position={[0.5, y, -0.024 + s * 0.022]} material={m.s("#e6e1d7", 0.5)}>{B([0.66, 0.7, 0.006])}</mesh>))}
         {[-1, 1].map((s) => <mesh key={s} position={[0.88, 1.02, -0.024 + s * 0.045]} material={m.steel}><sphereGeometry args={[0.03, 10, 8]} /></mesh>)}
       </group>
@@ -922,6 +930,8 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     <group position={[fl.bath.door[0], 0, fl.bath.z0]}>
       <group ref={bathLeaf}>
         <mesh position={[0.5, 1.05, -0.024]} material={m.doorWhite} castShadow>{B([0.996, 2.096, 0.04])}</mesh>
+        {/* (A shadow-only plate a little bigger than the leaf: the slit round a shut door lets no lamp light through.) */}
+        <mesh position={[0.5, 1.065, -0.024]} material={SHADOW_ONLY} castShadow userData={NO_AUTO_SHADOW}>{B([1.04, 2.13, 0.03])}</mesh>
         {[-1, 1].flatMap((s) => [0.6, 1.5].map((y) => <mesh key={`${s}${y}`} position={[0.5, y, -0.024 + s * 0.022]} material={m.s("#e6e1d7", 0.5)}>{B([0.66, 0.7, 0.006])}</mesh>))}
         {[-1, 1].map((s) => <mesh key={s} position={[0.88, 1.02, -0.024 + s * 0.045]} material={m.steel}><sphereGeometry args={[0.03, 10, 8]} /></mesh>)}
       </group>
@@ -1102,8 +1112,9 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
    * elevator car's dim light. */
   const floorsGroup = useRef<THREE.Group>(null), shadowTick = useRef(0);
   const carLight = useRef<THREE.PointLight>(null);
-  const lights = useRef(new Map<string, Lights>());
-  const lightsOf = (key: string) => { let l = lights.current.get(key); if (!l) { l = { bedroom: true, bathroom: true, living: true, living2: true, lamp: false }; lights.current.set(key, l); } return l; };
+  // (Kept in the save: switched on or off, they stay that way after leaving and after closing the game; a floor
+  // never switched has every light off.)
+  const lightsOf = (key: string): Lights => { const all = state.life.aptLights ??= {}; return all[key] ??= LIGHTS_OFF(); };
   const bathLink = (key: string) => { let l = baths.current.get(key); if (!l) { l = newBathLink(); baths.current.set(key, l); } return l; };
   const [shown, setShown] = useState<AptFloor[]>([]);
   const shownKeys = useRef("");
@@ -1715,7 +1726,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         // Lights: the latest flick anyone made.
         for (const a of list) {
           const lt = a.fx!.lt;
-          if (lt && lt.at > (lightsAt.current.get(key) ?? 0)) { const l = lightsOf(key); l.bedroom = lt.b; l.bathroom = lt.ba; l.living = lt.l ?? true; l.living2 = lt.l2 ?? lt.l ?? true; l.lamp = !!lt.lp; lightsAt.current.set(key, lt.at); }
+          if (lt && lt.at > (lightsAt.current.get(key) ?? 0)) { const l = lightsOf(key); l.bedroom = lt.b; l.bathroom = lt.ba; l.living = !!lt.l; l.living2 = lt.l2 ?? !!lt.l; l.lamp = !!lt.lp; lightsAt.current.set(key, lt.at); }
         }
       }
       // (Someone who left mid-shower or out of bed: things go back to still.)

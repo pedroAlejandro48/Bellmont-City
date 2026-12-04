@@ -30,6 +30,7 @@ export function LightPool({ state }: { state: GameState }) {
   const refs = useRef<(THREE.PointLight | null)[]>([]);
   const held = useRef<(string | null)[]>(Array.from({ length: n }, () => null));
   const frame = useRef(0);
+  const shade = useRef(new Map<string, number>()), prevPlain = useRef<string[]>([]), lastT = useRef(performance.now());
   const lastRoom = useRef<string | null>(null), lastPos = useRef({ x: 0, z: 0 });
   const lastByRoom = useRef(new Map<string, { at: number; list: Fixture[] }>());
   const keep = useRef<{ room: string; until: number; fixtures: Fixture[]; cut?: { x: number; z: number; nx: number; nz: number } | undefined } | null>(null);
@@ -104,6 +105,8 @@ export function LightPool({ state }: { state: GameState }) {
       if (taken.has(id)) continue;
       for (let i = w.kind === "s" ? 0 : S, e = w.kind === "s" ? S : n; i < e; i++) if (!slots[i]) { slots[i] = id; fresh.add(i); break; }
     }
+    const dtS = Math.min(0.1, (tNow - lastT.current) / 1000); lastT.current = tNow;
+    const plainBefore = new Set(prevPlain.current), nextShade = new Map<string, number>();
     const list: { light: THREE.PointLight; fresh: boolean }[] = [];
     let cut = 0;
     // Shadows: a lamp in another room (or the one beyond a door, or a room you've left) is stopped completely by
@@ -127,10 +130,19 @@ export function LightPool({ state }: { state: GameState }) {
       const cam = L.shadow.camera as THREE.PerspectiveCamera;
       if (L.castShadow && cam.far !== f.distance + 0.5) { cam.far = f.distance + 0.5; cam.updateProjectionMatrix(); farChanged = true; }
       L.color.set(f.color ?? "#fff1dc");
-      if (L.castShadow) L.shadow.intensity = local(f) && !kept(f) && f.power > 0 ? Math.min(1, SHADOW_SHARE * Math.max(localPower, f.power) / f.power) : 1;
+      if (L.castShadow) {
+        const target = local(f) && !kept(f) && f.power > 0 ? Math.min(1, SHADOW_SHARE * Math.max(localPower, f.power) / f.power) : 1;
+        // (Never a jump: while a door moves the darkness holds; otherwise it eases to its target over about a second.
+        // A lamp of your room that had a plain light until now fades its shadows in from none.)
+        let v = shade.current.get(f.id);
+        if (v === undefined) v = plainBefore.has(f.id) && local(f) ? 0 : target;
+        else if (!busy) v += (target - v) * (1 - Math.exp(-dtS * (target > v && !local(f) ? 12 : 3)));
+        nextShade.set(f.id, v); L.shadow.intensity = v;
+      }
       if (L.castShadow) list.push({ light: L, fresh: fresh.has(i) || moved || farChanged });
     }
     for (; cut < LIGHT_CUTS; cut++) setLightCut(cut, null);
+    shade.current = nextShade; prevPlain.current = slots.slice(S).filter((x): x is string => !!x);
     updateRoomShadows(list, new THREE.Vector3(p.x, p.y + 1, p.z), frame.current++, performance.now(), busy);
   }, 0.4);
   return <>{Array.from({ length: n }, (_, i) => <pointLight key={i} ref={(l) => { refs.current[i] = l; }} intensity={0} distance={8} decay={1.4} position={[0, -1000, 0]} {...(i < S ? roomShadow(9) : { userData: { always: true } })} />)}</>;
