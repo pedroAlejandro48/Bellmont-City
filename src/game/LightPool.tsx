@@ -83,7 +83,7 @@ export function LightPool({ state }: { state: GameState }) {
     // room you left flicker between shadowed and plain light.
     const busy = !!pk || !!lk || !!k;
     const shadowedNow = new Set(held.current.slice(0, S).filter((x): x is string => !!x));
-    const score = (f: Fixture) => Math.hypot(f.x - p.x, (f.y - p.y - 1) * 1.6, f.z - p.z) - f.distance * 0.25 - (must(f) ? 100 : 0) - (shadowedNow.has(f.id) ? (busy ? 50 : 1.5) : 0);
+    const score = (f: Fixture) => Math.hypot(f.x - p.x, (f.y - p.y - 1) * 1.6, f.z - p.z) - f.distance * 0.25 - (must(f) ? 100 : 0) - (f.pri ?? 0) - (shadowedNow.has(f.id) ? (busy ? 50 : 1.5) : 0);
     const sorted = [...fx].sort((a, b) => score(a) - score(b));
     // Shadowed lights go to the nearest wanted fixtures first (so the lamps over you cast shadows: furniture, you,
     // everyone in the room); plain ones take the rest that may do without (your room's, or cut at a doorway).

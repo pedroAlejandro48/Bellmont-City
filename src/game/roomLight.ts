@@ -91,7 +91,9 @@ export type Fixture = { id: string; x: number; y: number; z: number; distance: n
    * doors) — then only on the `cut` side of that doorway (lightCut.ts). */
   plainOK?: boolean; cut?: { x: number; z: number; nx: number; nz: number };
   /** Always among the lights taken (the room you're in, the room beyond a door being opened). */
-  must?: boolean };
+  must?: boolean;
+  /** Taken before other fixtures (metres of nearness added when the pool chooses). */
+  pri?: number };
 /** Every ceiling light's brightness and reach (the bedroom's, which looked right, with more reach). */
 export const LAMP = { power: 2.6, distance: 10, decay: 1.0 } as const;
 /** The pool: shadowed lights (they stay in their rooms by their shadows) and plain ones (only for lights in the
