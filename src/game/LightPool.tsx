@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import type { GameState } from "./state";
 import { quality } from "./quality";
-import { poolSizes, roomShadow, takeFixtures, updateRoomShadows, type Fixture } from "./roomLight";
+import { poolSizes, roomShadow, SHADOW_SHARE, takeFixtures, updateRoomShadows, type Fixture } from "./roomLight";
 import { LIGHT_CUTS, setLightCut } from "./lightCut";
 
 /** How long a room you've walked out of (not through a door) keeps its lights on. */
@@ -106,6 +106,11 @@ export function LightPool({ state }: { state: GameState }) {
     }
     const list: { light: THREE.PointLight; fresh: boolean }[] = [];
     let cut = 0;
+    // Shadows: a lamp in another room (or the one beyond a door, or a room you've left) is stopped completely by
+    // walls, so a dark room stays evenly dark however close you get to its door. Your own room's lamps' shadows are
+    // soft and always equally dark: each takes away SHADOW_SHARE of the room's whole lamp light, however many are on.
+    let localPower = 0;
+    for (const { f } of want.values()) if (local(f) && !kept(f)) localPower += f.power;
     for (let i = 0; i < n; i++) {
       const L = refs.current[i]; if (!L) continue;
       const f = slots[i] ? want.get(slots[i]!)?.f : undefined;
@@ -122,6 +127,7 @@ export function LightPool({ state }: { state: GameState }) {
       const cam = L.shadow.camera as THREE.PerspectiveCamera;
       if (L.castShadow && cam.far !== f.distance + 0.5) { cam.far = f.distance + 0.5; cam.updateProjectionMatrix(); farChanged = true; }
       L.color.set(f.color ?? "#fff1dc");
+      if (L.castShadow) L.shadow.intensity = local(f) && !kept(f) && f.power > 0 ? Math.min(1, SHADOW_SHARE * Math.max(localPower, f.power) / f.power) : 1;
       if (L.castShadow) list.push({ light: L, fresh: fresh.has(i) || moved || farChanged });
     }
     for (; cut < LIGHT_CUTS; cut++) setLightCut(cut, null);
