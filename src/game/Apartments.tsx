@@ -1592,7 +1592,21 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         offer("bath", [(F.bath.x0 + F.bath.x1) / 2, (F.bath.z0 + F.bath.z1) / 2], !!lt?.bathroom, Pw, D, "#fff4e6", K);
         // (The hallway's three are all lit while you're in it — LightPool takes every lamp of your room. From the
         // elevator with its doors open here they're lit too, kept to the hallway's side of its doorway.)
-        hallLamps(F.bounds.minX, F.bounds.maxX).forEach((x, i) => offer(`hall${i}`, [x, hz], true, Pw, D, "#ffefd6", K, state.inCar && state.liftLook ? { x: state.liftLook.x - state.liftLook.nx * 0.12, z: state.liftLook.z - state.liftLook.nz * 0.12, nx: state.liftLook.nx, nz: state.liftLook.nz } : null));
+        // On the stairs: the hallways of the floor just below your feet and the one just above stay lit (each on its
+        // own floor's height), so walking off the stairs into a hallway never switches its lamps on — they only go
+        // when you're on another floor.
+        if (state.stairGround && !state.inCar && state.level) {
+          const lo = Math.max(1, Math.min(APT_FLOORS, [...Array(APT_FLOORS).keys()].map((i) => i + 1).filter((n) => floorY(n) <= p.y + 0.05).pop() ?? 1));
+          for (const n of [lo, lo + 1]) {
+            if (n < 2 || n > APT_FLOORS || n === F.upper) continue;
+            hallLamps(F.bounds.minX, F.bounds.maxX).forEach((x, i) => {
+              const [wx, wz] = toW(x, hz);
+              lightFixture({ id: `${F.key.replace(/#\d+$/, "")}#${n}:hall${i}`, x: wx, y: floorY(n) + 2.36, z: wz, power: Pw, distance: D, color: "#ffefd6", decay: K, room: "hall", must: true, ...(i === 0 ? { pri: 50 } : {}) });
+            });
+          }
+        }
+        if (state.stairGround && !state.inCar) hallLamps(F.bounds.minX, F.bounds.maxX).forEach((x, i) => { const [wx, wz] = toW(x, hz); lightFixture({ id: `${F.key}:hall${i}`, x: wx, y: yNow + 2.36, z: wz, power: Pw, distance: D, color: "#ffefd6", decay: K, room: "hall", must: true, ...(i === 0 ? { pri: 50 } : {}) }); });
+        else hallLamps(F.bounds.minX, F.bounds.maxX).forEach((x, i) => offer(`hall${i}`, [x, hz], true, Pw, D, "#ffefd6", K, state.inCar && state.liftLook ? { x: state.liftLook.x - state.liftLook.nx * 0.12, z: state.liftLook.z - state.liftLook.nz * 0.12, nx: state.liftLook.nx, nz: state.liftLook.nz } : null));
         livingLamps(F).forEach((at, i) => offer(i ? "main2" : "main", at, !!(i ? lt?.living2 : lt?.living), Pw, D, "#fff2df", K));
         offer("bed", [(F.bounds.minX + F.divX) / 2, rz], !!lt?.bedroom, Pw, D, "#ffe9cf", K);
         // The bedside floor lamp: a real light like the ceiling's, a little dimmer, inside its shade.
