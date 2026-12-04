@@ -17,6 +17,9 @@ export type QualitySettings = {
   dpr: [number, number];
   antialias: boolean;
   shadows: boolean;
+  /** Whether things (furniture, people, trees…) cast shadows. Off on Low: only walls, floors and doors do, so room
+   *  light still stops at walls and comes in round an opening door. */
+  objectShadows: boolean;
   shadowMap: number;
   /** How far the camera sees (m), and the fog's furthest reach. */
   far: number;
@@ -38,9 +41,9 @@ export type QualitySettings = {
 
 export function qualitySettings(q: Quality): QualitySettings {
   const screen = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-  if (q === "low") return { dpr: [0.55, 0.7], antialias: false, shadows: true, shadowMap: 1024, far: 300, fogFar: 175, farCity: false, npcShare: 0.4, lampLights: 4, beams: 2, environment: true, detail: 0.6, streamBlocks: 2 };
-  if (q === "high") return { dpr: [1, Math.max(1.25, Math.min(2, screen))], antialias: true, shadows: true, shadowMap: 4096, far: 1200, fogFar: Infinity, farCity: true, npcShare: 1, lampLights: 12, beams: 8, environment: true, detail: 1, streamBlocks: 3 };
-  return { dpr: [1, 1.25], antialias: true, shadows: true, shadowMap: 2048, far: 1200, fogFar: Infinity, farCity: true, npcShare: 1, lampLights: 8, beams: 4, environment: true, detail: 1, streamBlocks: 3 };
+  if (q === "low") return { dpr: [0.55, 0.7], antialias: true, shadows: true, objectShadows: false, shadowMap: 1024, far: 300, fogFar: 175, farCity: false, npcShare: 0.4, lampLights: 4, beams: 2, environment: true, detail: 0.6, streamBlocks: 2 };
+  if (q === "high") return { dpr: [1, Math.max(1.25, Math.min(2, screen))], antialias: true, shadows: true, objectShadows: true, shadowMap: 4096, far: 1200, fogFar: Infinity, farCity: true, npcShare: 1, lampLights: 12, beams: 8, environment: true, detail: 1, streamBlocks: 3 };
+  return { dpr: [1, 1.25], antialias: true, shadows: true, objectShadows: true, shadowMap: 2048, far: 1200, fogFar: Infinity, farCity: true, npcShare: 1, lampLights: 8, beams: 4, environment: true, detail: 1, streamBlocks: 3 };
 }
 
 /**

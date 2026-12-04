@@ -292,17 +292,17 @@ export function SkyAndLights({ state }: { state: GameState }) {
         } : null);
       }
       const box = windowBoxOn();
-      setWindowSky(!quality().shadows, Math.min(6, outdoorHemi / Math.max(1e-4, hemi.current.intensity)));
+      setWindowSky(!quality().objectShadows, Math.min(6, outdoorHemi / Math.max(1e-4, hemi.current.intensity)));
       // Without shadows (Low) and without a room box, nothing stops the sun or moon at a wall: left out indoors.
-      if (!quality().shadows && !box) { sun.current.intensity *= 1 - k; moon.current.intensity *= 1 - k; }
+      if (!quality().objectShadows && !box) { sun.current.intensity *= 1 - k; moon.current.intensity *= 1 - k; }
       // The sun's and the moon's light come from where they are in the sky (the same direction they're drawn in).
       const ly = Math.max(0.05, dir.y);
       sun.current.position.set(p.x + dir.x * 80, p.y + ly * 80, p.z + dir.z * 80);
       moon.current.position.set(p.x + dir.x * 80, p.y + ly * 80, p.z + dir.z * 80);
       sun.current.target.position.copy(p); moon.current.target.position.copy(p);
       sun.current.target.updateMatrixWorld(); moon.current.target.updateMatrixWorld();
-      sun.current.castShadow = ti.isDay;
-      moon.current.castShadow = !ti.isDay;
+      sun.current.castShadow = ti.isDay && quality().objectShadows;
+      moon.current.castShadow = !ti.isDay && quality().objectShadows;
     }
     if (sunMesh.current && moonMesh.current) {
       // Just inside the far clip (Low sees less far), so the sun and moon always show.

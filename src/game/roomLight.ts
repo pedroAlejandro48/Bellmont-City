@@ -139,7 +139,34 @@ export function shadowEverything(root: THREE.Object3D) {
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     const ok = mats.every(solid);
     mesh.receiveShadow = true;
-    if (ok) mesh.castShadow = true;
+    if (ok) mesh.castShadow = quality().objectShadows || wallLike(mesh);
+  });
+}
+
+const wallBox = new THREE.Box3(), wallScale = new THREE.Vector3(), wallSize = new THREE.Vector3();
+/** A wall, floor, ceiling or door leaf: thin one way (≤ 0.3 m) and at least 0.9 m both other ways. On Low only
+ *  these cast shadows, so a room's light stays in its room and comes in round an opening door. */
+export function wallLike(mesh: THREE.Mesh): boolean {
+  const g = mesh.geometry;
+  if (!g || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return false;
+  mesh.getWorldScale(wallScale);
+  const key = `${g.uuid}|${wallScale.x.toFixed(3)},${wallScale.y.toFixed(3)},${wallScale.z.toFixed(3)}`;
+  if (mesh.userData["wallKey"] === key) return mesh.userData["wallLike"] as boolean;
+  if (!g.boundingBox) g.computeBoundingBox();
+  wallBox.copy(g.boundingBox!).getSize(wallSize).multiply(wallScale);
+  const d = [Math.abs(wallSize.x), Math.abs(wallSize.y), Math.abs(wallSize.z)].sort((a, b) => a - b);
+  const ok = d[0]! <= 0.3 && d[1]! >= 0.9;
+  mesh.userData["wallKey"] = key; mesh.userData["wallLike"] = ok;
+  return ok;
+}
+
+/** Low: every so often, things other than walls/floors/doors stop casting shadows (characters, furniture, props
+ *  set to cast anywhere in the scene). */
+export function dropObjectShadows(root: THREE.Object3D) {
+  if (quality().objectShadows) return;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.castShadow && !wallLike(mesh)) mesh.castShadow = false;
   });
 }
 
