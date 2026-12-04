@@ -109,6 +109,10 @@ float winSky( const in vec3 pView ) {
   const call = "getPointLightInfo( pointLight, geometryPosition, directLight );";
   if (!C["lights_fragment_begin"]!.includes(call)) return;
   C["lights_fragment_begin"] = C["lights_fragment_begin"]!.replace(call, `${call}\n\t\tdirectLight.color *= lightCut( pointLight.position, geometryPosition );`);
+  // A point or spot light that doesn't reach this spot (out of its range, outside its cone, switched off or parked)
+  // skips its cut, window, shadow and lighting work: they would all be multiplied by its zero colour. Each lit pixel
+  // goes through every light of the scene (twenty and more at night on High), so that was most of its cost.
+  C["lights_fragment_begin"] = skipUnlit(skipUnlit(C["lights_fragment_begin"]!, call), spot);
   for (const id of ["lambert", "phong", "standard", "physical", "toon"]) {
     const s = THREE.ShaderLib[id as keyof typeof THREE.ShaderLib] as { uniforms: Record<string, THREE.IUniform> } | undefined;
     if (!s) continue;
@@ -117,6 +121,15 @@ float winSky( const in vec3 pView ) {
     s.uniforms["winFrame"] = { value: WIN_FRAME }; s.uniforms["winB"] = { value: WIN_B }; s.uniforms["winH"] = { value: WIN_H };
     s.uniforms["winR"] = { value: WIN_R }; s.uniforms["winR2"] = { value: WIN_R2 }; s.uniforms["winF"] = { value: WIN_F }; s.uniforms["winS"] = { value: WIN_S };
   }
+}
+
+const DIRECT = "RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );";
+/** Wraps one light loop's body after `info` (the call filling directLight) up to its RE_Direct in `if ( directLight.visible )`. */
+function skipUnlit(chunk: string, info: string): string {
+  const a = chunk.indexOf(info), b = a < 0 ? -1 : chunk.indexOf(DIRECT, a);
+  if (a < 0 || b < 0) return chunk;
+  const at = a + info.length, end = b + DIRECT.length;
+  return `${chunk.slice(0, at)}\n\t\tif ( directLight.visible ) {${chunk.slice(at, end)}\n\t\t}${chunk.slice(end)}`;
 }
 
 /** Set cut `k`: the light at world `light` keeps to where (nx, nz)·(p − o) ≥ 0; null clears it. */

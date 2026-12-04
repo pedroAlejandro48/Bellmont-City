@@ -195,3 +195,86 @@ export function wallShadowPass(root: THREE.Object3D) {
   });
 }
 
+
+/**
+ * Room-light shadows redrawn only when they'd come out different. A light's shadow map is a picture of what's
+ * within its reach; while none of that has moved, changed shape, been hidden or shown since it was last drawn, a
+ * redraw makes the very same picture. So just before the frame's shadows are drawn (the scene's onBeforeRender:
+ * every matrix is up to date by then), each map asked for is checked against a fingerprint of the things in its
+ * reach — their place, turn, size, shape version and whether they're shown — and dropped if nothing changed.
+ * The list of what's within reach (with REACH_MARGIN to spare) is rebuilt every LIST_FRAMES frames.
+ */
+const REACH_MARGIN = 3, LIST_FRAMES = 12;
+type Watch = { cands: THREE.Mesh[]; listedAt: number; at: THREE.Vector3; drawnSig: number | null; force: boolean };
+const watched = new Map<THREE.PointLight, Watch>();
+let skipFrame = 0;
+const wsC = new THREE.Vector3();
+
+/** The pool's shadowed lights; `force` makes the next redraw happen whatever (moved, new fixture, new reach). */
+export function watchShadow(light: THREE.PointLight, force = false) {
+  let w = watched.get(light);
+  if (!w) watched.set(light, (w = { cands: [], listedAt: -1e9, at: new THREE.Vector3(1e9, 0, 0), drawnSig: null, force: true }));
+  if (force) w.force = true;
+}
+
+function relist(scene: THREE.Object3D, lights: [THREE.PointLight, Watch][]) {
+  for (const [, w] of lights) w.cands = [];
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.castShadow) return;
+    let c: THREE.Vector3, r: number;
+    const inst = m as THREE.InstancedMesh;
+    if (inst.isInstancedMesh) {
+      if (!inst.boundingSphere) inst.computeBoundingSphere();
+      c = wsC.copy(inst.boundingSphere!.center).applyMatrix4(m.matrixWorld); r = inst.boundingSphere!.radius * m.matrixWorld.getMaxScaleOnAxis();
+    } else {
+      const g = m.geometry; if (!g) return;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      c = wsC.copy(g.boundingSphere!.center).applyMatrix4(m.matrixWorld); r = g.boundingSphere!.radius * m.matrixWorld.getMaxScaleOnAxis();
+    }
+    // (Skinned or morphing shapes can reach past their sphere: always listed.)
+    const anyway = (m as THREE.SkinnedMesh).isSkinnedMesh || !!m.morphTargetInfluences;
+    for (const [L, w] of lights) if (anyway || c.distanceTo(L.position) < L.distance + 0.5 + r + REACH_MARGIN) w.cands.push(m);
+  });
+  for (const [L, w] of lights) { w.listedAt = skipFrame; w.at.copy(L.position); }
+}
+
+function fingerprint(cands: THREE.Mesh[]): number {
+  let h = cands.length;
+  for (let i = 0; i < cands.length; i++) {
+    const m = cands[i]!, e = m.matrixWorld.elements;
+    let shown = 1;
+    for (let o: THREE.Object3D | null = m; o; o = o.parent) if (!o.visible) { shown = 0; break; }
+    const g = m.geometry, inst = m as THREE.InstancedMesh;
+    const pos = g?.attributes["position"] as THREE.BufferAttribute | undefined;
+    const k = i + 1.618;
+    h += k * (e[0]! * 0.37 + e[1]! * 0.71 + e[2]! * 1.13 + e[4]! * 1.31 + e[5]! * 1.79 + e[6]! * 2.03 + e[8]! * 2.39 + e[9]! * 2.71 + e[10]! * 3.07
+      + e[12]! * 3.37 + e[13]! * 3.83 + e[14]! * 4.19 + shown * 5.03 + (m.castShadow ? 5.77 : 0) + (pos?.version ?? 0) * 0.0117 + (g?.index?.version ?? 0) * 0.0131
+      + g.drawRange.count * 1e-7 + (inst.isInstancedMesh ? inst.instanceMatrix.version * 0.0173 + inst.count * 0.0191 : 0))
+      + (Array.isArray(m.material) ? 0 : (m.material as THREE.Material).visible ? 6.11 : 0) + (g ? g.id * 1e-4 : 0);
+  }
+  return h;
+}
+
+/** Hooked onto the scene once: drops the redraws that would change nothing. */
+export function installShadowSkip(scene: THREE.Scene) {
+  if (scene.userData["shadowSkip"]) return;
+  scene.userData["shadowSkip"] = true;
+  const before = scene.onBeforeRender.bind(scene);
+  scene.onBeforeRender = (...a: Parameters<THREE.Scene["onBeforeRender"]>) => {
+    before(...a);
+    // (Mirrors draw the scene again inside a frame: only the first drawing of a frame decides.)
+    const live = [...watched].filter(([L]) => L.castShadow && L.parent);
+    for (const [L] of watched) if (!L.parent) watched.delete(L);
+    const asked = live.filter(([L]) => L.shadow.needsUpdate);
+    if (!asked.length) return;
+    skipFrame++;
+    const stale = asked.filter(([L, w]) => skipFrame - w.listedAt >= LIST_FRAMES || w.at.distanceToSquared(L.position) > 1e-6);
+    if (stale.length) relist(scene, stale);
+    for (const [L, w] of asked) {
+      const sig = fingerprint(w.cands);
+      if (!w.force && !!L.shadow.map && w.drawnSig === sig) { L.shadow.needsUpdate = false; continue; }
+      w.drawnSig = sig; w.force = false;
+    }
+  };
+}

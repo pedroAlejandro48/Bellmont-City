@@ -1,9 +1,9 @@
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import type { GameState } from "./state";
 import { quality } from "./quality";
-import { poolSizes, roomShadow, SHADOW_SHARE, takeFixtures, updateRoomShadows, type Fixture } from "./roomLight";
+import { poolSizes, roomShadow, SHADOW_SHARE, takeFixtures, updateRoomShadows, installShadowSkip, watchShadow, type Fixture } from "./roomLight";
 import { LIGHT_CUTS, setLightCut } from "./lightCut";
 
 /** How long a room you've walked out of (not through a door) keeps its lights on. */
@@ -28,6 +28,8 @@ export function LightPool({ state }: { state: GameState }) {
   const { shadowed: S, plain: P } = useMemo(() => POOL(), []);
   const n = S + P;
   const refs = useRef<(THREE.PointLight | null)[]>([]);
+  const scene = useThree((t) => t.scene);
+  useMemo(() => installShadowSkip(scene), [scene]);
   const held = useRef<(string | null)[]>(Array.from({ length: n }, () => null));
   const frame = useRef(0);
   const shade = useRef(new Map<string, number>()), prevPlain = useRef<string[]>([]), lastT = useRef(performance.now());
@@ -139,7 +141,7 @@ export function LightPool({ state }: { state: GameState }) {
         else if (!busy) v += (target - v) * (1 - Math.exp(-dtS * (target > v && !local(f) ? 12 : 3)));
         nextShade.set(f.id, v); L.shadow.intensity = v;
       }
-      if (L.castShadow) list.push({ light: L, fresh: fresh.has(i) || moved || farChanged });
+      if (L.castShadow) { const fr = fresh.has(i) || moved || farChanged; list.push({ light: L, fresh: fr }); watchShadow(L, fr); }
     }
     for (; cut < LIGHT_CUTS; cut++) setLightCut(cut, null);
     shade.current = nextShade; prevPlain.current = slots.slice(S).filter((x): x is string => !!x);
