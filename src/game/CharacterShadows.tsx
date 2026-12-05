@@ -91,7 +91,7 @@ export function CharacterShadows({ state, root }: { state: GameState; root: Reac
     const hide = () => { for (const p of proxies.current) for (const c of p.copies) c.visible = false; };
     let shown = true;
     for (let o: THREE.Object3D | null = r; o; o = o.parent) if (!o.visible) { shown = false; break; }
-    if (!shown || state.avatar.ragdoll) { hide(); return; }
+    if (!shown) { hide(); return; } // (the body is hidden while the ragdoll shows)
 
     const p = state.pos, chest = new THREE.Vector3(p.x, p.y + 1.1, p.z);
     const indoors = !!state.level || (!!state.interior && state.interior.phase === "inside");
