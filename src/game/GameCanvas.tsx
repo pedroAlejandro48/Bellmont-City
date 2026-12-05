@@ -73,7 +73,7 @@ function SceneHook() {
   const scene = useThree((t) => t.scene), camera = useThree((t) => t.camera), gl = useThree((t) => t.gl);
   useEffect(() => {
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] !== "1") return;
-    Object.assign(window, { __scene: scene, __camera: camera, __gl: gl });
+    Object.assign(window, { __scene: scene, __camera: camera, __gl: gl, __THREE: THREE });
     // ?norender: run the game without drawing it, so logic checks see a realistic frame rate.
     if (new URLSearchParams(location.search).has("norender")) gl.render = () => {};
   }, [scene, camera, gl]);

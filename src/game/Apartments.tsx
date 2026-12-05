@@ -2,7 +2,7 @@ import { LIGHTS_OFF } from "./life";
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
 import { displayFootwear } from "./clothes3d";
-import { LAMP, lightFixture, roomShadowsOK, shadowEverything } from "./roomLight";
+import { LAMP, lightFixture, shadowEverything } from "./roomLight";
 import { LightPool } from "./LightPool";
 import { aimBox, type AimBox } from "./aim";
 import { NpcOutfit } from "./Outfit";
@@ -287,16 +287,22 @@ function doorGlowMat(long?: { near: number }) {
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshBasicMaterial({ map: tex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false, fog: false });
 }
-/** Opening a door from a dark room into a lit one (without room-light shadows, whose lights can't come through a
- *  gap): the light beyond falls through the opening onto this room's floor, growing as the door opens. */
+/** Opening a door between a lit room and a dark one (on every device): the lit room's light — bounced off its
+ *  walls and floor, which the lamps' direct light (often diagonal to the doorway, stopped by the walls) doesn't
+ *  give — falls through the opening onto the dark room's floor, growing as the door opens. lightPeek.glow 1: into
+ *  the room you're leaving (its face gx/gz, against the normal); −1: into the room beyond (its face x/z). */
 function DoorGlow({ state }: { state: GameState }) {
   const mat = useMemo(() => doorGlowMat(), []);
   useEffect(() => () => { mat.map?.dispose(); mat.dispose(); }, [mat]);
   const g = useRef<THREE.Group>(null);
   useFrame(() => {
-    const pk = state.lightPeek, on = !!pk && pk.glow > 0 && !roomShadowsOK();
+    const pk = state.lightPeek, on = !!pk && pk.glow !== 0;
     mat.opacity = on ? 0.6 * pk!.open : 0; mat.visible = mat.opacity > 0.01;
-    if (on && g.current) { g.current.position.set(pk!.gx, pk!.y + 0.012, pk!.gz); g.current.rotation.y = Math.atan2(-pk!.nx, -pk!.nz); }
+    if (on && g.current) {
+      const back = pk!.glow > 0;
+      g.current.position.set(back ? pk!.gx : pk!.x, pk!.y + 0.012, back ? pk!.gz : pk!.z);
+      g.current.rotation.y = back ? Math.atan2(-pk!.nx, -pk!.nz) : Math.atan2(pk!.nx, pk!.nz);
+    }
   });
   // (The group's +z points into the dark room; the plane's bright edge at the doorway.)
   return <group ref={g}><mesh position={[0, 0, 1.1]} rotation-x={-Math.PI / 2} material={mat}><planeGeometry args={[1.9, 2.2]} /></mesh></group>;
@@ -1391,7 +1397,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         // (The source side's face, for the glow on its floor.)
         const [sx0, sz0] = fr(-0.5, goingIn ? -INNER_WALL : 0), [gx, gz] = toW(sx0, sz0);
         state.lightPeek = { room: dest, x: wx, z: wz, nx: ux - wx, nz: uz - wz, open: Math.sin(Math.min(Math.PI / 2, Math.max(0, a))),
-          glow: lit(dest) && !lit(src) ? 1 : 0, gx, gz, y: yNow };
+          glow: lit(dest) && !lit(src) ? 1 : lit(src) && !lit(dest) ? -1 : 0, gx, gz, y: yNow };
         // The room being left stays lit (on its side of the doorway) through the whole move and until the door has
         // swung shut behind you (kept on by the door's closing, `closing` above).
         // (Not the living room through the bathroom's door: its front part, by the TV, lies past that wall's line.)
