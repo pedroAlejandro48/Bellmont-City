@@ -1,9 +1,9 @@
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import type { GameState } from "./state";
 import { quality } from "./quality";
-import { poolSizes, roomShadow, SHADOW_SHARE, takeFixtures, updateRoomShadows, type Fixture } from "./roomLight";
+import { poolSizes, roomShadow, SHADOW_SHARE, takeFixtures, updateRoomShadows, installShadowSkip, watchShadow, type Fixture } from "./roomLight";
 import { LIGHT_CUTS, setLightCut } from "./lightCut";
 
 /** How long a room you've walked out of (not through a door) keeps its lights on. */
@@ -28,6 +28,8 @@ export function LightPool({ state }: { state: GameState }) {
   const { shadowed: S, plain: P } = useMemo(() => POOL(), []);
   const n = S + P;
   const refs = useRef<(THREE.PointLight | null)[]>([]);
+  const scene = useThree((t) => t.scene);
+  useMemo(() => installShadowSkip(scene), [scene]);
   const held = useRef<(string | null)[]>(Array.from({ length: n }, () => null));
   const frame = useRef(0);
   const shade = useRef(new Map<string, number>()), prevPlain = useRef<string[]>([]), lastT = useRef(performance.now());
@@ -121,14 +123,16 @@ export function LightPool({ state }: { state: GameState }) {
       // drawn at all — so each light's map is drawn once even while it's off, parked far below the city.)
       if (L.castShadow && !L.shadow.map) L.shadow.needsUpdate = true;
       if (!f) { L.intensity = 0; L.position.set(0, -1000, 0); continue; }
-      let farChanged = false;
+      // (three's point shadow sets its camera's far to the light's distance itself on every render, so the far
+      // plane isn't a sign of change — the fixture a light holds is.)
+      const farChanged = L.userData["fx"] !== f.id;
       const moved = L.position.distanceToSquared(new THREE.Vector3(f.x, f.y, f.z)) > 1e-6;
       L.userData["fx"] = f.id; L.position.set(f.x, f.y, f.z); L.intensity = f.power; L.distance = f.distance; L.decay = f.decay ?? 1.4;
       // A plain light outside your room keeps to the far side of its doorway.
       if (i >= S && f.cut && cut < LIGHT_CUTS) setLightCut(cut++, L.position, f.cut);
       // (Its shadow reaches as far as its light: past the shadow camera's far plane everything counts as in shadow.)
       const cam = L.shadow.camera as THREE.PerspectiveCamera;
-      if (L.castShadow && cam.far !== f.distance + 0.5) { cam.far = f.distance + 0.5; cam.updateProjectionMatrix(); farChanged = true; }
+      if (L.castShadow && cam.far !== f.distance + 0.5) { cam.far = f.distance + 0.5; cam.updateProjectionMatrix(); }
       L.color.set(f.color ?? "#fff1dc");
       if (L.castShadow) {
         const target = local(f) && !kept(f) && f.power > 0 ? Math.min(1, SHADOW_SHARE * Math.max(localPower, f.power) / f.power) : 1;
@@ -139,7 +143,10 @@ export function LightPool({ state }: { state: GameState }) {
         else if (!busy) v += (target - v) * (1 - Math.exp(-dtS * (target > v && !local(f) ? 12 : 3)));
         nextShade.set(f.id, v); L.shadow.intensity = v;
       }
-      if (L.castShadow) list.push({ light: L, fresh: fresh.has(i) || moved || farChanged });
+      if (L.castShadow) {
+        const fr = fresh.has(i) || moved || farChanged; list.push({ light: L, fresh: fr }); watchShadow(L, fr);
+        if (fr && import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") { const w = ((window as unknown as { __poolWhy?: Record<string, number> }).__poolWhy ??= {}); const k = `${fresh.has(i) ? "fresh" : ""}${moved ? "moved" : ""}${farChanged ? "far" : ""}:${f.id}`; w[k] = (w[k] ?? 0) + 1; }
+      }
     }
     for (; cut < LIGHT_CUTS; cut++) setLightCut(cut, null);
     shade.current = nextShade; prevPlain.current = slots.slice(S).filter((x): x is string => !!x);
