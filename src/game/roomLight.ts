@@ -271,9 +271,19 @@ export function installShadowSkip(scene: THREE.Scene) {
     skipFrame++;
     const stale = asked.filter(([L, w]) => skipFrame - w.listedAt >= LIST_FRAMES || w.at.distanceToSquared(L.position) > 1e-6);
     if (stale.length) relist(scene, stale);
+    const st = (scene.userData["shadowStats"] ??= { asked: 0, skipped: 0, forced: 0, why: {} as Record<string, number> }) as { asked: number; skipped: number; forced: number; why: Record<string, number> };
     for (const [L, w] of asked) {
+      st.asked++;
       const sig = fingerprint(w.cands);
-      if (!w.force && !!L.shadow.map && w.drawnSig === sig) { L.shadow.needsUpdate = false; continue; }
+      if (!w.force && !!L.shadow.map && w.drawnSig === sig) { L.shadow.needsUpdate = false; st.skipped++; continue; }
+      if (w.force) st.forced++;
+      else if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") {
+        // (Audit builds: which things changed since the last drawing.)
+        const prev = (w as Watch & { parts?: Map<THREE.Mesh, number> }).parts, now = new Map<THREE.Mesh, number>();
+        for (const m of w.cands) now.set(m, fingerprint([m]));
+        if (prev) for (const [m, v] of now) if (prev.get(m) !== v) { let n = m.name || ""; for (let o = m.parent; o && n.split("/").length < 4; o = o.parent) if (o.name) n = o.name + "/" + n; st.why[n] = (st.why[n] ?? 0) + 1; }
+        (w as Watch & { parts?: Map<THREE.Mesh, number> }).parts = now;
+      }
       w.drawnSig = sig; w.force = false;
     }
   };
