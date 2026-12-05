@@ -13,6 +13,28 @@ import { toLocal, type Box } from "./restaurantRoom";
  * or one the camera's line to it crosses a wall of your room for (all the way through the wall before reaching it —
  * a sign on a wall or a door is in the wall's box, so it still shows).
  */
+/** Whether one of the room-you're-in's walls stands between two points (world x/z): the line enters one and comes out
+ * of its far side before reaching b. False outdoors or in a room without walls. */
+export function wallBetween(state: GameState, ax0: number, az0: number, bx0: number, bz0: number): boolean {
+  const inter = state.interior;
+  const inside = !!state.level || (!!inter && inter.phase === "inside");
+  if (!inside || !inter) return false;
+  const room = state.rooms.get(inter.key) as ({ frame: Parameters<typeof toLocal>[0]; walls?: Box[]; roof?: boolean } | undefined);
+  if (!room || room.roof || !room.walls) return false;
+  const [ax, az] = toLocal(room.frame, ax0, az0), [bx, bz] = toLocal(room.frame, bx0, bz0), dx = bx - ax, dz = bz - az;
+  for (const w of room.walls) {
+    let t0 = 0, t1 = 1;
+    const slab = (o: number, d: number, lo: number, hi: number) => {
+      if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) t0 = 2; return; }
+      let a = (lo - o) / d, b = (hi - o) / d; if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    };
+    slab(ax, dx, w.x - w.hx, w.x + w.hx); slab(az, dz, w.z - w.hz, w.z + w.hz);
+    if (t0 < t1 && t0 > 0.001 && t1 < 1 && (bx < w.x - w.hx || bx > w.x + w.hx || bz < w.z - w.hz || bz > w.z + w.hz)) return true;
+  }
+  return false;
+}
+
 export function signHidden(state: GameState, cam: THREE.Vector3, x: number, y: number, z: number): boolean {
   const inter = state.interior;
   const inside = !!state.level || (!!inter && inter.phase === "inside");

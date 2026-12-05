@@ -122,12 +122,12 @@ export function LightPool({ state }: { state: GameState }) {
       // (A shadow-casting light whose shadow map has never been drawn breaks every lit material — nothing lit gets
       // drawn at all — so each light's map is drawn once even while it's off, parked far below the city.)
       if (L.castShadow && !L.shadow.map) L.shadow.needsUpdate = true;
-      if (!f) { L.intensity = 0; L.position.set(0, -1000, 0); continue; }
+      if (!f) { L.intensity = 0; L.position.set(0, -1000, 0); L.userData["room"] = null; L.userData["cut"] = null; continue; }
       // (three's point shadow sets its camera's far to the light's distance itself on every render, so the far
       // plane isn't a sign of change — the fixture a light holds is.)
       const farChanged = L.userData["fx"] !== f.id;
       const moved = L.position.distanceToSquared(new THREE.Vector3(f.x, f.y, f.z)) > 1e-6;
-      L.userData["fx"] = f.id; L.position.set(f.x, f.y, f.z); L.intensity = f.power; L.distance = f.distance; L.decay = f.decay ?? 1.4;
+      L.userData["room"] = f.room ?? null; L.userData["cut"] = f.cut ?? null; L.userData["fx"] = f.id; L.position.set(f.x, f.y, f.z); L.intensity = f.power; L.distance = f.distance; L.decay = f.decay ?? 1.4;
       // A plain light outside your room keeps to the far side of its doorway.
       if (i >= S && f.cut && cut < LIGHT_CUTS) setLightCut(cut++, L.position, f.cut);
       // (Its shadow reaches as far as its light: past the shadow camera's far plane everything counts as in shadow.)

@@ -73,7 +73,7 @@ function SceneHook() {
   const scene = useThree((t) => t.scene), camera = useThree((t) => t.camera), gl = useThree((t) => t.gl);
   useEffect(() => {
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] !== "1") return;
-    Object.assign(window, { __scene: scene, __camera: camera, __gl: gl });
+    Object.assign(window, { __scene: scene, __camera: camera, __gl: gl, __THREE: THREE });
     // ?norender: run the game without drawing it, so logic checks see a realistic frame rate.
     if (new URLSearchParams(location.search).has("norender")) gl.render = () => {};
   }, [scene, camera, gl]);
@@ -282,7 +282,7 @@ function LoadingCover() {
 // new one: the game ran at a fraction of its speed until it was left and opened again.)
 const GameScene = memo(function GameScene({ state, x, z, Extra, speed, canvas }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"]; speed: number; canvas: React.RefObject<HTMLCanvasElement | null> }) {
   const q = useMemo(() => { void speed; return startQuality(); }, [speed]);
-  return <Canvas ref={canvas} shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: false }} camera={{ fov: 60, near: 0.1, far: q.far }}>
+  return <Canvas ref={canvas} shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: true }} camera={{ fov: 60, near: 0.1, far: q.far }}>
     <SceneParts key={speed} q={q} state={state} x={x} z={z} Extra={Extra} />
   </Canvas>;
 });
