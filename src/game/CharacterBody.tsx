@@ -1,10 +1,13 @@
 import { createRef, useMemo, type RefObject } from "react";
 import * as THREE from "three";
 
+/** The body's own parts (CharacterShadows draws their outline). */
+const BODY = { body: true };
+
 function Bone({ len, mat, r = 0.075 }: { len: number; mat: THREE.Material; r?: number }) {
   return (
     <>
-      <mesh material={mat} position={[0, -len / 2, 0]} castShadow receiveShadow>
+      <mesh material={mat} position={[0, -len / 2, 0]} castShadow receiveShadow userData={BODY}>
         <capsuleGeometry args={[r, Math.max(0.01, len - r * 0.5), 6, 12]} />
       </mesh>
     </>
@@ -52,7 +55,7 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
               {/* The ankle: a joint of its own, so the foot (and the shoe on it) can stay flat on the floor
                   whichever way the leg leans (levelFeet). */}
               <group name="ankle" position={[0, -0.46, 0]}>
-                <mesh name="foot" material={lineMat} position={[0, 0, 0.06]} rotation-x={Math.PI / 2}>
+                <mesh name="foot" material={lineMat} userData={BODY} position={[0, 0, 0.06]} rotation-x={Math.PI / 2}>
                   <capsuleGeometry args={[0.07, 0.1, 6, 12]} />
                 </mesh>
               </group>
@@ -62,11 +65,11 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
         ))}
         <group ref={rig.torso}>
           {/* (A slim trunk: narrower across and much flatter front to back than it is round.) */}
-          <mesh material={lineMat} position={[0, 0.28, 0]} scale={[TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz]} castShadow receiveShadow>
+          <mesh material={lineMat} position={[0, 0.28, 0]} scale={[TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz]} castShadow receiveShadow userData={BODY}>
             <capsuleGeometry args={[0.16, 0.29, 8, 16]} />
           </mesh>
           <group position={[0, 0.55, 0]}>
-            <mesh material={lineMat} rotation-z={Math.PI / 2} castShadow receiveShadow>
+            <mesh material={lineMat} rotation-z={Math.PI / 2} castShadow receiveShadow userData={BODY}>
               <capsuleGeometry args={[SHOULDER.r, SHOULDER.len, 6, 12]} />
             </mesh>
             {([
@@ -80,11 +83,11 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
                 </group>
               </group>
             ))}
-            <mesh material={lineMat} position={[0, 0.06, 0]}>
+            <mesh material={lineMat} position={[0, 0.06, 0]} userData={BODY}>
               <cylinderGeometry args={[0.07, 0.07, 0.12, 12]} />
             </mesh>
             <group ref={rig.head} position={[0, 0.25, 0]}>
-              <mesh material={headMat} castShadow receiveShadow>
+              <mesh material={headMat} castShadow receiveShadow userData={BODY}>
                 <sphereGeometry args={[0.14, 24, 18]} />
               </mesh>
             </group>

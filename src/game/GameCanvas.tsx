@@ -282,7 +282,7 @@ function LoadingCover() {
 // new one: the game ran at a fraction of its speed until it was left and opened again.)
 const GameScene = memo(function GameScene({ state, x, z, Extra, speed, canvas }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"]; speed: number; canvas: React.RefObject<HTMLCanvasElement | null> }) {
   const q = useMemo(() => { void speed; return startQuality(); }, [speed]);
-  return <Canvas ref={canvas} shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: false }} camera={{ fov: 60, near: 0.1, far: q.far }}>
+  return <Canvas ref={canvas} shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance", stencil: true }} camera={{ fov: 60, near: 0.1, far: q.far }}>
     <SceneParts key={speed} q={q} state={state} x={x} z={z} Extra={Extra} />
   </Canvas>;
 });
