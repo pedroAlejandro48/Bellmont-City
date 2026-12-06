@@ -16,6 +16,7 @@ import { syncServerTime } from "@/lib/serverTime";
 import { cachedAccount, isSignedIn, rememberAccount, signOutAccount, watchAccount, type Account } from "@/platform/account";
 import { normalizeRoomCode } from "@/platform/rooms";
 import { PackGate } from "@/components/PackGate";
+import { keepPackForOffline, runningPack } from "@/lib/pack";
 import "./styles.css";
 import { startCityBackdrop } from "@/lib/cityBackdrop";
 
@@ -123,6 +124,9 @@ if (appKind() === "windows") window.addEventListener("keydown", (e) => { if ((e.
 // Installable as an app (Android browsers need a service worker); only in real builds, so dev never caches.
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+  // In a browser too, the game's files are kept on the device (the same "pack" the apps run from), quietly, so the
+  // website still opens and plays without the internet (public/sw.js falls back to it when offline).
+  if (!appKind() && !backgroundPage() && !runningPack()) setTimeout(() => idle(() => void keepPackForOffline(), 5000), 20000);
 }
 // (The chosen language's words first, so the page is drawn in it from the start.)
 void loadLang().catch(() => {}).finally(() => {
