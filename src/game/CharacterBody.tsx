@@ -2,7 +2,7 @@ import { createRef, useEffect, useMemo, type RefObject } from "react";
 import { BODY_ROOTS } from "./bodyRegistry";
 import * as THREE from "three";
 
-/** The body's own parts (CharacterShadows draws their outline). */
+/** The body's own parts (marked as a body's). */
 const BODY = { body: true };
 
 function Bone({ len, mat, r = 0.075 }: { len: number; mat: THREE.Material; r?: number }) {

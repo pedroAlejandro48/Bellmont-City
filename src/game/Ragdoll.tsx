@@ -1,3 +1,4 @@
+import { BODY_ROOTS } from "./bodyRegistry";
 import { TORSO_SHAPE } from "./CharacterBody";
 import { useCharacterColor } from "./characterColor";
 import { useEffect, useMemo, useRef } from "react";
@@ -373,7 +374,8 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
 
 /** The ragdoll's part meshes, each group placed at its part's world transform (hidden until shown). */
 export function RagdollMeshes({ mat, groupRef }: { mat: THREE.Material; groupRef: (index: number, group: THREE.Group | null) => void }) {
-  return <>{PARTS.map((part, i) => <group key={i} ref={(el) => groupRef(i, el)} visible={false}>
+  const held = useMemo<(THREE.Group | null)[]>(() => [], []);
+  return <>{PARTS.map((part, i) => <group key={i} ref={(el) => { const old = held[i]; if (old && old !== el) BODY_ROOTS.delete(old); held[i] = el; if (el) BODY_ROOTS.add(el); groupRef(i, el); }} visible={false}>
     {/* (The thighs' rounded tops start at the hip joint, as on the body — their parts sit wider apart than the body's
         legs, so a dome reaching higher stuck out at the waist's sides, past a skirt's top.) */}
     <mesh visible={i !== 0} material={mat} castShadow receiveShadow position-y={i === 3 || i === 5 ? -0.05 : 0} rotation-z={'sideways' in part ? Math.PI / 2 : 0} scale={i === 1 ? [TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz] : [1, 1, 1]}>
