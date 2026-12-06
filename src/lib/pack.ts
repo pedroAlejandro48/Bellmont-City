@@ -85,3 +85,13 @@ export async function openPack(id: string) {
   if (!navigator.serviceWorker.controller) return; // (no service worker: the website it stays)
   location.replace(`/pack/${id}/index.html${location.search}${location.hash}`);
 }
+
+/** A browser's copy for playing offline: the current pack downloaded in the background (nothing shown; retried on
+ *  the next visit if it fails). */
+export async function keepPackForOffline() {
+  if (typeof caches === "undefined" || !navigator.onLine) return;
+  try {
+    const m = await fetchPackManifest();
+    if (m && installedPack() !== m.id) await downloadPack(m, () => {});
+  } catch { /* next visit */ }
+}

@@ -1,4 +1,5 @@
-import { createRef, useMemo, type RefObject } from "react";
+import { createRef, useEffect, useMemo, type RefObject } from "react";
+import { BODY_ROOTS } from "./bodyRegistry";
 import * as THREE from "three";
 
 /** The body's own parts (CharacterShadows draws their outline). */
@@ -40,6 +41,7 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
   // come closer without touching.
   const woman = color.toLowerCase() === WOMAN_COLOR;
   const hipX = woman ? 0.05 : 0.065, inward = woman ? 0.05 : 0;
+  useEffect(() => { const r = rig.root.current; if (!r) return; BODY_ROOTS.add(r); return () => { BODY_ROOTS.delete(r); }; }, [rig]);
   return (
     <group ref={rig.root}>
       <group ref={rig.hips} position={[0, 0.95, 0]}>

@@ -1,6 +1,6 @@
 // Bellmont City's service worker: makes the site installable as an app (Android browsers want one with a fetch
 // handler). The website never gets stale code: its pages come from the network, and only when offline does a page
-// load fall back to the last copy of the start page.
+// load fall back to the game's files kept on the device (browsers download them quietly too), else the last start page.
 // The apps (Android, Windows) run the game from files kept on the device instead (the "pack", src/lib/pack.ts): its
 // pages live under /pack/<id>/ and are answered from PACK_CACHE, where the app's download screen put them; so are the
 // site's own pictures (/avatars/…, /flags/…) those pages ask for, from their pack's copy. Fonts are kept too.
@@ -58,6 +58,13 @@ self.addEventListener("fetch", (event) => {
       if (response.ok) { const cache = await caches.open(PAGE_CACHE); await cache.put("/", response.clone()); }
       return response;
     } catch {
+      // Offline: the game's files kept on this device (a browser keeps them too), else the last start page.
+      if (url.pathname === "/" || url.pathname === "/index.html") {
+        try {
+          const cache = await caches.open(PACK_CACHE), mark = await cache.match("/pack-installed"), id = mark ? (await mark.text()).trim() : "";
+          if (/^[0-9a-f]{6,40}$/.test(id) && await cache.match(`/pack/${id}/index.html`)) return Response.redirect(`/pack/${id}/index.html${url.search}${url.hash}`, 302);
+        } catch { /* */ }
+      }
       return (await caches.match("/")) ?? new Response("Bellmont City needs an internet connection.", { status: 503, headers: { "Content-Type": "text/plain" } });
     }
   })());
