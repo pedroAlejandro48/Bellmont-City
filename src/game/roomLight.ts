@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { quality } from "./quality";
+import { BODY_ROOTS } from "./bodyRegistry";
 
 /**
  * Room lights that stay in their room. A ceiling light casts shadows (not on Low), so walls, doors and furniture
@@ -120,19 +121,10 @@ export function takeFixtures(): Fixture[] { const out = offered; offered = []; r
  */
 export function updateRoomShadows(lights: { light: THREE.PointLight; fresh: boolean }[], player: THREE.Vector3, frame: number, now: number, busy = false) {
   const on = lights.filter((l) => l.light.castShadow && l.light.intensity > 0);
-  const near = on.filter((l) => l.light.position.distanceTo(player) < l.light.distance + 0.5)
-    .sort((a, b) => a.light.position.distanceToSquared(player) - b.light.position.distanceToSquared(player));
-  const redraw = (l: THREE.PointLight) => { l.shadow.needsUpdate = true; l.userData["drawnAt"] = now; };
-  // (While a door swings — busy — every lit light is redrawn every frame: a map a frame behind put the moving leaf's
-  // shadow where it was, so the door and the walls by it flickered between lit and dark.)
-  if (busy) { for (const l of on) redraw(l.light); return; }
-  near.forEach((l, i) => { if (i < 2 || (frame + i) % 2 === 0) redraw(l.light); });
-  let slow = false;
-  for (const l of on) {
-    if (l.fresh) { redraw(l.light); continue; }
-    if (near.includes(l) || slow) continue;
-    if (now - ((l.light.userData["drawnAt"] as number | undefined) ?? -1e9) > 1000) { redraw(l.light); slow = true; }
-  }
+  // Every lit light is asked for every frame; installShadowSkip drops the ones where nothing in reach moved, so a
+  // swinging door's shadow and the light round it are always live (characters cast none: they never force a redraw).
+  void player; void frame; void busy;
+  for (const l of on) { l.light.shadow.needsUpdate = true; l.light.userData["drawnAt"] = now; }
 }
 
 /** Whether a mesh may block light: not see-through glass, not a glowing lamp or a sign drawn unlit. */
@@ -217,11 +209,22 @@ export function watchShadow(light: THREE.PointLight, force = false) {
   if (force) w.force = true;
 }
 
+/** Characters (players, NPCs, staff, the ragdoll) cast no room-light shadows: a point light's shadow draws each mesh
+ *  with its customDistanceMaterial, and this one writes nothing (the sun's and moon's use customDepthMaterial, so
+ *  they still shadow characters). Marked just before any room-light shadow is drawn, so new clothes and hair count. */
+const NO_LAMP = new THREE.MeshDistanceMaterial({ colorWrite: false, depthWrite: false });
+function markCharacters() {
+  for (const r of BODY_ROOTS) r.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.customDistanceMaterial !== NO_LAMP) { m.customDistanceMaterial = NO_LAMP; m.userData["noLamp"] = true; }
+  });
+}
+
 function relist(scene: THREE.Object3D, lights: [THREE.PointLight, Watch][]) {
   for (const [, w] of lights) w.cands = [];
   scene.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh || !m.castShadow) return;
+    if (!m.isMesh || !m.castShadow || m.userData["noLamp"]) return;
     let c: THREE.Vector3, r: number;
     const inst = m as THREE.InstancedMesh;
     if (inst.isInstancedMesh) {
@@ -268,6 +271,7 @@ export function installShadowSkip(scene: THREE.Scene) {
     for (const [L] of watched) if (!L.parent) watched.delete(L);
     const asked = live.filter(([L]) => L.shadow.needsUpdate);
     if (!asked.length) return;
+    markCharacters();
     skipFrame++;
     const stale = asked.filter(([L, w]) => skipFrame - w.listedAt >= LIST_FRAMES || w.at.distanceToSquared(L.position) > 1e-6);
     if (stale.length) relist(scene, stale);
