@@ -294,10 +294,17 @@ function doorGlowMat(long?: { near: number }) {
 function DoorGlow({ state }: { state: GameState }) {
   const mat = useMemo(() => doorGlowMat(), []);
   useEffect(() => () => { mat.map?.dispose(); mat.dispose(); }, [mat]);
-  const g = useRef<THREE.Group>(null);
-  useFrame(() => {
-    const pk = state.lightPeek, on = !!pk && pk.glow !== 0;
-    mat.opacity = on ? 0.6 * pk!.open : 0; mat.visible = mat.opacity > 0.01;
+  const g = useRef<THREE.Group>(null), last = useRef<GameState["lightPeek"]>(null);
+  useFrame((_, dt) => {
+    // (While the door is used, then while it swings shut behind you; when it's shut the glow eases out.)
+    const live = state.lightPeek?.glow ? state.lightPeek : state.glowPeek?.glow ? state.glowPeek : null;
+    if (live) last.current = live;
+    const pk = last.current, on = !!pk;
+    const want = live ? 0.6 * live.open : 0;
+    // Up at once with the door; down no faster than FADE (never snapping off when control returns).
+    mat.opacity = want >= mat.opacity ? want : Math.max(want, mat.opacity - dt / 1.2 * 0.6);
+    mat.visible = mat.opacity > 0.005;
+    if (!mat.visible) last.current = null;
     if (on && g.current) {
       const back = pk!.glow > 0;
       g.current.position.set(back ? pk!.gx : pk!.x, pk!.y + 0.012, back ? pk!.gz : pk!.z);
@@ -1144,7 +1151,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
   const fromOthers = useRef({ bath: new Set<string>(), sheet: new Set<string>() });
   const showTimer = useRef(0);
   /** Doors closing behind someone who has walked on: which, how it was used (pushed open: leave; pulled: enter), when. */
-  const closing = useRef<{ which: "apartment" | "bedroom" | "bathroom"; kind: "leave" | "enter"; from: [number, number]; fromYaw: number; start: number; keep: GameState["lightKeep"] }[]>([]);
+  const closing = useRef<{ which: "apartment" | "bedroom" | "bathroom"; kind: "leave" | "enter"; from: [number, number]; fromYaw: number; start: number; keep: GameState["lightKeep"]; peek: GameState["lightPeek"] }[]>([]);
+  const lastPeek = useRef<GameState["lightPeek"]>(null);
   /** Each floor's bedsheet and the hand holding its corner. */
   const sheets = useRef(new Map<string, SheetLink>());
   const sheetLink = (key: string) => { let l = sheets.current.get(key); if (!l) { l = { from: "made", to: "made", k: 1, lead: "top", lift: 0, points: null }; sheets.current.set(key, l); } return l; };
@@ -1305,17 +1313,20 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     function hereYaw() { return frameNow ? state.rotY - frameNow.rot : state.rotY; }
 
     // ---------- doors swinging shut by themselves (whoever went through has walked on) ----------
+    state.glowPeek = null;
     closing.current = closing.current.filter((c) => {
       const tt = now - c.start, done = c.kind === "leave" ? LEAVE.done + leaveLead(c.from) : ENTER.done + enterLead(c.from);
       const a = tt >= done ? 0 : c.kind === "leave" ? leavePose(tt, c.from, c.fromYaw).door.left : enterPose(tt, c.from, c.fromYaw).door.right;
       if (c.which === "apartment") doorAngle.current = a; else if (c.which === "bathroom") bathAngle.current = a; else bedAngle.current = a;
       // The room you came out of stays lit until this door is shut.
       if (c.keep && tt < done) state.lightKeep = { ...c.keep, until: performance.now() + 600 };
+      // The light coming through it keeps coming, narrowing with the door, until it's shut (DoorGlow).
+      if (c.peek && c.peek.glow !== 0 && tt < done) state.glowPeek = { ...c.peek, open: Math.sin(Math.min(Math.PI / 2, Math.max(0, a))) };
       return tt < done;
     });
     // ---------- the hinged doors (the apartment's and the bedroom's) ----------
     const mv = move.current;
-    state.lightPeek = null;
+    lastPeek.current = state.lightPeek; state.lightPeek = null;
     if (!eRide && mv && floor && (mv.kind === "keyIn" || mv.kind === "push" || mv.kind === "pull")) {
       const t = now - mv.t0, which = mv.which ?? "apartment", F = floor.hinged[which], c = Math.cos(F.theta), sn = Math.sin(F.theta);
       const setAngle = (a: number) => { if (which === "apartment") doorAngle.current = a; else if (which === "bathroom") bathAngle.current = a; else bedAngle.current = a; };
@@ -1343,7 +1354,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       };
       const finish = () => { state.pos.x = script!.x; state.pos.z = script!.z; state.rotY = script!.yaw; move.current = null; script = null; };
       // Through the doorway and clear of the door: free to walk on; the door swings shut behind on its own.
-      const release = (kind: "leave" | "enter", from: [number, number], fromYaw: number, start: number) => { closing.current.push({ which, kind, from, fromYaw, start, keep: state.lightKeep }); finish(); };
+      const release = (kind: "leave" | "enter", from: [number, number], fromYaw: number, start: number) => { closing.current.push({ which, kind, from, fromYaw, start, keep: state.lightKeep, peek: lastPeek.current }); finish(); };
       if (mv.kind === "keyIn" && t < mv.keyT!) {
         // Walk up, the key goes into the lock, turns, comes back out (into the pocket).
         // (The lock's inside knob when locking from inside the apartment.)

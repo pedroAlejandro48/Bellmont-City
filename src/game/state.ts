@@ -219,6 +219,8 @@ export type GameState = {
    * (`until`, performance.now() ms). */
   lightKeep: { room: string; cut: { x: number; z: number; nx: number; nz: number } | null; until: number } | null;
   lightPeek: { room: string; x: number; z: number; nx: number; nz: number; open: number; glow: number; gx: number; gz: number; y: number } | null;
+  /** A door swinging shut on its own after a move that let light through it (DoorGlow keeps drawing it). */
+  glowPeek: GameState["lightPeek"];
   /** The store basket you carry, as it shows (what's in it and where), for the others in a room. */
   basketShown?: { kind: string; x: number; y: number; z: number; rot: number }[] | null;
   /** In a room: what the room keeps for floors whose players aren't here (see platform/roomWorld). */
@@ -487,7 +489,7 @@ export function createState(save: SaveData): GameState {
     extraDoorUses: [],
     level: save.apt && save.apt.floor >= 2 ? { building: save.apt.building, floor: save.apt.floor, y: floorY(save.apt.floor) } : null,
     seatSurface: null,
-    inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftLook: null, lightRoom: null, lightKeep: null, lightPeek: null, liftBridge: null, aptHere: null,
+    inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftLook: null, lightRoom: null, lightKeep: null, lightPeek: null, glowPeek: null, liftBridge: null, aptHere: null,
     uiLock: null, fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
     keys: new Set(),
     jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, take: null, regrip: null, carry: { left: null, right: null }, pick: null, lay: null, fit: null, pay: null, exit: null, checkout: false, ask: null, letGo: false }, thrBags: [], thrPicker: null, thrPickN: null, thrBoxes: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
