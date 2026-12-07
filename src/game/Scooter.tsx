@@ -7,6 +7,7 @@ import { Headlight } from "./Headlight";
 import * as THREE from "three";
 import { canInteractScooter, scooterSide, floorHeight, headingVelocity, smoothSteer, stickDrive, scooterNextAction, scooterSpeed, scooterCanDismount, scooterTurn, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, nearestBenchSeat, scooterTipStep, SCOOTER_MASS, SCOOTER_COLLISION_PARTS, SCOOTER_COLLISION_GROUPS, bikeOutOfBoxes, fallenBikeOutOfBoxes, bikeCanPushVehicle, BIKE_PUSH_SPEED, bikeImpactCrashes, bikeTouchesCircle, footprintBlocked, scooterFootprint } from "./config";
 import { crashBike, type GameState } from "./state";
+import { MOUNT_SECONDS, DISMOUNT_SECONDS, SCOOTER_SEATS } from "./vehicles/bikeMount";
 import { BIKE_SHOVE_SPEED } from "./config";
 
 /** What the model reads to draw lights and steering; a remote player's scooter passes its own copy. */
@@ -86,11 +87,16 @@ export function Scooter({ state }: { state: GameState }) {
       }
     }
     if (bike.action) {
-      const duration = bike.action === "pickup" ? SCOOTER_PICKUP_SECONDS : SCOOTER_MOUNT_SECONDS;
+      const duration = bike.action === "pickup" ? SCOOTER_PICKUP_SECONDS : bike.action === "mount" ? MOUNT_SECONDS : DISMOUNT_SECONDS;
       if (now - bike.actionAt >= duration) {
         if (bike.action === "pickup") { bike.fallen = false; bike.fallenAt = null; bike.throwRemaining = 0; bike.throwVelocity.set(0, 0, 0); }
         else if (bike.action === "mount") { bike.riding = true; state.pos.copy(bike.pos); state.rotY = bike.yaw; }
-        else { bike.riding = false; bike.speed = 0; state.pos.copy(bike.pos).add(new THREE.Vector3(-0.75, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), bike.yaw)); }
+        else {
+          // Off on the bike's right, standing beside the seat facing it (where the move off ends).
+          bike.riding = false; bike.speed = 0;
+          const ahead = new THREE.Vector3(Math.sin(bike.yaw), 0, Math.cos(bike.yaw)), right = new THREE.Vector3(Math.cos(bike.yaw), 0, -Math.sin(bike.yaw));
+          state.pos.copy(bike.pos).addScaledVector(ahead, SCOOTER_SEATS.seat[0] - 0.005).addScaledVector(right, -0.5); state.rotY = bike.yaw + Math.PI / 2;
+        }
         bike.action = null;
       }
     }

@@ -17,6 +17,9 @@ import { HIPS_Y, heightScale, withHeight } from "./bodyHeight";
 const SOLE_V = new THREE.Vector3();
 import { HoodMove } from "./HoodMove";
 import { POLES, carryElbow, reachArm } from "./arms";
+import { poseRig } from "./vehicles/rigIK";
+import { bikeFrame, bikeWorld, grips, mountPose, riderSeated, standing, walkUp, SCOOTER_SEATS, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS } from "./vehicles/bikeMount";
+const IK_M1 = new THREE.Matrix4(), IK_M2 = new THREE.Matrix4(), IK_M3 = new THREE.Matrix4();
 import { DROP_TIME, EAT_SECONDS, GRAB_TIME, PACK_SIZE, dropReach, grabReach } from "./food";
 import { FOOD_SCALE, biteCount } from "./dishes";
 import { useEffect, useMemo, useRef } from "react";
@@ -644,6 +647,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     if (root.current) {
       // (Hidden while looking into the kitchen cupboard close up: the camera is where the body is.)
       root.current.visible = !incapacitated && state.uiLock !== "cupboard";
+      root.current.userData["pointFeet"] = false;
       root.current.position.copy(p);
       root.current.position.y += collapse * 0.12;
       // Feet on the floor: on foot, the lowest point of the shoes (or bare feet) is put on the floor at the end of the
@@ -802,6 +806,32 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         if (hold < 1) { upper.quaternion.slerpQuaternions(restUpper, upper.quaternion.clone(), hold); lower.quaternion.slerpQuaternions(restLower, lower.quaternion.clone(), hold); }
       };
       reach(armL.current, foreL.current, 1); reach(armR.current, foreR.current, -1);
+    }
+    // Getting on, riding and getting off: the whole body placed on the bike by where its feet and hands go (rigIK,
+    // vehicles/bikeMount.ts) — beside the seat facing the bike, a step up onto the peg, the straight leg swung over the
+    // tail while the body turns to face forward, then the seat. Off is the same backward, on the right.
+    if (usingBike && !incapacitated && bike.action !== "pickup" && root.current) {
+      const frame = bikeFrame(bikeWorld(bike.pos, bike.yaw, bike.lean, IK_M1), IK_M2);
+      const R = SCOOTER_SEATS, hipX = color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
+      const steer = state.avatar.scooter[1]?.rotation.y ?? bike.steering;
+      const seated = riderSeated(R, steer, s.reverseBlend), t = state.simulationTime - bike.actionAt;
+      let pose = seated;
+      if (bike.action === "mount") {
+        const side = bike.actionSide;
+        if (t < MOUNT_WALK) {
+          // (The walk up from where E was pressed: in the bike's frame, from there to beside the seat.)
+          const inv = IK_M3.copy(frame).invert(), o = bike.actionOrigin.clone().applyMatrix4(inv);
+          const from = standing(o.x, o.z, s.actionYaw - bike.yaw);
+          pose = walkUp(from, mountPose(R, seated, R.feet, grips(R, steer), 0, side, hipX), t / MOUNT_WALK);
+        } else pose = mountPose(R, seated, R.feet, grips(R, steer), (t - MOUNT_WALK) / MOUNT_MOVE, side, hipX);
+      } else if (bike.action === "dismount") pose = mountPose(R, seated, R.feet, grips(R, steer), 1 - t / DISMOUNT_SECONDS, -1, hipX);
+      poseRig(rig, frame, pose);
+      // (Where the body stands, for the camera and everyone else: under its hips.)
+      if (bike.action) {
+        const hw = pose.hip.clone().applyMatrix4(frame);
+        p.x = hw.x; p.z = hw.z;
+        state.rotY = bike.yaw + (pose.yaw ?? 0);
+      }
     }
     if (script && root.current) {
       root.current.updateMatrixWorld(true);
