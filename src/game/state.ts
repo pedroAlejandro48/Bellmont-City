@@ -436,6 +436,19 @@ export type GameState = {
   foodOrder: { names: string[]; mode: Mode } | null;
   /** Other players' bodies in a room, by their id (to put food they hold in their hands). */
   remoteRigs: Map<string, BodyRig>;
+  /** Riding behind another player on their bike (rooms): whose, getting on / seated / getting off, since when, from
+   * which side, and where E was pressed (vehicles/Pillion.tsx). */
+  pillion: { peer: string; phase: "on" | "seated" | "off"; at: number; side: number; origin: THREE.Vector3; yaw: number; since: number } | null;
+  /** Other players' bikes as drawn here (RoomScene): the bike's group, whether they ride it, their body, and who (a
+   * peer id) sits behind them. */
+  remoteBikes: Map<string, { obj: THREE.Object3D; riding: boolean; rider: BodyRig; passenger: string | null; down: boolean; speed: number; askOff: number | null }>;
+  /** Who rides behind this player (a peer id), and when they asked this player to stop (so the rider waits for them
+   * to get off first). */
+  myPassenger: string | null;
+  /** When this rider asked their passenger to get off (Date.now ms), until they have. */
+  pillionOffAt: number | null;
+  /** This tab's peer id in the room (null alone). */
+  myPeer: string | null;
 };
 
 /** A thing from the grocery store in a hand. */
@@ -512,7 +525,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(),
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {

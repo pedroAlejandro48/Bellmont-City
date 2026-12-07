@@ -74,11 +74,21 @@ export function Scooter({ state }: { state: GameState }) {
     bodyRef.current = body;
     return () => { try { if (body.isValid()) world.removeRigidBody(body); } catch { /* Physics owner already disposed its world. */ } bodyRef.current = null; };
   }, [world, rapier, state]);
+  const offAfter = useRef<number | null>(null);
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05), bike = state.scooter, now = state.simulationTime;
     const nearby = canInteractScooter([state.pos.x, state.pos.z], [bike.pos.x, bike.pos.z], bike.yaw, bike.fallen, bike.fallSide);
     // One shared E sign for every available action (pickup, mount, and stopped dismount).
     bike.promptVisible = !state.bench && !state.doorPrompt && !state.interior && (bike.fallen || bike.riding || !nearestBenchSeat(state.pos.x, state.pos.z, state.seatOccupants)) && !bike.action && !state.accident && state.health > 0 && (bike.riding ? scooterCanDismount(bike.speed) : nearby);
+    // With someone riding behind: they get off first (asked through presence), then this rider does.
+    if (bike.interactQueued && bike.riding && state.myPassenger && !bike.action) {
+      bike.interactQueued = false;
+      if (scooterCanDismount(bike.speed) && !state.accident) { state.pillionOffAt = Date.now(); offAfter.current = now; }
+    }
+    if (offAfter.current !== null && !bike.action) {
+      if (!bike.riding || state.accident) offAfter.current = null;
+      else if (!state.myPassenger || now - offAfter.current > 6) { offAfter.current = null; bike.interactQueued = true; }
+    }
     if (bike.interactQueued) {
       bike.interactQueued = false;
       if (!state.accident && state.health > 0 && !bike.action && (nearby || bike.riding) && (!bike.riding || scooterCanDismount(bike.speed))) {

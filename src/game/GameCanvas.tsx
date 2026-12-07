@@ -39,6 +39,7 @@ import { CameraRig } from "./CameraRig";
 import { WorldRoads } from "./WorldRoads";
 import { PITCH, MPH_TO_MPS } from "./config";
 import { Scooter } from "./Scooter";
+import { Pillion } from "./vehicles/Pillion";
 import { BenchInteraction } from "./BenchInteraction";
 import { RestaurantInteraction } from "./RestaurantInteraction";
 import { Food } from "./Food";
@@ -361,6 +362,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
         <Later at={14} now={indoors}><group name="perf:npcs"><Pedestrians state={state} city={city} /></group></Later>
         <RestaurantInteraction state={state} city={city} />
         <BenchInteraction state={state} />
+        <Pillion state={state} />
         <Later at={5} now={indoors}><group name="perf:traffic"><Traffic state={state} /></group></Later>
         <group name="perf:player"><Scooter state={state} /><Player state={state} city={city} /><Ragdoll state={state} /></group>
         <CameraRig state={state} />

@@ -20,7 +20,7 @@ import { ScooterModel, type ScooterLook } from "@/game/Scooter";
 import { knockedByPlayer, type GameState, type OtherBike, type OtherBody } from "@/game/state";
 import { scooterFootprint } from "@/game/config";
 import type { NamedRoom, Peer } from "@/platform/realtime";
-import { applyPose, capturePose, isPoseWire, PoseBuffer, RENDER_DELAY_MS, SEND_HZ, type RemoteRig } from "./pose";
+import { applyPose, onBikeHere, capturePose, isPoseWire, PoseBuffer, RENDER_DELAY_MS, SEND_HZ, type RemoteRig } from "./pose";
 import { spawnBeside, standingFromPose, type Standing } from "./spawn";
 import { NameLabel } from "./NameLabel";
 import { makeNpcLink } from "./npcLink";
@@ -86,6 +86,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   const lastHeld = useRef({ at: 0, body: "" });
   const lastHood = useRef("");
   const lastWear = useRef("");
+  const lastPillion = useRef<{ peer: string | null; off: number | null }>({ peer: null, off: null });
   const lastHitAt = useRef(Date.now());
   // Until this player first moves, someone found standing on their spawn point (whose position arrived late) and who
   // was here first makes them step to that person's left, as if they had spawned there.
@@ -109,9 +110,10 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
     if (now - lastSent.current.at >= 1000 / SEND_HZ) {
       // (The car's height as it is now, after this frame's step: the one the body stands on.)
       const ride = state.carRide, carNow = ride ? { b: ride.b, y: state.carYOf?.(ride.b) ?? ride.y } : null;
-      const pose = capturePose(state.avatar, state.scooter, now, carNow);
+      const behind = state.pillion ? state.remoteBikes.get(state.pillion.peer) : undefined;
+      const pose = capturePose(state.avatar, state.scooter, now, carNow, behind && state.pillion ? { peer: state.pillion.peer, obj: behind.obj } : null);
       if (pose) {
-        const body = JSON.stringify([pose.b, pose.bv, pose.r, pose.s, pose.sf, pose.lk]);
+        const body = JSON.stringify([pose.b, pose.bv, pose.r, pose.s, pose.sf, pose.lk, pose.pm]);
         if (body !== lastSent.current.body) {
           lastSent.current = { at: now, body };
           void channel.presence({ pose }).catch(() => {});
@@ -130,10 +132,18 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       const hood = hoodWire(state);
       if (hood !== lastHood.current) { lastHood.current = hood; void channel.presence({ hood }).catch(() => {}); }
     }
+    // Riding behind someone (whose bike), and, riding with someone behind, when this rider asked them to get off.
+    const pillion = state.pillion?.peer ?? null, pillionOff = state.pillionOffAt;
+    if (pillion !== lastPillion.current.peer || pillionOff !== lastPillion.current.off) {
+      lastPillion.current = { peer: pillion, off: pillionOff };
+      void channel.presence({ pillion, pillionOff }).catch(() => {});
+    }
     // Take in new poses, drop players who left, and hand their bodies to the local collision.
     const present = new Set<string>();
     const others: OtherBody[] = [];
     const bikes: OtherBike[] = [];
+    const me0 = channel.peers().find((p) => p.sameTab)?.peer;
+    let passenger: string | null = null;
     for (const peer of remotePeers(channel.peers())) {
       present.add(peer.peer);
       let remote = remotes.get(peer.peer);
@@ -143,7 +153,10 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
         if (isPoseWire(peer.presence["pose"])) remote.buffer.push(peer.presence["pose"], now);
       }
       const at = remote.buffer.sample(now);
-      if (at && at.b.bv === 1 && peer.presence["arriving"] !== true) {
+      // (Whoever rides behind this player, and whoever this player rides behind, are part of the same bike: no bumping.)
+      const ridesWithMe = me0 !== undefined && peer.presence["pillion"] === me0;
+      if (ridesWithMe) passenger = peer.peer;
+      if (at && at.b.bv === 1 && peer.presence["arriving"] !== true && !ridesWithMe && state.pillion?.peer !== peer.peer) {
         const ax = at.a.b[0]!, az = at.a.b[2]!, bx = at.b.b[0]!, bz = at.b.b[2]!;
         others.push({ x: ax + (bx - ax) * at.t, z: az + (bz - az) * at.t, r: at.b.sf & 1 ? RIDER_RADIUS : BODY_RADIUS, id: peer.peer });
       }
@@ -173,6 +186,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
     }
     state.others = others;
     state.otherBikes = bikes;
+    state.myPassenger = passenger;
+    state.myPeer = me0 ?? null;
+    if (!passenger) state.pillionOffAt = null;
 
     const check = spawnCheck.current;
     if (check) {
@@ -197,7 +213,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       }
     }
   });
-  useEffect(() => () => { state.others = []; state.otherBikes = []; }, [state]);
+  useEffect(() => () => { state.others = []; state.otherBikes = []; state.myPeer = null; state.myPassenger = null; state.pillion = null; state.remoteBikes.clear(); }, [state]);
 
   return <><FurnitureSync state={state} channel={channel} /><HospitalSync state={state} channel={channel} /><GymSync state={state} channel={channel} /><GrocerySync state={state} channel={channel} />{ids.map((entry) => {
     const [id = "", uid = ""] = entry.split(" ");
@@ -224,7 +240,7 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
   const name = useLiveName(uid, profile.username ?? "") || null, color = bodyColor(profile.gender);
   const body = useBodyRig();
   // Food this player holds is drawn in their hands.
-  useEffect(() => { state.remoteRigs.set(id, body); return () => { if (state.remoteRigs.get(id) === body) state.remoteRigs.delete(id); }; }, [state, id, body]);
+  useEffect(() => { state.remoteRigs.set(id, body); return () => { if (state.remoteRigs.get(id) === body) state.remoteRigs.delete(id); state.remoteBikes.delete(id); }; }, [state, id, body]);
   const rig = useRef<RemoteRig>({ body: [], ragdoll: Array(RAGDOLL_PART_COUNT).fill(null), scooter: null, front: null });
   const look = useMemo<ScooterLook>(() => ({ darkness: 0, scooter: { riding: false, steering: 0, braking: false } }), []);
   const ragdollMat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), [color]);
@@ -237,7 +253,22 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
     if (!at) return;
     rig.current.body = BODY_PARTS.map((part) => body[part].current);
     applyPose(rig.current, at.a, at.b, at.t);
-    // In an elevator car: standing in this player's own copy of it (the same height above its floor as they sent),
+    // Riding behind someone: on their bike as it's drawn here (this player's own, or another's).
+    const root0 = rig.current.body[0];
+    if (root0 && at.b.pb) {
+      const me = state.myPeer, under = at.b.pb === me ? state.avatar.scooter[0] : state.remoteBikes.get(at.b.pb)?.obj;
+      if (under) onBikeHere(root0, at.a, at.b, at.t, under);
+    }
+    // This player's bike, for anyone who wants to ride behind them.
+    const bikeObj = rig.current.scooter;
+    if (bikeObj && remote) {
+      let passenger: string | null = null;
+      for (const [pid, r] of remotes) if (r.presence?.["pillion"] === id) passenger = pid;
+      if (state.pillion?.peer === id) passenger = "me";
+      const dt = (at.b.ts - at.a.ts) / 1000, sp = dt > 0 ? Math.hypot(at.b.s[0]! - at.a.s[0]!, at.b.s[2]! - at.a.s[2]!) / dt : 0;
+      const off = remote.presence?.["pillionOff"];
+      state.remoteBikes.set(id, { obj: bikeObj, riding: (at.b.sf & 5) === 5, rider: body, passenger, down: at.b.bv === 0, speed: sp, askOff: typeof off === "number" ? off : null });
+    }    // In an elevator car: standing in this player's own copy of it (the same height above its floor as they sent),
     // so everyone in it moves together with it here, however late their poses arrive.
     const root = rig.current.body[0];
     if (root && at.b.lk !== undefined && at.b.ly !== undefined) {
