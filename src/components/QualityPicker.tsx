@@ -48,9 +48,15 @@ export function QualityPicker() {
  * "bellmont-quality-change"). */
 export function SpeedChoices({ onDone }: { onDone: () => void }) {
   const current = readQuality();
+  // (A tapped choice shows pressed — sunk in, with a shadow — for a moment before the menu closes.)
+  const [pressed, setPressed] = useState<Quality | null>(null);
   return <>{QUALITIES.map((q) => <li key={q}><button type="button" role="menuitemradio" aria-checked={current === q} title={HINT[q]}
-    onClick={() => { if (q !== current) { saveQuality(q); window.dispatchEvent(new Event("bellmont-quality-change")); } onDone(); }}
-    className={`w-full px-3 py-2 text-left font-semibold transition-colors ${current === q ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-white/5"}`}>{LABEL[q]}</button></li>)}</>;
+    disabled={pressed !== null}
+    onClick={() => {
+      setPressed(q);
+      window.setTimeout(() => { if (q !== current) { saveQuality(q); window.dispatchEvent(new Event("bellmont-quality-change")); } onDone(); }, 160);
+    }}
+    className={`w-full px-3 py-2 text-left font-semibold transition-[background-color,box-shadow] active:bg-black/45 active:shadow-[inset_0_3px_10px_rgba(0,0,0,0.9)] ${pressed === q ? "shadow-[inset_0_3px_10px_rgba(0,0,0,0.9)] brightness-90" : ""} ${current === q ? "bg-primary text-primary-foreground" : pressed === q ? "bg-black/45 text-foreground" : "text-foreground hover:bg-white/5"}`}>{LABEL[q]}</button></li>)}</>;
 }
 export const SPEED_ITEM = "flex w-full items-center gap-2 px-3 py-2 text-left text-foreground hover:bg-white/5";
 
