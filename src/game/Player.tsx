@@ -653,9 +653,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     let footFix = false;
     if (root.current) {
       // (Hidden while looking into the kitchen cupboard close up: the camera is where the body is.)
-      // (And in a car with every door shut: nobody's seen inside.)
-      const shutIn = inAutoNow && !!auto && auto.seat !== null && !auto.act && auto.doors.every((d) => d < 0.02);
-      root.current.visible = !incapacitated && state.uiLock !== "cupboard" && !shutIn;
+      // (In a car the body always shows, sitting in its seat behind the glass.)
+      root.current.visible = !incapacitated && state.uiLock !== "cupboard";
       root.current.userData["pointFeet"] = false;
       root.current.position.copy(p);
       root.current.position.y += collapse * 0.12;

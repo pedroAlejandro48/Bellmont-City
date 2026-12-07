@@ -113,7 +113,11 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       // (The car's height as it is now, after this frame's step: the one the body stands on.)
       const ride = state.carRide, carNow = ride ? { b: ride.b, y: state.carYOf?.(ride.b) ?? ride.y } : null;
       const behind = state.pillion ? state.remoteBikes.get(state.pillion.peer) : undefined;
-      const pose = capturePose(state.avatar, state.scooter, now, carNow, behind && state.pillion ? { peer: state.pillion.peer, obj: behind.obj } : null);
+      // (In one's own car — getting in, sitting, getting out — the body goes out relative to the car's frame, like a
+      // bike's passenger: others put it in that car as they draw it, so body and car move as one.)
+      const auto = state.inAuto !== null ? state.cars[state.inAuto] : undefined;
+      const ref = auto?.view && (auto.seat !== null || auto.act !== null) ? { peer: `car:${state.inAuto}`, obj: auto.view.frame } : behind && state.pillion ? { peer: state.pillion.peer, obj: behind.obj } : null;
+      const pose = capturePose(state.avatar, state.scooter, now, carNow, ref);
       if (pose) {
         const body = JSON.stringify([pose.b, pose.bv, pose.r, pose.s, pose.sf, pose.lk, pose.pm]);
         if (body !== lastSent.current.body) {
@@ -265,15 +269,16 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
   useFrame(() => {
     const remote = remotes.get(id);
     const at = remote?.buffer.sample(Date.now());
-    // (Hidden sitting in a car with its doors shut, as they are for themselves.)
-    if (group.current) group.current.visible = !!at && remote?.presence?.["carHid"] !== true;
+    // (Seen in their car too: the body always shows, sitting in it.)
+    if (group.current) group.current.visible = !!at;
     if (!at) return;
     rig.current.body = BODY_PARTS.map((part) => body[part].current);
     applyPose(rig.current, at.a, at.b, at.t);
     // Riding behind someone: on their bike as it's drawn here (this player's own, or another's).
     const root0 = rig.current.body[0];
     if (root0 && at.b.pb) {
-      const me = state.myPeer, under = at.b.pb === me ? state.avatar.scooter[0] : state.remoteBikes.get(at.b.pb)?.obj;
+      const me = state.myPeer, pb = at.b.pb;
+      const under = pb.startsWith("car:") ? state.remoteCarFrames.get(`${id}|${pb.slice(4)}`) : pb === me ? state.avatar.scooter[0] : state.remoteBikes.get(pb)?.obj;
       if (under) onBikeHere(root0, at.a, at.b, at.t, under);
     }
     // This player's bike, for anyone who wants to ride behind them.

@@ -247,8 +247,8 @@ export function isTrafficRoad(x: number, z: number, seed: number) {
   const onStreet = (v: number) => { const c = nearestStreet(v); return Math.abs(v - c) <= streetHalfWidth(c); };
   return onStreet(x) || onStreet(z) || Math.abs(Math.abs(x) - WORLD_HALF) <= 6 || Math.abs(Math.abs(z) - WORLD_HALF) <= 6;
 }
-export function trafficSpawnClear(x: number, z: number, length: number, all: { x: number; z: number; kind: VehicleKind }[]) {
-  return all.every((v) => Math.hypot(x - v.x, z - v.z) >= (length + VEHICLE_SIZE[v.kind][0]) / 2 + TRAFFIC_SPAWN_GAP);
+export function trafficSpawnClear(x: number, z: number, length: number, all: { x: number; z: number; kind: VehicleKind; size?: VehicleDims | undefined }[]) {
+  return all.every((v) => Math.hypot(x - v.x, z - v.z) >= (length + vehicleSize(v)[0]) / 2 + TRAFFIC_SPAWN_GAP);
 }
 
 // ---------- traffic lights ----------
@@ -654,6 +654,12 @@ export const VEHICLE_SIZE: Record<VehicleKind, [number, number, number]> = {
   car: [4.4, 1.75, 1.9], taxi: [4.4, 2.05, 1.9], bus: [11.1, 3.4, 2.55], truck: [8.8, 3.5, 2.5],
 };
 
+/** Length, height, width (m). */
+export type VehicleDims = [number, number, number];
+/** A vehicle's own size: traffic cars are the dealership's models, each its own length and width (`size`);
+ * otherwise the kind's. */
+export function vehicleSize(v: { kind: VehicleKind; size?: VehicleDims | undefined }): VehicleDims { return v.size ?? VEHICLE_SIZE[v.kind]; }
+
 export const PLAYER_HEIGHT = 1.95;
 export const THROW_DISTANCE = PLAYER_HEIGHT * 2;
 export const ACCIDENT_STOP_SECONDS = 5;
@@ -664,8 +670,8 @@ export const CRASH_STOP_SECONDS = 3.5;
 export const VEHICLE_MASS: Record<VehicleKind, number> = { car: 1400, taxi: 1400, bus: 11000, truck: 19000 };
 
 /** A vehicle's ground footprint as a solid box (yaw is its body rotation about Y; it drives along local +x). */
-export function vehicleFootprint(x: number, z: number, yaw: number, kind: VehicleKind): SolidBox {
-  const [length, , width] = VEHICLE_SIZE[kind];
+export function vehicleFootprint(x: number, z: number, yaw: number, kind: VehicleKind, size?: VehicleDims | undefined): SolidBox {
+  const [length, , width] = size ?? VEHICLE_SIZE[kind];
   return { x, z, hx: width / 2, hz: length / 2, yaw: yaw + Math.PI / 2 };
 }
 /** Resolves a bike (three circles along its length) out of solid boxes. Returns how far it moved and the

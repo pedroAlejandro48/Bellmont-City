@@ -457,6 +457,8 @@ export type GameState = {
    * peer id) sits behind them. */
   /** Other players' cars in a room (vehicles/Car.tsx carsWire rows), by player. */
   remoteCars: Map<string, import("./vehicles/Car").CarWire[]>;
+  /** Other players' cars as drawn here (`peer|index` → the car's figure frame), for placing their bodies in them. */
+  remoteCarFrames: Map<string, THREE.Object3D>;
   remoteBikes: Map<string, { obj: THREE.Object3D; riding: boolean; rider: BodyRig; passenger: string | null; down: boolean; speed: number; askOff: number | null }>;
   /** Who rides behind this player (a peer id), and when they asked this player to stop (so the rider waits for them
    * to get off first). */
@@ -541,7 +543,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carOut: null, carHintDone: false, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carOut: null, carHintDone: false, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {

@@ -5,7 +5,7 @@ import { SOLID_VEHICLE_REACH } from "./nearPhysics";
 import { useEffect, useMemo, useRef } from "react";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
-import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, TRAFFIC_CORNER_SPEED, brakingGap, scooterBypassReady, wildernessCenter, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
+import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, TRAFFIC_CORNER_SPEED, brakingGap, scooterBypassReady, wildernessCenter, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
 
 /** How many vehicles carry real headlight spotlights at once (the ones nearest the player). */
 /** How far a headlight reaches (m). */
@@ -28,6 +28,7 @@ function makeBeam() {
 import { allowedTurns, intersectionAhead, makeTrafficTurn, pointAlongTurn, progressOnTurn, turnDir, turnLeavesCity, mayTurnAt, type TrafficTurn, type TurnSide } from "./trafficRoutes";
 
 import { makeText } from "./textures";
+import { CAR_SPECS, trafficCar, trafficCarSize, taxiSignMaterial } from "./vehicles/carModel";
 import { knockDown, type GameState } from "./state";
 import { TRAFFIC_SEND_SECONDS, TrafficBuffer, trafficRow } from "./trafficShare";
 import { crossingOf, crossingStopDistance, holdAccidentQueue, signalStopDistance, trafficTargetSpeed, type CrossingAgent, type TrafficAgent } from "./trafficLogic";
@@ -35,6 +36,8 @@ import { crossingOf, crossingStopDistance, holdAccidentQueue, signalStopDistance
 type Kind = VehicleKind;
 type Vehicle = TrafficAgent & {
   kind: Kind;
+  /** Cars: which of the dealership's models (taxis are the Metro). */
+  spec: string;
   color: string;
   cargo: string;
   axis: "x" | "z";
@@ -67,13 +70,7 @@ function useMats() {
       tail: new THREE.MeshStandardMaterial({ color: "#7a0d0d", emissive: "#ff2a1a", emissiveIntensity: 0.4 }),
       busRed: std("#c8102e", { metalness: 0.2 }),
       busBlue: std("#1f3f9a", { metalness: 0.2 }),
-      taxiYellow: std("#f6c216", { metalness: 0.2 }),
       sign: new THREE.MeshStandardMaterial({ map: makeText("METRO BUS", "#1f3f9a", "#ffffff", 1024, 128), roughness: 0.6 }),
-      taxiSign: new THREE.MeshStandardMaterial({
-        map: makeText("TAXI", "#fff6c9", "#111111", 256, 96),
-        emissive: "#fff3b0",
-        emissiveIntensity: 0.1,
-      }),
       bodies: new Map<string, THREE.MeshStandardMaterial>(),
       body(c: string) {
         let m = this.bodies.get(c);
@@ -116,48 +113,6 @@ function Lights({ front, back, y, z, mats }: { front: number; back: number; y: n
       ))}
 
     </>
-  );
-}
-
-function Car({ color, taxi, mats }: { color: string; taxi?: boolean; mats: Mats }) {
-  const body = taxi ? mats.taxiYellow : mats.body(color);
-  return (
-    <group>
-      <mesh material={body} position={[0, 0.68, 0]} castShadow>
-        <boxGeometry args={[4.3, 0.7, 1.85]} />
-      </mesh>
-      <mesh material={body} position={[1.55, 0.98, 0]} castShadow>
-        <boxGeometry args={[1.2, 0.12, 1.8]} />
-      </mesh>
-      <mesh material={mats.glass} position={[-0.25, 1.32, 0]} castShadow>
-        <boxGeometry args={[2.2, 0.6, 1.66]} />
-      </mesh>
-      <mesh material={body} position={[-0.25, 1.65, 0]}>
-        <boxGeometry args={[2.0, 0.08, 1.6]} />
-      </mesh>
-      <mesh material={mats.chrome} position={[2.17, 0.45, 0]}>
-        <boxGeometry args={[0.08, 0.14, 1.8]} />
-      </mesh>
-      <mesh material={mats.chrome} position={[-2.17, 0.45, 0]}>
-        <boxGeometry args={[0.08, 0.14, 1.8]} />
-      </mesh>
-      {taxi && (
-        <>
-          <mesh material={mats.taxiSign} position={[-0.25, 1.86, 0]}>
-            <boxGeometry args={[0.32, 0.3, 0.9]} />
-          </mesh>
-          {/* checker stripe */}
-          {[0.94, -0.94].map((z) => (
-            <mesh key={z} position={[0, 0.7, z]}>
-              <boxGeometry args={[3.6, 0.1, 0.02]} />
-              <meshStandardMaterial color="#111" />
-            </mesh>
-          ))}
-        </>
-      )}
-      <Lights front={2.16} back={-2.16} y={0.78} z={0.65} mats={mats} />
-      {[1.35, -1.35].flatMap((x) => [0.88, -0.88].map((z) => <Wheel key={`${x}${z}`} x={x} z={z} r={0.36} mats={mats} />))}
-    </group>
   );
 }
 
@@ -262,12 +217,20 @@ export function Traffic({ state }: { state: GameState }) {
     const r = rng(state.worldSeed + 42);
     // What each vehicle looks like depends only on the world, so everyone in a room sees the same ones.
     const looks = rng(state.worldSeed + 4243);
+    // Which dealership model each car is, and whether it wears that model's own showroom paint (its own rng, so the
+    // other looks stay as they were).
+    const models = rng(state.worldSeed + 977);
     const list: Vehicle[] = [];
     for (let i = 0; i < 64; i++) {
       const roll = looks();
       const kind: Kind = roll < 0.5 ? "car" : roll < 0.72 ? "taxi" : roll < 0.84 ? "bus" : "truck";
       const color = PALETTE[Math.floor(looks() * PALETTE.length)] ?? PALETTE[0] ?? "#b3261e";
       const cargo = looks() < 0.5 ? "#eeeeee" : (PALETTE[Math.floor(looks() * PALETTE.length)] ?? "#eeeeee");
+      const model = CAR_SPECS[Math.floor(models() * CAR_SPECS.length)] ?? CAR_SPECS[0]!;
+      const spec = kind === "car" ? model.id : "metro";
+      const paint = kind === "car" && models() < 0.45 ? model.color : color;
+      const size = kind === "car" || kind === "taxi" ? trafficCarSize(spec, kind === "taxi") : undefined;
+      const len = size ? size[0] : VEHICLE_SIZE[kind][0];
       const outside = Math.max(Math.abs(state.pos.x), Math.abs(state.pos.z)) > WORLD_HALF;
       const axis = outside ? (Math.abs(state.pos.x) > Math.abs(state.pos.z) ? "x" : "z") : i % 2 === 0 ? "x" : "z";
       const cross = axis === "x" ? state.pos.z : state.pos.x;
@@ -285,16 +248,18 @@ export function Traffic({ state }: { state: GameState }) {
         if (s !== MAIN_ROAD_CENTER) t = Math.max(-WORLD_HALF + 14, Math.min(WORLD_HALF - 14, t));
         const crossLane = central && Math.abs(t) > WORLD_HALF ? wildernessCenter(axis, t, state.worldSeed) + lane - MAIN_ROAD_CENTER : lane;
         x = axis === "x" ? t : crossLane; z = axis === "z" ? t : crossLane;
-        if (isTrafficRoad(x, z, state.worldSeed) && trafficSpawnClear(x, z, VEHICLE_SIZE[kind][0], list)) break;
+        if (isTrafficRoad(x, z, state.worldSeed) && trafficSpawnClear(x, z, len, list)) break;
       }
       // Nowhere clear: parked far away for now (it is brought back onto a road straight away).
-      if (!isTrafficRoad(x, z, state.worldSeed) || !trafficSpawnClear(x, z, VEHICLE_SIZE[kind][0], list)) { x = axis === "x" ? 100_000 + i * 30 : lane; z = axis === "z" ? 100_000 + i * 30 : lane; t = axis === "x" ? x : z; }
+      if (!isTrafficRoad(x, z, state.worldSeed) || !trafficSpawnClear(x, z, len, list)) { x = axis === "x" ? 100_000 + i * 30 : lane; z = axis === "z" ? 100_000 + i * 30 : lane; t = axis === "x" ? x : z; }
       const base = TRAFFIC_SPEED;
       list.push({
         id: i, x, z, vx: 0, vz: 0, heldBy: null, crashUntil: 0, brake: false,
         kind,
+        spec,
+        size,
         central,
-        color,
+        color: paint,
         cargo,
         axis,
         dir,
@@ -312,6 +277,20 @@ export function Traffic({ state }: { state: GameState }) {
     (window as unknown as { __traffic?: Vehicle[] }).__traffic = vehicles;
   }, [vehicles]);
   const refs = useRef<(THREE.Group | null)[]>([]);
+  // Cars and taxis: the dealership's models (one clone each); their wheels spin and the fronts steer, and their
+  // tail lights glow when they brake.
+  const carModels = useMemo(() => vehicles.map((v) => v.kind === "car" || v.kind === "taxi" ? trafficCar(v.spec, v.color, v.kind === "taxi").group : null), [vehicles]);
+  const wheelsOf = useMemo(() => carModels.map((g) => {
+    const spin: THREE.Object3D[] = [], steer: THREE.Object3D[] = [];
+    g?.traverse((o) => { if (o.name === "wheelSpin") spin.push(o); else if (o.name === "wheelSteer" && o.userData["front"]) steer.push(o); });
+    return { spin, steer, r: 0.36, roll: 0, yaw: NaN };
+  }), [carModels]);
+  const glowMats = useRef<(THREE.SpriteMaterial | null)[]>([]);
+  /** A vehicle's brake lights (and, on cars, the red glow round them). */
+  const setBrake = (i: number, on: boolean, dark: number) => {
+    const tail = brakeMats.current[i]; if (tail) tail.emissiveIntensity = on ? 5 : 0.35 + dark * 0.8;
+    const glow = glowMats.current[i]; if (glow) glow.opacity = on ? 0.9 : 0;
+  };
   /** Each vehicle's full model and its far stand-in (one box), swapped by distance from the character. */
   const detail = useRef<(THREE.Group | null)[]>([]), farBox = useRef<(THREE.Group | null)[]>([]);
   // Each vehicle baked into one coloured mesh (shared by every vehicle of the same kind and paint).
@@ -330,14 +309,26 @@ export function Traffic({ state }: { state: GameState }) {
     });
     return () => { made.forEach((m) => m.removeFromParent()); baked.forEach((g) => g?.dispose()); };
   }, [vehicles, farMat]);
-  useFrame(() => {
-    const p = state.pos;
+  useFrame((_, raw) => {
+    const p = state.pos, dt = Math.min(raw, 0.1);
     vehicles.forEach((v, i) => {
       const reach = VEHICLE_DETAIL_REACH * quality().detail;
       const near = Math.abs(v.x - p.x) < reach && Math.abs(v.z - p.z) < reach;
       const d = detail.current[i], f = farBox.current[i];
       if (d) d.visible = near;
       if (f) f.visible = !near;
+      // Near cars: wheels roll with the speed along the heading, and the fronts steer by how fast it turns.
+      const w = wheelsOf[i], q = refs.current[i]?.children[0]?.quaternion;
+      if (!w || !q || !w.spin.length) return;
+      const yaw = 2 * Math.atan2(q.y, q.w);
+      const fwd = v.vx * Math.cos(yaw) - v.vz * Math.sin(yaw);
+      const rate = Number.isNaN(w.yaw) || dt <= 0 ? 0 : Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)) / dt;
+      w.yaw = yaw;
+      if (!near) return;
+      w.roll += fwd * dt / w.r;
+      for (const o of w.spin) o.rotation.z = -w.roll;
+      const steer = Math.abs(fwd) > 0.5 ? Math.max(-0.6, Math.min(0.6, Math.atan(2.8 * rate / fwd))) : 0;
+      for (const o of w.steer) o.rotation.y += (steer - o.rotation.y) * Math.min(1, dt * 8);
     });
   });
   const beams = useRef<(THREE.SpotLight | null)[]>([]);
@@ -371,20 +362,27 @@ export function Traffic({ state }: { state: GameState }) {
     vehicles.forEach((v, i) => {
       const [fx, fz] = roadForward(v); v.vx = fx * v.speed; v.vz = fz * v.speed;
       const yaw = v.axis === "x" ? (v.dir === 1 ? 0 : Math.PI) : v.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
-      const body = world.createRigidBody(rapier.RigidBodyDesc.dynamic().setTranslation(v.x, VEHICLE_SIZE[v.kind][1] / 2, v.z).setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)).setCcdEnabled(true));
+      const body = world.createRigidBody(rapier.RigidBodyDesc.dynamic().setTranslation(v.x, vehicleSize(v)[1] / 2, v.z).setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)).setCcdEnabled(true));
       body.userData = "vehicle";
       body.setEnabledTranslations(true, false, true, false); body.setEnabledRotations(false, true, false, false);
-      const [length, height, width] = VEHICLE_SIZE[v.kind];
+      const [length, height, width] = vehicleSize(v);
       const collider = world.createCollider(rapier.ColliderDesc.cuboid(length / 2, height / 2 - 0.12, width / 2).setMass(VEHICLE_MASS[v.kind]).setRestitution(0.12).setFriction(0.7).setCollisionGroups(VEHICLE_COLLISION_GROUPS), body);
       body.setLinvel({ x: v.vx, y: 0, z: v.vz }, true);
       bodies.current.push(body); colliders.current.push(collider);
       colliderIndices.current.set(collider.handle, i);
       const tail = mats.tail.clone(); brakeMats.current.push(tail);
-      refs.current[i]?.traverse((object) => { if (object instanceof THREE.Mesh && object.userData['brakeLight']) object.material = tail; });
+      let glow: THREE.SpriteMaterial | null = null;
+      refs.current[i]?.traverse((object) => {
+        if (object instanceof THREE.Mesh && object.userData['brakeLight']) object.material = tail;
+        else if (object instanceof THREE.Mesh && object.userData['headLight']) object.material = mats.head;
+        else if (object instanceof THREE.Sprite && object.userData['brakeGlow']) { glow ??= object.material.clone(); object.material = glow; }
+      });
+      glowMats.current[i] = glow;
     });
     return () => {
       bodies.current.forEach((body) => { try { if (body.isValid()) world.removeRigidBody(body); } catch { /* Physics owner may already have disposed its world. */ } });
       brakeMats.current.forEach((mat) => mat.dispose());
+      glowMats.current.forEach((mat) => mat?.dispose()); glowMats.current = [];
       bodies.current = []; colliders.current = []; brakeMats.current = [];
       colliderIndices.current.clear();
     };
@@ -399,13 +397,13 @@ export function Traffic({ state }: { state: GameState }) {
     mats.head.emissiveIntensity = 1.2 + d * 2;
     beamMat.opacity = d * 0.4;
     mats.tail.emissiveIntensity = 0.4 + d * 2;
-    mats.taxiSign.emissiveIntensity = 0.1 + d * 1.2;
+    taxiSignMaterial().emissiveIntensity = 0.1 + d * 1.2;
     const span = 700;
     const p = state.pos;
     // Everyone at or coming up to an intersection, for the right-of-way rules.
     const crossers: CrossingAgent[] = vehicles.map((v) => ({
       id: v.id, x: v.x, z: v.z, axis: v.axis, dir: v.dir, road: roadCenterOf(v), t: v.axis === "x" ? v.x : v.z,
-      length: VEHICLE_SIZE[v.kind][0], speed: Math.hypot(v.vx, v.vz), move: v.turn ? v.turn.side : "straight", waiting: v.yielding, going: v.going,
+      length: vehicleSize(v)[0], speed: Math.hypot(v.vx, v.vz), move: v.turn ? v.turn.side : "straight", waiting: v.yielding, going: v.going,
     }));
     // Everyone on foot standing or walking on a zebra crossing right now.
     const crossing: [number, number][] = [];
@@ -431,7 +429,7 @@ export function Traffic({ state }: { state: GameState }) {
       v.x = position.x; v.z = position.z; v.vx = velocity.x; v.vz = velocity.z;
       const q = body.rotation();
       const yaw = steeringScratch.euler.setFromQuaternion(steeringScratch.quaternion.set(q.x, q.y, q.z, q.w), "YXZ").y;
-      solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, yaw, v.kind), speed: Math.hypot(v.vx, v.vz) });
+      solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, yaw, v.kind, v.size), speed: Math.hypot(v.vx, v.vz) });
     });
     const nextCrashContacts = nextContacts.current;
     nextCrashContacts.clear();
@@ -458,7 +456,7 @@ export function Traffic({ state }: { state: GameState }) {
       const v = vehicles[index], body = bodies.current[index], light = beams.current[slot], target = beamTargets[slot];
       if (!v || !body || !light || !target) return;
       const q = body.rotation(); const yaw = steeringScratch.euler.setFromQuaternion(steeringScratch.quaternion.set(q.x, q.y, q.z, q.w), "YXZ").y;
-      const dx = Math.cos(yaw), dz = -Math.sin(yaw), reach = VEHICLE_SIZE[v.kind][0] / 2 + 0.1;
+      const dx = Math.cos(yaw), dz = -Math.sin(yaw), reach = vehicleSize(v)[0] / 2 + 0.1;
       light.position.set(v.x + dx * reach, v.kind === "car" || v.kind === "taxi" ? 0.78 : 0.95, v.z + dz * reach);
       target.position.set(v.x + dx * (reach + 30), 0, v.z + dz * (reach + 30)); target.updateMatrixWorld();
       light.intensity = 10 + d * 70;
@@ -509,13 +507,13 @@ export function Traffic({ state }: { state: GameState }) {
         v.axis = pose.flags & 2 ? "z" : "x"; v.dir = pose.flags & 4 ? -1 : 1; v.central = (pose.flags & 8) === 8; v.lane = pose.lane; v.slot = pose.slot;
         v.t = v.axis === "x" ? v.x : v.z;
         yawQuat.setFromAxisAngle(upAxis, pose.yaw);
-        body.setTranslation({ x: v.x, y: VEHICLE_SIZE[v.kind][1] / 2, z: v.z }, true); body.setRotation(yawQuat, true);
+        body.setTranslation({ x: v.x, y: vehicleSize(v)[1] / 2, z: v.z }, true); body.setRotation(yawQuat, true);
         const speed = Math.hypot(v.vx, v.vz);
-        solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, pose.yaw, v.kind), speed });
+        solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, pose.yaw, v.kind, v.size), speed });
         if (g) { g.position.set(v.x, 0, v.z); const child = g.children[0]; if (child) child.quaternion.copy(yawQuat); }
-        const tail = brakeMats.current[i]; if (tail) tail.emissiveIntensity = v.brake ? 5 : 0.35 + d * 0.8;
+        setBrake(i, v.brake, d);
         // The same accident as with this player's own traffic: swept over this frame's movement.
-        const [length, height, width] = VEHICLE_SIZE[v.kind];
+        const [length, height, width] = vehicleSize(v);
         const jump = Math.hypot(v.x - px, v.z - pz) > 15;
         const x0 = Math.min(v.x, jump ? v.x : px), x1 = Math.max(v.x, jump ? v.x : px), z0 = Math.min(v.z, jump ? v.z : pz), z1 = Math.max(v.z, jump ? v.z : pz);
         const along = length / 2, across = width / 2;
@@ -588,12 +586,12 @@ export function Traffic({ state }: { state: GameState }) {
           if (Math.abs(center - MAIN_ROAD_CENTER) > 0.1) t = Math.max(-WORLD_HALF + 14, Math.min(WORLD_HALF - 14, t));
           const lane = central && Math.abs(t) > WORLD_HALF ? wildernessCenter(axis, t, state.worldSeed) + laneBase - MAIN_ROAD_CENTER : laneBase;
           const x = axis === "x" ? t : lane, z = axis === "z" ? t : lane;
-          if (!isTrafficRoad(x, z, state.worldSeed) || !trafficSpawnClear(x, z, VEHICLE_SIZE[v.kind][0], vehicles.filter((other) => other !== v))) continue;
+          if (!isTrafficRoad(x, z, state.worldSeed) || !trafficSpawnClear(x, z, vehicleSize(v)[0], vehicles.filter((other) => other !== v))) continue;
           v.axis = axis; v.central = central; v.slot = slot;
           v.t = t; v.x = x; v.z = z; v.lane = laneBase; v.turn = null; v.nextIntersection = intersectionAhead(v, t);
           const angle = v.axis === "x" ? (v.dir === 1 ? 0 : Math.PI) : v.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
           body.setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle), true);
-          body.setTranslation({ x, y: VEHICLE_SIZE[v.kind][1] / 2, z }, true); break;
+          body.setTranslation({ x, y: vehicleSize(v)[1] / 2, z }, true); break;
         }
       }
       if (!v.turn && !activeIncident && now > v.crashUntil) {
@@ -624,7 +622,7 @@ export function Traffic({ state }: { state: GameState }) {
       g.position.set(v.x, 0, v.z);
       const yaw = v.axis === "x" ? (v.dir === 1 ? 0 : Math.PI) : v.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
       const child = g.children[0]; if (child) child.quaternion.copy(body.rotation());
-      const [length, height, width] = VEHICLE_SIZE[v.kind];
+      const [length, height, width] = vehicleSize(v);
       // Sweep the moving box across this frame; never sweep across a world wrap.
       const start = Math.abs(v.t - previous) > span / 2 ? v.t : previous;
       const lo = Math.min(start, v.t) - length / 2;
@@ -718,7 +716,7 @@ export function Traffic({ state }: { state: GameState }) {
           // Too close to swerve forward around it: wait instead of pivoting in place.
           if (Math.abs(vehicleCross - bikeCross) < width / 2 + 0.9 && bikeAhead > 0 && bikeAhead < length / 2 + 2) targetSpeed = 0;
           const [fx, fz] = roadForward(v);
-          const blockedPass = vehicles.some((other) => other.id !== i && Math.abs(forwardDistance(v, [v.x, v.z], [other.x, other.z])) < length + 4 && Math.abs((v.axis === "x" ? other.z : other.x) - targetLane) < width / 2 + VEHICLE_SIZE[other.kind][2] / 2 + 0.5);
+          const blockedPass = vehicles.some((other) => other.id !== i && Math.abs(forwardDistance(v, [v.x, v.z], [other.x, other.z])) < length + 4 && Math.abs((v.axis === "x" ? other.z : other.x) - targetLane) < width / 2 + vehicleSize(other)[2] / 2 + 0.5);
           if (blockedPass) { targetSpeed = 0; targetLane = vehicleCross; }
         }
       }
@@ -795,7 +793,7 @@ export function Traffic({ state }: { state: GameState }) {
       if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (v as Vehicle & { why?: string }).why = why;
       const currentSpeed = v.turn ? Math.hypot(v.vx, v.vz) : v.vx * fx + v.vz * fz;
       v.brake = targetSpeed < currentSpeed - 0.25 || targetSpeed < 0.1 || now < v.crashUntil;
-      const tail = brakeMats.current[i]; if (tail) tail.emissiveIntensity = v.brake ? 5 : 0.35 + d * 0.8;
+      setBrake(i, v.brake, d);
       if ((incident && now - incident.startedAt < (incident.scooterCrash ? 15 : ACCIDENT_STOP_SECONDS)) || stoppedForOther) {
         body.setLinvel({ x: 0, y: 0, z: 0 }, true);
         body.setAngvel({ x: 0, y: 0, z: 0 }, true);
@@ -866,14 +864,13 @@ export function Traffic({ state }: { state: GameState }) {
             <group rotation-y={rot}>
               {/* Near: the whole vehicle, part by part. Further (beyond VEHICLE_DETAIL_REACH): the same vehicle baked into one mesh. */}
               <group ref={(el) => { detail.current[i] = el; }}>
-                {v.kind === "car" && <Car color={v.color} mats={mats} />}
-                {v.kind === "taxi" && <Car color={v.color} taxi mats={mats} />}
+                {carModels[i] && <primitive object={carModels[i]!} />}
                 {v.kind === "bus" && <Bus mats={mats} />}
                 {v.kind === "truck" && <Truck color={v.color} cargo={v.cargo} mats={mats} />}
               </group>
               <group ref={(el) => { farBox.current[i] = el; }} visible={false} />
               {/* Every vehicle's headlights light the road ahead at night, near or far (the nearest also get real spotlights). */}
-              <mesh material={beamMat} position={[VEHICLE_SIZE[v.kind][0] / 2 + 20, 0.04, 0]} rotation-x={-Math.PI / 2} scale={[40, 14, 1]}><planeGeometry args={[1, 1]} /></mesh>
+              <mesh material={beamMat} position={[vehicleSize(v)[0] / 2 + 20, 0.04, 0]} rotation-x={-Math.PI / 2} scale={[40, 14, 1]}><planeGeometry args={[1, 1]} /></mesh>
             </group>
           </group>
         );

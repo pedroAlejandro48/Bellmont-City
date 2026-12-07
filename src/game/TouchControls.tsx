@@ -76,13 +76,13 @@ export function useInHandUse(state: GameState) {
 function CarPedals({ state }: { state: GameState }) {
   useEffect(() => () => { for (const k of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) state.keys.delete(k); }, [state]);
   return <>
-    <div className="car-pedals left pointer-events-none fixed z-20" aria-label="Accelerate and brake">
-      <Pedal state={state} code="ArrowUp" label="▲" title="Forward" />
-      <Pedal state={state} code="ArrowDown" label="▼" title="Brake / reverse" />
-    </div>
-    <div className="car-pedals right pointer-events-none fixed z-20" aria-label="Steer">
+    <div className="car-pedals left pointer-events-none fixed z-20" aria-label="Steer">
       <Pedal state={state} code="ArrowLeft" label="◀" title="Left" />
       <Pedal state={state} code="ArrowRight" label="▶" title="Right" />
+    </div>
+    <div className="car-pedals right pointer-events-none fixed z-20" aria-label="Accelerate and brake">
+      <Pedal state={state} code="ArrowUp" label="▲" title="Forward" />
+      <Pedal state={state} code="ArrowDown" label="▼" title="Brake / reverse" />
     </div>
   </>;
 }
