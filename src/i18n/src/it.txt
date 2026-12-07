@@ -765,7 +765,7 @@
 810|Cammina per {0} m
 811|Usa un bancomat
 812|Siediti su una panchina nel parco
-813|Tira fuori il telefono (P o 1, o dall'inventario)
+813|Tira fuori il telefono (1 o dall'inventario)
 814|Dentro c'è tutto ciò che possiedi e puoi fare.
 815|Preleva contanti a un bancomat (segnato sulla mappa)
 816|Avvicinati a uno e premi E.
@@ -1274,3 +1274,16 @@
 1326|Scegli ciò che il tuo personaggio non ha ancora in questo mondo.
 1327|Come apparirai
 1328|Personalizza il tuo personaggio
+1329|Tocca il pulsante del motore per avviarlo
+1330|Premi Invio per avviare il motore
+1331|Ti serve la chiave dell'auto
+1332|Tieni la chiave dell'auto nell'inventario per guidare.
+1333|Chiave dell'auto
+1334|Auto
+1335|Parcheggio (P)
+1336|Motore (Invio)
+1337|Accelera e frena
+1338|Frena / retromarcia
+1339|Sinistra
+1340|Destra
+1341|Sterza

@@ -285,7 +285,10 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     const bike = state.scooter;
     const usingBike = bike.riding || bike.action !== null;
     // Riding behind someone else on their bike (rooms): held there like a rider, posed by Pillion's block below.
-    const onBike = usingBike || state.pillion !== null;
+    // In a car (sitting, or getting in or out): posed by the car's block below, like a rider.
+    const auto = state.inAuto !== null ? state.cars[state.inAuto] : undefined;
+    const inAutoNow = !!auto && (auto.seat !== null || auto.act !== null);
+    const onBike = usingBike || state.pillion !== null || inAutoNow;
     const sitting = state.bench !== null;
     // Going through a restaurant door or sitting on a chair: the movement is scripted.
     const script = state.accident ? null : state.script;
@@ -386,6 +389,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       // Vehicles are solid: walking never pushes them, and a slow one rolling into the player shoves them along
       // (fast ones knock the player down in Traffic instead).
       for (const v of state.vehicles) { const [vx, vz] = circleBoxPush(p.x, p.z, RADIUS, v.box); p.x += vx; p.z += vz; }
+      // Cars (yours, parked or driven) are solid from outside.
+      for (const b of state.carBoxes) { const [cx, cz] = circleBoxPush(p.x, p.z, RADIUS, b); p.x += cx; p.z += cz; }
       resolve(p, colliders, state.interior?.key ?? null);
       bumpOthers(p, state.others, RADIUS, dt);
       // NPCs are solid: walking into one leans on it (it gives way slowly on its own side).
@@ -648,7 +653,9 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     let footFix = false;
     if (root.current) {
       // (Hidden while looking into the kitchen cupboard close up: the camera is where the body is.)
-      root.current.visible = !incapacitated && state.uiLock !== "cupboard";
+      // (And in a car with every door shut: nobody's seen inside.)
+      const shutIn = inAutoNow && !!auto && auto.seat !== null && !auto.act && auto.doors.every((d) => d < 0.02);
+      root.current.visible = !incapacitated && state.uiLock !== "cupboard" && !shutIn;
       root.current.userData["pointFeet"] = false;
       root.current.position.copy(p);
       root.current.position.y += collapse * 0.12;
@@ -857,6 +864,16 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       const hw = pose.hip.clone().applyMatrix4(frame), fw = new THREE.Vector3(1, 0, 0).transformDirection(frame);
       p.x = hw.x; p.z = hw.z;
       state.rotY = Math.atan2(fw.x, fw.z) + (pose.yaw ?? 0);
+    }
+    // In a car: walking up behind the door, getting in, sitting (hands on the wheel at the driver's seat), getting
+    // out — vehicles/Car.tsx works out the pose in the car's frame (carMoves.ts), placed here by its feet and hands.
+    if (inAutoNow && auto?.pose && auto.view && !incapacitated && root.current) {
+      auto.view.frame.updateWorldMatrix(true, false);
+      const frame = IK_M2.copy(auto.view.frame.matrixWorld);
+      poseRig(rig, frame, auto.pose);
+      const hw = auto.pose.hip.clone().applyMatrix4(frame);
+      p.x = hw.x; p.z = hw.z;
+      state.rotY = auto.yaw + (auto.pose.yaw ?? 0);
     }
     if (script && root.current) {
       root.current.updateMatrixWorld(true);

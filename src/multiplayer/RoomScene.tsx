@@ -1,3 +1,4 @@
+import { carsWire, hiddenInCar, isCarWire, type CarWire } from "../game/vehicles/Car";
 import { withHair } from "@/game/hair";
 import { withHeight } from "@/game/bodyHeight";
 import { useLiveName } from "@/platform/liveNames";
@@ -87,6 +88,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   const lastHood = useRef("");
   const lastWear = useRef("");
   const lastPillion = useRef<{ peer: string | null; off: number | null }>({ peer: null, off: null });
+  const lastCars = useRef<{ at: number; body: string; hid: boolean; inside: boolean }>({ at: 0, body: "", hid: false, inside: false });
   const lastHitAt = useRef(Date.now());
   // Until this player first moves, someone found standing on their spawn point (whose position arrived late) and who
   // was here first makes them step to that person's left, as if they had spawned there.
@@ -132,6 +134,14 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       const hood = hoodWire(state);
       if (hood !== lastHood.current) { lastHood.current = hood; void channel.presence({ hood }).catch(() => {}); }
     }
+    // This player's cars (where, doors, wheels, lights) ~10×/s while they change, and whether they sit hidden in one.
+    if (now - lastCars.current.at > 100) {
+      const w = JSON.stringify(carsWire(state)), hid = hiddenInCar(state), inside = state.inAuto !== null;
+      if (w !== lastCars.current.body || hid !== lastCars.current.hid || inside !== lastCars.current.inside) {
+        lastCars.current = { at: now, body: w, hid, inside };
+        void channel.presence({ cars: w, carHid: hid, inCar: inside }).catch(() => {});
+      } else lastCars.current.at = now;
+    }
     // Riding behind someone (whose bike), and, riding with someone behind, when this rider asked them to get off.
     const pillion = state.pillion?.peer ?? null, pillionOff = state.pillionOffAt;
     if (pillion !== lastPillion.current.peer || pillionOff !== lastPillion.current.off) {
@@ -142,6 +152,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
     const present = new Set<string>();
     const others: OtherBody[] = [];
     const bikes: OtherBike[] = [];
+    const cars = new Map<string, CarWire[]>();
     const me0 = channel.peers().find((p) => p.sameTab)?.peer;
     let passenger: string | null = null;
     for (const peer of remotePeers(channel.peers())) {
@@ -156,7 +167,11 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       // (Whoever rides behind this player, and whoever this player rides behind, are part of the same bike: no bumping.)
       const ridesWithMe = me0 !== undefined && peer.presence["pillion"] === me0;
       if (ridesWithMe) passenger = peer.peer;
-      if (at && at.b.bv === 1 && peer.presence["arriving"] !== true && !ridesWithMe && state.pillion?.peer !== peer.peer) {
+      // (Their cars, drawn and solid here; someone in a car isn't a body to bump into.)
+      const carsRaw = peer.presence["cars"];
+      let carRows: unknown = null; try { carRows = typeof carsRaw === "string" ? JSON.parse(carsRaw) : null; } catch { carRows = null; }
+      if (isCarWire(carRows) && carRows.length) cars.set(peer.peer, carRows);
+      if (at && at.b.bv === 1 && peer.presence["inCar"] !== true && peer.presence["arriving"] !== true && !ridesWithMe && state.pillion?.peer !== peer.peer) {
         const ax = at.a.b[0]!, az = at.a.b[2]!, bx = at.b.b[0]!, bz = at.b.b[2]!;
         others.push({ x: ax + (bx - ax) * at.t, z: az + (bz - az) * at.t, r: at.b.sf & 1 ? RIDER_RADIUS : BODY_RADIUS, id: peer.peer });
       }
@@ -186,6 +201,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
     }
     state.others = others;
     state.otherBikes = bikes;
+    state.remoteCars = cars;
     state.myPassenger = passenger;
     state.myPeer = me0 ?? null;
     if (!passenger) state.pillionOffAt = null;
@@ -213,7 +229,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       }
     }
   });
-  useEffect(() => () => { state.others = []; state.otherBikes = []; state.myPeer = null; state.myPassenger = null; state.pillion = null; state.remoteBikes.clear(); }, [state]);
+  useEffect(() => () => { state.others = []; state.otherBikes = []; state.myPeer = null; state.myPassenger = null; state.pillion = null; state.remoteBikes.clear(); state.remoteCars = new Map(); }, [state]);
 
   return <><FurnitureSync state={state} channel={channel} /><HospitalSync state={state} channel={channel} /><GymSync state={state} channel={channel} /><GrocerySync state={state} channel={channel} />{ids.map((entry) => {
     const [id = "", uid = ""] = entry.split(" ");
@@ -249,7 +265,8 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
   useFrame(() => {
     const remote = remotes.get(id);
     const at = remote?.buffer.sample(Date.now());
-    if (group.current) group.current.visible = !!at;
+    // (Hidden sitting in a car with its doors shut, as they are for themselves.)
+    if (group.current) group.current.visible = !!at && remote?.presence?.["carHid"] !== true;
     if (!at) return;
     rig.current.body = BODY_PARTS.map((part) => body[part].current);
     applyPose(rig.current, at.a, at.b, at.t);

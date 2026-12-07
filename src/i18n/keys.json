@@ -812,7 +812,7 @@
   "Walk {0} m",
   "Use an ATM",
   "Sit on a bench in the park",
-  "Take out your phone (P or 1, or from the inventory)",
+  "Take out your phone (1, or from the inventory)",
   "Everything you own and can do is in it.",
   "Take cash out at an ATM (marked on the map)",
   "Walk up to one and press E.",
@@ -1327,5 +1327,18 @@
   "Choose your look",
   "Pick what your character doesn't have yet in this world.",
   "How you'll look",
-  "Customize your character"
+  "Customize your character",
+  "Tap the engine button to start the engine",
+  "Press Enter to start the engine",
+  "You need the car key",
+  "Keep the car key in your inventory to drive.",
+  "Car key",
+  "Car",
+  "Park (P)",
+  "Engine (Enter)",
+  "Accelerate and brake",
+  "Brake / reverse",
+  "Left",
+  "Right",
+  "Steer"
 ]

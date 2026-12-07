@@ -554,6 +554,11 @@ export function Traffic({ state }: { state: GameState }) {
     const parked: { key: string; x: number; z: number; fallen: boolean; occupied: boolean }[] = [];
     const nearSomeone = (x: number, z: number) => players.some((q) => Math.hypot(q.x - x, q.z - z) < 2.5);
     for (const b of [...state.otherBikes, ...state.parkedBikes]) parked.push({ key: b.id, x: b.box.x, z: b.box.z, fallen: b.fallen ?? true, occupied: nearSomeone(b.box.x, b.box.z) });
+    // Cars: parked ones are in the way; one being driven is followed like a slow vehicle.
+    for (const c of state.carSpots) {
+      if (Math.abs(c.speed) > 0.5) riders.push({ x: c.x, z: c.z, speed: Math.abs(c.speed) });
+      else parked.push({ key: c.key, x: c.x, z: c.z, fallen: false, occupied: nearSomeone(c.x, c.z) });
+    }
     vehicles.forEach((v, i) => {
       const body = bodies.current[i];
       if (!body) return;

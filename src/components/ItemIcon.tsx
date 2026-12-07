@@ -97,6 +97,7 @@ const WARE: Record<string, () => ReactElement> = {
 };
 const phone = () => <><rect x="13" y="4" width="22" height="40" rx="4" fill="#1d2026" stroke="#5a606a" /><rect x="15.5" y="8" width="17" height="30" rx="1.5" fill="#2f7bd8" /><circle cx="24" cy="41" r="1.4" fill="#5a606a" /></>;
 const key = () => <><circle cx="15" cy="17" r="9" fill="none" stroke="#d9b44a" strokeWidth="4" /><path d="M21 23l18 18M33 35l4-4M37 39l4-4" stroke="#d9b44a" strokeWidth="4" strokeLinecap="round" /></>;
+const carKey = () => <><rect x="6" y="9" width="20" height="28" rx="8" fill="#1f2226" stroke="#3a3f45" strokeWidth="1.5" /><circle cx="16" cy="18" r="3.2" fill="#8d959e" /><rect x="12.5" y="25" width="7" height="5" rx="1.5" fill="#8d959e" /><path d="M26 23h16v5h-3v3h-3v-3h-10z" fill="#c9ced3" /></>;
 const mealFood = () => <><path d="M8 20h32l-4 20H12z" fill="#f2f2ee" stroke="#c94a2e" strokeWidth="1.5" /><path d="M8 20l6-8h20l6 8" fill="#c94a2e" /><path d="M16 28h16" stroke="#c94a2e" strokeWidth="2" /></>;
 const mealDrink = () => <><path d="M13 12h22l-3 32H16z" fill="#f2f2ee" stroke="#c94a2e" strokeWidth="1.5" /><rect x="11" y="9" width="26" height="4" rx="1.5" fill="#c94a2e" /><path d="M26 9l4-7" stroke="#e23b3b" strokeWidth="2.4" /><rect x="14" y="24" width="20" height="6" fill="#c94a2e" opacity="0.85" /></>;
 
@@ -111,6 +112,7 @@ export function ItemIcon({ kind }: { kind: ItemKind | TrashKind }) {
   if (WARE[k]) return <Svg>{WARE[k]!()}</Svg>;
   if (k === "phone") return <Svg>{phone()}</Svg>;
   if (k === "key") return <Svg>{key()}</Svg>;
+  if (k === "carKey") return <Svg>{carKey()}</Svg>;
   if (k.startsWith("meal:")) return <Svg>{itemInfo(kind as ItemKind).use === "drink" ? mealDrink() : mealFood()}</Svg>;
   return <Svg><circle cx="24" cy="24" r="14" fill="#8d949b" /></Svg>;
 }

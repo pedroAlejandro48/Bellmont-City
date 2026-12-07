@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from "react";
+import type { GameState } from "./state";
+import { watchTouchMode } from "./touchMode";
+import { carMph, drivingCar } from "./vehicles/Car";
+
+/** The dial's sweep: 0 mph at −120° (from straight up), 120 mph at +120°. */
+const MAX_MPH = 120, SWEEP = 240;
+const angleOf = (mph: number) => -SWEEP / 2 + Math.max(0, Math.min(MAX_MPH, mph)) / MAX_MPH * SWEEP;
+const polar = (deg: number, r: number) => [70 + Math.sin(deg * Math.PI / 180) * r, 70 - Math.cos(deg * Math.PI / 180) * r] as const;
+
+/**
+ * In the driver's seat: a round speedometer (0–120 mph, red needle), the Park sign beside it (lit while in Park; on
+ * touch screens it's a button), and the engine (a sign with Enter on a computer, a button on touch screens: glowing
+ * while it runs, grey when off). Until Enter has been pressed once on this device, "Press Enter to start the
+ * engine" fades in above it, and fades away after.
+ */
+export function CarHud({ state }: { state: GameState }) {
+  const [on, setOn] = useState(false), [park, setPark] = useState(false), [engine, setEngine] = useState(false), [hint, setHint] = useState(false);
+  const [touch, setTouch] = useState(false);
+  useEffect(() => watchTouchMode(setTouch), []);
+  const needle = useRef<SVGGElement>(null), digits = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    let id = 0, shown = 0;
+    const tick = () => {
+      const car = drivingCar(state);
+      setOn(!!car); setPark(!!car?.park); setEngine(!!car?.engine); setHint(!!car && !state.carHintDone);
+      if (car) {
+        // (The needle eases, like a real one.)
+        shown += (carMph(state) - shown) * 0.25;
+        needle.current?.setAttribute("transform", `rotate(${angleOf(shown).toFixed(2)} 70 70)`);
+        if (digits.current) digits.current.textContent = String(Math.round(carMph(state)));
+      } else shown = 0;
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [state]);
+  const ticks = [];
+  for (let m = 0; m <= MAX_MPH; m += 5) {
+    const a = angleOf(m), big = m % 20 === 0, mid = m % 10 === 0;
+    const [x1, y1] = polar(a, 62), [x2, y2] = polar(a, big ? 52 : mid ? 55 : 58);
+    ticks.push(<line key={m} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#e8edf2" strokeWidth={big ? 2.2 : mid ? 1.4 : 0.8} strokeLinecap="round" />);
+    if (big) { const [tx, ty] = polar(a, 42); ticks.push(<text key={`t${m}`} x={tx} y={ty + 3.6} textAnchor="middle" fontSize="10" fontWeight="700" fill="#e8edf2">{m}</text>); }
+  }
+  return <div className="car-hud pointer-events-none fixed z-20" style={{ display: on ? undefined : "none" }} aria-label="Car">
+    <div className={`car-hint hud-panel ${hint && on ? "show" : ""}`}>{touch ? "Tap the engine button to start the engine" : "Press Enter to start the engine"}</div>
+    <div className="car-hud-row">
+      <div className="car-dial">
+        <svg viewBox="0 0 140 140" width="100%" height="100%" aria-hidden>
+          <circle cx="70" cy="70" r="68" fill="#0e1216" fillOpacity="0.82" stroke="#3a434d" strokeWidth="2" />
+          {ticks}
+          <text x="70" y="100" textAnchor="middle" fontSize="8" fill="#9aa6b2" letterSpacing="1">MPH</text>
+          <g ref={needle} transform={`rotate(${-SWEEP / 2} 70 70)`}>
+            <path d="M70 14 L72.4 70 L70 78 L67.6 70 Z" fill="#ff2a1f" />
+          </g>
+          <circle cx="70" cy="70" r="6" fill="#20262c" stroke="#ff2a1f" strokeWidth="1.5" />
+        </svg>
+        <span ref={digits} className="car-digits tabular-nums">0</span>
+      </div>
+      {/* Park and the engine side by side; on a computer "Enter" under the engine button. */}
+      <div className="car-side">
+        <div className="car-key-col">
+          <button type="button" className={`car-p ${park ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Park (P)"
+            onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carParkQueued = true; }}>P</button>
+          {!touch && <kbd className="car-key-name">P</kbd>}
+        </div>
+        <div className="car-key-col">
+          <button type="button" className={`car-engine ${engine ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Engine (Enter)"
+            onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carEngineQueued = true; }}>
+            <EngineIcon />
+          </button>
+          {!touch && <kbd className="car-key-name">Enter</kbd>}
+        </div>
+      </div>
+    </div>
+  </div>;
+}
+
+/** The engine symbol (as on a dashboard's warning light): the block with its cap on top, the intake on the left and
+ * the outlet on the right, in outline. */
+function EngineIcon() {
+  return <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="miter" strokeLinecap="square">
+    <path d="M8.5 4.5H14.5M11.5 4.5V7" />
+    <path d="M2.8 9.2V16.3M2.8 12.7H5.9" />
+    <path d="M5.9 9.8L8.6 7H15.4L17.2 8.8V10.3H18.9V8.6H21.2V17.3H18.9V14.9H17.4L14.6 17.9H9.4L5.9 15Z" />
+  </svg>;
+}

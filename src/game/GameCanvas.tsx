@@ -40,6 +40,8 @@ import { WorldRoads } from "./WorldRoads";
 import { PITCH, MPH_TO_MPS } from "./config";
 import { Scooter } from "./Scooter";
 import { Pillion } from "./vehicles/Pillion";
+import { Cars } from "./vehicles/Car";
+import { CarHud } from "./CarHud";
 import { BenchInteraction } from "./BenchInteraction";
 import { RestaurantInteraction } from "./RestaurantInteraction";
 import { Food } from "./Food";
@@ -363,6 +365,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
         <RestaurantInteraction state={state} city={city} />
         <BenchInteraction state={state} />
         <Pillion state={state} />
+        <Cars state={state} />
         <Later at={5} now={indoors}><group name="perf:traffic"><Traffic state={state} /></group></Later>
         <group name="perf:player"><Scooter state={state} /><Player state={state} city={city} /><Ragdoll state={state} /></group>
         <CameraRig state={state} />
@@ -525,9 +528,15 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       if (!worldReady()) return;
       // The phone: P opens and closes it, Escape closes it; while it's open the character stays put.
       // The phone is slot 1 of the inventory: P (or 1) takes it out and puts it away.
-      if (e.code === "KeyP" && !e.repeat && !state.home) { pressInventorySlot(state, 0); e.preventDefault(); return; }
+      // The car: P puts it in Park (and out), Enter starts or stops the engine, L locks it with the key in hand.
+      // (P no longer opens the phone: 1 does.)
+      if (e.code === "KeyP" && !e.repeat) { state.carParkQueued = true; e.preventDefault(); return; }
+      if ((e.code === "Enter" || e.code === "NumpadEnter") && !e.repeat && state.inAuto !== null && !uiCaptured(state)) { state.carEngineQueued = true; e.preventDefault(); return; }
+      if (e.code === "KeyL" && !e.repeat) { state.carLockQueued = true; }
       // Number keys 1–9: the inventory's slots. I or Tab opens the grid.
       const digit = /^Digit([1-9])$/.exec(e.code);
+      // (In a car only the phone can be used.)
+      if (digit && !e.repeat && state.inAuto !== null && digit[1] !== "1") { e.preventDefault(); return; }
       if (digit && !e.repeat && !state.home && !state.shop && !state.foodUi.open && !state.uiLock) { pressInventorySlot(state, Number(digit[1]) - 1); state.inventoryOpen = false; e.preventDefault(); return; }
       if ((e.code === "KeyI" || e.code === "Tab") && !e.repeat && !state.home) { state.inventoryOpen = !state.inventoryOpen; if (state.inventoryOpen) state.keys.clear(); e.preventDefault(); return; }
       if (e.code === "Escape" && state.inventoryOpen) { state.inventoryOpen = false; return; }
@@ -622,6 +631,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <AimDot state={state} />
       {!dead && <TouchControls state={state} />}
       {!dead && <DrinkPill state={state} />}
+      {!dead && <CarHud state={state} />}
       <OrderMenu state={state} />
       <MiniMap state={state} />
       <Toasts state={state} />

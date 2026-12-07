@@ -765,7 +765,7 @@
 810|Caminhe {0} m
 811|Use um caixa eletrônico
 812|Sente-se num banco do parque
-813|Pegue o celular (P ou 1, ou pelo inventário)
+813|Pegue o celular (1 ou pelo inventário)
 814|Tudo o que você tem e pode fazer está nele.
 815|Saque dinheiro num caixa eletrônico (marcado no mapa)
 816|Vá até um e aperte E.
@@ -1274,3 +1274,16 @@
 1326|Escolha o que seu personagem ainda não tem neste mundo.
 1327|Como você vai ficar
 1328|Personalize seu personagem
+1329|Toque no botão do motor para ligar o motor
+1330|Pressione Enter para ligar o motor
+1331|Você precisa da chave do carro
+1332|Mantenha a chave do carro no inventário para dirigir.
+1333|Chave do carro
+1334|Carro
+1335|Estacionar (P)
+1336|Motor (Enter)
+1337|Acelerar e frear
+1338|Frear / ré
+1339|Esquerda
+1340|Direita
+1341|Direção

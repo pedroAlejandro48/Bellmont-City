@@ -765,7 +765,7 @@
 810|{0} m gehen
 811|Einen Geldautomaten benutzen
 812|Setz dich auf eine Bank im Park
-813|Hol dein Handy heraus (P oder 1, oder aus dem Inventar)
+813|Hol dein Handy heraus (1 oder aus dem Inventar)
 814|Alles, was du besitzt und tun kannst, ist darin.
 815|Hebe Bargeld an einem Geldautomaten ab (auf der Karte markiert)
 816|Geh zu einem hin und drücke E.
@@ -1274,3 +1274,16 @@
 1326|Wähle, was deine Figur in dieser Welt noch nicht hat.
 1327|So wirst du aussehen
 1328|Gestalte deinen Charakter
+1329|Tippe auf den Motorknopf, um den Motor zu starten
+1330|Drücke Enter, um den Motor zu starten
+1331|Du brauchst den Autoschlüssel
+1332|Behalte den Autoschlüssel im Inventar, um zu fahren.
+1333|Autoschlüssel
+1334|Auto
+1335|Parken (P)
+1336|Motor (Enter)
+1337|Gas geben und bremsen
+1338|Bremsen / rückwärts
+1339|Links
+1340|Rechts
+1341|Lenken
