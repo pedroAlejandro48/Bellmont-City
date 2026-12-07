@@ -253,7 +253,7 @@ function fingerprint(cands: THREE.Mesh[]): number {
     const k = i + 1.618;
     h += k * (e[0]! * 0.37 + e[1]! * 0.71 + e[2]! * 1.13 + e[4]! * 1.31 + e[5]! * 1.79 + e[6]! * 2.03 + e[8]! * 2.39 + e[9]! * 2.71 + e[10]! * 3.07
       + e[12]! * 3.37 + e[13]! * 3.83 + e[14]! * 4.19 + shown * 5.03 + (m.castShadow ? 5.77 : 0) + (pos?.version ?? 0) * 0.0117 + (g?.index?.version ?? 0) * 0.0131
-      + g.drawRange.count * 1e-7 + (inst.isInstancedMesh ? inst.instanceMatrix.version * 0.0173 + inst.count * 0.0191 : 0))
+      + (Number.isFinite(g.drawRange.count) ? g.drawRange.count * 1e-7 : 0) + (inst.isInstancedMesh ? inst.instanceMatrix.version * 0.0173 + inst.count * 0.0191 : 0))
       + (Array.isArray(m.material) ? 0 : (m.material as THREE.Material).visible ? 6.11 : 0) + (g ? g.id * 1e-4 : 0);
   }
   return h;
@@ -279,13 +279,13 @@ export function installShadowSkip(scene: THREE.Scene) {
     for (const [L, w] of asked) {
       st.asked++;
       const sig = fingerprint(w.cands);
-      if (!w.force && !!L.shadow.map && w.drawnSig === sig) { L.shadow.needsUpdate = false; st.skipped++; continue; }
+      if (!w.force && !!L.shadow.map && Number.isFinite(sig) && w.drawnSig === sig) { L.shadow.needsUpdate = false; st.skipped++; continue; }
       if (w.force) st.forced++;
       else if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") {
         // (Audit builds: which things changed since the last drawing.)
         const prev = (w as Watch & { parts?: Map<THREE.Mesh, number> }).parts, now = new Map<THREE.Mesh, number>();
         for (const m of w.cands) now.set(m, fingerprint([m]));
-        if (prev) for (const [m, v] of now) if (prev.get(m) !== v) { let n = m.name || ""; for (let o = m.parent; o && n.split("/").length < 4; o = o.parent) if (o.name) n = o.name + "/" + n; st.why[n] = (st.why[n] ?? 0) + 1; }
+        if (prev) for (const [m, v] of now) if (prev.get(m) !== v) { let n = m.name || ""; for (let o = m.parent; o && n.split("/").length < 4; o = o.parent) if (o.name) n = o.name + "/" + n; n += m.geometry.type + (m.userData["noLamp"] ? '!' : '') + '@' + Math.round(wsC.setFromMatrixPosition(m.matrixWorld).distanceTo(L.position)); st.why[n] = (st.why[n] ?? 0) + 1; }
         (w as Watch & { parts?: Map<THREE.Mesh, number> }).parts = now;
       }
       w.drawnSig = sig; w.force = false;
