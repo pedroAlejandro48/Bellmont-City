@@ -438,9 +438,25 @@ export type GameState = {
   remoteRigs: Map<string, BodyRig>;
   /** Riding behind another player on their bike (rooms): whose, getting on / seated / getting off, since when, from
    * which side, and where E was pressed (vehicles/Pillion.tsx). */
+  /** The cars you own as they are now (one per life.cars entry, kept in step by vehicles/Car.tsx). */
+  cars: CarRun[];
+  /** Which of them you're in (or getting into / out of): its index, else null. */
+  inAuto: number | null;
+  /** Pressed for the car (Enter: engine, P: Park, L: lock with the key in hand), taken by Car.tsx. */
+  carEngineQueued: boolean; carParkQueued: boolean; carLockQueued: boolean;
+  /** Where you'd stand outside the car you're in (a save made in a car puts you there). */
+  carOut: [number, number, number] | null;
+  /** The engine sign has been seen and Enter pressed once (then it never shows again; localStorage). */
+  carHintDone: boolean;
+  /** The cars where traffic should see them (three points along each): parked ones are obstacles, moving ones followed. */
+  carSpots: { key: string; x: number; z: number; speed: number }[];
+  /** Every car's footprint (solid to people on foot). */
+  carBoxes: import("./config").SolidBox[];
   pillion: { peer: string; phase: "on" | "seated" | "off"; at: number; side: number; origin: THREE.Vector3; yaw: number; since: number } | null;
   /** Other players' bikes as drawn here (RoomScene): the bike's group, whether they ride it, their body, and who (a
    * peer id) sits behind them. */
+  /** Other players' cars in a room (vehicles/Car.tsx carsWire rows), by player. */
+  remoteCars: Map<string, import("./vehicles/Car").CarWire[]>;
   remoteBikes: Map<string, { obj: THREE.Object3D; riding: boolean; rider: BodyRig; passenger: string | null; down: boolean; speed: number; askOff: number | null }>;
   /** Who rides behind this player (a peer id), and when they asked this player to stop (so the rider waits for them
    * to get off first). */
@@ -525,7 +541,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carOut: null, carHintDone: false, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {
@@ -582,12 +598,30 @@ export function toast(state: GameState, title: string, kind: GameState["toasts"]
   if (state.toasts.length > 4) state.toasts.shift();
 }
 
+/** A car as it is now (the owned car's place, plus everything that moves while it's used). */
+export type CarRun = {
+  model: string; pos: THREE.Vector3; yaw: number; speed: number; steer: number; spin: number;
+  engine: boolean; park: boolean; locked: boolean; braking: boolean; accel: number;
+  /** How open each door is (0..1), in seat order: driver, front right, rear left, rear right. */
+  doors: [number, number, number, number];
+  /** The seat you sit in (null: not in it). */
+  seat: number | null;
+  /** Getting in or out: which seat, when it started, where you were. */
+  act: { kind: "in" | "out"; seat: number; at: number; origin: THREE.Vector3; yaw: number; walk: number } | null;
+  /** The drawn model and its figure-frame group (set by Car.tsx), and the pose for the body in it this frame. */
+  view: { built: import("./vehicles/carModel").BuiltCar; frame: THREE.Object3D } | null;
+  pose: import("./vehicles/rigIK").Pose | null;
+  /** The body's tilt and bounce on its springs: height, pitch (+ nose up), roll (+ left up), with their speeds. */
+  susp: { h: number; hv: number; p: number; pv: number; r: number; rv: number };
+  /** Lights flashed (lock/unlock) until this simulation time. */
+  flashUntil: number;
+};
 export function toSave(s: GameState): SaveData {
   return {
     health: s.health,
     elapsed: s.elapsed,
     // Saved inside a restaurant, the game comes back just outside its door.
-    pos: s.home ? [s.home.returnTo[0], 0.15, s.home.returnTo[1]] : s.interior ? [s.interior.outside[0], s.pos.y, s.interior.outside[1]] : [s.pos.x, s.pos.y, s.pos.z],
+    pos: s.carOut && s.inAuto !== null ? s.carOut : s.home ? [s.home.returnTo[0], 0.15, s.home.returnTo[1]] : s.interior ? [s.interior.outside[0], s.pos.y, s.interior.outside[1]] : [s.pos.x, s.pos.y, s.pos.z],
     rotY: s.interior ? s.interior.outsideYaw : s.rotY,
     cash: s.cash,
     // (In a fitting room the save keeps what you came in wearing, not what you're trying on.)
@@ -665,6 +699,8 @@ function aptSave(s: GameState): import("./config").SavedApt | null {
 const LOBBY_SHAFT = 2.6;
 
 export function knockDown(state: GameState, vehicleId: number, path: RoadPath, position: [number, number], direction: [number, number], launchSpeed: number, seed: number) {
+  // (Inside a car nothing on the road reaches you.)
+  if (state.inAuto !== null) return false;
   if (state.accident || !hitByVehicle(state, performance.now())) return false;
   state.keys.clear(); state.jumpQueued = false;
   if (state.bench) state.seatOccupants.delete(state.bench.seat); state.bench = null;

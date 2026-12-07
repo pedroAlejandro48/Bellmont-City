@@ -23,18 +23,22 @@ export function TouchControls({ state }: { state: GameState }) {
   const [salon, setSalon] = useState(false);
   useEffect(() => { const id = window.setInterval(() => setSalon(state.shop === "salon"), 150); return () => window.clearInterval(id); }, [state]);
   useEffect(() => { if (salon) { state.stick = null; state.stickRun = false; } }, [salon, state]);
+  // (In a car: no joystick — four buttons drive, ▲ ▼ on the left, ◀ ▶ on the right.)
+  const [inCar, setInCar] = useState(false);
+  useEffect(() => { const id = window.setInterval(() => setInCar(state.inAuto !== null), 150); return () => window.clearInterval(id); }, [state]);
+  useEffect(() => { if (inCar) { state.stick = null; state.stickRun = false; } }, [inCar, state]);
   if (!show || salon) return null;
   return <>
-    <Joystick state={state} />
-    <div className="touch-buttons pointer-events-none fixed z-20 flex items-center gap-3" aria-label="Actions">
-      <ActionButton label="⤒" title="Jump (Space)" onPress={() => {
+    {inCar ? <CarPedals state={state} /> : <Joystick state={state} />}
+    <div className={`touch-buttons${inCar ? " in-car" : ""} pointer-events-none fixed z-20 flex items-center gap-3`} aria-label="Actions">
+      {!inCar && <ActionButton label="⤒" title="Jump (Space)" onPress={() => {
         if (state.health === 0 || state.accident) return;
         // Like Space: up from a seat, otherwise a jump (not on the bike).
         if (state.seat || state.script) { state.standQueued = true; return; }
         if (state.bench || state.scooter.riding || state.scooter.action) return;
         state.jumpQueued = true;
-      }} />
-      <ActionButton label="Q" title="Put down (Q)" onPress={() => { if (state.health > 0 && !state.accident) { state.dropQueued = true; state.kitchenQ = true; } }} />
+      }} />}
+      {!inCar && <ActionButton label="Q" title="Put down (Q)" onPress={() => { if (state.health > 0 && !state.accident) { state.dropQueued = true; state.kitchenQ = true; } }} />}
       <ActionButton label="E" title="Interact (E)" primary onPress={() => {
         if (state.health === 0 || state.accident) return;
         // Sitting at a table there's no Space key to get up with: E does it.
@@ -66,6 +70,28 @@ export function useInHandUse(state: GameState) {
   const [use, setUse] = useState<"drink" | "eat" | null>(null);
   useEffect(() => { const id = window.setInterval(() => setUse(state.invAct ? null : inHandUse(state)), 200); return () => window.clearInterval(id); }, [state]);
   return use;
+}
+
+/** Held down, a driving button holds its arrow key (Car.tsx reads state.keys). */
+function CarPedals({ state }: { state: GameState }) {
+  useEffect(() => () => { for (const k of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) state.keys.delete(k); }, [state]);
+  return <>
+    <div className="car-pedals left pointer-events-none fixed z-20" aria-label="Accelerate and brake">
+      <Pedal state={state} code="ArrowUp" label="▲" title="Forward" />
+      <Pedal state={state} code="ArrowDown" label="▼" title="Brake / reverse" />
+    </div>
+    <div className="car-pedals right pointer-events-none fixed z-20" aria-label="Steer">
+      <Pedal state={state} code="ArrowLeft" label="◀" title="Left" />
+      <Pedal state={state} code="ArrowRight" label="▶" title="Right" />
+    </div>
+  </>;
+}
+function Pedal({ state, code, label, title }: { state: GameState; code: string; label: string; title: string }) {
+  const [down, setDown] = useState(false);
+  const up = () => { setDown(false); state.keys.delete(code); };
+  return <button type="button" aria-label={title} className={`car-pedal pointer-events-auto ${down ? "down" : ""}`}
+    onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); setDown(true); state.keys.add(code); }}
+    onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()}>{label}</button>;
 }
 
 function ActionButton({ label, title, primary, small, tone, onPress }: { label: string; title: string; primary?: boolean; small?: boolean; tone?: "drink" | "eat"; onPress: () => void }) {

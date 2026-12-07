@@ -87,17 +87,30 @@ export type Life = {
   /** Job applications: when each was sent (ms, real time) — accepted a game day (CYCLE) later — and the jobs got. */
   applied: Partial<Record<JobId, number>>;
   hired: JobId[];
+  /** The cars you own, where each was left (parked), locked or not, in Park or not. The car key (inventory
+   *  "carKey") opens them. A save without this gets the Metro parked by the park and its key. */
+  cars: OwnedCar[];
 };
+export type OwnedCar = { model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean };
+/** Where the first car (the Metro) is parked: the −x avenue's free kerb lane beside the park, facing +z. */
+export const FIRST_CAR: OwnedCar = { model: "metro", x: -21.35, y: 0, z: 8, yaw: 0, locked: true, park: true };
+export function readCars(v: unknown): OwnedCar[] | null {
+  if (!Array.isArray(v)) return null;
+  const ok = (n: unknown) => typeof n === "number" && Number.isFinite(n);
+  return (v as OwnedCar[]).filter((c) => c && typeof c.model === "string" && ok(c.x) && ok(c.y) && ok(c.z) && ok(c.yaw)).slice(0, 12)
+    .map((c) => ({ model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false }));
+}
 export type Clothing = { name: string; part: "upper" | "lower"; color: string };
 export const CLOSET_MAX = 10;
 export type Fine = { day: number; reason: string; amount: number };
 
+const withCarKey = (inv: Inventory) => { inv[1] = "carKey"; return inv; };
 export function newLife(day = 1): Life {
   return {
     bank: 300, loan: 0, credit: 650, xp: 0,
     skills: { fitness: 0, riding: 0, work: 0, charm: 0 },
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, hair: null, workoutDay: 0, inventory: newInventory(), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [],
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], cars: [{ ...FIRST_CAR }],
   };
 }
 
@@ -112,7 +125,7 @@ export function readLife(value: unknown, day = 1): Life {
   if (v["skills"] && typeof v["skills"] === "object") for (const s of SKILLS) { const x = (v["skills"] as Record<string, unknown>)[s]; if (typeof x === "number" && Number.isFinite(x)) skills[s] = Math.max(0, x); }
   const home = v["home"] && typeof v["home"] === "object" ? (v["home"] as Home) : null;
   const quests = Array.isArray(v["quests"]) ? (v["quests"] as Quest[]).filter((q) => q && typeof q.id === "string" && typeof q.goal === "number") : base.quests;
-  return {
+  const life: Life = {
     bank: num("bank", 0, 1e9, base.bank), loan: num("loan", 0, 1e9, 0), credit: num("credit", 300, 850, base.credit), xp: num("xp", 0, 1e9, 0),
     skills, quests, questDay: num("questDay", 0, 1e9, day), guide: num("guide", 0, GUIDE.length, 0),
     // (Older saves' studios and lofts are gone: those players are between homes.)
@@ -144,7 +157,11 @@ export function readLife(value: unknown, day = 1): Life {
     aptLights: readAptLights(v["aptLights"]),
     applied: v["applied"] && typeof v["applied"] === "object" ? Object.fromEntries(Object.entries(v["applied"] as Record<string, unknown>).filter(([k, t]) => k in JOBS && typeof t === "number")) as Partial<Record<JobId, number>> : {},
     hired: Array.isArray(v["hired"]) ? (v["hired"] as unknown[]).filter((j): j is JobId => typeof j === "string" && j in JOBS) : [],
+    cars: readCars(v["cars"]) ?? [{ ...FIRST_CAR }],
   };
+  // (A save from before cars: the Metro is waiting by the park, and its key goes in the second slot if it's free.)
+  if (!Array.isArray(v["cars"]) && !life.inventory.includes("carKey")) addItem(life.inventory, "carKey", 1);
+  return life;
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -388,7 +405,7 @@ export function progressQuest(life: Life, id: QuestId, amount: number): Quest[] 
 
 // ---------- the first-day guide ----------
 export const GUIDE = [
-  { text: "Take out your phone (P or 1, or from the inventory)", hint: "Everything you own and can do is in it." },
+  { text: "Take out your phone (1, or from the inventory)", hint: "Everything you own and can do is in it." },
   { text: "Take cash out at an ATM (marked on the map)", hint: "Walk up to one and press E." },
   { text: "Buy something to eat at a restaurant", hint: "Restaurants face the park." },
   { text: "Do a job from the Jobs app", hint: "Playing music in the park needs no application; apply for the others." },

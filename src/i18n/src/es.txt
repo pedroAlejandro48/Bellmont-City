@@ -811,7 +811,7 @@
 810|Camina {0} m
 811|Usa un cajero
 812|Siéntate en un banco del parque
-813|Saca tu teléfono (P o 1, o desde el inventario)
+813|Saca tu teléfono (1 o desde el inventario)
 814|Todo lo que tienes y puedes hacer está en él.
 815|Saca efectivo en un cajero (marcado en el mapa)
 816|Acércate a uno y pulsa E.
@@ -1327,3 +1327,16 @@
 1326|Elige lo que tu personaje aún no tiene en este mundo.
 1327|Cómo te verás
 1328|Personaliza tu personaje
+1329|Toca el botón del motor para arrancarlo
+1330|Pulsa Enter para arrancar el motor
+1331|Necesitas la llave del coche
+1332|Lleva la llave del coche en tu inventario para conducir.
+1333|Llave del coche
+1334|Coche
+1335|Estacionar (P)
+1336|Motor (Enter)
+1337|Acelerar y frenar
+1338|Frenar / marcha atrás
+1339|Izquierda
+1340|Derecha
+1341|Dirección

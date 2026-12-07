@@ -13,6 +13,9 @@ const MIN_DISTANCE = 1.15, MAX_DISTANCE = 9;
 /** First person: how far down the view can look (from the chest down). */
 const FP_DOWN = 1.4;
 import { bindMouseLook } from "./mouseLook";
+import { seatedCar } from "./vehicles/Car";
+/** How much further back the camera sits behind a car than behind a person (m). */
+const CAR_BACK = 3.4;
 
 export function CameraRig({ state }: { state: GameState }) {
   const { camera, gl } = useThree();
@@ -125,10 +128,10 @@ export function CameraRig({ state }: { state: GameState }) {
   const firstPerson = (dt: number) => {
     const head = state.avatar.body[3];
     if (!head) return false;
-    const onFoot = !state.script && !state.ladder && !state.bench && !state.scooter.riding && !state.scooter.action && !state.accident && state.health > 0;
+    const onFoot = !state.script && !state.ladder && !state.bench && !state.scooter.riding && !state.scooter.action && state.inAuto === null && !state.accident && state.health > 0;
     const forward = state.rotY;
     let lookYaw = state.camYaw + Math.PI;
-    const onBike = state.scooter.riding || state.scooter.action === "mount";
+    const onBike = state.scooter.riding || state.scooter.action === "mount" || !!seatedCar(state);
     if (onFoot) state.rotY = forward + Math.atan2(Math.sin(lookYaw - forward), Math.cos(lookYaw - forward)) * (1 - Math.exp(-14 * dt));
     else if (onBike) {
       // Riding: the view turns with the bike, facing the way it goes. A look aside (mouse, or a finger on the
@@ -205,8 +208,10 @@ export function CameraRig({ state }: { state: GameState }) {
     state.camSnapBack = false;
     lockLook.current.copy(camera.position).add(camera.getWorldDirection(vectors.direction));
     if (state.firstPerson && firstPerson(dt)) return;
-    const riding = state.scooter.riding || state.scooter.action === "mount";
-    const forward = state.movingForward || (riding && state.scooter.speed > 0 && (state.keys.has("KeyW") || state.keys.has("ArrowUp") || state.stick !== null));
+    // (Driving or sitting in a car: the camera goes round behind it like on the bike, further back.)
+    const car = seatedCar(state);
+    const riding = state.scooter.riding || state.scooter.action === "mount" || !!car;
+    const forward = state.movingForward || (riding && (car ? car.speed : state.scooter.speed) > 0 && (state.keys.has("KeyW") || state.keys.has("ArrowUp") || state.stick !== null));
     const now = performance.now();
     if (!forward || state.accident) forwardSince.current = null;
     else if (forwardSince.current === null) forwardSince.current = now;
@@ -245,16 +250,17 @@ export function CameraRig({ state }: { state: GameState }) {
     state.camYaw = state.rotY + Math.PI + state.camOrbit;
     const { target, direction, up, sphere } = vectors;
     target.copy(state.pos); target.y += state.bench ? 1.65 : 1.3;
+    if (car) { target.set(car.pos.x, car.susp.h + 1.0, car.pos.z); }
     const blend = 1 - Math.exp(-18 * dt);
     smoothLook.current.yaw += Math.atan2(Math.sin(state.camYaw - smoothLook.current.yaw), Math.cos(state.camYaw - smoothLook.current.yaw)) * blend;
     smoothLook.current.pitch += (state.camPitch - smoothLook.current.pitch) * blend;
     const yaw = smoothLook.current.yaw, pitch = smoothLook.current.pitch;
     direction.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     // Sweep a sphere, not a ray: the camera's near plane also stays clear.
-    const hit = world.castShape(target, { x: 0, y: 0, z: 0, w: 1 }, direction, sphere, 0, state.camDistance, true,
+    const hit = world.castShape(target, { x: 0, y: 0, z: 0, w: 1 }, direction, sphere, 0, state.camDistance + (car ? CAR_BACK : 0), true,
       undefined, undefined, undefined, undefined,
-      (collider) => !(collider.shape.type === rapier.ShapeType.Cuboid && collider.halfExtents().x <= 0.25 && collider.halfExtents().z <= 0.25 && collider.halfExtents().y >= 2) && !(state.bench && collider.shape.type === rapier.ShapeType.Cuboid && Math.abs(collider.halfExtents().x - 1.3) < 0.01 && Math.abs(collider.halfExtents().z - 0.4) < 0.01) && collider.parent()?.userData !== "ragdoll" && !(state.interior && state.interior.phase !== "inside" && collider.parent()?.userData === "restaurant") && !((state.scooter.riding || state.scooter.action === "mount") && collider.parent()?.userData === "scooter"));
-    let allowed = hit ? Math.max(0.08, hit.time_of_impact - 0.08) : state.camDistance;
+      (collider) => !(collider.shape.type === rapier.ShapeType.Cuboid && collider.halfExtents().x <= 0.25 && collider.halfExtents().z <= 0.25 && collider.halfExtents().y >= 2) && !(state.bench && collider.shape.type === rapier.ShapeType.Cuboid && Math.abs(collider.halfExtents().x - 1.3) < 0.01 && Math.abs(collider.halfExtents().z - 0.4) < 0.01) && collider.parent()?.userData !== "ragdoll" && !(state.interior && state.interior.phase !== "inside" && collider.parent()?.userData === "restaurant") && !((state.scooter.riding || state.scooter.action === "mount") && collider.parent()?.userData === "scooter") && !(state.inAuto !== null && collider.parent()?.userData === "car"));
+    let allowed = hit ? Math.max(0.08, hit.time_of_impact - 0.08) : state.camDistance + (car ? CAR_BACK : 0);
     const room0 = inter ? state.rooms.get(inter.key) : undefined;
     // (Up on a roof it's outdoors: no walls or ceiling to keep the camera in.)
     const room = room0 && !(room0 as { roof?: boolean }).roof ? room0 : undefined;
