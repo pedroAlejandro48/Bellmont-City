@@ -130,9 +130,11 @@ export function LightPool({ state }: { state: GameState }) {
       L.userData["room"] = f.room ?? null; L.userData["cut"] = f.cut ?? null; L.userData["fx"] = f.id; L.position.set(f.x, f.y, f.z); L.intensity = f.power; L.distance = f.distance; L.decay = f.decay ?? 1.4;
       // A plain light outside your room keeps to the far side of its doorway.
       if (i >= S && f.cut && cut < LIGHT_CUTS) setLightCut(cut++, L.position, f.cut);
-      // (Its shadow reaches as far as its light: past the shadow camera's far plane everything counts as in shadow.)
+      // (Its shadow reaches as far as its light. three draws a point light's shadow with far = light.distance, and
+      // the lit materials read the shadow with whatever far the camera has; so it must be exactly that — a different
+      // far on frames whose map isn't redrawn made walls, corners and the door's edges flicker dark/light.)
       const cam = L.shadow.camera as THREE.PerspectiveCamera;
-      if (L.castShadow && cam.far !== f.distance + 0.5) { cam.far = f.distance + 0.5; cam.updateProjectionMatrix(); }
+      if (L.castShadow && cam.far !== f.distance) { cam.far = f.distance; cam.updateProjectionMatrix(); }
       L.color.set(f.color ?? "#fff1dc");
       if (L.castShadow) {
         const target = local(f) && !kept(f) && f.power > 0 ? Math.min(1, SHADOW_SHARE * Math.max(localPower, f.power) / f.power) : 1;
