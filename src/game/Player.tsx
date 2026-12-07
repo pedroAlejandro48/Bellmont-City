@@ -17,9 +17,9 @@ import { HIPS_Y, heightScale, withHeight } from "./bodyHeight";
 const SOLE_V = new THREE.Vector3();
 import { HoodMove } from "./HoodMove";
 import { POLES, carryElbow, reachArm } from "./arms";
-import { poseRig } from "./vehicles/rigIK";
-import { bikeFrame, bikeWorld, grips, mountPose, riderSeated, standing, walkUp, SCOOTER_SEATS, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS } from "./vehicles/bikeMount";
-const IK_M1 = new THREE.Matrix4(), IK_M2 = new THREE.Matrix4(), IK_M3 = new THREE.Matrix4();
+import { poseRig, partAt } from "./vehicles/rigIK";
+import { bikeFrame, bikeWorld, grips, mountPose, passengerSeated, riderSeated, standing, walkUp, SCOOTER_SEATS, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS, PILLION_MOVE } from "./vehicles/bikeMount";
+const IK_M1 = new THREE.Matrix4(), IK_M2 = new THREE.Matrix4(), IK_M3 = new THREE.Matrix4(), PL_E = new THREE.Euler(), PL_Q = new THREE.Quaternion();
 import { DROP_TIME, EAT_SECONDS, GRAB_TIME, PACK_SIZE, dropReach, grabReach } from "./food";
 import { FOOD_SCALE, biteCount } from "./dishes";
 import { useEffect, useMemo, useRef } from "react";
@@ -284,6 +284,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     const incapacitated = state.accident !== null;
     const bike = state.scooter;
     const usingBike = bike.riding || bike.action !== null;
+    // Riding behind someone else on their bike (rooms): held there like a rider, posed by Pillion's block below.
+    const onBike = usingBike || state.pillion !== null;
     const sitting = state.bench !== null;
     // Going through a restaurant door or sitting on a chair: the movement is scripted.
     const script = state.accident ? null : state.script;
@@ -304,7 +306,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       s.vel.set(0, 0, 0); s.vy = 0; s.grounded = true;
       p.x = script.x; p.z = script.z; p.y = script.y ?? groundAt(state, p.x, p.z);
       state.rotY = script.yaw;
-    } else if (dead || incapacitated || usingBike || sitting) {
+    } else if (dead || incapacitated || onBike || sitting) {
       s.vel.set(0, 0, 0);
       s.vy = 0;
       s.grounded = true;
@@ -354,7 +356,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       }
     }
     if (!s.grounded || dead || incapacitated) s.turnRate = 0;
-    state.movingForward = !script && (fwdKey && !back && !left && !right || (!!stick && stickPush > 0.12 && stick.y > 0)) && s.grounded && !dead && !incapacitated && !usingBike && !sitting && Math.hypot(s.vel.x, s.vel.z) > 0.1;
+    state.movingForward = !script && (fwdKey && !back && !left && !right || (!!stick && stickPush > 0.12 && stick.y > 0)) && s.grounded && !dead && !incapacitated && !onBike && !sitting && Math.hypot(s.vel.x, s.vel.z) > 0.1;
     state.jumpQueued = false;
     state.bodyVel = { x: s.vel.x, z: s.vel.z };
     // airborne: horizontal velocity frozen (no steering, same speed)
@@ -380,7 +382,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       }
       // Threads' parked carts (the line by the door, a cart let go of).
       for (const b of state.thrBoxes) { const [bx, bz] = circleBoxPush(p.x, p.z, RADIUS, b); p.x += bx; p.z += bz; }
-    } else if (!incapacitated && !usingBike && !sitting && !script) {
+    } else if (!incapacitated && !onBike && !sitting && !script) {
       // Vehicles are solid: walking never pushes them, and a slow one rolling into the player shoves them along
       // (fast ones knock the player down in Traffic instead).
       for (const v of state.vehicles) { const [vx, vz] = circleBoxPush(p.x, p.z, RADIUS, v.box); p.x += vx; p.z += vz; }
@@ -426,11 +428,11 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     const ground = groundAt(state, p.x, p.z);
     // Benches and fallen bikes can be stood on (jumped up onto, walked along).
     let standOn = benchStandHeight(p.x, p.z, p.y - ground);
-    if (!sitting && !usingBike && !incapacitated) {
+    if (!sitting && !onBike && !incapacitated) {
       const fallen = [...(bike.fallen && bike.id !== null ? [scooterFootprint(bike.pos.x, bike.pos.z, bike.yaw, true, bike.fallSide)] : []), ...[...state.otherBikes, ...state.parkedBikes].filter((b) => b.fallen).map((b) => b.box)];
       for (const box of fallen) standOn = Math.max(standOn, fallenBikeStandHeight(p.x, p.z, p.y - ground, box));
     }
-    const floor = sitting || usingBike || incapacitated ? ground : ground + standOn;
+    const floor = sitting || onBike || incapacitated ? ground : ground + standOn;
     // In a moving elevator the car carries you even in the air (a jump in it goes up and down with it), and
     // nothing in it is a fall.
     const riding = state.inCar && !!state.level;
@@ -514,7 +516,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
 
     // Exhausted: knees bent all the time, bent forward over them, breathing hard (the back heaving), short slow
     // steps, the head heavy and loose.
-    s.tired = damp(s.tired, exhausted && !usingBike && !sitting && !script ? 1 : 0, 3, dt);
+    s.tired = damp(s.tired, exhausted && !onBike && !sitting && !script ? 1 : 0, 3, dt);
     const tk = s.tired * (1 - air), tt = performance.now() / 1000, breath = Math.sin(tt * Math.PI * 2 * 0.95);
     if (tk > 0.001) {
       const still = 1 - mv, bend = 0.36 + 0.14 * still;
@@ -656,8 +658,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       // lying or riding, a shorter or taller body keeps its hips where the seat puts them.
       const seated = sitting || (script && (script.sit > 0.01 || script.bed)) || state.venueSeat || state.workout;
       const sc = heightScale(state.life.height);
-      footFix = !seated && !dead && !incapacitated && !usingBike && !state.ladder && script?.y == null && !script?.legs && !state.stairFeet;
-      if (seated || usingBike) root.current.position.y += HIPS_Y * (1 - sc);
+      footFix = !seated && !dead && !incapacitated && !onBike && !state.ladder && script?.y == null && !script?.legs && !state.stairFeet;
+      if (seated || onBike) root.current.position.y += HIPS_Y * (1 - sc);
       else if (footFix) root.current.position.y += s.footLift;
       else if (!footFix && !dead && !incapacitated) root.current.position.y += heelLift(state.life.wearing);
       root.current.rotation.y = state.rotY;
@@ -666,7 +668,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     }
     // A scripted squat (taking a shopping basket off the pile) works the same way.
     const crouchNow = script?.crouch ? script.crouch : !script ? crouch : 0;
-    if (crouchNow > 0 && !usingBike) {
+    if (crouchNow > 0 && !onBike) {
       const crouch = crouchNow;
       // Down on the haunches: hips low, thighs forward, knees bent, leaning over the hands.
       hipL = THREE.MathUtils.lerp(hipL, -1.3, crouch); hipR = THREE.MathUtils.lerp(hipR, -1.3, crouch);
@@ -692,13 +694,13 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     if (sf) { hipL = sf.hipL; kneeL = sf.kneeL; hipR = sf.hipR; kneeR = sf.kneeR; bob = -sf.drop; }
     if (hips.current) { hips.current.position.y = 0.95 + bob + riderOffset; hips.current.rotation.x = bed ? -Math.PI / 2 * bed.lie : 0; }
     // Leaning in over the counter while reaching for food.
-    if (grabbing && !script && !usingBike && !lowGrab) lean = Math.max(lean, 0.3 * grabReach(grabT));
+    if (grabbing && !script && !onBike && !lowGrab) lean = Math.max(lean, 0.3 * grabReach(grabT));
     if (torso.current) torso.current.rotation.set(lean, s.reverseBlend * 0.65, 0);
     if (head.current) head.current.rotation.set(-lean * 0.5 + tk * (0.24 + 0.07 * Math.sin(tt * 1.7) - 0.03 * breath), s.reverseBlend * 1.05 + tk * 0.07 * Math.sin(tt * 0.55), tk * 0.1 * Math.sin(tt * 0.8));
     // (A little sway from step to step.)
     if (root.current && tk > 0.001 && !dead) root.current.rotation.z += tk * 0.035 * Math.sin(ph) * mv;
     const splay = bed ? 0.15 : 1;
-    const sideL = script || usingBike ? 0 : -sideSwing * (0.5 + 0.5 * Math.sin(ph)), sideR = script || usingBike ? 0 : -sideSwing * (0.5 - 0.5 * Math.sin(ph));
+    const sideL = script || onBike ? 0 : -sideSwing * (0.5 + 0.5 * Math.sin(ph)), sideR = script || onBike ? 0 : -sideSwing * (0.5 - 0.5 * Math.sin(ph));
     // (On the ladder the knees go a little apart: legs.spread.)
     const apart = legs?.spread ?? 0;
     if (sf) {
@@ -717,7 +719,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     foreR.current?.rotation.set(elbow, 0, 0);
     // Carrying food: the hand stays at the waist (the forearm bends to keep it there) while the upper arm swings
     // as usual and the other arm moves freely.
-    const onFoot = !usingBike && !dead && !incapacitated && !sitting && !script;
+    const onFoot = !onBike && !dead && !incapacitated && !sitting && !script;
     if (onFoot) {
       // Full packs ride at the waist; an empty one (or a number sign) just hangs from a relaxed arm.
       const heavy = (h: typeof state.hands.left) => !!h && h.kind !== "sign" && (h.items?.length ?? 1) > 0;
@@ -833,6 +835,29 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         state.rotY = bike.yaw + (pose.yaw ?? 0);
       }
     }
+    // Behind someone on their bike (rooms, vehicles/Pillion.tsx): the same move onto the back seat, hands on the
+    // rider's shoulders as they're drawn here; carried by the bike.
+    const pl = state.pillion, under = pl ? state.remoteBikes.get(pl.peer) : undefined;
+    if (pl && under && !incapacitated && root.current) {
+      under.obj.updateWorldMatrix(true, false);
+      const frame = bikeFrame(under.obj.matrixWorld, IK_M2);
+      const R = SCOOTER_SEATS, hipX = color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
+      const shoulders: [THREE.Vector3, THREE.Vector3] | null = under.rider.armL.current && under.rider.armR.current
+        ? [partAt(under.rider.armL.current, frame), partAt(under.rider.armR.current, frame)] : null;
+      const seated = passengerSeated(R, shoulders), t = state.simulationTime - pl.at;
+      let pose = seated;
+      if (pl.phase === "on") {
+        if (t < MOUNT_WALK) {
+          const o = pl.origin.clone().applyMatrix4(IK_M3.copy(frame).invert());
+          const bikeYaw = PL_E.setFromQuaternion(under.obj.getWorldQuaternion(PL_Q), "YXZ").y;
+          pose = walkUp(standing(o.x, o.z, pl.yaw - bikeYaw), mountPose(R, seated, R.pfeet, seated.hand![0] && seated.hand![1] ? [seated.hand![0]!, seated.hand![1]!] : grips(R, 0), 0, pl.side, hipX), t / MOUNT_WALK);
+        } else pose = mountPose(R, seated, R.pfeet, [seated.hand![0]!, seated.hand![1]!], (t - MOUNT_WALK) / PILLION_MOVE, pl.side, hipX);
+      } else if (pl.phase === "off") pose = mountPose(R, seated, R.pfeet, [seated.hand![0]!, seated.hand![1]!], 1 - t / PILLION_MOVE, -1, hipX);
+      poseRig(rig, frame, pose);
+      const hw = pose.hip.clone().applyMatrix4(frame), fw = new THREE.Vector3(1, 0, 0).transformDirection(frame);
+      p.x = hw.x; p.z = hw.z;
+      state.rotY = Math.atan2(fw.x, fw.z) + (pose.yaw ?? 0);
+    }
     if (script && root.current) {
       root.current.updateMatrixWorld(true);
       if (script.left) reachArm(armL.current, foreL.current, script.left.at, POLES[script.left.pole](1), script.left.blend);
@@ -842,7 +867,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // up until the hand gets there, then back, in one movement.
     const putting = state.put, putT = putting ? state.simulationTime - putting.at : Infinity;
     const reachFor = grabbing && grab ? { hand: grab.hand, at: grab.target, k: grabReach(grabT) } : putting && putT < GRAB_TIME ? { hand: putting.hand, at: putting.target, k: grabReach(putT) } : null;
-    if (reachFor && !usingBike && !dead && !incapacitated && root.current) {
+    if (reachFor && !onBike && !dead && !incapacitated && root.current) {
       root.current.updateMatrixWorld(true);
       if (reachFor.hand === "left") reachArm(armL.current, foreL.current, reachFor.at, POLES.low(1), reachFor.k);
       else reachArm(armR.current, foreR.current, reachFor.at, POLES.low(-1), reachFor.k);
