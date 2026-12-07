@@ -75,8 +75,8 @@ export function carsWire(state: GameState): CarWire[] {
 export function isCarWire(v: unknown): v is CarWire[] {
   return Array.isArray(v) && v.every((r) => Array.isArray(r) && r.length === 15 && typeof r[0] === "string" && r.slice(1, 13).every((n) => typeof n === "number" && Number.isFinite(n)));
 }
-/** Sitting in your own car with every door shut (others hide the body then). */
-export const hiddenInCar = (s: GameState) => { const r = seatedCar(s); return !!r && r.doors.every((d) => d < 0.02); };
+/** Whether others should hide the body in a car: never — it always shows in its seat (kept for older peers). */
+export const hiddenInCar = (_s: GameState) => false;
 
 /** state.cars kept one per owned car (life.cars), in the same order. */
 function syncCars(state: GameState) {
@@ -280,7 +280,6 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     built.tail.color.setHex(braking || flash ? 0xff0000 : lit ? 0x9a1510 : 0x5a2220);
     built.tail.emissiveIntensity = braking || flash ? 2.2 : lit ? 0.45 + dark * 0.8 : 0.04;
     built.glow.opacity = braking ? 0.9 : 0;
-    // The occupants are hidden behind shut doors (Player hides its own body; this only keeps the glass clear).
     const body = bodyRef.current;
     if (body) {
       body.setNextKinematicTranslation({ x: run.pos.x, y: run.susp.h, z: run.pos.z });
@@ -316,6 +315,8 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
   useEffect(() => () => built.dispose(), [built]);
   const outer = useRef<THREE.Group>(null), tilt = useRef<THREE.Group>(null);
   const cur = useRef<number[] | null>(null);
+  // (Its frame, so the bodies of whoever is in it are drawn in it here.)
+  useEffect(() => { const key = `${peer}|${index}`; state.remoteCarFrames.set(key, built.group); return () => { if (state.remoteCarFrames.get(key) === built.group) state.remoteCarFrames.delete(key); }; }, [state, peer, index, built]);
   useFrame((_, raw) => {
     const w = state.remoteCars.get(peer)?.[index];
     if (!w || !outer.current || !tilt.current) return;
@@ -344,6 +345,7 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
     built.tail.color.setHex(braking ? 0xff0000 : lit ? 0x9a1510 : 0x5a2220);
     built.tail.emissiveIntensity = braking ? 2.2 : lit ? 0.45 + dark * 0.8 : 0.04;
     built.glow.opacity = braking ? 0.9 : 0;
+    outer.current.updateMatrixWorld(true);
   }, -0.97);
   return <group ref={outer}><group rotation-y={-Math.PI / 2}><group ref={tilt}><primitive object={built.group} /></group></group></group>;
 }

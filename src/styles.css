@@ -1133,12 +1133,12 @@ body:has(.touch-buttons) .shop-panel.salon { bottom: calc(164px + 64px + 12px + 
 /* ---------- The car's dashboard (CarHud): speedometer, Park, engine, the first-time engine hint ---------- */
 .car-hud { left: 50%; transform: translateX(-50%); bottom: 6rem; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
 .car-hud-row { display: flex; align-items: center; gap: 0.5rem; }
-.car-dial { position: relative; width: 6.5rem; height: 6.5rem; filter: drop-shadow(0 3px 8px rgba(0,0,0,.45)); }
-.car-digits { position: absolute; left: 0; right: 0; bottom: 14%; text-align: center; font-weight: 800; font-size: 0.8rem; color: #fff; }
+.car-dial { position: relative; width: 3.75rem; height: 3.75rem; filter: drop-shadow(0 3px 8px rgba(0,0,0,.45)); }
+.car-digits { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-62%); text-align: center; font-weight: 800; font-size: 0.72rem; line-height: 1; color: #fff; }
 .car-side { display: flex; flex-direction: row; align-items: flex-start; gap: 0.45rem; }
 .car-key-col { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
 .car-key-name { border-radius: 0.3rem; background: rgba(14,18,22,.82); padding: 0.05rem 0.4rem; font-size: 0.68rem; font-weight: 700; color: #e8edf2; font-family: inherit; }
-.car-p, .car-engine { width: 3rem; height: 3rem; border-radius: 0.6rem; border: 2px solid #4a535d; background: rgba(14,18,22,.82); color: #6f7a85; font-weight: 900; font-size: 1.25rem; display: flex; align-items: center; justify-content: center; position: relative; transition: color .2s, border-color .2s, box-shadow .2s; touch-action: none; user-select: none; }
+.car-p, .car-engine { width: 2.2rem; height: 2.2rem; border-radius: 0.5rem; border: 2px solid #4a535d; background: rgba(14,18,22,.82); color: #6f7a85; font-weight: 900; font-size: 1rem; display: flex; align-items: center; justify-content: center; position: relative; transition: color .2s, border-color .2s, box-shadow .2s; touch-action: none; user-select: none; }
 .car-p.on { color: #ffd23a; border-color: #ffd23a; box-shadow: 0 0 10px rgba(255,210,58,.55); }
 .car-engine { border-radius: 0.6rem; }
 .car-engine.on { color: #7dffb0; border-color: #4be38a; box-shadow: 0 0 14px rgba(75,227,138,.8), inset 0 0 8px rgba(75,227,138,.35); }
@@ -1147,26 +1147,27 @@ body:has(.touch-buttons) .shop-panel.salon { bottom: calc(164px + 64px + 12px + 
 .car-hint.show { opacity: 1; }
 @media (min-width: 640px) and (min-height: 561px) {
   .car-hud { bottom: calc(1.5rem + 7rem + 0.6rem); }
-  .car-dial { width: 8.5rem; height: 8.5rem; }
-  .car-digits { font-size: 1rem; }
+  .car-dial { width: 7rem; height: 7rem; }
+  .car-digits { font-size: 1.45rem; }
+  .car-p, .car-engine { width: 2.6rem; height: 2.6rem; font-size: 1.1rem; }
 }
-/* Driving on a touch screen: ▲ ▼ on the left, ◀ ▶ on the right. */
-/* (Only E is left of the action buttons in a car; it sits above ◀ ▶, and the dashboard above the pedals.) */
+/* Driving on a touch screen: ◀ ▶ on the left, ▲ ▼ on the right. */
+/* (Only E is left of the action buttons in a car; it sits above ▲ ▼, and the dashboard above the pedals.) */
 .car-pedals { bottom: calc(132px + env(safe-area-inset-bottom)); display: flex; gap: 0.5rem; }
-.car-pedals.left { left: calc(16px + env(safe-area-inset-left)); flex-direction: column; }
-.car-pedals.right { right: calc(16px + env(safe-area-inset-right)); }
-.touch-buttons.in-car { bottom: calc(132px + 4.2rem + 0.75rem + env(safe-area-inset-bottom)); }
+.car-pedals.left { left: calc(16px + env(safe-area-inset-left)); }
+.car-pedals.right { right: calc(16px + env(safe-area-inset-right)); flex-direction: column; }
+.touch-buttons.in-car { bottom: calc(132px + 8.4rem + 0.5rem + 0.75rem + env(safe-area-inset-bottom)); }
 body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(safe-area-inset-bottom)); }
 @media (orientation: landscape) {
   .car-pedals { bottom: calc(14px + env(safe-area-inset-bottom)); }
   .car-pedals.left { left: calc(24px + env(safe-area-inset-left)); }
   .car-pedals.right { right: calc(24px + env(safe-area-inset-right)); }
-  .touch-buttons.in-car { bottom: calc(14px + 4.2rem + 0.75rem + env(safe-area-inset-bottom)); }
+  .touch-buttons.in-car { bottom: calc(14px + 8.4rem + 0.5rem + 0.75rem + env(safe-area-inset-bottom)); }
   body:has(.car-pedals) .car-hud { bottom: 6rem; }
 }
 @media (orientation: landscape) and (max-height: 560px) {
   .car-pedals { bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
-  .car-pedals.left { flex-direction: row; }
+  .car-pedals.right { flex-direction: row; }
   .car-pedal { width: 3.4rem; height: 3.4rem; }
   .touch-buttons.in-car { bottom: calc(0.75rem + 3.4rem + 0.6rem + env(safe-area-inset-bottom)); }
 }

@@ -1,8 +1,8 @@
-import { CROSSWALK, TRAFFIC_FOLLOW_GAP, brakingGap, isSignalled, nearestStreet, nextStreet, signalState, stopLineFrom, streetHalfWidth, forwardDistance, queueMayResume, roadForward, sameRoad, VEHICLE_SIZE, type RoadPath, type VehicleKind } from "./config";
+import { CROSSWALK, TRAFFIC_FOLLOW_GAP, brakingGap, isSignalled, nearestStreet, nextStreet, signalState, stopLineFrom, streetHalfWidth, forwardDistance, queueMayResume, roadForward, sameRoad, vehicleSize, type RoadPath, type VehicleKind, type VehicleDims } from "./config";
 import type { RoadIncident } from "./state";
 import { pointAlongTurn, pointsAlongTurn, turnSample, type TrafficTurn } from "./trafficRoutes";
 
-export type TrafficAgent = RoadPath & { id: number; kind: VehicleKind; x: number; z: number; vx: number; vz: number; speed: number; heldBy: number | null; crashUntil: number; brake: boolean; turn?: unknown };
+export type TrafficAgent = RoadPath & { id: number; kind: VehicleKind; size?: VehicleDims | undefined; x: number; z: number; vx: number; vz: number; speed: number; heldBy: number | null; crashUntil: number; brake: boolean; turn?: unknown };
 export function holdAccidentQueue(vehicles: TrafficAgent[], source: TrafficAgent, incident: RoadIncident) {
   for (const vehicle of vehicles) {
     if (vehicle.id !== source.id && sameRoad(vehicle, source) && forwardDistance(source, [vehicle.x, vehicle.z], incident.origin) > 0) vehicle.heldBy = source.id;
@@ -18,7 +18,7 @@ export function trafficTargetSpeed(vehicle: TrafficAgent, all: TrafficAgent[], i
   if (hold && !queueMayResume(hold.stoodUpAt, now) && !(hold.scooterCrash && now - hold.startedAt >= 15 && hold.stoodUpAt !== null)) return 0;
   if (hold) vehicle.heldBy = null;
   let target = vehicle.speed;
-  const [length, , width] = VEHICLE_SIZE[vehicle.kind];
+  const [length, , width] = vehicleSize(vehicle);
   // In a turn, a vehicle checks the path its curve will actually take, a point at a time, for anything on it.
   const myTurn = vehicle.turn as TrafficTurn | null | undefined;
   const turning = myTurn && myTurn.progress > 0.02;
@@ -37,7 +37,7 @@ export function trafficTargetSpeed(vehicle: TrafficAgent, all: TrafficAgent[], i
     if (turning) {
       if (Math.abs(dx) > 35 || Math.abs(dz) > 35) continue;
       const otherSwinging = ((other.turn as { progress?: number } | null | undefined)?.progress ?? 0) > 0.02;
-      const [ol, , ow] = VEHICLE_SIZE[other.kind];
+      const [ol, , ow] = vehicleSize(other);
       const hx = other.axis === "x" || otherSwinging ? ol / 2 : ow / 2, hz = other.axis === "z" || otherSwinging ? ol / 2 : ow / 2;
       for (const p of path) {
         const ox = Math.max(0, Math.abs(p.x - other.x) - hx), oz = Math.max(0, Math.abs(p.z - other.z) - hz);
@@ -53,10 +53,10 @@ export function trafficTargetSpeed(vehicle: TrafficAgent, all: TrafficAgent[], i
     const lateral = Math.abs(dx * fz - dz * fx);
     // A vehicle swinging through a turn sticks out every which way: treat it as wide as it is long.
     const swinging = ((other.turn as { progress?: number } | null | undefined)?.progress ?? 0) > 0.02;
-    const halfOther = other.axis === vehicle.axis && !swinging ? VEHICLE_SIZE[other.kind][0] / 2 : swinging ? VEHICLE_SIZE[other.kind][0] / 2 : VEHICLE_SIZE[other.kind][2] / 2;
-    const crossOther = other.axis === vehicle.axis && !swinging ? VEHICLE_SIZE[other.kind][2] / 2 : VEHICLE_SIZE[other.kind][0] / 2;
-    const gap = ahead - VEHICLE_SIZE[vehicle.kind][0] / 2 - halfOther;
-    if (ahead > 0 && lateral < VEHICLE_SIZE[vehicle.kind][2] / 2 + crossOther + 0.4 && gap < brakingGap(Math.hypot(vehicle.vx, vehicle.vz))) {
+    const halfOther = other.axis === vehicle.axis && !swinging ? vehicleSize(other)[0] / 2 : swinging ? vehicleSize(other)[0] / 2 : vehicleSize(other)[2] / 2;
+    const crossOther = other.axis === vehicle.axis && !swinging ? vehicleSize(other)[2] / 2 : vehicleSize(other)[0] / 2;
+    const gap = ahead - vehicleSize(vehicle)[0] / 2 - halfOther;
+    if (ahead > 0 && lateral < vehicleSize(vehicle)[2] / 2 + crossOther + 0.4 && gap < brakingGap(Math.hypot(vehicle.vx, vehicle.vz))) {
       const leaderSpeed = Math.max(0, other.vx * fx + other.vz * fz);
       target = Math.min(target, gap < TRAFFIC_FOLLOW_GAP ? 0 : leaderSpeed + Math.max(0, gap - TRAFFIC_FOLLOW_GAP) * 0.5);
     }
@@ -65,7 +65,7 @@ export function trafficTargetSpeed(vehicle: TrafficAgent, all: TrafficAgent[], i
       const rvx = vehicle.vx - other.vx; const rvz = vehicle.vz - other.vz;
       const relativeSpeed2 = rvx * rvx + rvz * rvz;
       const closestTime = relativeSpeed2 > 0.1 ? (dx * rvx + dz * rvz) / relativeSpeed2 : -1;
-      if (closestTime > 0 && closestTime < 2 && Math.hypot(dx - rvx * closestTime, dz - rvz * closestTime) < (VEHICLE_SIZE[vehicle.kind][0] + VEHICLE_SIZE[other.kind][0]) / 2 + 1) target = 0;
+      if (closestTime > 0 && closestTime < 2 && Math.hypot(dx - rvx * closestTime, dz - rvz * closestTime) < (vehicleSize(vehicle)[0] + vehicleSize(other)[0]) / 2 + 1) target = 0;
     }
   }
   return Math.max(0, target);

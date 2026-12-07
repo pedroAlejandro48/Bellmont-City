@@ -237,6 +237,7 @@ export function buildCar(spec: CarSpec): BuiltCar {
   for (const axX of [fa, ra]) for (const s of [-1, 1] as const) {
     const steer = new THREE.Group(); steer.position.set(axX, c.r, s * (hw - 0.15)); g.add(steer);
     const spin = new THREE.Group(); steer.add(spin);
+    steer.name = "wheelSteer"; steer.userData["front"] = axX > 0; spin.name = "wheelSpin";
     const add = (geo: THREE.BufferGeometry, m: THREE.Material, z: number, rx = Math.PI / 2) => { const o = new THREE.Mesh(geo, m); o.position.z = z; o.rotation.x = rx; o.castShadow = true; o.receiveShadow = true; spin.add(o); return o; };
     add(tireG, M.tire, 0); add(rimG, M.rim, s * 0.125); add(hubG, M.dark, s * 0.105);
     for (let k = 0; k < 5; k++) { const sp = new THREE.Mesh(spokeG, M.rim); sp.position.z = s * 0.135; sp.rotation.z = k * Math.PI * 2 / 5; spin.add(sp); }
@@ -246,12 +247,12 @@ export function buildCar(spec: CarSpec): BuiltCar {
   for (const s of [-1, 1]) {
     const fz = s * (hw - 0.28), ty = c.tail - 0.12, rb = c.cb !== undefined ? -L2 : -L2 - 0.05;
     box(0.06, 0.19, 0.48, M.trim, L2 + 0.03, c.nose - 0.11, fz);
-    box(0.03, 0.14, 0.42, head, L2 + 0.065, c.nose - 0.11, fz);
-    mesh(new THREE.CircleGeometry(0.055, 20), head, L2 + 0.082, c.nose - 0.11, fz - s * 0.1).rotation.y = Math.PI / 2;
+    box(0.03, 0.14, 0.42, head, L2 + 0.065, c.nose - 0.11, fz).userData["headLight"] = true;
+    const lamp = mesh(new THREE.CircleGeometry(0.055, 20), head, L2 + 0.082, c.nose - 0.11, fz - s * 0.1); lamp.rotation.y = Math.PI / 2; lamp.userData["headLight"] = true;
     box(0.02, 0.17, 0.46, M.lens, L2 + 0.09, c.nose - 0.11, fz);
     box(0.04, 0.17, 0.5, M.trim, rb - 0.01, ty, fz);
-    box(0.03, 0.14, 0.46, tail, rb - 0.03, ty, fz);
-    const sp = new THREE.Sprite(glowM); sp.position.set(rb - 0.08, ty, fz); sp.scale.setScalar(0.75); g.add(sp);
+    box(0.03, 0.14, 0.46, tail, rb - 0.03, ty, fz).userData["brakeLight"] = true;
+    const sp = new THREE.Sprite(glowM); sp.userData["brakeGlow"] = true; sp.position.set(rb - 0.08, ty, fz); sp.scale.setScalar(0.75); g.add(sp);
     box(0.03, 0.05, 0.12, head, rb - 0.03, ty - 0.16, s * (hw - 0.5));
   }
   box(0.05, 0.16, c.W * 0.42, c.chrome ? M.chrome : M.trim, L2, c.nose - 0.2, 0);
@@ -267,4 +268,51 @@ export function buildCar(spec: CarSpec): BuiltCar {
     box: { hx: L2 + 0.05, hy: (c.roof + 0.04) / 2, hz: hw, cx: 0, cy: (c.roof + 0.04) / 2 },
     dispose() { for (const geo of geos) geo.dispose(); head.dispose(); tail.dispose(); glowM.dispose(); },
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Traffic: the same models, driven by Traffic. A model is built once per look and cloned for every vehicle that has
+// it (geometry and materials shared; Traffic gives each its own brake lights and glow).
+
+/** Taxi paint and the roof sign's material. */
+export const TAXI_YELLOW = "#f6c216";
+let taxiSignMat: THREE.MeshStandardMaterial | null = null;
+/** The taxi's roof sign (its light is turned up at night by Traffic). */
+export function taxiSignMaterial() {
+  if (taxiSignMat) return taxiSignMat;
+  const cv = document.createElement("canvas"); cv.width = 256; cv.height = 96;
+  const x = cv.getContext("2d")!;
+  x.fillStyle = "#fff6c9"; x.fillRect(0, 0, 256, 96);
+  x.fillStyle = "#111"; x.font = "bold 64px Arial, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("TAXI", 128, 52);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  taxiSignMat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xfff3b0, emissiveMap: tex, emissiveIntensity: 0.1, roughness: 0.6 });
+  return taxiSignMat;
+}
+const templates = new Map<string, { group: THREE.Group; size: [number, number, number] }>();
+/** A traffic look: a dealership model in a colour, or the taxi (the Metro in yellow with checks and a roof sign). */
+export function trafficCar(specId: string, color: string, taxi: boolean): { group: THREE.Group; size: [number, number, number] } {
+  const key = taxi ? "taxi" : `${specId}:${color}`;
+  let t = templates.get(key);
+  if (!t) {
+    const spec = taxi ? { ...carSpec("metro"), color: TAXI_YELLOW } : { ...carSpec(specId), color };
+    const built = buildCar(spec), c = built.spec, g = built.group;
+    if (taxi) {
+      const check = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 }), white = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.5 });
+      const sq = new THREE.BoxGeometry(0.1, 0.05, 0.012), y = c.belt - 0.2; // (above the wheel arches, under the handles)
+      // A checker band along both sides (traffic taxis never open their doors).
+      for (const s of [-1, 1]) for (let k = 0; k * 0.1 < c.L - 0.9; k++) for (const row of [0, 1]) {
+        const m = new THREE.Mesh(sq, (k + row) % 2 ? check : white); m.position.set(-c.L / 2 + 0.45 + k * 0.1 + 0.05, y + row * 0.05, s * (c.W / 2 + 0.008)); g.add(m);
+      }
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.78), taxiSignMaterial()); sign.position.set((c.rf + c.rr) / 2, c.roof + 0.035 + 0.11, 0); sign.castShadow = true; g.add(sign);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.84), check); base.position.set((c.rf + c.rr) / 2, c.roof + 0.045, 0); g.add(base);
+    }
+    t = { group: g, size: [c.L + 0.1, taxi ? c.roof + 0.3 : c.roof + 0.05, c.W] };
+    templates.set(key, t);
+  }
+  return { group: t.group.clone(true), size: t.size };
+}
+/** A traffic car's size (length, height, width) without building it. */
+export function trafficCarSize(specId: string, taxi: boolean): [number, number, number] {
+  const c = fittedSpec(taxi ? carSpec("metro") : carSpec(specId));
+  return [c.L + 0.1, taxi ? c.roof + 0.3 : c.roof + 0.05, c.W];
 }

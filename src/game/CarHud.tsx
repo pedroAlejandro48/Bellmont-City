@@ -9,7 +9,7 @@ const angleOf = (mph: number) => -SWEEP / 2 + Math.max(0, Math.min(MAX_MPH, mph)
 const polar = (deg: number, r: number) => [70 + Math.sin(deg * Math.PI / 180) * r, 70 - Math.cos(deg * Math.PI / 180) * r] as const;
 
 /**
- * In the driver's seat: a round speedometer (0–120 mph, red needle), the Park sign beside it (lit while in Park; on
+ * In the driver's seat: a round speedometer (0–120 mph, red needle, the speed in digits in its middle; as tall as the needs panel), the Park sign beside it (lit while in Park; on
  * touch screens it's a button), and the engine (a sign with Enter on a computer, a button on touch screens: glowing
  * while it runs, grey when off). Until Enter has been pressed once on this device, "Press Enter to start the
  * engine" fades in above it, and fades away after.
@@ -49,11 +49,12 @@ export function CarHud({ state }: { state: GameState }) {
         <svg viewBox="0 0 140 140" width="100%" height="100%" aria-hidden>
           <circle cx="70" cy="70" r="68" fill="#0e1216" fillOpacity="0.82" stroke="#3a434d" strokeWidth="2" />
           {ticks}
-          <text x="70" y="100" textAnchor="middle" fontSize="8" fill="#9aa6b2" letterSpacing="1">MPH</text>
           <g ref={needle} transform={`rotate(${-SWEEP / 2} 70 70)`}>
-            <path d="M70 14 L72.4 70 L70 78 L67.6 70 Z" fill="#ff2a1f" />
+            <path d="M70 13 L72.6 46 L67.4 46 Z" fill="#ff2a1f" />
           </g>
-          <circle cx="70" cy="70" r="6" fill="#20262c" stroke="#ff2a1f" strokeWidth="1.5" />
+          {/* (The digital speed in the middle, on a dark disc the needle turns round.) */}
+          <circle cx="70" cy="70" r="25" fill="#06080a" stroke="#ff2a1f" strokeWidth="1.5" />
+          <text x="70" y="88" textAnchor="middle" fontSize="7.5" fill="#9aa6b2" letterSpacing="1">MPH</text>
         </svg>
         <span ref={digits} className="car-digits tabular-nums">0</span>
       </div>
