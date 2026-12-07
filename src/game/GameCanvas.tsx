@@ -17,6 +17,7 @@ import { useBack } from "@/lib/useBack";
 import { touchMode } from "./touchMode";
 import * as THREE from "three";
 import { Canvas, unmountComponentAtNode, useThree } from "@react-three/fiber";
+import { flushSync } from "react-dom";
 import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { roomShadowsFailed, wallShadowPass } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
@@ -378,12 +379,14 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   useState(() => { resetLoading(); return 0; });
   // The device speed changed in the ⚙ menu: the same game is drawn again with it (behind the loading sign).
   const [sceneKey, setSceneKey] = useState(0);
+  const [coverKey, setCoverKey] = useState(0);
   // A change of smoothing (antialias) needs a new canvas: the old one is taken off the page first (`gen` null for a
   // moment) and only then the new one put in — swapped in one go, the old canvas stayed on the page, still drawing.
   const [gen, setGen] = useState<number | null>(0);
   const aa = useRef(quality().antialias), canvasEl = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
-    const f = () => {
+    let timer = 0, raf = 0;
+    const apply = () => {
       resetLoading(); setSceneKey((k) => k + 1);
       const want = qualitySettings(readQuality()).antialias;
       if (want !== aa.current) {
@@ -395,8 +398,18 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
         setGen(null);
       }
     };
+    // The loading sign goes up at once; the rebuild (letting go of everything on the graphics card, building the
+    // new setting's drawing code) only starts once the sign has been drawn — done in the same go, the page froze
+    // for seconds on the old picture before the sign ever showed.
+    const f = () => {
+      resetLoading();
+      // (Committed right now: queued, React's update waited behind the 3D frames, a second or more on slow devices.)
+      flushSync(() => setCoverKey((k) => k + 1));
+      cancelAnimationFrame(raf); window.clearTimeout(timer);
+      raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { timer = window.setTimeout(apply, 60); }); });
+    };
     window.addEventListener("bellmont-quality-change", f);
-    return () => window.removeEventListener("bellmont-quality-change", f);
+    return () => { window.removeEventListener("bellmont-quality-change", f); cancelAnimationFrame(raf); window.clearTimeout(timer); };
   }, []);
   const lastGen = useRef(0);
   const root = useRef<HTMLDivElement | null>(null);
@@ -613,7 +626,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <Phone state={state} /><ShopPanel state={state} /><AptPanels state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
-      <LoadingCover key={sceneKey} />
+      <LoadingCover key={coverKey} />
       {dead && (
         <div role="alert" className="death-screen pointer-events-auto fixed inset-0 z-20 flex items-center justify-center">
           <h1 className="font-display text-5xl text-destructive sm:text-7xl">YOU DIED</h1>
