@@ -5,6 +5,12 @@ import type { GameState } from "./state";
 import { quality } from "./quality";
 import { poolSizes, roomShadow, SHADOW_SHARE, takeFixtures, updateRoomShadows, installShadowSkip, watchShadow, type Fixture } from "./roomLight";
 import { LIGHT_CUTS, setLightCut } from "./lightCut";
+import { INNER_WALL } from "./aptRoom";
+
+/** A doorway cut moved back through the whole wall (and 2 cm more): the cut used to lie on the wall's own face, so
+ *  that face (and the shut door in it) flickered lit/unlit. Faces turned away from the lamp get nothing anyway. */
+const THROUGH = INNER_WALL + 0.02;
+const behind = (c: { x: number; z: number; nx: number; nz: number }) => { const l = Math.hypot(c.nx, c.nz) || 1; return { x: c.x - c.nx / l * THROUGH, z: c.z - c.nz / l * THROUGH, nx: c.nx, nz: c.nz }; };
 
 /** How long a room you've walked out of (not through a door) keeps its lights on. */
 const KEEP_MS = 2500;
@@ -58,8 +64,9 @@ export function LightPool({ state }: { state: GameState }) {
     // A door being used: the room being left stays lit (cut at its side of the doorway) until the door is shut.
     const lk = state.lightKeep && state.lightKeep.until > tNow ? state.lightKeep : null;
     if (lk && lk.room !== room) {
-      if (keep.current?.room !== lk.room) keep.current = { room: lk.room, until: lk.until, cut: lk.cut ?? undefined, fixtures: litNow(lk.room) };
-      else { keep.current.until = Math.max(keep.current.until, lk.until); keep.current.cut = lk.cut ?? undefined; }
+      const lc = lk.cut ? behind(lk.cut) : undefined;
+      if (keep.current?.room !== lk.room) keep.current = { room: lk.room, until: lk.until, cut: lc, fixtures: litNow(lk.room) };
+      else { keep.current.until = Math.max(keep.current.until, lk.until); keep.current.cut = lc; }
     }
     // Then it fades out over FADE_MS (never just switched off).
     let k = keep.current;
@@ -73,9 +80,13 @@ export function LightPool({ state }: { state: GameState }) {
     // in use (without shadows its light would otherwise spill through the opening — and the walls — into the room
     // beyond).
     const fx: Fixture[] = offered.map((f) => {
-      if (pk && f.room === pk.room) return { ...f, must: true, plainOK: true, cut: { x: pk.x, z: pk.z, nx: pk.nx, nz: pk.nz } };
-      if (kept(f)) { const c = k!.cut, g = { ...f, must: true, plainOK: true, power: f.power * Math.max(0, fade) }; return c ? { ...g, cut: c } : g; }
-      if (lk?.cut && f.room === lk.room && f.room === room) return { ...f, cut: lk.cut };
+      if (pk && f.room === pk.room) return { ...f, must: true, plainOK: true, cut: behind({ x: pk.x, z: pk.z, nx: pk.nx, nz: pk.nz }) };
+      if (kept(f)) {
+        // (Only a room whose lamps are no longer on fades; one still lit keeps its full light — it used to dim and pop back.)
+        const still = all0.some((o) => o.id === f.id), c = k!.cut, g = { ...f, must: true, plainOK: true, power: still ? f.power : f.power * Math.max(0, fade) };
+        return c ? { ...g, cut: c } : g;
+      }
+      if (lk?.cut && f.room === lk.room && f.room === room) return { ...f, cut: behind(lk.cut) };
       return f;
     });
     const local = (f: Fixture) => !f.room || f.room === room;
