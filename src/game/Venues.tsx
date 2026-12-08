@@ -10,7 +10,9 @@ import { ExitSign } from "./Signs";
 import { CharacterBody, useBodyRig } from "./CharacterBody";
 import { BUILDING_ENTRANCE, SIDEWALK_H, type Building, type VenueKind } from "./config";
 import { quality } from "./quality";
-import { CEILING, DOOR_H, LEAF, WALL, WINDOW } from "./restaurantRoom";
+import { CEILING, DOOR_H, LEAF, WALL, WINDOW, toWorld } from "./restaurantRoom";
+import { reachArm, POLES } from "./arms";
+import { dealerShow, handOver } from "./vehicles/dealer";
 import { ARM_Y, CLOSER_ARM, INTERIOR_REACH, Leaf, Panel, Plant, SKIN, Wall, WindowOpening, closerArms, makeTiles, type Hole, type Materials } from "./Restaurants";
 import { ScooterModel, type ScooterLook } from "./Scooter";
 import type { GameState } from "./state";
@@ -31,6 +33,7 @@ const LOOK: Record<VenueKind, { front: string; frame: string; wall: string; trim
   hospital: { front: "#f4f6f8", frame: "#3a8fb7", wall: "#f4f8fa", trim: "#9fd3e0", floor: ["#e8eef1", "#d4dde2"], ceiling: "#ffffff", accent: "#d62f3a", staff: "#4fb3a9" },
   police: { front: "#d9d6cf", frame: "#1d3b8a", wall: "#e3e6ea", trim: "#1d3b8a", floor: ["#b9bec6", "#a3a9b2"], ceiling: "#f5f6f8", accent: "#1d3b8a", staff: "#1d3b8a" },
   salon: { front: "#f3e6ee", frame: "#b0478f", wall: "#f8f1f4", trim: "#d9b8c8", floor: ["#2a2a2e", "#f2f2f2"], ceiling: "#ffffff", accent: "#b0478f", staff: "#1f1f24" },
+  dealer: { front: "#e9ecef", frame: "#c8102e", wall: "#f4f5f7", trim: "#5a6270", floor: ["#d9dde2", "#c3c8cf"], ceiling: "#ffffff", accent: "#c8102e", staff: "#1f2a44" },
   apartments: { front: "#c9b8a6", frame: "#3b2f4a", wall: "#efe9e1", trim: "#8a6f5a", floor: ["#d8cfc2", "#c4b9aa"], ceiling: "#fbf8f4", accent: "#6c3fc0", staff: "#3b2f4a" },
 };
 
@@ -798,6 +801,7 @@ function BikeDisplay({ paint, m }: { paint: string; m: VMats }) {
 const staffColor = (layout: VenueLayout) => { const f = layout.frame, h = Math.imul(Math.round(f.ox * 7) ^ Math.imul(Math.round(f.oz * 13), 0x9e3779b1), 0x85ebca6b) >>> 0; return bodyColor(h % 2 ? "female" : "male"); };
 
 /** Someone working there: standing, or seated at the desk; the officer wears a cap and a badge. */
+const keyAt = new THREE.Vector3();
 function Staff({ layout, kind, m }: { layout: VenueLayout; kind: VenueKind; m: VMats }) {
   const rig = useBodyRig();
   const hat = useRef<THREE.Group>(null), badge = useRef<THREE.Mesh>(null);
@@ -828,6 +832,16 @@ function Staff({ layout, kind, m }: { layout: VenueLayout; kind: VenueKind; m: V
       rig.armL.current?.rotation.set(-0.35, 0, 0.12); rig.armR.current?.rotation.set(-0.35, 0, -0.12);
       rig.foreL.current?.rotation.set(-1.1, 0, 0); rig.foreR.current?.rotation.set(-1.1, 0, 0);
       rig.head.current?.rotation.set(0, Math.sin(t * 0.3) * 0.35, 0);
+    }
+    // Bellmont Motors' salesperson hands a sold car's key over the desk (vehicles/dealer.ts handOver).
+    if (kind === "dealer" && dealerShow.t >= 0 && dealerShow.room === layout.key) {
+      const svc = layout.service, h = handOver(dealerShow.t, svc.z - 0.9, svc);
+      if (h.key && h.staff > 0) {
+        const [kx, kz] = toWorld(layout.frame, h.key[0], h.key[2]);
+        root.updateMatrixWorld(true);
+        reachArm(rig.armR.current, rig.foreR.current, keyAt.set(kx, SIDEWALK_H + h.key[1] + 0.02, kz), POLES.low(-1), h.staff);
+        rig.head.current?.rotation.set(0.25, 0, 0);
+      }
     }
   });
   return <group>

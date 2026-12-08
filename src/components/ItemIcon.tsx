@@ -3,7 +3,7 @@
 // (trash now) carry a little bin in the corner.
 import type { ReactElement, ReactNode } from "react";
 import { CANDY_INFO, CAN_INFO, type CandyKind, type CanKind } from "@/game/pantry";
-import { emptyBase, isTrashKind, itemInfo, type ItemKind, type TrashKind } from "@/game/inventory";
+import { emptyBase, isCarKey, isTrashKind, itemInfo, type ItemKind, type TrashKind } from "@/game/inventory";
 
 type Drink = { liquid: string; cap: string; label: string; can?: { body: string; band: string } };
 const DRINKS: Record<string, Drink> = {
@@ -112,7 +112,7 @@ export function ItemIcon({ kind }: { kind: ItemKind | TrashKind }) {
   if (WARE[k]) return <Svg>{WARE[k]!()}</Svg>;
   if (k === "phone") return <Svg>{phone()}</Svg>;
   if (k === "key") return <Svg>{key()}</Svg>;
-  if (k === "carKey") return <Svg>{carKey()}</Svg>;
+  if (isCarKey(k)) return <Svg>{carKey()}</Svg>;
   if (k.startsWith("meal:")) return <Svg>{itemInfo(kind as ItemKind).use === "drink" ? mealDrink() : mealFood()}</Svg>;
   return <Svg><circle cx="24" cy="24" r="14" fill="#8d949b" /></Svg>;
 }

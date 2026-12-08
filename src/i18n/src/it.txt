@@ -1298,3 +1298,19 @@
 1350|Sacchetto della spesa
 1351|Borsa del negozio
 1352|Cibo da asporto
+1353|Auto
+1354|Moto
+1355|Paga in contanti o a rate: una rata fissa ogni 30 giorni dalla tua banca fino al saldo (la prima oggi).
+1356|Ne hai una
+1357|Prossimamente
+1358|Compra
+1359|La prima rata è {0}.
+1360|Ti servono {0} tra contanti e banca.
+1361|Goditi la tua auto nuova!
+1362|La chiave è nel tuo inventario. La tua auto ti aspetta all'uscita.
+1363|Auto e moto: acquista o a rate
+1364|La tua auto
+1365|o {0} / 30 giorni
+1366|Rata dell'auto
+1367|{0} ogni {1} giorni · ne mancano {2}
+1368|{0} è pagata!

@@ -161,6 +161,15 @@ export function venueLayout(b: Building): VenueLayout {
     add("toolWall", maxX - 0.03, -4.2, -Math.PI / 2, 2.6, 0.04, false);
     add("tireRack", maxX - 0.35, -7.6, -Math.PI / 2, 1.6, 0.5);
     add("workbench", maxX - 1.4, minZ + 0.45, 0, 2.2, 0.7);
+  } else if (venue === "dealer") {
+    // Bellmont Motors' office: the salesperson seated at a desk at the back (the panel opens in front of it), an
+    // armchair by each side wall to wait in, and the models' posters on the wall without windows.
+    ({ service, staff } = backDesk(2.4));
+    staff.sit = true; staff.z += 0.1;
+    add("chairOffice", staff.x, staff.z, 0, 0.55, 0.55, false);
+    add("armchair", minX + 0.7, -1.7, Math.PI / 2, 0.8, 0.8);
+    add("armchair", maxX - 0.7, -1.7, -Math.PI / 2, 0.8, 0.8);
+    add("board", -windowSide * (maxX - 0.03), midZ - 0.4, windowSide * Math.PI / 2, 1.8, 0.05, false, "cars");
   } else if (venue === "salon") {
     // Shear Bliss: the reception desk at the back (the stylist behind it, the panel opens in front of it), styling
     // stations along the wall without windows — a counter with a big mirror and a barber's chair facing it —, two

@@ -21,13 +21,16 @@ export const emptyBase = (t: TrashKind): DrinkKind => (t === "bottle" ? "water" 
 export const asEmpty = (t: TrashKind): EmptyKind => `empty:${emptyBase(t)}`;
 /** A bottle or a can (how it's held, how it falls, what the bin prompt says). */
 export const trashShape = (t: TrashKind): "bottle" | "can" => (t === "bottle" || t === "can" ? t : ITEMS[emptyBase(t)].trash!);
-export type ItemKind = MealKind | EmptyKind | "phone" | "water" | "orangeJuice" | "appleJuice" | "cola" | "lemonSoda" | "energy" | "apple" | "banana" | "orange" | "pear" | "kiwi" | "plum" | "grape" | "peach" | "key" | "carKey" | CanKind | CandyKind | WareKind;
+export type ItemKind = MealKind | EmptyKind | "phone" | "water" | "orangeJuice" | "appleJuice" | "cola" | "lemonSoda" | "energy" | "apple" | "banana" | "orange" | "pear" | "kiwi" | "plum" | "grape" | "peach" | "key" | "carKey" | CarKeyKind | CanKind | CandyKind | WareKind;
 export type Inventory = (ItemKind | null)[];
+/** The key of a car bought at the dealership (`carKey:<the car's id>`); the first car's key is plain "carKey". */
+export type CarKeyKind = `carKey:${string}`;
+export const isCarKey = (k: unknown): k is "carKey" | CarKeyKind => k === "carKey" || (typeof k === "string" && k.startsWith("carKey:") && k.length > 7);
 export const SLOTS = 9;
 
 type ItemInfo = { name: string; icon: string; use: "eat" | "drink" | "open" | "hold"; value?: number; trash?: "bottle" | "can" };
 /** The kinds of thing listed (everything but restaurant meals). */
-export type BaseKind = Exclude<ItemKind, MealKind | EmptyKind>;
+export type BaseKind = Exclude<ItemKind, MealKind | EmptyKind | CarKeyKind>;
 export const ITEMS: Record<BaseKind, { name: string; icon: string; use: "eat" | "drink" | "open" | "hold"; value?: number; trash?: "bottle" | "can" }> = {
   phone: { name: "Phone", icon: "📱", use: "open" },
   water: { name: "Bottled Water", icon: "💧", use: "drink", trash: "bottle" },
@@ -50,12 +53,13 @@ export const ITEMS: Record<BaseKind, { name: string; icon: string; use: "eat" | 
   ...Object.fromEntries(CANDIES.map((k) => [k, { name: CANDY_INFO[k].name, icon: CANDY_INFO[k].shape === "pop" ? "🍭" : CANDY_INFO[k].shape === "bag" ? "🍬" : "🍫", use: "eat" as const }])),
   ...Object.fromEntries(WARES.map((k) => [k, { name: WARE_INFO[k].name, icon: k === "pot" || k === "pan" ? "🍳" : k === "cup" ? "☕" : k === "glass" ? "🥛" : k === "silverware" ? "🍴" : "🍽️", use: "hold" as const }])),
 } as Record<BaseKind, ItemInfo>;
-export const isItemKind = (k: unknown): k is ItemKind => typeof k === "string" && (k in ITEMS || (k.startsWith("meal:") && k.length > 5) || isEmptyKind(k));
+export const isItemKind = (k: unknown): k is ItemKind => typeof k === "string" && (k in ITEMS || isCarKey(k) || (k.startsWith("meal:") && k.length > 5) || isEmptyKind(k));
 const DRINK_WORDS = /(water|juice|cola|soda|shake|tea|coffee|lemonade|drink|latte|smoothie|milk)/i;
 /** What a thing is called, its icon and what it's for (restaurant meals and drinks too). */
 export function itemInfo(k: ItemKind): { name: string; icon: string; use: "eat" | "drink" | "open" | "hold"; value?: number; trash?: "bottle" | "can" } {
   const known = (ITEMS as Partial<Record<string, ItemInfo>>)[k];
   if (known) return known;
+  if (isCarKey(k)) return ITEMS.carKey;
   if (isEmptyKind(k)) { const b = ITEMS[emptyBase(k)]; return { name: `Empty ${b.name}`, icon: b.icon, use: "hold", trash: b.trash! }; }
   const name = k.slice(5), drink = DRINK_WORDS.test(name);
   return { name, icon: drink ? "🥤" : "🍱", use: drink ? "drink" : "eat" };

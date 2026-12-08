@@ -11,6 +11,7 @@ export const SHOPS: Record<ShopKind, { name: string; code: string; blurb: string
   gym: { name: "Iron Bell Gym", code: "B7", blurb: "Train to run faster", color: "#33363f", ink: "#ffb547", block: [0, 1] },
   hospital: { name: "Bellmont General", code: "B8", blurb: "Treatment and health plans", color: "#ffffff", ink: "#d62f3a", block: [1, 1] },
   salon: { name: "Shear Bliss Salon", code: "B4", blurb: "Haircuts and colour", color: "#b0478f", ink: "#ffffff", block: [1, -1] },
+  dealer: { name: "Bellmont Motors", code: "D1", blurb: "Cars and motorcycles: buy or finance", color: "#c8102e", ink: "#ffffff", block: [-1, 1] },
   police: { name: "Police Station", code: "P7", blurb: "Pay fines, check your record", color: "#1d3b8a", ink: "#ffffff", block: [-1, -1] },
   apartments: { name: "Bellmont Residences", code: "H1", blurb: "Small apartments to rent, first week free", color: "#6c3fc0", ink: "#ffffff", block: [2, -2] },
 };

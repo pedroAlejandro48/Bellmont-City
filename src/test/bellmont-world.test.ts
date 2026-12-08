@@ -141,7 +141,7 @@ describe("blocks and the restaurants around the park", () => {
         // (Threads' block has three: its back two are one wide building; a parking lot's block three too.)
         const here = city.buildings.filter((h) => Math.abs(h.x - b.x) < 20 && Math.abs(h.z - b.z) < 20);
         const lot = PARKING_LOTS.some((l) => Math.abs((l.x0 + l.x1) / 2 - b.x) < 20 && Math.abs((l.z0 + l.z1) / 2 - b.z) < 20);
-        expect(here).toHaveLength(here.some((h) => h.venue === "clothing") || lot ? 3 : 4);
+        expect(here).toHaveLength(here.some((h) => h.venue === "clothing" || h.venue === "dealer") || lot ? 3 : 4);
       }
     }
   });
@@ -167,7 +167,7 @@ describe("seeing the city from afar", () => {
   it("knows every building and lamp in the city, and leaves the streamed neighbourhood to the full scene", () => {
     const all = wholeCity(1337);
     // Four per block: every block but the park and a few green ones.
-    expect((all.buildings.length + 1 + PARKING_LOTS.length) % 4).toBe(0); expect(all.buildings.length).toBeGreaterThan(((2 * HALF + 1) ** 2 - 20) * 4);
+    expect((all.buildings.length + 2 + PARKING_LOTS.length) % 4).toBe(0); // (Threads' merged building, the dealership's office for two) expect(all.buildings.length).toBeGreaterThan(((2 * HALF + 1) ** 2 - 20) * 4);
     // Every block (but the parks) has its four buildings.
     const blocks = new Set(all.buildings.map((b) => `${Math.round(b.x / 13)}:${Math.round(b.z / 13)}`));
     expect(blocks.size).toBeGreaterThan(400);

@@ -410,6 +410,10 @@ export type GameState = {
   eating: { pack: number; item: string; at: number; drink: boolean } | null;
   /** A scripted movement from the food side (walking up to a bin and throwing things in). */
   foodScript: Script | null;
+  /** Bellmont Motors: a model asked for at the desk (paid in full or financed), and the sale being handed over (the key
+   * passed across the desk): started at simulationTime t0, in the dealership room `room`, for owned car `car`. */
+  dealerAsk: { id: string; finance: boolean } | null;
+  dealerDeal: { t0: number; room: string; car: number; keyGiven: boolean } | null;
   /** Sends a request to the shared food (set by Food every frame), for things outside it (the home fridge). */
   foodSend: ((req: import("./food").FoodRequest) => void) | null;
   /** Everyone's door uses as RestaurantInteraction sees them (its clock), for customers who aren't players. */
@@ -560,7 +564,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {

@@ -1298,3 +1298,19 @@
 1350|Sacola de compras
 1351|Sacola da loja
 1352|Comida para viagem
+1353|Carros
+1354|Motos
+1355|Pague à vista ou financie: uma parcela fixa a cada 30 dias do seu banco até quitar (a primeira hoje).
+1356|Você já tem um
+1357|Em breve
+1358|Comprar
+1359|A primeira parcela é {0}.
+1360|Você precisa de {0} entre dinheiro e banco.
+1361|Aproveite seu carro novo!
+1362|A chave está no seu inventário. Seu carro espera perto da saída.
+1363|Carros e motos: compre ou financie
+1364|Seu carro
+1365|ou {0} / 30 dias
+1366|Parcela do carro
+1367|{0} a cada {1} dias · faltam {2}
+1368|{0} está quitado!

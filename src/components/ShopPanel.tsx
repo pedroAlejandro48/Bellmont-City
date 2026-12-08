@@ -1,3 +1,4 @@
+import { FOR_SALE, financePlan } from "@/game/vehicles/dealer";
 import { needFreeHands } from "@/game/handsHeld";
 import { DYE_PRICE, HAIR_COLORS, HAIR_STYLES, hairPrice, type Hair } from "@/game/hair";
 import { ItemIcon } from "@/components/ItemIcon";
@@ -58,6 +59,7 @@ export function ShopPanel({ state }: { state: GameState }) {
       {kind === "police" && <Police state={state} refresh={refresh} />}
       {kind === "salon" && <Salon state={state} refresh={refresh} />}
       {kind === "apartments" && <Reception state={state} refresh={refresh} />}
+      {kind === "dealer" && <Dealership state={state} refresh={refresh} />}
     </div>
   </div>;
 }
@@ -326,5 +328,32 @@ function Police({ state, refresh }: Props) {
       <ul className="phone-list">{life.fines.map((f, i) => <li key={i}><span>{f.reason}<small>Day {f.day} · due by day {f.day + FINE_DAYS}</small></span><b className="bad">{money(f.amount)}</b></li>)}</ul>}
     <button type="button" className="phone-btn" disabled={owed <= 0 || life.bank < owed} onClick={() => { if (payFines(life, day)) toast(state, "Fines paid", "money", "Thank you. Ride safe!"); refresh(); }}>Pay {money(owed)} from the bank</button>
     <p className="phone-note">Tickets not paid within {FINE_DAYS} days go on your loan with 25% extra and on your record, which lowers what the bank will lend.</p>
+  </>;
+}
+
+/** Bellmont Motors' desk: every model with its numbers; pay in full, or finance it (a fixed payment every 30 days
+ * from the bank, about $500, the first one now). Buying hands over the key; the car waits by the driveway. */
+const dollars = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+
+function Dealership({ state, refresh }: Props) {
+  const [kind, setKind] = useState<"car" | "bike">("car");
+  const owned = new Set(state.life.cars.map((c) => c.model));
+  const buy = (id: string, finance: boolean) => { if (state.dealerDeal) return; state.dealerAsk = { id, finance }; refresh(); };
+  return <>
+    <div className="dealer-tabs"><button type="button" className={kind === "car" ? "on" : ""} onClick={() => setKind("car")}>Cars</button><button type="button" className={kind === "bike" ? "on" : ""} onClick={() => setKind("bike")}>Motorcycles</button></div>
+    <p className="phone-note">Pay in full, or finance it: a fixed payment every 30 days from your bank until it's paid off (the first one today).</p>
+    <ul className="phone-list dealer-list">{FOR_SALE.filter((v) => v.kind === kind).map((v) => {
+      const plan = financePlan(v.price);
+      return <li key={v.id}>
+        <span><b data-no-translate>{v.name}</b><small>{v.cls}{owned.has(v.id) ? " · " : ""}{owned.has(v.id) && <em>You own one</em>}</small>
+          <small data-no-translate>{`${v.mph} mph · 0–60 ${v.z60 ?? "—"} s · ${v.hp} hp`}</small></span>
+        <span className="dealer-buy">
+          {kind === "bike" ? <em className="phone-note">Coming soon</em> : <>
+            <button type="button" className="phone-btn" onClick={() => buy(v.id, false)}><span>Buy</span> · <span data-no-translate>{dollars(v.price)}</span></button>
+            <button type="button" className="phone-btn ghost" onClick={() => buy(v.id, true)}><span data-no-translate>{`${money(plan.each)} × ${plan.n}`}</span></button>
+          </>}
+        </span>
+      </li>;
+    })}</ul>
   </>;
 }

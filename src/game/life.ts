@@ -3,6 +3,7 @@ import { pieceByN } from "./clothes";
 import { newMoonBond, readMoonBond, type MoonBond } from "./moon";
 import { newKitchen, readKitchen, type Kitchen } from "./kitchen";
 import { isTrunkThing, type TrunkThing } from "./vehicles/trunkThings";
+import { BIKE_SPECS } from "./vehicles/bikeSpecs";
 import { newInventory, readInventory, addItem, isItemKind, type Inventory, type ItemKind } from "./inventory";
 import { FREE_DAYS, type ApartmentHome } from "./apartments";
 
@@ -70,6 +71,10 @@ export type Life = {
   gender?: "female" | "male";
   wearing: number[];
   bikePaint: string | null;
+  /** Your motorcycle's model (vehicles/bikeSpecs: "scooter" until another is bought at Bellmont Motors), and what's
+   * still owed on it if it was financed. */
+  bike: string;
+  bikeLoan: CarLoan | null;
   /** The haircut from the salon (null: none yet). */
   hair: Hair | null;
   /** The last game day of a gym workout (one a day). */
@@ -92,14 +97,25 @@ export type Life = {
    *  "carKey") opens them. A save without this gets the Metro parked by the park and its key. */
   cars: OwnedCar[];
 };
-export type OwnedCar = { model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[] };
+export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[] };
+/** A car bought on finance: `each` every BILL_DAYS (from the bank), `left` payments to go, the next on day `due`. */
+export type CarLoan = { each: number; left: number; due: number; name: string };
+function readLoan(v: unknown): CarLoan | null {
+  const l = v as Partial<CarLoan> | null, ok = (n: unknown) => typeof n === "number" && Number.isFinite(n);
+  return l && typeof l === "object" && ok(l.each) && ok(l.left) && ok(l.due) && l.left! > 0 ? { each: l.each!, left: Math.round(l.left!), due: l.due!, name: typeof l.name === "string" ? l.name : "Motorcycle" } : null;
+}
 /** Where the first car (the Metro) is parked: the −x avenue's free kerb lane beside the park, facing +z. */
+/** The key that opens and starts a car. */
+export const carKeyOf = (c: OwnedCar | undefined): ItemKind => (c?.id ? `carKey:${c.id}` : "carKey");
 export const FIRST_CAR: OwnedCar = { model: "metro", x: -21.35, y: 0, z: 8, yaw: 0, locked: true, park: true };
 export function readCars(v: unknown): OwnedCar[] | null {
   if (!Array.isArray(v)) return null;
   const ok = (n: unknown) => typeof n === "number" && Number.isFinite(n);
   return (v as OwnedCar[]).filter((c) => c && typeof c.model === "string" && ok(c.x) && ok(c.y) && ok(c.z) && ok(c.yaw)).slice(0, 12)
-    .map((c) => ({ model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false, trunk: Array.isArray(c.trunk) ? c.trunk.filter(isTrunkThing).slice(0, 10) : [] }));
+    .map((c) => {
+      const l = c.loan, loan = l && ok(l.each) && ok(l.left) && ok(l.due) && l.left > 0 ? { each: l.each, left: Math.round(l.left), due: l.due, name: typeof l.name === "string" ? l.name : "Car" } : undefined;
+      return { ...(typeof c.id === "string" && c.id ? { id: c.id } : {}), ...(loan ? { loan } : {}), model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false, trunk: Array.isArray(c.trunk) ? c.trunk.filter(isTrunkThing).slice(0, 10) : [] };
+    });
 }
 export type Clothing = { name: string; part: "upper" | "lower"; color: string };
 export const CLOSET_MAX = 10;
@@ -111,7 +127,7 @@ export function newLife(day = 1): Life {
     bank: 300, loan: 0, credit: 650, xp: 0,
     skills: { fitness: 0, riding: 0, work: 0, charm: 0 },
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], cars: [{ ...FIRST_CAR }],
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], cars: [{ ...FIRST_CAR }],
   };
 }
 
@@ -150,6 +166,8 @@ export function readLife(value: unknown, day = 1): Life {
     wearing: Array.isArray(v["wearing"]) ? (v["wearing"] as unknown[]).filter((n): n is number => typeof n === "number" && !!pieceByN(n) && ownedClothes(v).includes(n)).slice(0, 12) : [],
     bikePaint: typeof v["bikePaint"] === "string" && /^#[0-9a-f]{6}$/i.test(v["bikePaint"]) ? v["bikePaint"] : null,
     hair: readHair(v["hair"]),
+    bike: typeof v["bike"] === "string" && BIKE_SPECS.some((b) => b.id === v["bike"]) ? v["bike"] : "scooter",
+    bikeLoan: readLoan(v["bikeLoan"]),
     workoutDay: num("workoutDay", 0, 1e9, 0),
     inventory: readInventory(v["inventory"]),
     closet: Array.isArray(v["closet"]) ? (v["closet"] as Clothing[]).filter((c) => c && typeof c.name === "string" && (c.part === "upper" || c.part === "lower") && typeof c.color === "string" && /^#[0-9a-f]{6}$/i.test(c.color)).slice(0, CLOSET_MAX) : [],
@@ -269,6 +287,17 @@ export function dailyBills(life: Life, day: number) {
       if (life.bank >= rent) { life.bank = round(life.bank - rent); lines.push({ day: d, label: `Rent (30 days, floor ${floor})`, amount: -rent }); life.home.nextRent += RENT_DAYS; life.home.paid = (life.home.paid ?? 0) + 1; life.credit = Math.min(850, life.credit + 1); }
       else { evict(life); lines.push({ day: d, label: `Evicted: rent unpaid (floor ${floor})`, amount: 0 }); life.credit = Math.max(300, life.credit - 40); }
     }
+    // Cars bought on finance: a payment every BILL_DAYS until it's paid off.
+    for (const c of life.cars) if (c.loan && d >= c.loan.due) {
+      charges.push([`Car payment (${c.loan.name})`, c.loan.each]);
+      c.loan.left -= 1; c.loan.due += BILL_DAYS;
+      if (c.loan.left <= 0) delete c.loan;
+    }
+    if (life.bikeLoan && d >= life.bikeLoan.due) {
+      charges.push([`Motorcycle payment (${life.bikeLoan.name})`, life.bikeLoan.each]);
+      life.bikeLoan.left -= 1; life.bikeLoan.due += BILL_DAYS;
+      if (life.bikeLoan.left <= 0) life.bikeLoan = null;
+    }
     if (life.loan > 0) charges.push(["Loan interest", round(life.loan * LOAN_RATE)]);
     for (const [label, amount] of charges) {
       if (life.bank >= amount) { life.bank = round(life.bank - amount); lines.push({ day: d, label, amount: -amount }); life.credit = Math.min(850, life.credit + 1); }
@@ -315,6 +344,42 @@ export function payAhead(life: Life, id: BillId) {
   if (id === "rent" && life.home) { life.home.nextRent += BILL_DAYS; life.home.paid = (life.home.paid ?? 0) + 1; }
   else if (id === "health" && life.insured) life.healthDue += BILL_DAYS;
   else if (id === "gym" && life.gymDue !== null) life.gymDue += BILL_DAYS;
+}
+/** Pays one car payment now (the money already taken): the next one is BILL_DAYS later, one fewer to go. */
+export function payCarAhead(life: Life, index: number) {
+  const c = life.cars[index];
+  if (!c?.loan) return;
+  c.loan.left -= 1; c.loan.due += BILL_DAYS;
+  if (c.loan.left <= 0) delete c.loan;
+}
+/**
+ * Buying a car at the dealership: paid in full (`finance` false: cash first, then the card) or financed (the first
+ * payment now, the rest every BILL_DAYS from the bank). The car is added where it's waiting with its own key in the
+ * inventory. "money" when it can't be paid, "full" when there's no room for the key.
+ */
+export function buyCar(life: Life, cash: number, day: number, car: { model: string; name: string; price: number; x: number; z: number; yaw: number }, finance: { n: number; each: number } | null, id: string): { result: "ok" | "money" | "full"; cash: number } {
+  if (!life.inventory.some((k, i) => i > 0 && k === null)) return { result: "full", cash };
+  const now = finance ? finance.each : car.price;
+  const paid = spend(life, cash, now, day, finance ? `${car.name}: first payment` : car.name);
+  if (!paid.ok) return { result: "money", cash };
+  const owned: OwnedCar = { id, model: car.model, x: car.x, y: 0.15, z: car.z, yaw: car.yaw, locked: true, park: true, trunk: [] };
+  if (finance && finance.n > 1) owned.loan = { each: finance.each, left: finance.n - 1, due: day + BILL_DAYS, name: car.name };
+  life.cars.push(owned);
+  return { result: "ok", cash: paid.cash };
+}
+/** Buying a motorcycle: it replaces the one you have (the scooter goes back), paid in full or financed like a car. */
+export function buyBike(life: Life, cash: number, day: number, bike: { id: string; name: string; price: number }, finance: { n: number; each: number } | null): { result: "ok" | "money" | "owed"; cash: number } {
+  if (life.bikeLoan) return { result: "owed", cash };
+  const paid = spend(life, cash, finance ? finance.each : bike.price, day, finance ? `${bike.name}: first payment` : bike.name);
+  if (!paid.ok) return { result: "money", cash };
+  life.bike = bike.id;
+  life.bikeLoan = finance && finance.n > 1 ? { each: finance.each, left: finance.n - 1, due: day + BILL_DAYS, name: bike.name } : null;
+  return { result: "ok", cash: paid.cash };
+}
+export function payBikeAhead(life: Life) {
+  const l = life.bikeLoan; if (!l) return;
+  l.left -= 1; l.due += BILL_DAYS;
+  if (l.left <= 0) life.bikeLoan = null;
 }
 export const FINE_DAYS = 3;
 

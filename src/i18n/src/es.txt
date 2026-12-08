@@ -1351,3 +1351,19 @@
 1350|Bolsa de la compra
 1351|Bolsa de tienda
 1352|Comida para llevar
+1353|Coches
+1354|Motos
+1355|Paga al contado o financia: una cuota fija cada 30 días desde tu banco hasta pagarlo (la primera hoy).
+1356|Ya tienes uno
+1357|Próximamente
+1358|Comprar
+1359|La primera cuota es {0}.
+1360|Necesitas {0} entre efectivo y banco.
+1361|¡Disfruta tu coche nuevo!
+1362|La llave está en tu inventario. Tu coche te espera junto a la salida.
+1363|Coches y motos: compra o financia
+1364|Tu coche
+1365|o {0} / 30 días
+1366|Pago del coche
+1367|{0} cada {1} días · quedan {2}
+1368|¡{0} está pagado!

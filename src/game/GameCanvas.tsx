@@ -44,6 +44,7 @@ import { Cars } from "./vehicles/Car";
 import { CarHud } from "./CarHud";
 import { BenchInteraction } from "./BenchInteraction";
 import { RestaurantInteraction } from "./RestaurantInteraction";
+import { Dealer } from "./vehicles/Dealer";
 import { Food } from "./Food";
 import { OrderMenu } from "@/components/OrderMenu";
 import { PhysicsGround, RestaurantWalls } from "./PhysicsGround";
@@ -373,7 +374,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
         {Extra && <group name="perf:room"><Extra state={state} /></group>}
         <Later at={10} now={indoors}><group name="perf:food"><Food state={state} /></group></Later>
         <group name="perf:inventory"><InventoryWorld state={state} /></group>
-        <Later at={18} now={indoors}><group name="perf:life"><LifeWorld state={state} /><VenueSeats state={state} /><Hospital state={state} city={city} /><Gym state={state} city={city} /><Threads state={state} city={city} /><Grocery state={state} city={city} /><Apartments state={state} city={city} /><Stairs state={state} city={city} /><RoofAccess state={state} city={city} /></group></Later>
+        <Later at={18} now={indoors}><group name="perf:life"><LifeWorld state={state} /><VenueSeats state={state} /><Hospital state={state} city={city} /><Gym state={state} city={city} /><Threads state={state} city={city} /><Grocery state={state} city={city} /><Apartments state={state} city={city} /><Stairs state={state} city={city} /><RoofAccess state={state} city={city} /><Dealer state={state} city={city} /></group></Later>
       </Physics>
     </Suspense>
   </>;

@@ -10,8 +10,8 @@ import type { GameState } from "./state";
 import { Trees } from "./Trees";
 import { Park } from "./Park";
 import { Restaurants } from "./Restaurants";
-import { Lots, lotLightHeads } from "./Lots";
-import { PARKING_LOTS } from "./config";
+import { Lots, RampedBlocks, lotLightHeads, rampedBlock } from "./Lots";
+import { DEALER, PARKING_LOTS } from "./config";
 
 function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, mats: THREE.Matrix4[]) {
   useLayoutEffect(() => {
@@ -98,7 +98,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   }, [groundMatrices]);
   useInstances(backDoorRef, backDoors);
   // Blocks beside a main road are narrower than BLOCK; their lawns keep the same pavement margin.
-  const blockMatrices = useMemo(() => city.blocks.map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H / 2 - 0.016 : SIDEWALK_H / 2, b.z, 0, b.w / BLOCK, 1, b.d / BLOCK)), [city]);
+  const blockMatrices = useMemo(() => city.blocks.filter((b) => !rampedBlock(b)).map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H / 2 - 0.016 : SIDEWALK_H / 2, b.z, 0, b.w / BLOCK, 1, b.d / BLOCK)), [city]);
   const grassMatrices = useMemo(() => city.blocks.filter((b) => b.park).map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H - 0.0075 : SIDEWALK_H + 0.01, b.z, 0, (b.w - 7) / 33, 1, (b.d - 7) / 33)), [city]);
   useInstances(blockRef, blockMatrices);
   useInstances(grassRef, grassMatrices);
@@ -211,6 +211,8 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
       <instancedMesh ref={laneDashRef} args={[undefined, undefined, 2048]} receiveShadow><boxGeometry args={[2.5, 0.02, 0.12]} /><meshStandardMaterial color="#d8dcd7" roughness={0.8} /></instancedMesh>
       {/* blocks */}
       <instancedMesh ref={blockRef} args={[undefined, undefined, 64]} receiveShadow><boxGeometry args={[BLOCK, SIDEWALK_H, BLOCK]} /><meshStandardMaterial map={concrete} roughness={0.9} /></instancedMesh>
+      {/* (Blocks with a driveway's ramp cut into their sidewalk.) */}
+      <RampedBlocks city={city} map={concrete} />
       <instancedMesh ref={grassRef} args={[undefined, undefined, 64]} receiveShadow><boxGeometry args={[33, 0.015, 33]} /><meshStandardMaterial map={grass} roughness={1} /></instancedMesh>
 
       {/* Instanced downtown facades keep streamed blocks affordable. */}
@@ -242,7 +244,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   );
 }
 
-const LOT_HEADS = lotLightHeads(PARKING_LOTS), LOT_HEAD_SET = new Set(LOT_HEADS);
+const LOT_HEADS = lotLightHeads([...PARKING_LOTS, DEALER]), LOT_HEAD_SET = new Set(LOT_HEADS);
 /** How many real lamp lights there are (a fixed number, so turning them on and off never rebuilds shaders). */
 /**
  * Real point lights on the lamps (street lamps and the park's lamp posts) nearest the player, so their light

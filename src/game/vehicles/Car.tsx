@@ -18,7 +18,7 @@ import { holding, handsFullMessage } from "../handsHeld";
 import { heldKind } from "../invRuntime";
 import { isItemKind, type ItemKind } from "../inventory";
 import { toast, type CarRun, type GameState } from "../state";
-import type { OwnedCar } from "../life";
+import { carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
 import { carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
 import { inKeys, outsideSpot, posePath, seatedPose, stand } from "./carMoves";
@@ -57,8 +57,8 @@ export const drivingCar = (s: GameState) => { const r = s.inAuto !== null ? s.ca
 export const seatedCar = (s: GameState) => { const r = s.inAuto !== null ? s.cars[s.inAuto] : undefined; return r && r.seat !== null && !r.act ? r : null; };
 export const carMph = (s: GameState) => { const r = drivingCar(s); return r ? Math.abs(r.speed) * MPH : 0; };
 
-const keyHeld = (s: GameState) => heldKind(s) === "carKey";
-const hasKey = (s: GameState) => s.life.inventory.includes("carKey");
+const keyHeld = (s: GameState, i: number) => heldKind(s) === carKeyOf(s.life.cars[i]);
+const hasKey = (s: GameState, i: number) => s.life.inventory.includes(carKeyOf(s.life.cars[i]));
 const busy = (s: GameState) => !!(s.accident || s.health <= 0 || s.bench || s.script || s.seat || s.interior || s.level || s.pillion || s.scooter.riding || s.scooter.action || s.home);
 
 /** The door you'd use: the nearest seat whose spot behind its door is within reach. */
@@ -153,7 +153,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     const run = () => state.cars[index]!;
     return {
       get pos() { return run().pos; }, get yaw() { return run().yaw; }, get speed() { return run().speed; }, get lid() { return run().lid; },
-      get mine() { return hasKey(state); },
+      get mine() { return hasKey(state, index); },
       setLid: (k) => { run().lid = k; },
       items: () => state.life.cars[index]?.trunk ?? [],
       put: (k) => { const c = state.life.cars[index]; if (c) (c.trunk ??= []).push(k); },
@@ -210,20 +210,20 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     }
     if (state.inAuto === null) {
       const near = Math.hypot(run.pos.x - state.pos.x, run.pos.z - state.pos.z) < 14;
-      if (state.carLockQueued && near && keyHeld(state) && !run.locked) { state.carLockQueued = false; run.locked = true; run.flashUntil = now + 0.7; }
+      if (state.carLockQueued && near && keyHeld(state, index) && !run.locked) { state.carLockQueued = false; run.locked = true; run.flashUntil = now + 0.7; }
       if (state.interactQueued && !busy(state) && !state.trunk) {
         const door0 = doorAt(state, run), dT = trunkDistance(state, run, built);
         // The boot when you're nearer it than any door.
         const door = door0 && dT < TRUNK_REACH && door0.d > dT && trunkUsable(tcar, built) ? null : door0;
         if (!door && trunkE(state, tcar, built, `own${index}`)) { /* at the boot */ }
-        else if (door && run.locked && keyHeld(state)) { state.interactQueued = false; run.locked = false; run.flashUntil = now + 0.45; }
+        else if (door && run.locked && keyHeld(state, index)) { state.interactQueued = false; run.locked = false; run.flashUntil = now + 0.45; }
         else if (door && !run.locked) {
           state.interactQueued = false;
           // A passenger may sit holding things; the driver needs both hands for the wheel (the key, or anything else
           // out of the inventory, goes back in the pocket).
           const other = door.seat !== 0 ? null : holding(state, "left") ?? (state.heldSlot === null ? holding(state, "right") : null);
           if (other) { const m = handsFullMessage(); toast(state, m.title, "warn", m.body); }
-          else if (door.seat === 0 && !hasKey(state)) toast(state, "You need the car key", "warn", "Keep the car key in your inventory to drive.");
+          else if (door.seat === 0 && !hasKey(state, index)) toast(state, "You need the car key", "warn", "Keep the car key in your inventory to drive.");
           else {
             if (door.seat === 0) state.heldSlot = null;
             if (state.phone.open) state.phone.open = false;
@@ -368,7 +368,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     const run = state.cars[index]; if (!run || !run.view) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
     const spec = built.spec, w = carToWorld(run, (spec.rf + spec.rr) / 2, spec.roof + 0.35, 0);
     const show = state.inAuto === null && run.locked && !busy(state) && !!doorAt(state, run);
-    return { visible: show, x: w.x, y: w.y, z: w.z, time: state.simulationTime, label: keyHeld(state) ? "E  LOCKED" : "LOCKED", box: aimBox(run.pos.x, run.pos.y, run.pos.z, spec.W, spec.roof, spec.L, run.yaw) };
+    return { visible: show, x: w.x, y: w.y, z: w.z, time: state.simulationTime, label: keyHeld(state, index) ? "E  LOCKED" : "LOCKED", box: aimBox(run.pos.x, run.pos.y, run.pos.z, spec.W, spec.roof, spec.L, run.yaw) };
   };
   return <>
     <group ref={outer}><group rotation-y={-Math.PI / 2}><group ref={tilt}><primitive object={built.group} /></group></group></group>
