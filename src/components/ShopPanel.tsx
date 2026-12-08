@@ -337,18 +337,19 @@ const dollars = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
 function Dealership({ state, refresh }: Props) {
   const [kind, setKind] = useState<"car" | "bike">("car");
-  const owned = new Set(state.life.cars.map((c) => c.model));
+  const owned = new Set([...state.life.cars.map((c) => c.model), state.life.bike]);
   const buy = (id: string, finance: boolean) => { if (state.dealerDeal) return; state.dealerAsk = { id, finance }; refresh(); };
   return <>
     <div className="dealer-tabs"><button type="button" className={kind === "car" ? "on" : ""} onClick={() => setKind("car")}>Cars</button><button type="button" className={kind === "bike" ? "on" : ""} onClick={() => setKind("bike")}>Motorcycles</button></div>
     <p className="phone-note">Pay in full, or finance it: a fixed payment every 30 days from your bank until it's paid off (the first one today).</p>
+    {kind === "bike" && <p className="phone-note">A new motorcycle replaces the one you ride now.</p>}
     <ul className="phone-list dealer-list">{FOR_SALE.filter((v) => v.kind === kind).map((v) => {
       const plan = financePlan(v.price);
       return <li key={v.id}>
         <span><b data-no-translate>{v.name}</b><small>{v.cls}{owned.has(v.id) ? " · " : ""}{owned.has(v.id) && <em>You own one</em>}</small>
           <small data-no-translate>{`${v.mph} mph · 0–60 ${v.z60 ?? "—"} s · ${v.hp} hp`}</small></span>
         <span className="dealer-buy">
-          {kind === "bike" ? <em className="phone-note">Coming soon</em> : <>
+          {kind === "bike" && state.life.bike === v.id ? null : <>
             <button type="button" className="phone-btn" onClick={() => buy(v.id, false)}><span>Buy</span> · <span data-no-translate>{dollars(v.price)}</span></button>
             <button type="button" className="phone-btn ghost" onClick={() => buy(v.id, true)}><span data-no-translate>{`${money(plan.each)} × ${plan.n}`}</span></button>
           </>}

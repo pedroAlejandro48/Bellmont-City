@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Banknote, Briefcase, CircleUser, ListChecks, Map as MapIcon, ReceiptText, X } from "lucide-react";
 import { pay } from "@/components/ShopPanel";
-import { BILL_DAYS, LOAN_RATE, bills, canPayAhead, payAhead, payCarAhead, type BillId } from "@/game/life";
+import { BILL_DAYS, LOAN_RATE, bills, canPayAhead, payAhead, payCarAhead, payBikeAhead, type BillId } from "@/game/life";
 import { HALF, blockCenter, formatClock, generateCity, timeInfo, BLOCK } from "@/game/config";
 import { FINE_DAYS, finesOwed, payFines, GUIDE, JOBS, QUEST_TEXT, SKILLS, SKILL_NAMES, applyForJob, borrow, deposit, jobStatus, levelOf, loanLimit, repay, skillLevel, withdraw, type JobId } from "@/game/life";
 import { canStart, quitJob, startJob } from "@/game/jobs";
@@ -149,7 +149,7 @@ function BillsApp({ state }: { state: GameState }) {
   const left = (n: number) => (n <= 0 ? "Due today" : n === 1 ? "1 day left" : `${n} days left`);
   const label = (id: BillId) => (id === "rent" && life.home ? `Rent · floor ${life.home.floor}` : BILL_LOOK[id].name);
   return <>
-    {list.length === 0 && owed <= 0 && life.loan <= 0 && !life.cars.some((c) => c.loan) && <p className="phone-note">No bills. Renting an apartment, the health plan (hospital) and the gym's membership show here.</p>}
+    {list.length === 0 && owed <= 0 && life.loan <= 0 && !life.cars.some((c) => c.loan) && !life.bikeLoan && <p className="phone-note">No bills. Renting an apartment, the health plan (hospital) and the gym's membership show here.</p>}
     {list.map((b) => <div key={b.id} className="phone-job bill">
       <BillIcon id={b.id} />
       <div><b>{label(b.id)}</b><p>{`${money(b.amount)} every ${BILL_DAYS} days`}</p><small className={b.days <= 3 ? "bad" : ""}>{left(b.days)}</small></div>
@@ -173,6 +173,15 @@ function BillsApp({ state }: { state: GameState }) {
         payCarAhead(life, i); toast(state, "Bill paid", "money", c.loan ? `${l.name}: ${BILL_DAYS} more days.` : `${l.name} is paid off!`); refresh((n) => n + 1);
       }}>Pay</button>
     </div>)}
+    {life.bikeLoan && (() => { const l = life.bikeLoan; return <div className="phone-job bill">
+      <BillIcon id="car" />
+      <div><b>{l.name}</b><p>{`${money(l.each)} every ${BILL_DAYS} days · ${l.left} left`}</p><small className={l.due - day <= 3 ? "bad" : ""}>{left(l.due - day)}</small></div>
+      <button type="button" className={`phone-btn ${l.due - day <= BILL_DAYS - 1 ? "" : "waiting"}`} aria-disabled={l.due - day > BILL_DAYS - 1} onClick={() => {
+        if (l.due - day > BILL_DAYS - 1) return;
+        if (!pay(state, l.each, `${l.name} (paid ahead)`)) return;
+        payBikeAhead(life); toast(state, "Bill paid", "money", life.bikeLoan ? `${l.name}: ${BILL_DAYS} more days.` : `${l.name} is paid off!`); refresh((n) => n + 1);
+      }}>Pay</button>
+    </div>; })()}
     {life.loan > 0 && <div className="phone-job bill">
       <BillIcon id="loan" />
       <div><b>{BILL_LOOK.loan.name}</b><p>{`${money(Math.round(life.loan * LOAN_RATE * 100) / 100)} a day on a ${money(life.loan)} loan`}</p><small>Repay it in the Bank app</small></div>

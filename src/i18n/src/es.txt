@@ -1367,3 +1367,9 @@
 1366|Pago del coche
 1367|{0} cada {1} días · quedan {2}
 1368|¡{0} está pagado!
+1369|Una moto nueva reemplaza la que usas ahora.
+1370|Termina de pagar tu moto primero
+1371|Sus pagos están en la app Facturas.
+1372|¡Disfruta tu {0}!
+1373|Te espera junto a la entrada.
+1374|Desde ahora tu moto es este modelo.

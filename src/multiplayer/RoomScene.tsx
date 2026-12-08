@@ -88,6 +88,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   const lastHeld = useRef({ at: 0, body: "" });
   const lastHood = useRef("");
   const lastWear = useRef("");
+  const lastBk = useRef("");
   const lastPillion = useRef<{ peer: string | null; off: number | null }>({ peer: null, off: null });
   const lastCars = useRef<{ at: number; body: string; hid: boolean; inside: boolean }>({ at: 0, body: "", hid: false, inside: false });
   const lastTrunkOps = useRef("");
@@ -144,6 +145,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       // What this player is wearing (clothes' piece numbers), when it changes.
       const wear = withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height).join(",");
       if (wear !== lastWear.current) { lastWear.current = wear; void channel.presence({ wear }).catch(() => {}); }
+      // Which motorcycle they own and its paint (others draw their bike as it).
+      const bk = `${state.life.bike}|${state.life.bikePaint ?? ""}`;
+      if (bk !== lastBk.current) { lastBk.current = bk; void channel.presence({ bk }).catch(() => {}); }
       // The hood: up or down, and when a pull started (others play the same swing).
       const hood = hoodWire(state);
       if (hood !== lastHood.current) { lastHood.current = hood; void channel.presence({ hood }).catch(() => {}); }
@@ -312,7 +316,7 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
       if (state.pillion?.peer === id) passenger = "me";
       const dt = (at.b.ts - at.a.ts) / 1000, sp = dt > 0 ? Math.hypot(at.b.s[0]! - at.a.s[0]!, at.b.s[2]! - at.a.s[2]!) / dt : 0;
       const off = remote.presence?.["pillionOff"];
-      state.remoteBikes.set(id, { obj: bikeObj, riding: (at.b.sf & 5) === 5, rider: body, passenger, down: at.b.bv === 0, speed: sp, askOff: typeof off === "number" ? off : null });
+      state.remoteBikes.set(id, { obj: bikeObj, model: look.life?.bike ?? "scooter", riding: (at.b.sf & 5) === 5, rider: body, passenger, down: at.b.bv === 0, speed: sp, askOff: typeof off === "number" ? off : null });
     }    // In an elevator car: standing in this player's own copy of it (the same height above its floor as they sent),
     // so everyone in it moves together with it here, however late their poses arrive.
     const root = rig.current.body[0];
@@ -324,6 +328,9 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
       }
     }
     look.darkness = state.darkness;
+    const bk = remote?.presence?.["bk"], [bkId, bkPaint] = typeof bk === "string" ? bk.split("|") : ["scooter", ""];
+    look.life = { bike: bkId || "scooter", bikePaint: bkPaint || null };
+    look.scooter.speed = state.remoteBikes.get(id)?.speed ?? 0;
     look.scooter.riding = (at.b.sf & 1) === 1;
     look.scooter.braking = (at.b.sf & 2) === 2;
     look.scooter.steering = THREE.MathUtils.lerp(at.a.s[7] ?? 0, at.b.s[7] ?? 0, at.t); // The model steers its own front wheel from this.

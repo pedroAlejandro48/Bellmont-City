@@ -9,19 +9,21 @@ import * as THREE from "three";
 import { aimBox } from "../aim";
 import { InteractionPrompt } from "../InteractionPrompt";
 import { knockedByPlayer, type GameState } from "../state";
-import { bikeFrame, PILLION_MOVE, PILLION_SECONDS, SCOOTER_SEATS } from "./bikeMount";
+import { bikeFrame, PILLION_MOVE, PILLION_SECONDS } from "./bikeMount";
+import { bikeSeats } from "./bikeModel";
 
 /** How near the passenger seat (m) E reaches, and how slowly the bike must be going (m/s). */
 const REACH = 1.25, STILL = 0.8;
 const F = new THREE.Matrix4(), INV = new THREE.Matrix4(), v = new THREE.Vector3(), e = new THREE.Euler(), q = new THREE.Quaternion();
 
 /** The passenger seat in the world for a remote bike, and which side of it (+1 left, −1 right) `at` is on. */
-function seatOf(obj: THREE.Object3D, at: THREE.Vector3) {
+function seatOf(obj: THREE.Object3D, at: THREE.Vector3, model: string) {
   obj.updateWorldMatrix(true, false);
   bikeFrame(obj.matrixWorld, F);
-  const seat = new THREE.Vector3(SCOOTER_SEATS.pass[0], 0, 0).applyMatrix4(F);
+  const pass = bikeSeats(model).pass[0];
+  const seat = new THREE.Vector3(pass, 0, 0).applyMatrix4(F);
   const local = v.copy(at).applyMatrix4(INV.copy(F).invert());
-  return { seat, side: local.z < 0 ? 1 : -1, dist: Math.hypot(local.x - SCOOTER_SEATS.pass[0], local.z) };
+  return { seat, side: local.z < 0 ? 1 : -1, dist: Math.hypot(local.x - pass, local.z) };
 }
 
 const why = (...a: unknown[]) => { if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __pilWhy?: unknown[] }).__pilWhy = a; };
@@ -34,7 +36,7 @@ export function Pillion({ state }: { state: GameState }) {
     let best: { peer: string; side: number; seat: THREE.Vector3; dist: number; obj: THREE.Object3D } | null = null;
     for (const [peer, b] of state.remoteBikes) {
       if (!b.riding || b.passenger || b.down || b.speed > STILL || !b.obj.visible) continue;
-      const s = seatOf(b.obj, state.pos);
+      const s = seatOf(b.obj, state.pos, b.model);
       if (s.dist < REACH && (!best || s.dist < best.dist)) best = { peer, ...s, obj: b.obj };
     }
     return best;
@@ -70,7 +72,7 @@ export function Pillion({ state }: { state: GameState }) {
   }, -0.52);
   return <InteractionPrompt state={state} sample={() => {
     const c = candidate(), pl = state.pillion;
-    if (pl?.phase === "seated") { const b = state.remoteBikes.get(pl.peer); if (b) { const s = seatOf(b.obj, state.pos); return { visible: true, x: s.seat.x, y: 1.7, z: s.seat.z, time: state.simulationTime }; } }
+    if (pl?.phase === "seated") { const b = state.remoteBikes.get(pl.peer); if (b) { const s = seatOf(b.obj, state.pos, b.model); return { visible: true, x: s.seat.x, y: 1.7, z: s.seat.z, time: state.simulationTime }; } }
     return { visible: !!c, x: c?.seat.x ?? 0, y: 1.0, z: c?.seat.z ?? 0, time: state.simulationTime, box: c ? aimBox(c.seat.x, c.seat.y, c.seat.z, 0.6, 1.0, 1.6, yawOf(c.obj)) : null };
   }} />;
 }

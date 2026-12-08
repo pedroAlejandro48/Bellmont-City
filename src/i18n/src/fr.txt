@@ -1314,3 +1314,9 @@
 1366|Mensualité auto
 1367|{0} tous les {1} jours · encore {2}
 1368|{0} est payé !
+1369|Une nouvelle moto remplace celle que tu conduis.
+1370|Finis d'abord de payer ta moto
+1371|Ses paiements sont dans l'app Factures.
+1372|Profite de ta {0} !
+1373|Elle t'attend près de l'allée.
+1374|Ta moto est ce modèle désormais.

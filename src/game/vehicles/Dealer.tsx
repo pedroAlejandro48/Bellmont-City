@@ -8,11 +8,11 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
-import { DEALER, SIDEWALK_H, timeInfo, type City } from "../config";
+import { DEALER, SIDEWALK_H, floorHeight, timeInfo, type City } from "../config";
 import { Instances, LotPole, groundRect, makeLotMats, rampGeo } from "../Lots";
 import { toWorld, worldYaw } from "../restaurantRoom";
 import { venueService } from "../venueRoom";
-import { buyCar, carKeyOf } from "../life";
+import { buyBike, buyCar, carKeyOf } from "../life";
 import { addItem } from "../inventory";
 import { toast, type GameState } from "../state";
 import { carHulls, carSpec, trafficCar } from "./carModel";
@@ -154,6 +154,23 @@ function useDealerSale(state: GameState) {
     if (ask) {
       state.dealerAsk = null;
       const v = forSale(ask.id);
+      if (v && v.kind === "bike" && room?.venue === "dealer" && !state.dealerDeal) {
+        // A motorcycle: it replaces the bike you have, which is brought round to the lot (no key: bikes have none).
+        const day = timeInfo(state.elapsed).day, plan = ask.finance ? financePlan(v.price) : null;
+        const r = buyBike(state.life, state.cash, day, { id: v.id, name: v.name, price: v.price }, plan);
+        if (r.result === "owed") toast(state, "Finish paying for your motorcycle first", "warn", "Its payments are in the Bills app.");
+        else if (r.result === "money") toast(state, "Not enough money", "warn", plan ? `The first payment is ${money(plan.each)}.` : `You need ${money(v.price)} in cash and in the bank.`);
+        else {
+          state.cash = r.cash; state.shop = null;
+          const bike = state.scooter;
+          if (bike.id === "own" && !bike.riding && !bike.action) {
+            const spot = freeSpot(state);
+            bike.pos.set(spot.x, floorHeight(spot.x, spot.z), spot.z); bike.yaw = spot.yaw; bike.fallen = false; bike.fallenAt = null; bike.speed = 0;
+            state.waypoint = { x: spot.x, z: spot.z, label: v.name };
+          }
+          toast(state, `Enjoy your ${v.name}!`, "money", bike.id === "own" ? "It's waiting by the driveway." : "Your bike is this model from now on.");
+        }
+      }
       if (v && v.kind === "car" && room?.venue === "dealer" && !state.dealerDeal) {
         const spot = freeSpot(state), day = timeInfo(state.elapsed).day, plan = ask.finance ? financePlan(v.price) : null;
         const r = buyCar(state.life, state.cash, day, { model: v.id, name: v.name, price: v.price, ...spot }, plan, newId());
