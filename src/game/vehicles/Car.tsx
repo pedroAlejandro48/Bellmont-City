@@ -20,7 +20,7 @@ import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
 import { toast, type CarRun, type GameState } from "../state";
 import { carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
-import { carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
+import { wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
 import { inKeys, outsideSpot, posePath, seatedPose, stand } from "./carMoves";
 import { walkUp } from "./bikeMount";
 import { keepBed } from "./beds";
@@ -333,7 +333,12 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const bikes = [...state.otherBikes, ...state.parkedBikes].map((b) => b.box);
       if (state.scooter.id !== null && !state.scooter.riding) bikes.push(scooterFootprint(state.scooter.pos.x, state.scooter.pos.z, state.scooter.yaw, state.scooter.fallen, state.scooter.fallSide));
       const otherCars = state.carBoxes.filter((_, i) => i !== index);
-      const solid = footprintBlocked(box, others, [...state.vehicles.map((v) => v.box), ...bikes, ...otherCars]);
+      // (Something already touching it — a car that ran into it — only stops moves toward it: backing away or
+      // steering off it is always free, so two cars nose to nose never lock each other in place.)
+      const cur: SolidBox = { x: run.pos.x, z: run.pos.z, hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: run.yaw };
+      const closer = (o: { x: number; z: number }) => Math.hypot(nx - o.x, nz - o.z) < Math.hypot(run.pos.x - o.x, run.pos.z - o.z) - 1e-4;
+      const solid = others.some((o) => footprintBlocked(box, [o], []) && (!footprintBlocked(cur, [o], []) || closer(o)))
+        || [...state.vehicles.map((v) => v.box), ...bikes, ...otherCars].some((o) => footprintBlocked(box, [], [o]) && (!footprintBlocked(cur, [], [o]) || closer(o)));
       tmp.q.setFromEuler(tmp.e.set(0, yaw - Math.PI / 2, 0));
       const g = floorHeight(nx, nz), b = built.box;
       const wall = world.intersectionWithShape({ x: nx, y: g + 0.45 + (b.hy * 2 - 0.45) / 2, z: nz }, tmp.q, new rapier.Cuboid(b.hx, (b.hy * 2 - 0.45) / 2, b.hz), undefined, undefined, undefined, bodyRef.current ?? undefined,
@@ -349,8 +354,13 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     run.spin += run.speed * dt / spec.r;
     // ----- the springs: each wheel on the ground under it (kerbs tilt the car), speeding up and braking pitch it -----
     const hw = spec.W / 2 - 0.15, fa = spec.wb / 2;
-    const gAt = (x: number, z: number) => { const w = carToWorld(run, x, 0, z, tmp.v); return floorHeight(w.x, w.z); };
+    // (Round wheels: each rolls up onto a kerb or a wheel stop rather than sinking into it; one with less than half
+    // its tyre up on an edge rolls off it, nudging the car sideways.)
+    const cfx = Math.sin(run.yaw), cfz = Math.cos(run.yaw);
+    let slide = 0;
+    const gAt = (x: number, z: number) => { const w = carToWorld(run, x, 0, z, tmp.v), g = wheelGround(floorHeight, w.x, w.z, cfx, cfz, spec.r); slide += g.slide; return g.h; };
     const gFL = gAt(fa, -hw), gFR = gAt(fa, hw), gRL = gAt(-fa, -hw), gRR = gAt(-fa, hw);
+    if (slide !== 0) { const sv = Math.sign(slide) * Math.min(1.2, 0.5 + Math.abs(run.speed) * 0.1) * dt; run.pos.x += cfz * sv; run.pos.z -= cfx * sv; }
     const hTarget = (gFL + gFR + gRL + gRR) / 4;
     const pTarget = Math.atan2((gFL + gFR) / 2 - (gRL + gRR) / 2, spec.wb) + pitchFromForces(spec, run.accel, run.braking);
     const rTarget = Math.atan2((gFL + gRL) / 2 - (gFR + gRR) / 2, spec.W - 0.3);
@@ -363,7 +373,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     tilt.current.rotation.set(run.susp.r, 0, run.susp.p, "XYZ");
     for (const w of built.wheels) {
       // (Every wheel stays on the ground under it, whatever the body does.)
-      const ground = gAt(w.x, w.z), body = run.susp.h + w.x * Math.sin(run.susp.p) - w.z * Math.sin(run.susp.r);
+      const ground = wheelGround(floorHeight, carToWorld(run, w.x, 0, w.z, tmp.v).x, tmp.v.z, cfx, cfz, spec.r).h, body = run.susp.h + w.x * Math.sin(run.susp.p) - w.z * Math.sin(run.susp.r);
       w.steer.position.y = spec.r + Math.max(-0.16, Math.min(0.16, ground - body));
       w.steer.rotation.y = w.front ? run.steer : 0;
       w.spin.rotation.z = -run.spin;
@@ -472,7 +482,7 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
     const spec = built.spec;
     for (const wh of built.wheels) {
       const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
-      const ground = floorHeight(x + fx * wh.x + rx * wh.z, z + fz * wh.x + rz * wh.z), body = h + wh.x * Math.sin(p) - wh.z * Math.sin(r);
+      const ground = wheelGround(floorHeight, x + fx * wh.x + rx * wh.z, z + fz * wh.x + rz * wh.z, fx, fz, spec.r).h, body = h + wh.x * Math.sin(p) - wh.z * Math.sin(r);
       wh.steer.position.y = spec.r + Math.max(-0.16, Math.min(0.16, ground - body));
       wh.steer.rotation.y = wh.front ? steer : 0; wh.spin.rotation.z = -spin;
     }

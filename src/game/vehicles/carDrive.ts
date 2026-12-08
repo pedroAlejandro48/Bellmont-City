@@ -75,3 +75,27 @@ export const CAR_WALK = 0.5;
 const ramp = (t: number, a: number, b: number) => { const k = t <= a ? 0 : t >= b ? 1 : (t - a) / (b - a); return k * k * (3 - 2 * k); };
 /** How open the door is (0..1) at t seconds into getting in. */
 export const doorDrive = (t: number) => ramp(t, 0.6 * CAR_SPEED_K, 1.5 * CAR_SPEED_K) * (1 - ramp(t, 4.45 * CAR_SPEED_K, 5.0 * CAR_SPEED_K));
+
+/**
+ * Where a round wheel rests on uneven ground: the lowest the wheel's centre can be (returned as the height of its
+ * bottom) without the tyre's circle going into the ground — sampled along the tread (a kerb ahead lifts the wheel
+ * as it rolls up its edge instead of the wheel sinking into it) and across the tyre (three lines, half a tyre
+ * apart). Up on something with less than half the tyre (only one edge line on it) the wheel doesn't sit on it:
+ * it rests on the lower part and `slide` says which way across (−1 / +1 along (fz, −fx)) it rolls off.
+ * `fx, fz`: the car's forward; `r` the wheel's radius.
+ */
+export function wheelGround(g: (x: number, z: number) => number, x: number, z: number, fx: number, fz: number, r: number, half = 0.1): { h: number; slide: -1 | 0 | 1 } {
+  const ax = fz, az = -fx, lane = (c: number) => {
+    let best = -Infinity;
+    for (let i = -3; i <= 3; i++) {
+      const d = (i / 3) * r * 0.85, lift = Math.sqrt(r * r - d * d) - r;
+      best = Math.max(best, g(x + fx * d + ax * c, z + fz * d + az * c) + lift);
+    }
+    return best;
+  };
+  const l = lane(-half), m = lane(0), h = lane(half), hi = Math.max(l, m, h);
+  const on = [l, m, h].filter((v) => v > hi - 0.03).length;
+  if (on >= 2) return { h: hi, slide: 0 };
+  // (Just one edge line up on it: the middle (lower) carries the wheel, rolling off toward the low side.)
+  return { h: m, slide: l > m + 0.03 ? 1 : h > m + 0.03 ? -1 : 0 };
+}

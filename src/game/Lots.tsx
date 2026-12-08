@@ -123,7 +123,7 @@ export function Lots({ city, state }: { city: City; state: GameState }) {
   const mats = useMemo(() => makeLotMats(), []);
   const built = useMemo(() => lots.map((l) => {
     const y = SIDEWALK_H + 0.006, w = (LOT.outer - LOT.inner) / LOT.spots;
-    const lines: THREE.Matrix4[] = [], stops: THREE.Matrix4[] = [];
+    const lines: THREE.Matrix4[] = [];
     const X = (u: number) => (l.qx > 0 ? 1 : -1) * u, Z = (v: number) => (l.qz > 0 ? 1 : -1) * v;
     const cx = l.qx > 0 ? l.x0 - LOT.inner : l.x1 + LOT.inner, cz = l.qz > 0 ? l.z0 - LOT.inner : l.z1 + LOT.inner;
     for (const [v0, v1] of [[LOT.inner, LOT.inner + LOT.row], [LOT.outer - LOT.row, LOT.outer]] as const) {
@@ -131,18 +131,10 @@ export function Lots({ city, state }: { city: City; state: GameState }) {
         const u = LOT.inner + w * k;
         lines.push(at(cx + X(u), y + 0.003, cz + Z((v0 + v1) / 2), 0, new THREE.Vector3(0.1, 1, v1 - v0 - 0.3)));
       }
-      // The wheel stop 0.75 m in from the bay's back.
-      const back = v0 === LOT.inner ? v0 + 0.75 : v1 - 0.75;
-      for (let k = 0; k < LOT.spots; k++) stops.push(at(cx + X(LOT.inner + w * (k + 0.5)), y + 0.06, cz + Z(back), 0, new THREE.Vector3(1.7, 1, 1)));
     }
-    // Kerbs along the lot's two sidewalk sides (not across the driveway).
-    const kerbs: THREE.Matrix4[] = [];
-    const kb = (u0: number, u1: number, v: number, alongU: boolean) => kerbs.push(alongU
-      ? at(cx + X((u0 + u1) / 2), SIDEWALK_H + 0.06, cz + Z(v), 0, new THREE.Vector3(u1 - u0, 1, 0.22))
-      : at(cx + X(v), SIDEWALK_H + 0.06, cz + Z((u0 + u1) / 2), 0, new THREE.Vector3(0.22, 1, u1 - u0)));
-    kb(LOT.inner, LOT.outer + 0.11, LOT.outer + 0.11, true);
-    kb(LOT.inner, LOT.aisle0, LOT.outer + 0.11, false);
-    kb(LOT.aisle1, LOT.outer, LOT.outer + 0.11, false);
+    // The wheel stops and the kerbs: the same solid boxes the wheels roll up onto (config ParkingLot.bumps).
+    const stops: THREE.Matrix4[] = [], kerbs: THREE.Matrix4[] = [];
+    for (const bp of l.bumps) (bp.kind === "stop" ? stops : kerbs).push(at((bp.x0 + bp.x1) / 2, (SIDEWALK_H + bp.top) / 2, (bp.z0 + bp.z1) / 2, 0, new THREE.Vector3(bp.x1 - bp.x0, bp.top - SIDEWALK_H, bp.z1 - bp.z0)));
     return {
       l,
       lot: groundRect(l.x0, l.x1, l.z0, l.z1, y),
@@ -152,8 +144,8 @@ export function Lots({ city, state }: { city: City; state: GameState }) {
     };
   }), [lots]);
   const unit = useMemo(() => new THREE.BoxGeometry(1, 0.008, 1), []);
-  const stopGeo = useMemo(() => new THREE.BoxGeometry(1, 0.12, 0.22), []);
-  const kerbGeo = useMemo(() => new THREE.BoxGeometry(1, 0.12, 1), []);
+  const stopGeo = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
+  const kerbGeo = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
   useFrame(() => {
     const d = state.darkness;
     mats.led.emissiveIntensity = d * 5;
