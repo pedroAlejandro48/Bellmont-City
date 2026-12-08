@@ -1329,3 +1329,6 @@
 1381|Tieni la chiave della moto nell'inventario per accendere il motore.
 1382|La chiave è nella moto
 1383|Hai lasciato il motore acceso: chi sale prende la chiave.
+1384|Freno
+1385|Gas
+1386|Marcia

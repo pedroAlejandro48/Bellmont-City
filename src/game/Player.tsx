@@ -113,12 +113,16 @@ export function Player({ state, city }: { state: GameState; city: City }) {
   const color = useCharacterColor(state);
   const colliders = useMemo<Colliders>(
     () => ({
-      // (An apartment building's box leaves out its garage strip: the ramp's walls stand for that part.)
-      boxes: city.buildings.map((b) => {
+      // (An apartment building's box leaves out its garage's well — two boxes: the door's strip beside the well and
+      // everything behind it; the ramp's walls stand for the well.)
+      boxes: city.buildings.flatMap((b) => {
         const g = b.venue === "apartments" ? garages().find((x) => x.b.x === b.x && x.b.z === b.z) : undefined;
-        if (!g) return { minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2, key: `${b.x}:${b.z}` };
-        const a = toWorld(g.frame, -b.w / 2, 0), c = toWorld(g.frame, GARAGE.laneX0 - GARAGE.wallT, -b.d);
-        return { minX: Math.min(a[0], c[0]), maxX: Math.max(a[0], c[0]), minZ: Math.min(a[1], c[1]), maxZ: Math.max(a[1], c[1]), key: `${b.x}:${b.z}` };
+        if (!g) return [{ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2, key: `${b.x}:${b.z}` }];
+        const box = (x0: number, z0: number, x1: number, z1: number) => {
+          const a = toWorld(g.frame, x0, z0), c = toWorld(g.frame, x1, z1);
+          return { minX: Math.min(a[0], c[0]), maxX: Math.max(a[0], c[0]), minZ: Math.min(a[1], c[1]), maxZ: Math.max(a[1], c[1]), key: `${b.x}:${b.z}` };
+        };
+        return [box(-b.w / 2, 0, GARAGE.laneX0 - GARAGE.wallT, GARAGE.wellZ), box(-b.w / 2, GARAGE.wellZ, b.w / 2, -b.d)];
       }),
       circles: [
         ...city.trees.map((t) => ({ x: t.x, z: t.z, r: 0.25 })),

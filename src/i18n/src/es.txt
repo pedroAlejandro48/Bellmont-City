@@ -1382,3 +1382,6 @@
 1381|Lleva la llave de la moto en tu inventario para arrancar el motor.
 1382|La llave está en la moto
 1383|Dejaste el motor en marcha: quien se suba se lleva la llave.
+1384|Freno
+1385|Acelerador
+1386|Marcha

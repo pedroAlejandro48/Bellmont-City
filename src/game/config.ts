@@ -324,11 +324,14 @@ export const VENUE_BLOCKS: Record<Exclude<VenueKind, "apartments">, [number, num
 };
 const VENUE_AT = new Map(Object.entries(VENUE_BLOCKS).map(([k, [i, j]]) => [`${i},${j}`, k as VenueKind]));
 /** The six apartment buildings' blocks (one building in each: 15 floors, the lobby on the ground floor). */
-/** Every apartment building is this wide and deep; the right-hand GARAGE_STRIP of its ground floor (seen from the
- * street) is the underground garage's ramp, beside the (narrower) lobby. */
-export const APT_SIZE = 14.5, GARAGE_STRIP = 5.35;
-/* (The strip is as wide as the building allows: the lobby's elevator shaft and stairwell along its back wall reach
- * 1.64 m right of the building's middle, and the lobby's own wall stands just past them.) */
+/** Every apartment building is this wide and deep. Its garage's two lanes (GARAGE_LANES, in the building's full
+ * entrance frame: +x to the right seen from the street) take its ground floor from LANE0 (the left lane wall's outer
+ * face) to its right edge, as far back as WELL_Z: there the ramp is deep enough to run on under the lobby, which
+ * fills the rest of the ground floor — the strip left of the lanes (its door) and everything behind WELL_Z. */
+export const APT_SIZE = 14.5;
+export const GARAGE_LANES = { laneX0: -4.4, divX0: 1.2, divX1: 1.45, laneX1: 7.05, wallT: 0.2, wellZ: -4.5 } as const;
+/** The lobby's door: the middle of the strip between the building's left wall and the lanes' wall. */
+export const LOBBY_DOOR_X = (-APT_SIZE / 2 + 0.2 + GARAGE_LANES.laneX0 - GARAGE_LANES.wallT) / 2;
 export const APARTMENT_BLOCKS: [number, number][] = [[2, -2], [-2, 2], [3, 1], [-3, -1], [1, 3], [-1, -3]];
 const APARTMENT_AT = new Set(APARTMENT_BLOCKS.map(([i, j]) => `${i},${j}`));
 /**

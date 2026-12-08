@@ -1329,3 +1329,6 @@
 1381|Mantenha a chave da moto no inventário para ligar o motor.
 1382|A chave está na moto
 1383|Você deixou o motor ligado: quem subir fica com a chave.
+1384|Freio
+1385|Acelerador
+1386|Marcha

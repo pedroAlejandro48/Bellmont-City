@@ -1329,3 +1329,6 @@
 1381|Behalte den Motorradschlüssel im Inventar, um den Motor zu starten.
 1382|Der Schlüssel steckt im Motorrad
 1383|Du hast den Motor laufen lassen: Wer aufsteigt, nimmt den Schlüssel.
+1384|Bremse
+1385|Gas
+1386|Gang

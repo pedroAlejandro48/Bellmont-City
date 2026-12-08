@@ -21,7 +21,7 @@ import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
 import { toast, type CarRun, type GameState } from "../state";
 import { carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
-import { CAR_ROLL, GRAVITY, SLOPE_ROLLS, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
+import { CAR_ROLL, GRAVITY, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
 import { inKeys, outsideSpot, posePath, seatedPose, stand } from "./carMoves";
 import { walkUp } from "./bikeMount";
 import { keepBed } from "./beds";
@@ -40,7 +40,7 @@ const pitched = new THREE.Euler();
 
 function runOf(c: OwnedCar): CarRun {
   return {
-    model: c.model, pos: new THREE.Vector3(c.x, c.y, c.z), yaw: c.yaw, speed: 0, steer: 0, spin: 0, engine: false, park: c.park, locked: c.locked,
+    model: c.model, pos: new THREE.Vector3(c.x, c.y, c.z), yaw: c.yaw, speed: 0, steer: 0, spin: 0, engine: false, park: c.park, gear: c.park ? 0 : 2, locked: c.locked,
     braking: false, accel: 0, doors: [0, 0, 0, 0], seat: null, act: null, susp: { h: c.y, hv: 0, p: 0, pv: 0, r: 0, rv: 0 }, flashUntil: 0, view: null, pose: null, lid: 0,
   };
 }
@@ -93,10 +93,10 @@ function doorAt(s: GameState, run: CarRun): { seat: number; d: number } | null {
 
 /** A car as the others in a room see it: model, x, body height, z, yaw, pitch, roll, steer, wheel turn, the four
  * doors (0..1), engine on, braking. Sent ~10×/s while anything changes (RoomScene `cars`). */
-export type CarWire = [string, number, number, number, number, number, number, number, number, number, number, number, number, 0 | 1, 0 | 1, number?, string?];
+export type CarWire = [string, number, number, number, number, number, number, number, number, number, number, number, number, 0 | 1, number, number?, string?];
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export function carsWire(state: GameState): CarWire[] {
-  return state.cars.map((c, i) => [c.model, r3(c.pos.x), r3(c.susp.h), r3(c.pos.z), r3(c.yaw), r3(c.susp.p), r3(c.susp.r), r3(c.steer), r3(c.spin % (Math.PI * 2)), r3(c.doors[0]), r3(c.doors[1]), r3(c.doors[2]), r3(c.doors[3]), c.engine ? 1 : 0, c.braking ? 1 : 0, r3(c.lid), (state.life.cars[i]?.trunk ?? []).join(",")]);
+  return state.cars.map((c, i) => [c.model, r3(c.pos.x), r3(c.susp.h), r3(c.pos.z), r3(c.yaw), r3(c.susp.p), r3(c.susp.r), r3(c.steer), r3(c.spin % (Math.PI * 2)), r3(c.doors[0]), r3(c.doors[1]), r3(c.doors[2]), r3(c.doors[3]), c.engine ? 1 : 0, (c.braking ? 1 : 0) + (c.engine && (c.gear === REVERSE || c.speed < -0.3) ? 2 : 0), r3(c.lid), (state.life.cars[i]?.trunk ?? []).join(",")]);
 }
 export function isCarWire(v: unknown): v is CarWire[] {
   return Array.isArray(v) && v.every((r) => Array.isArray(r) && r.length >= 15 && typeof r[0] === "string" && r.slice(1, 13).every((n) => typeof n === "number" && Number.isFinite(n)));
@@ -140,7 +140,7 @@ export function Cars({ state }: { state: GameState }) {
     if (keys !== remoteKeys) setRemoteKeys(keys);
   }, -0.975);
   // (What was pressed for a car and not used by one is let go.)
-  useFrame(() => { state.carEngineQueued = false; state.carParkQueued = false; state.carLockQueued = false; }, -0.96);
+  useFrame(() => { state.carEngineQueued = false; state.carParkQueued = false; state.carLockQueued = false; state.carGearStep = 0; state.carGearTo = null; }, -0.96);
   return <>
     {Array.from({ length: Math.min(count, state.cars.length) }, (_, i) => <CarView key={i} state={state} index={i} />)}
     {remoteKeys.split(",").filter(Boolean).map((k) => { const [peer, i, model] = k.split("|"); return <RemoteCarView key={k} state={state} peer={peer!} index={Number(i)} model={model!} />; })}
@@ -230,9 +230,12 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       }
       if (run.seat === 0 || run.act?.seat === 0) {
         if (state.carEngineQueued) { run.engine = !run.engine; state.carHintDone = true; try { localStorage.setItem("bellmont-engine-hint", "1"); } catch { /* private mode */ } }
-        if (state.carParkQueued) { if (Math.abs(run.speed) < 2 || run.park) run.park = !run.park; }
+        // The selector: P (key) to Park, R/F a place up/down, or swiped straight to one.
+        if (state.carParkQueued) run.gear = shiftGear(run.gear, PARK, run.speed);
+        if (state.carGearTo !== null) run.gear = shiftGear(run.gear, state.carGearTo, run.speed);
+        if (state.carGearStep) run.gear = shiftGear(run.gear, run.gear + state.carGearStep, run.speed);
       }
-      state.carEngineQueued = false; state.carParkQueued = false; state.carLockQueued = false;
+      state.carEngineQueued = false; state.carParkQueued = false; state.carLockQueued = false; state.carGearStep = 0; state.carGearTo = null;
     }
     if (state.inAuto === null) {
       const near = Math.hypot(run.pos.x - state.pos.x, run.pos.z - state.pos.z) < 14;
@@ -307,10 +310,11 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const keyL = state.keys.has("KeyA") || state.keys.has("ArrowLeft"), keyR = state.keys.has("KeyD") || state.keys.has("ArrowRight");
       const keyF = state.keys.has("KeyW") || state.keys.has("ArrowUp"), keyB = state.keys.has("KeyS") || state.keys.has("ArrowDown");
       const drive = keyL || keyR || keyF || keyB ? null : stickDrive(state.stick);
-      const inp = { forward: drive ? drive.forward : keyF, back: drive ? drive.reverse : keyB, steer: drive ? drive.steer : Number(keyL) - Number(keyR), throttle: drive ? drive.throttle : 1 };
+      // (W / ▲ / the stick pushed is the gas; S / ▼ / the stick pulled back the brake. Which way it goes is the gear's.)
+      const inp = { gas: drive ? drive.forward : keyF, brake: drive ? drive.reverse : keyB, steer: drive ? drive.steer : Number(keyL) - Number(keyR), throttle: drive ? drive.throttle : 1 };
       // (In the air nothing the wheels do counts: no throttle, brake or steering till it lands.)
       if (!run.air) {
-        const r = carSpeed(spec, run.speed, inp, run.engine, run.park, dt, run.grade ?? 0);
+        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0);
         run.speed = r.v; run.braking = r.braking;
         run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
       }
@@ -433,6 +437,10 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     built.tail.color.setHex(braking || flash ? 0xff0000 : lit ? 0x9a1510 : 0x5a2220);
     built.tail.emissiveIntensity = braking || flash ? 2.2 : lit ? 0.45 + dark * 0.8 : 0.04;
     built.glow.opacity = braking ? 0.9 : 0;
+    run.park = run.gear === PARK;
+    // (Reverse lamps: white while it's in R with the engine running, or rolling backward with it on.)
+    const backing = run.engine && (run.gear === REVERSE || run.speed < -0.3);
+    built.rev.emissiveIntensity = backing ? 2.4 : 0.02; built.rev.color.setHex(backing ? 0xffffff : 0xd9dde2);
     if (beam.current) {
       const front = spec.L / 2 + 0.1, w = carToWorld(run, front, spec.nose - 0.11, 0, tmp.v);
       beam.current.position.set(w.x, run.susp.h + spec.nose - 0.11, w.z);
@@ -533,7 +541,8 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
     built.needle.rotation.z = needleAngle(tcar.speed * 2.236936);
     [d0, d1, d2, d3].forEach((o, i) => { const d = built.doors[i]!; d.open = o; d.piv.rotation.y = d.side * o * 1.1; });
     if (built.lid) { const want = typeof w[15] === "number" ? w[15] : 0; lidNow.current += (want - lidNow.current) * k; built.lid.rotation.z = -built.trunk.open * lidNow.current; }
-    const lit = w[13] === 1, braking = w[14] === 1, dark = state.darkness;
+    const lit = w[13] === 1, braking = ((w[14] as number) & 1) === 1, backing = ((w[14] as number) & 2) === 2, dark = state.darkness;
+    built.rev.emissiveIntensity = backing ? 2.4 : 0.02; built.rev.color.setHex(backing ? 0xffffff : 0xd9dde2);
     built.head.emissiveIntensity = lit ? 0.7 + dark * 2.4 : 0.05;
     built.tail.color.setHex(braking ? 0xff0000 : lit ? 0x9a1510 : 0x5a2220);
     built.tail.emissiveIntensity = braking ? 2.2 : lit ? 0.45 + dark * 0.8 : 0.04;

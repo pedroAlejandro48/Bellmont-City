@@ -23,7 +23,7 @@ export function TouchControls({ state }: { state: GameState }) {
   const [salon, setSalon] = useState(false);
   useEffect(() => { const id = window.setInterval(() => setSalon(state.shop === "salon"), 150); return () => window.clearInterval(id); }, [state]);
   useEffect(() => { if (salon) { state.stick = null; state.stickRun = false; } }, [salon, state]);
-  // (In a car: no joystick — four buttons drive, ▲ ▼ on the left, ◀ ▶ on the right.)
+  // (In a car: no joystick — ◀ ▶ on the left, the brake and gas pedals on the right.)
   // (A passenger has no pedals: only E, with the health bars and the inventory.)
   const [inCar, setInCar] = useState(false), [driving, setDriving] = useState(false);
   useEffect(() => { const id = window.setInterval(() => { setInCar(state.inAuto !== null); setDriving(state.inAuto !== null && state.cars[state.inAuto]?.seat === 0); }, 150); return () => window.clearInterval(id); }, [state]);
@@ -82,17 +82,18 @@ function CarPedals({ state }: { state: GameState }) {
       <Pedal state={state} code="ArrowRight" label="▶" title="Right" />
     </div>
     <div className="car-pedals right pointer-events-none fixed z-20" aria-label="Accelerate and brake">
-      <Pedal state={state} code="ArrowDown" label="▼" title="Brake / reverse" />
-      <Pedal state={state} code="ArrowUp" label="▲" title="Forward" />
+      <Pedal state={state} code="ArrowDown" label="Brake" title="Brake" foot="brake" />
+      <Pedal state={state} code="ArrowUp" label="Gas" title="Gas" foot="gas" />
     </div>
   </>;
 }
-function Pedal({ state, code, label, title }: { state: GameState; code: string; label: string; title: string }) {
+function Pedal({ state, code, label, title, foot }: { state: GameState; code: string; label: string; title: string; foot?: "gas" | "brake" }) {
   const [down, setDown] = useState(false);
   const up = () => { setDown(false); state.keys.delete(code); };
-  return <button type="button" aria-label={title} className={`car-pedal pointer-events-auto ${down ? "down" : ""}`}
+  // (The brake and the gas are drawn as pedals — a grey pad on its little stick — tipping down when pressed.)
+  return <button type="button" aria-label={title} className={`${foot ? `car-foot ${foot}` : "car-pedal"} pointer-events-auto ${down ? "down" : ""}`}
     onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); setDown(true); state.keys.add(code); }}
-    onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()}>{label}</button>;
+    onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()}>{foot ? <span className="car-foot-pad">{label}</span> : label}</button>;
 }
 
 function ActionButton({ label, title, primary, small, tone, onPress }: { label: string; title: string; primary?: boolean; small?: boolean; tone?: "drink" | "eat"; onPress: () => void }) {

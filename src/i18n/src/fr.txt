@@ -1329,3 +1329,6 @@
 1381|Garde la clé de la moto dans ton inventaire pour démarrer le moteur.
 1382|La clé est sur la moto
 1383|Tu as laissé le moteur tourner : celui qui monte dessus prend la clé.
+1384|Frein
+1385|Gaz
+1386|Vitesse

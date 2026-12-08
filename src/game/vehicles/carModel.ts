@@ -196,7 +196,7 @@ export type CarDoor = { piv: THREE.Group; side: -1 | 1; rear: boolean; out: THRE
 export type CarWheel = { steer: THREE.Group; spin: THREE.Group; front: boolean; side: -1 | 1; x: number; z: number };
 export type BuiltCar = {
   spec: CarSpec; group: THREE.Group; doors: CarDoor[]; wheels: CarWheel[]; wheelTurn: THREE.Group; seats: CarSeat[];
-  head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; glow: THREE.SpriteMaterial; wheelCenter: THREE.Vector3;
+  head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; /** The reverse lamps' material. */ rev: THREE.MeshStandardMaterial; glow: THREE.SpriteMaterial; wheelCenter: THREE.Vector3;
   /** The solid box of the body (figure frame): half sizes and middle. */
   box: { hx: number; hy: number; hz: number; cx: number; cy: number };
   /** The boot, its lid (turned about its hinge; null for a pickup's bed) and where the things in it are drawn. */
@@ -215,6 +215,8 @@ export function buildCar(spec: CarSpec): BuiltCar {
   const g = new THREE.Group(), body = paint(c.color), hw = c.W / 2, R = c.r + 0.06, fa = c.wb / 2, ra = -c.wb / 2, L2 = c.L / 2;
   const head = new THREE.MeshStandardMaterial({ color: 0xfffaf0, emissive: 0xfff1c8, emissiveIntensity: 0.35, roughness: 0.2 });
   const tail = new THREE.MeshStandardMaterial({ color: 0x5a2220, emissive: 0xff1505, emissiveIntensity: 0.04, roughness: 0.55 });
+  // (The reverse lamps: clear and dark, glowing white while the car is in reverse.)
+  const rev = new THREE.MeshStandardMaterial({ color: 0xd9dde2, emissive: 0xffffff, emissiveIntensity: 0.02, roughness: 0.25 });
   const glowM = new THREE.SpriteMaterial({ map: M.glowTex, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
   const geos: THREE.BufferGeometry[] = [];
   const mesh = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, p: THREE.Object3D = g) => {
@@ -398,7 +400,7 @@ export function buildCar(spec: CarSpec): BuiltCar {
     box(0.04, 0.17, 0.5, M.trim, rb - 0.01, ty, fz);
     box(0.03, 0.14, 0.46, tail, rb - 0.03, ty, fz).userData["brakeLight"] = true;
     const sp = new THREE.Sprite(glowM); sp.userData["brakeGlow"] = true; sp.position.set(rb - 0.08, ty, fz); sp.scale.setScalar(0.75); g.add(sp);
-    box(0.03, 0.05, 0.12, head, rb - 0.03, ty - 0.16, s * (hw - 0.5));
+    box(0.03, 0.06, 0.16, rev, rb - 0.03, ty - 0.16, s * (hw - 0.5)).userData["reverseLight"] = true;
   }
   box(0.05, 0.16, c.W * 0.42, c.chrome ? M.chrome : M.trim, L2, c.nose - 0.2, 0);
   box(0.12, 0.16, c.W - 0.06, M.trim, L2 - 0.04, c.sill + 0.12, 0); box(0.12, 0.16, c.W - 0.06, M.trim, -L2 + 0.04, c.sill + 0.12, 0);
@@ -409,10 +411,10 @@ export function buildCar(spec: CarSpec): BuiltCar {
   if (c.scoop) box(0.5, 0.08, 0.5, M.trim, c.wsB + 0.55, c.hood + 0.03, 0);
   if (c.lightbar) { box(0.08, 0.08, c.W - 0.5, M.trim, c.rf - 0.05, c.roof + 0.08, 0); for (let i = -3; i <= 3; i++) box(0.02, 0.05, 0.1, head, c.rf, c.roof + 0.08, i * 0.2); }
   return {
-    spec: c, group: g, doors: byOrder, wheels, wheelTurn: turn, seats, head, tail, glow: glowM, wheelCenter: wc.clone(),
+    spec: c, group: g, doors: byOrder, wheels, wheelTurn: turn, seats, head, tail, rev, glow: glowM, wheelCenter: wc.clone(),
     box: { hx: L2 + 0.05, hy: (c.roof + 0.04) / 2, hz: hw, cx: 0, cy: (c.roof + 0.04) / 2 },
     trunk: tk, lid, items, mirrors: { mat: mirrorMat, glass: mirrorGlass }, needle,
-    dispose() { for (const geo of geos) geo.dispose(); head.dispose(); tail.dispose(); glowM.dispose(); mirrorMat.dispose(); },
+    dispose() { for (const geo of geos) geo.dispose(); head.dispose(); tail.dispose(); rev.dispose(); glowM.dispose(); mirrorMat.dispose(); },
   };
 }
 
