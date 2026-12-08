@@ -162,6 +162,10 @@ export function ItemModel({ kind, looks, empty = false }: { kind: Thing; looks: 
       <mesh position={[0.004, 0.008, 0.007]}><cylinderGeometry args={[0.006, 0.006, 0.002, 12]} /><meshStandardMaterial color="#8d959e" metalness={0.5} roughness={0.4} /></mesh>
       <mesh material={looks.key} position={[0.045, 0, 0]}><boxGeometry args={[0.05, 0.009, 0.003]} /></mesh>
     </group>;
+    case "bikeKey": return <group rotation-z={Math.PI / 2}>
+      <mesh position={[0.004, 0, 0]}><boxGeometry args={[0.03, 0.042, 0.012]} /><meshStandardMaterial color="#b3261e" roughness={0.45} /></mesh>
+      <mesh material={looks.key} position={[0.042, 0, 0]}><boxGeometry args={[0.045, 0.009, 0.003]} /></mesh>
+    </group>;
     default: return <PantryItem kind={kind} />;
   }
 }
@@ -229,7 +233,7 @@ export function InventoryWorld({ state }: { state: GameState }) {
   const looks = useLooks();
   const held = useRef<THREE.Group>(null);
   const shown = useRef<Thing | null>(null);
-  const kinds = useMemo(() => ["phone", "water", "bottle", "can", "orangeJuice", "appleJuice", "empty:orangeJuice", "empty:appleJuice", "cola", "lemonSoda", "energy", "apple", "banana", "orange", "pear", "kiwi", "plum", "grape", "peach", "key", "carKey", ...CANDIES, ...WARES, "mealFood", "mealDrink"] as Thing[], []);
+  const kinds = useMemo(() => ["phone", "water", "bottle", "can", "orangeJuice", "appleJuice", "empty:orangeJuice", "empty:appleJuice", "cola", "lemonSoda", "energy", "apple", "banana", "orange", "pear", "kiwi", "plum", "grape", "peach", "key", "carKey", "bikeKey", ...CANDIES, ...WARES, "mealFood", "mealDrink"] as Thing[], []);
   const parts = useRef<Map<Thing, THREE.Group>>(new Map());
   // The left hand: something taken off the grocery store's shelves (or bought, with no room in the inventory).
   const heldL = useRef<THREE.Group>(null), partsL = useRef<Map<Thing, THREE.Group>>(new Map()), shownL = useRef<Thing | null>(null);
@@ -307,12 +311,12 @@ export function InventoryWorld({ state }: { state: GameState }) {
         // The phone's screen faces the character (turned round); the key points forward, out of the hand.
         let turn = 0;
         if (kind === "phone") turn = Math.PI;
-        if (kind === "key" || isCarKey(kind)) tipX = Math.PI / 2;
+        if (kind === "key" || kind === "bikeKey" || isCarKey(kind)) tipX = Math.PI / 2;
         tmp.e.set(tipX, state.rotY + turn, 0, "YXZ");
         g.quaternion.setFromEuler(tmp.e);
-        g.scale.setScalar(kind === "key" || isCarKey(kind) ? 1.7 : 1);
+        g.scale.setScalar(kind === "key" || kind === "bikeKey" || isCarKey(kind) ? 1.7 : 1);
         // The key's ring between the fingers, its blade out in front of the hand (not floating away from it).
-        if (kind === "key" || isCarKey(kind)) { g.position.x += Math.sin(state.rotY) * 0.035; g.position.z += Math.cos(state.rotY) * 0.035; g.position.y -= 0.01; }
+        if (kind === "key" || kind === "bikeKey" || isCarKey(kind)) { g.position.x += Math.sin(state.rotY) * 0.035; g.position.z += Math.cos(state.rotY) * 0.035; g.position.y -= 0.01; }
         // A bottle is held round its middle; fruit and keys sit in the palm.
         if (bottleLike(kind)) g.position.y -= 0.07;
         if (canLike(kind)) g.position.y -= 0.05;

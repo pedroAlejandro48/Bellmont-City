@@ -12,7 +12,7 @@ import type { DoorLink } from "./doors";
 import type { BodyRig } from "./CharacterBody";
 import { readLife, type JobId, type Life } from "./life";
 import { timeInfo } from "./config";
-import { THROW_DISTANCE, healthAfterImpact, type SaveData, type SolidBox, type VehicleKind, type RoadPath, GET_UP_SECONDS, KNOCKDOWN_SECONDS, floorHeight, BENCH_SEATS, STARTING_CASH } from "./config";
+import { THROW_DISTANCE, healthAfterImpact, type SaveData, type SolidBox, type VehicleKind, type RoadPath, GET_UP_SECONDS, KNOCKDOWN_SECONDS, floorHeight, BENCH_SEATS, STARTING_CASH, migrateApt } from "./config";
 
 export type Accident = {
   phase: "down" | "rising";
@@ -42,6 +42,8 @@ export type ScooterState = {
   fallSide: 1 | -1;
   /** Upright tilt (rad, + toward local +x) and its angular velocity while parked. */
   tip: number; tipVel: number;
+  /** The engine (started with the key, Enter / the engine button) and Park (P), as on a car. */
+  engine: boolean; park: boolean;
 };
 
 /** The hardest a crash throws the rider (m/s), matching a full-speed traffic hit. */
@@ -520,6 +522,7 @@ export type GroceryLink = {
 
 const guestGender = (life: unknown): "female" | "male" | null => { const g = (life as { gender?: unknown } | undefined)?.gender; return g === "female" || g === "male" ? g : null; };
 export function createState(save: SaveData): GameState {
+  if (save.apt) save = { ...save, apt: migrateApt(save.apt) };
   const s: GameState = {
     health: Math.max(0, Math.min(100, save.health ?? 100)),
     hunger: Math.max(0, Math.min(100, save.hunger ?? 100)),
@@ -586,7 +589,7 @@ export function createState(save: SaveData): GameState {
       riding: (save.scooter?.riding ?? false) && !save.scooter?.fallen && !save.accident,
       speed: 0, action: null, actionAt: 0, actionOrigin: new THREE.Vector3(...save.pos), actionSide: 1,
       fallenAt: save.scooter?.fallen ? 0 : null, interactQueued: false, promptVisible: false,
-      braking: false, pushVelocity: new THREE.Vector3(), lean: 0, steering: 0, throwVelocity: new THREE.Vector3(), throwRemaining: 0, fallSide: 1, tip: 0, tipVel: 0,
+      braking: false, pushVelocity: new THREE.Vector3(), lean: 0, steering: 0, throwVelocity: new THREE.Vector3(), throwRemaining: 0, fallSide: 1, tip: 0, tipVel: 0, engine: false, park: false,
     },
   };
   // What was left lying about, and what was in the hands, as it was.
@@ -717,7 +720,7 @@ function aptSave(s: GameState): import("./config").SavedApt | null {
     const lobby = s.rooms.get(building);
     if (!lobby) return null;
     const f = lobby.frame, at: [number, number] = [lobby.bounds.minX + LOBBY_SHAFT / 2, lobby.bounds.minZ + LOBBY_SHAFT + 0.9];
-    return { building, floor: 1, x: f.ox + at[0] * f.c + at[1] * f.s, z: f.oz - at[0] * f.s + at[1] * f.c, yaw: f.rot, outside, outsideYaw };
+    return { building, floor: 1, x: f.ox + at[0] * f.c + at[1] * f.s, z: f.oz - at[0] * f.s + at[1] * f.c, yaw: f.rot, outside, outsideYaw, v: 2 };
   }
   let floor = lvl?.floor;
   if (!floor || floor < 2) return null;
@@ -726,7 +729,7 @@ function aptSave(s: GameState): import("./config").SavedApt | null {
     const room = s.rooms.get(`${building}#15`) as (import("./restaurantRoom").Room & { roofSpot?: [number, number] }) | undefined;
     if (!room?.roofSpot) return null;
     const f = room.frame, at = room.roofSpot;
-    return { building, floor: 15, x: f.ox + at[0] * f.c + at[1] * f.s, z: f.oz - at[0] * f.s + at[1] * f.c, yaw: f.rot, outside, outsideYaw };
+    return { building, floor: 15, x: f.ox + at[0] * f.c + at[1] * f.s, z: f.oz - at[0] * f.s + at[1] * f.c, yaw: f.rot, outside, outsideYaw, v: 2 };
   }
   floor = floor as number;
   let x = s.pos.x, z = s.pos.z, yaw = s.rotY;
@@ -738,7 +741,7 @@ function aptSave(s: GameState): import("./config").SavedApt | null {
     x = f.ox + at[0] * f.c + at[1] * f.s; z = f.oz - at[0] * f.s + at[1] * f.c;
     yaw = f.rot + s.seat.plan.startYaw;
   }
-  return { building, floor, x, z, yaw, outside, outsideYaw };
+  return { building, floor, x, z, yaw, outside, outsideYaw, v: 2 };
 }
 /** The elevator shaft's size (venueRoom SHAFT), for the lobby spot in front of it. */
 const LOBBY_SHAFT = 2.6;
@@ -805,7 +808,7 @@ const NO_BIKE = 100_000;
 /** Lets go of the controlled bike (a room bike becomes someone else's to take). */
 export function dropScooter(state: GameState) {
   const bike = state.scooter;
-  Object.assign(bike, { id: null, riding: false, action: null, speed: 0, fallen: false, fallenAt: null, tip: 0, tipVel: 0, throwRemaining: 0, lean: 0, steering: 0, braking: false, promptVisible: false });
+  Object.assign(bike, { id: null, riding: false, action: null, speed: 0, engine: false, park: false, fallen: false, fallenAt: null, tip: 0, tipVel: 0, throwRemaining: 0, lean: 0, steering: 0, braking: false, promptVisible: false });
   bike.pos.set(NO_BIKE, 0, NO_BIKE);
   bike.pushVelocity.set(0, 0, 0); bike.throwVelocity.set(0, 0, 0);
 }

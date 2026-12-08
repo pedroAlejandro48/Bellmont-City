@@ -21,7 +21,7 @@ export const emptyBase = (t: TrashKind): DrinkKind => (t === "bottle" ? "water" 
 export const asEmpty = (t: TrashKind): EmptyKind => `empty:${emptyBase(t)}`;
 /** A bottle or a can (how it's held, how it falls, what the bin prompt says). */
 export const trashShape = (t: TrashKind): "bottle" | "can" => (t === "bottle" || t === "can" ? t : ITEMS[emptyBase(t)].trash!);
-export type ItemKind = MealKind | EmptyKind | "phone" | "water" | "orangeJuice" | "appleJuice" | "cola" | "lemonSoda" | "energy" | "apple" | "banana" | "orange" | "pear" | "kiwi" | "plum" | "grape" | "peach" | "key" | "carKey" | CarKeyKind | CanKind | CandyKind | WareKind;
+export type ItemKind = MealKind | EmptyKind | "phone" | "water" | "orangeJuice" | "appleJuice" | "cola" | "lemonSoda" | "energy" | "apple" | "banana" | "orange" | "pear" | "kiwi" | "plum" | "grape" | "peach" | "key" | "carKey" | "bikeKey" | CarKeyKind | CanKind | CandyKind | WareKind;
 export type Inventory = (ItemKind | null)[];
 /** The key of a car bought at the dealership (`carKey:<the car's id>`); the first car's key is plain "carKey". */
 export type CarKeyKind = `carKey:${string}`;
@@ -49,6 +49,7 @@ export const ITEMS: Record<BaseKind, { name: string; icon: string; use: "eat" | 
   peach: { name: "Peach", icon: "🍑", use: "eat", value: 3 },
   key: { name: "Apartment key", icon: "🔑", use: "hold" },
   carKey: { name: "Car key", icon: "🔑", use: "hold" },
+  bikeKey: { name: "Bike key", icon: "🔑", use: "hold" },
   ...Object.fromEntries(CANS.map((k) => [k, { name: CAN_INFO[k].name, icon: "🥫", use: "hold" as const }])),
   ...Object.fromEntries(CANDIES.map((k) => [k, { name: CANDY_INFO[k].name, icon: CANDY_INFO[k].shape === "pop" ? "🍭" : CANDY_INFO[k].shape === "bag" ? "🍬" : "🍫", use: "eat" as const }])),
   ...Object.fromEntries(WARES.map((k) => [k, { name: WARE_INFO[k].name, icon: k === "pot" || k === "pan" ? "🍳" : k === "cup" ? "☕" : k === "glass" ? "🥛" : k === "silverware" ? "🍴" : "🍽️", use: "hold" as const }])),

@@ -1377,3 +1377,8 @@
 1376|Ruta al aparcamiento gratis
 1377|La llave está en el coche
 1378|Dejaste el motor en marcha: quien se siente al volante se lleva la llave.
+1379|Llave de la moto
+1380|Necesitas la llave de la moto
+1381|Lleva la llave de la moto en tu inventario para arrancar el motor.
+1382|La llave está en la moto
+1383|Dejaste el motor en marcha: quien se suba se lleva la llave.

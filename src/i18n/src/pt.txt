@@ -1324,3 +1324,8 @@
 1376|Rota para estacionamento grátis
 1377|A chave está no carro
 1378|Deixaste o motor ligado: quem se sentar ao volante fica com a chave.
+1379|Chave da moto
+1380|Você precisa da chave da moto
+1381|Mantenha a chave da moto no inventário para ligar o motor.
+1382|A chave está na moto
+1383|Você deixou o motor ligado: quem subir fica com a chave.

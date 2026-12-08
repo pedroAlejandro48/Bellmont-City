@@ -75,6 +75,8 @@ export type Life = {
    * still owed on it if it was financed. */
   bike: string;
   bikeLoan: CarLoan | null;
+  /** The bike's key was left in it (got off with the engine running): whoever gets on takes it. */
+  bikeKeyIn: boolean;
   /** The haircut from the salon (null: none yet). */
   hair: Hair | null;
   /** The last game day of a gym workout (one a day). */
@@ -121,13 +123,13 @@ export type Clothing = { name: string; part: "upper" | "lower"; color: string };
 export const CLOSET_MAX = 10;
 export type Fine = { day: number; reason: string; amount: number };
 
-const withCarKey = (inv: Inventory) => { inv[1] = "carKey"; return inv; };
+const withCarKey = (inv: Inventory) => { inv[1] = "carKey"; inv[2] = "bikeKey"; return inv; };
 export function newLife(day = 1): Life {
   return {
     bank: 300, loan: 0, credit: 650, xp: 0,
     skills: { fitness: 0, riding: 0, work: 0, charm: 0 },
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], cars: [{ ...FIRST_CAR }],
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], cars: [{ ...FIRST_CAR }],
   };
 }
 
@@ -168,6 +170,7 @@ export function readLife(value: unknown, day = 1): Life {
     hair: readHair(v["hair"]),
     bike: typeof v["bike"] === "string" && BIKE_SPECS.some((b) => b.id === v["bike"]) ? v["bike"] : "scooter",
     bikeLoan: readLoan(v["bikeLoan"]),
+    bikeKeyIn: v["bikeKeyIn"] === true,
     workoutDay: num("workoutDay", 0, 1e9, 0),
     inventory: readInventory(v["inventory"]),
     closet: Array.isArray(v["closet"]) ? (v["closet"] as Clothing[]).filter((c) => c && typeof c.name === "string" && (c.part === "upper" || c.part === "lower") && typeof c.color === "string" && /^#[0-9a-f]{6}$/i.test(c.color)).slice(0, CLOSET_MAX) : [],
@@ -180,6 +183,8 @@ export function readLife(value: unknown, day = 1): Life {
   };
   // (A save from before cars: the Metro is waiting by the park, and its key goes in the second slot if it's free.)
   if (!Array.isArray(v["cars"]) && !life.inventory.includes("carKey")) addItem(life.inventory, "carKey", 1);
+  // (A save from before bike keys: the key goes in a free slot.)
+  if (typeof v["bikeKeyIn"] !== "boolean" && !life.inventory.includes("bikeKey")) addItem(life.inventory, "bikeKey", 1);
   return life;
 }
 

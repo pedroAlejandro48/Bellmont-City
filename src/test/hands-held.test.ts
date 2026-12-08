@@ -54,7 +54,8 @@ describe("one thing per hand", () => {
     consumeHeld(s, "drink"); expect(s.invAct?.kind).toBe("drink");
     run(3);
     expect(s.heldTrash).toBe("empty:appleJuice");
-    pressInventorySlot(s, 2);
-    expect(s.heldTrash).toBe(null); expect(s.life.inventory[2]).toBe("empty:appleJuice");
+    const free = s.life.inventory.findIndex((x, i) => i > 1 && x === null);
+    pressInventorySlot(s, free);
+    expect(s.heldTrash).toBe(null); expect(s.life.inventory[free]).toBe("empty:appleJuice");
   });
 });

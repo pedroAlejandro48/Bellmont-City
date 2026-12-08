@@ -354,7 +354,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const cur: SolidBox = { x: run.pos.x, z: run.pos.z, hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: run.yaw };
       const closer = (o: { x: number; z: number }) => Math.hypot(nx - o.x, nz - o.z) < Math.hypot(run.pos.x - o.x, run.pos.z - o.z) - 1e-4;
       const solid = others.some((o) => footprintBlocked(box, [o], []) && (!footprintBlocked(cur, [o], []) || closer(o)))
-        || state.gateBoxes.some((o) => run.pos.y < GARAGE.G + 0.6 && footprintBlocked(box, [], [o]))
+        || state.gateBoxes.some((o) => run.pos.y < GARAGE.apron + 0.6 && footprintBlocked(box, [], [o]))
         || [...state.vehicles.map((v) => v.box), ...bikes, ...otherCars].some((o) => footprintBlocked(box, [], [o]) && (!footprintBlocked(cur, [], [o]) || closer(o)));
       // (The wall test's box is tilted with the car: level, a long car's front on a ramp would hit what's over it.)
       tmp.q.setFromEuler(pitched.set(0, yaw - Math.PI / 2, run.susp.p, "YXZ"));

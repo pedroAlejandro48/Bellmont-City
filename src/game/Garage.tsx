@@ -2,8 +2,8 @@ import { useMemo, useReducer, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import * as THREE from "three";
-import { CITY_GROUND_SIZE, SIDEWALK_H } from "./config";
-import { GARAGE, GATE, garageAt, garages, gateAngle, rampY, stepGate, wantsGate, type Garage } from "./garage";
+import { CITY_GROUND_SIZE, SIDEWALK_H, rampProfile } from "./config";
+import { COLUMNS, GARAGE, GATE, garageAt, garages, gateAngle, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
 import { toLocal, toWorld } from "./restaurantRoom";
 import { floorY } from "./apartments";
 import { Panel, SKIN } from "./Restaurants";
@@ -12,8 +12,14 @@ import { rampGeo } from "./Lots";
 import { LAMP, lightFixture } from "./roomLight";
 import type { GameState } from "./state";
 
-const { G, CEIL, laneX0, laneX1, wallT, tunnel, portal, hallZ0, laneEnd, gateZ, armY } = GARAGE;
-const D = 14.5, TOP = floorY(2);
+const { G, CEIL, laneX0, laneX1, divX0, divX1, divH, wallT, tunnel, portal, hallZ0, laneEnd, gateZ, armY, apron } = GARAGE;
+const D = 14.5, BX = D / 2, TOP = floorY(2), ROOF = tunnel + 0.15;
+/** The lanes' surface at local z: the sidewalk's cut (from the road at the kerb down to the portal), the ramp, the hall. */
+export function laneY(g: Garage, z: number) {
+  if (z <= hallZ0) return G;
+  if (z <= 0) return rampY(z);
+  return apron * rampProfile((g.kerb - z) / g.kerb);
+}
 /** The left lane wall's face, just in front of the lobby's outside panel on that side (no shared plane). */
 const LEFT_FACE = laneX0 + 0.05;
 
@@ -39,23 +45,27 @@ export function cityGroundGeo() {
   return geo;
 }
 
-/** A garage's solids for the physics (ragdolls, the camera, cars' walls): walls, floors, ceilings, the ramp. */
+/** A garage's solids for the physics (ragdolls, the camera, cars' walls): walls, the divider, floors, ceilings, the ramp. */
 export function GaragePhysics({ g }: { g: Garage }) {
-  const f = g.frame, segs = 12, z0 = GARAGE.rampZ0, z1 = GARAGE.rampZ1;
+  const f = g.frame;
+  // The lanes' surface in slanted pieces: the sidewalk's cut, the level bit at the gates, the ramp down.
+  const cuts: number[] = [];
+  for (let k = 0; k <= 4; k++) cuts.push(g.kerb * (1 - k / 4));
+  for (let k = 0; k <= 16; k++) cuts.push(GARAGE.rampZ0 + (GARAGE.rampZ1 - GARAGE.rampZ0) * k / 16);
   return <RigidBody type="fixed" colliders={false} position={[f.ox, 0, f.oz]} rotation={[0, f.rot, 0]}>
     {g.walls.map((w, i) => <CuboidCollider key={`w${i}`} args={[(w.x1 - w.x0) / 2, (w.y1 - w.y0) / 2, (w.z1 - w.z0) / 2]} position={[(w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2]} />)}
     {g.pillars.map(([x, z], i) => <CuboidCollider key={`p${i}`} args={[0.22, (CEIL - G) / 2, 0.22]} position={[x, (CEIL + G) / 2, z]} />)}
-    {/* The hall's floor and ceiling (thin: the cars' wall test leaves slabs out), the tunnel's ceiling. */}
+    {/* The hall's floor and ceiling (thin: the cars' wall test leaves slabs out), the strip's and the tunnel's ceilings. */}
     <CuboidCollider args={[(g.hall.x1 - g.hall.x0) / 2 + 0.3, 0.15, (hallZ0 - GARAGE.hallZ1) / 2 + 0.3]} position={[(g.hall.x0 + g.hall.x1) / 2, G - 0.15, (hallZ0 + GARAGE.hallZ1) / 2]} />
     <CuboidCollider args={[(g.hall.x1 - g.hall.x0) / 2 + 0.3, (-0.02 - CEIL) / 2, (hallZ0 - GARAGE.hallZ1) / 2 + 0.3]} position={[(g.hall.x0 + g.hall.x1) / 2, (CEIL - 0.02) / 2, (hallZ0 + GARAGE.hallZ1) / 2]} />
-    <CuboidCollider args={[(laneX1 - laneX0) / 2 + wallT, 0.06, D / 2]} position={[(laneX0 + laneX1) / 2, tunnel + 0.06, -D / 2]} />
-    {/* The ramp in slanted pieces, and level under its foot. */}
-    {Array.from({ length: segs }, (_, k) => {
-      const za = z0 + (z1 - z0) * k / segs, zb = z0 + (z1 - z0) * (k + 1) / segs, ya = rampY(za), yb = rampY(zb);
-      const len = Math.hypot(za - zb, ya - yb), ang = Math.atan2(ya - yb, za - zb);
-      return <CuboidCollider key={`r${k}`} args={[(laneX1 - laneX0) / 2, 0.1, len / 2 + 0.02]} position={[(laneX0 + laneX1) / 2, (ya + yb) / 2 - 0.1 * Math.cos(ang), (za + zb) / 2]} rotation={[-ang, 0, 0]} />;
+    <CuboidCollider args={[(laneX1 - laneX0) / 2 + wallT, 0.075, D / 2]} position={[(laneX0 + laneX1) / 2, tunnel + 0.075, -D / 2]} />
+    <CuboidCollider args={[(laneX1 - laneX0) / 2 + wallT, (-0.02 - CEIL) / 2, (-D - hallZ0) / 2]} position={[(laneX0 + laneX1) / 2, (CEIL - 0.02) / 2, (-D + hallZ0) / 2]} />
+    {cuts.slice(1).map((zb, k) => {
+      const za = cuts[k]!;
+      if (za - zb < 1e-3) return null;
+      const ya = laneY(g, za), yb = laneY(g, zb), len = Math.hypot(za - zb, ya - yb), ang = Math.atan2(ya - yb, za - zb);
+      return <CuboidCollider key={`r${k}`} args={[(laneX1 - laneX0) / 2 + wallT, 0.1, len / 2 + 0.02]} position={[(laneX0 + laneX1) / 2, (ya + yb) / 2 - 0.1 * Math.cos(ang), (za + zb) / 2]} rotation={[-ang, 0, 0]} />;
     })}
-    <CuboidCollider args={[(laneX1 - laneX0) / 2, 0.1, (z1 - laneEnd) / 2]} position={[(laneX0 + laneX1) / 2, G - 0.1, (z1 + laneEnd) / 2]} />
   </RigidBody>;
 }
 
@@ -122,15 +132,41 @@ function makeMats() {
   };
 }
 
+/** A lane sign with no words: a green arrow down (way in) or a red bar (no entry). */
+function laneSign(go: boolean) {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#1d1d1f"; x.beginPath(); x.roundRect(6, 6, 244, 244, 30); x.fill();
+  x.fillStyle = go ? "#37d15a" : "#e5342b";
+  if (go) { x.beginPath(); x.moveTo(98, 40); x.lineTo(158, 40); x.lineTo(158, 130); x.lineTo(205, 130); x.lineTo(128, 218); x.lineTo(51, 130); x.lineTo(98, 130); x.closePath(); x.fill(); }
+  else { x.beginPath(); x.arc(128, 128, 92, 0, 7); x.fill(); x.fillStyle = "#ffffff"; x.fillRect(62, 112, 132, 32); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t });
+}
+
+/** A long piece following the lanes' surface from z0 to z1 (local), x0..x1 across, from `below` under it to `h` over it. */
+function alongSurface(g: Garage, x0: number, x1: number, z0: number, z1: number, h: number, below = 0.04) {
+  const N = 48, v: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const z = z0 + (z1 - z0) * i / N, y = laneY(g, z);
+    v.push(x0, y - below, z, x0, y + h, z, x1, y + h, z, x1, y - below, z);
+    if (i < N) { const b = i * 4; for (const [p, q] of [[0, 1], [1, 2], [2, 3]] as const) idx.push(b + p, b + 4 + p, b + q, b + q, b + 4 + p, b + 4 + q); }
+  }
+  // End caps.
+  const e = N * 4; idx.push(0, 2, 1, 0, 3, 2, e, e + 1, e + 2, e, e + 2, e + 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  return geo;
+}
+
 /** A garage, drawn in its building's frame. */
 function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: string) => number }) {
   const f = g.frame, floor = useMemo(() => floorTexture(g), [g]);
   const floorMat = useMemo(() => new THREE.MeshStandardMaterial({ map: floor, roughness: 0.85 }), [floor]);
   const ramp = useMemo(() => {
-    // The ramp's surface from the portal down to the hall's floor, a strip of quads (the asphalt's UVs in metres).
-    const N = 40, v: number[] = [], uv: number[] = [], idx: number[] = [];
+    // The ramp's surface from the portal down to the hall's floor, a strip of quads (the asphalt's UVs in world space).
+    const N = 60, v: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let i = 0; i <= N; i++) {
-      const z = -0.6 + (hallZ0 + 0.6) * i / N, y = rampY(z) + 0.004;
+      const z = hallZ0 * i / N, y = rampY(z) + 0.004;
       for (const x of [LEFT_FACE, laneX1]) { v.push(x, y, z); worldUv(f, x, z, uv); }
       if (i < N) { const b = i * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
     }
@@ -139,57 +175,67 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     if ((geo.attributes["normal"] as THREE.BufferAttribute).getY(0) < 0) { geo.setIndex(idx.map((_, i) => idx[i - (i % 3) + (2 - (i % 3))]!)); geo.computeVertexNormals(); }
     return geo;
   }, [f]);
+  // The cut in the sidewalk (world coordinates), the divider down the middle.
   const drive = useMemo(() => rampGeo(g.ramp), [g]);
-  // The driveway's flat part: asphalt over the sidewalk from the kerb ramp's top to the portal.
-  const flat = useMemo(() => {
-    const r = g.ramp, [, zTop] = toLocal(f, r.axis === "z" ? (r.x0 + r.x1) / 2 : r.top, r.axis === "z" ? r.top : (r.z0 + r.z1) / 2);
-    const y = SIDEWALK_H + 0.004, v: number[] = [], uv: number[] = [];
-    for (const [x, z] of [[laneX0, zTop], [laneX1, zTop], [laneX0, GARAGE.rampZ0], [laneX1, GARAGE.rampZ0]] as const) { v.push(x, y, z); worldUv(f, x, z, uv); }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    // (Wound to face up, whichever way the frame's z runs.)
-    geo.setIndex([0, 1, 2, 1, 3, 2]); geo.computeVertexNormals();
-    if ((geo.attributes["normal"] as THREE.BufferAttribute).getY(0) < 0) { geo.setIndex([0, 2, 1, 1, 2, 3]); geo.computeVertexNormals(); }
-    return geo;
-  }, [g, f]);
-  const arm = useRef<THREE.Group>(null);
-  useFrame(() => { if (arm.current) arm.current.rotation.z = -gateAngle(gate(g.key)); });
+  const divider = useMemo(() => alongSurface(g, divX0, divX1, 0, laneEnd, divH), [g]);
+  const signs = useMemo(() => ({ go: laneSign(true), no: laneSign(false) }), []);
+  const arms = useRef<Record<GateKind, THREE.Group | null>>({ in: null, out: null });
+  useFrame(() => {
+    for (const k of ["in", "out"] as const) { const a = arms.current[k]; if (a) a.rotation.z = -gateAngle(gate(`${g.key}|${k}`)); }
+  });
   const hw = (g.hall.x1 - g.hall.x0) / 2, hx = (g.hall.x0 + g.hall.x1) / 2, hd = (hallZ0 - GARAGE.hallZ1) / 2, hz = (hallZ0 + GARAGE.hallZ1) / 2;
   const box = (key: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, m: THREE.Material, cast = true) =>
     <mesh key={key} position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]} material={m} castShadow={cast} receiveShadow><boxGeometry args={[x1 - x0, y1 - y0, z1 - z0]} /></mesh>;
-  const lane0 = laneX0 - wallT, lane1 = laneX1 + wallT, lc = (laneX0 + laneX1) / 2;
-  // The ceiling's long LED lights: over both rows of bays and along the lane.
+  const lane0 = laneX0 - wallT, lane1 = laneX1 + wallT, outC = (laneX0 + divX0) / 2, inC = (divX1 + laneX1) / 2;
+  // The ceiling's long LED lights: over both rows of bays and along both lanes (on the strip's ceiling, then the tunnel's).
   const leds: [number, number, number][] = [];
   for (let x = g.hall.x0 + 2.5; x < g.hall.x1 - 2; x += 5) { leds.push([x, hallZ0 - 3.2, 0]); leds.push([x, GARAGE.hallZ1 + 3.2, 0]); }
-  // (The ramp's own lights are on its ceiling, the tunnel's, not at the hall's ceiling height.)
-  for (let z = -3; z > -14; z -= 5) leds.push([lc, z, Math.PI / 2]);
-  const ledY = (z: number) => (z > hallZ0 ? tunnel : CEIL) - 0.04;
+  for (let z = -3.5; z > hallZ0 + 1; z -= 5) { leds.push([outC, z, Math.PI / 2]); leds.push([inC, z, Math.PI / 2]); }
+  const ledY = (z: number) => (z > -D ? tunnel : CEIL) - 0.04;
+  const kerb = g.kerb, ya = apron - 0.12;
   return <>
-  {/* The driveway's ramp in the sidewalk (in world coordinates). */}
+  {/* The cut in the sidewalk, from the road down to the portal (world coordinates). */}
   <mesh geometry={drive} material={mats.ramp} receiveShadow />
   <group position={[f.ox, 0, f.oz]} rotation-y={f.rot}>
     <mesh geometry={ramp} material={mats.ramp} receiveShadow />
-    <mesh geometry={flat} material={mats.ramp} receiveShadow />
-    {/* The lane's walls: the lobby's side (its face just in front of the lobby's outside panel), the building's outer wall. */}
-    {box("lw", laneX0 - wallT + 0.02, LEFT_FACE, G, tunnel, laneEnd, 0, mats.wall)}
-    {box("rw", laneX1, lane1, G, tunnel, laneEnd, 0, mats.wall)}
-    {/* The building's outside at the strip: its side, front over the portal, back. */}
-    <Panel x={lane1 + SKIN} y={(SIDEWALK_H + TOP) / 2} z={-D / 2} w={D + 2 * SKIN} h={TOP - SIDEWALK_H} ry={Math.PI / 2} material={mats.blank} />
-    <Panel x={(laneX0 + 0.03 + lane1 + SKIN) / 2} y={(portal + TOP) / 2} z={SKIN} w={lane1 + SKIN - laneX0 - 0.03} h={TOP - portal} material={mats.blank} />
-    <Panel x={(laneX0 + 0.03 + lane1 + SKIN) / 2} y={(SIDEWALK_H + TOP) / 2} z={-D - SKIN} w={lane1 + SKIN - laneX0 - 0.03} h={TOP - SIDEWALK_H} ry={Math.PI} material={mats.blank} />
+    {/* The cut's sides (the sidewalk's edge down to the ramp). */}
+    {box("cutL", lane0, lane0 + 0.05, ya, SIDEWALK_H, 0, kerb, mats.concrete, false)}
+    {box("cutR", lane1 - 0.05, lane1, ya, SIDEWALK_H, 0, kerb, mats.concrete, false)}
+    {/* The lane walls: the lobby's side (its face just in front of the lobby's outside panel), the annex's outer wall;
+        under the block behind only up to the tunnel's ceiling. */}
+    {box("lw", lane0 + 0.02, LEFT_FACE, G, tunnel, -D, 0, mats.wall)}
+    {box("lw2", lane0 + 0.02, LEFT_FACE, G, CEIL, hallZ0, -D, mats.wall)}
+    {box("rw", laneX1, lane1, G, ROOF, -D, 0, mats.wall)}
+    {box("rw2", laneX1, lane1, G, CEIL, hallZ0, -D, mats.wall)}
+    {/* The divider, a yellow nose at its front, the columns on it carrying the building's edge. */}
+    <mesh geometry={divider} material={mats.concrete} castShadow receiveShadow />
+    {box("nose", divX0 - 0.01, divX1 + 0.01, apron - 0.02, apron + divH + 0.01, -0.12, 0.01, mats.yellow, false)}
+    {box("beam", BX - 0.3, BX, portal, tunnel, -D + 0.2, -0.2, mats.concrete)}
+    {COLUMNS.map(([x, z], i) => box(`col${i}`, x - 0.15, x + 0.15, rampY(z) - 0.05, tunnel, z - 0.15, Math.min(-0.005, z + 0.15), mats.concrete))}
+    {/* The building's outside at the strip: its face over the annex, the annex's side, the fronts over the portal, the backs. */}
+    <Panel x={BX + SKIN} y={(ROOF + TOP) / 2} z={-D / 2} w={D} h={TOP - ROOF} ry={Math.PI / 2} material={mats.blank} />
+    <Panel x={lane1 + SKIN} y={(SIDEWALK_H + ROOF) / 2} z={-D / 2} w={D + 2 * SKIN} h={ROOF - SIDEWALK_H} ry={Math.PI / 2} material={mats.blank} />
+    <Panel x={(laneX0 + 0.03 + BX) / 2} y={(portal + TOP) / 2} z={SKIN} w={BX - laneX0 - 0.03} h={TOP - portal} material={mats.blank} />
+    <Panel x={(BX + lane1 + SKIN) / 2} y={(portal + ROOF) / 2} z={SKIN} w={lane1 + SKIN - BX} h={ROOF - portal} material={mats.blank} />
+    <Panel x={(laneX0 + 0.03 + BX) / 2} y={(SIDEWALK_H + TOP) / 2} z={-D - SKIN} w={BX - laneX0 - 0.03} h={TOP - SIDEWALK_H} ry={Math.PI} material={mats.blank} />
+    <Panel x={(BX + lane1 + SKIN) / 2} y={(SIDEWALK_H + ROOF) / 2} z={-D - SKIN} w={lane1 + SKIN - BX} h={ROOF - SIDEWALK_H} ry={Math.PI} material={mats.blank} />
     {box("lintel", LEFT_FACE, laneX1, portal, tunnel, -0.2, 0, mats.concrete)}
     {box("back", LEFT_FACE, laneX1, CEIL, tunnel, -D, -D + 0.2, mats.wall)}
-    {box("tunnelCeil", lane0 + 0.02, lane1 - 0.01, tunnel, tunnel + 0.12, -D + 0.01, -0.01, mats.ceiling)}
-    {/* Yellow-and-black edges at the portal, a P over it. */}
-    {box("edgeL", LEFT_FACE, LEFT_FACE + 0.06, SIDEWALK_H, portal, -0.25, -0.02, mats.yellow, false)}
-    {box("edgeR", laneX1 - 0.06, laneX1, SIDEWALK_H, portal, -0.25, -0.02, mats.yellow, false)}
-    <mesh position={[lc, portal + 0.55, SKIN + 0.012]} material={mats.sign}><planeGeometry args={[1.4, 0.7]} /></mesh>
+    {box("roof", lane0 + 0.02, lane1, tunnel, ROOF, -D + 0.01, -0.01, mats.ceiling)}
+    {box("tunnelCeil", lane0 + 0.02, lane1 - 0.01, CEIL, -0.02, hallZ0, -D, mats.ceiling)}
+    {/* Yellow-and-black edges at the portal, a P over it, the lanes' signs (way in on the right, no entry on the left). */}
+    {box("edgeL", LEFT_FACE, LEFT_FACE + 0.06, apron, portal, -0.25, -0.02, mats.yellow, false)}
+    {box("edgeR", laneX1 - 0.06, laneX1, apron, portal, -0.25, -0.02, mats.yellow, false)}
+    <mesh position={[(divX0 + divX1) / 2, portal + 0.55, SKIN + 0.012]} material={mats.sign}><planeGeometry args={[1.4, 0.7]} /></mesh>
+    <mesh position={[inC, portal + 0.5, SKIN + 0.012]} material={signs.go}><planeGeometry args={[0.6, 0.6]} /></mesh>
+    <mesh position={[outC, portal + 0.5, SKIN + 0.012]} material={signs.no}><planeGeometry args={[0.6, 0.6]} /></mesh>
     {/* The hall: floor, ceiling (a slab under the street), walls, pillars. */}
     <mesh position={[hx, G, hz]} rotation-x={-Math.PI / 2} material={floorMat} receiveShadow><planeGeometry args={[hw * 2, hd * 2]} /></mesh>
     {box("ceil", g.hall.x0 - 0.3, g.hall.x1 + 0.3, CEIL, -0.02, GARAGE.hallZ1 - 0.3, hallZ0 + 0.3, mats.ceiling)}
-    {g.walls.slice(4).map((w, i) => box(`h${i}`, w.x0, w.x1, w.y0, w.y1, w.z0, w.z1, mats.wall))}
-    {/* (Painted bands along the bottom of the hall's walls.) */}
+    {g.walls.filter((w) => w.z1 <= hallZ0 + GARAGE.wall + 1e-6 && w.y0 === G && w.y1 === CEIL).map((w, i) => box(`h${i}`, w.x0, w.x1, w.y0, w.y1, w.z0, w.z1, mats.wall))}
+    {/* (Painted bands along the bottom of the hall's front wall.) */}
     {box("bandF", g.hall.x0, lane0, G, G + 0.6, hallZ0 - 0.01, hallZ0 + 0.002 - 0.01, mats.stripe, false)}
+    {box("bandF2", lane1, g.hall.x1, G, G + 0.6, hallZ0 - 0.01, hallZ0 + 0.002 - 0.01, mats.stripe, false)}
     {g.pillars.map(([x, z], i) => <group key={`p${i}`}>
       {box("c", x - 0.22, x + 0.22, G, CEIL, z - 0.22, z + 0.22, mats.concrete)}
       {box("y", x - 0.225, x + 0.225, G, G + 0.9, z - 0.225, z + 0.225, mats.yellow)}
@@ -198,16 +244,19 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
       <mesh material={mats.housing}><boxGeometry args={[2.4, 0.06, 0.16]} /></mesh>
       <mesh position={[0, -0.031, 0]} rotation-x={Math.PI / 2} material={mats.led}><planeGeometry args={[2.3, 0.1]} /></mesh>
     </group>)}
-    {/* The boom gate: a post on the right, its striped arm across the lane (pivots up). */}
-    <group position={[g.gate.x, G, gateZ]}>
-      {box("post", -0.16, 0.16, 0, armY + 0.12, -0.16, 0.16, mats.yellow)}
-      {box("cap", -0.17, 0.17, armY + 0.12, armY + 0.18, -0.17, 0.17, mats.black)}
-      <group ref={arm} position={[0, armY, 0.22]}>
-        <mesh position={[-(laneX1 - laneX0 - 0.3) / 2, 0, 0]} material={mats.arm} castShadow><boxGeometry args={[laneX1 - laneX0 - 0.3, 0.09, 0.05]} /></mesh>
-      </group>
-      {/* A small P plate on the post, facing the way in. */}
-      <mesh position={[0, 0.7, 0.161]} material={mats.sign}><planeGeometry args={[0.28, 0.14]} /></mesh>
-    </group>
+    {/* The two boom gates just inside the portal: the way in's post on the right (its arm across the right lane), the
+        way out's on the left (turned round, its arm across the left lane, its plate facing the way out). */}
+    {(["in", "out"] as const).map((k) => {
+      const gt = g.gates[k], len = gt.x1 - gt.x0 - 0.35;
+      return <group key={k} position={[gt.x, apron, gateZ]} rotation-y={k === "in" ? 0 : Math.PI}>
+        {box("post", -0.16, 0.16, 0, armY + 0.12, -0.16, 0.16, mats.yellow)}
+        {box("cap", -0.17, 0.17, armY + 0.12, armY + 0.18, -0.17, 0.17, mats.black)}
+        <group ref={(r) => { arms.current[k] = r; }} position={[0, armY, 0.22]}>
+          <mesh position={[-len / 2, 0, 0]} material={mats.arm} castShadow><boxGeometry args={[len, 0.09, 0.05]} /></mesh>
+        </group>
+        <mesh position={[0, 0.7, 0.161]} material={mats.sign}><planeGeometry args={[0.28, 0.14]} /></mesh>
+      </group>;
+    })}
   </group>
   </>;
 }
@@ -224,24 +273,26 @@ export function Garages({ state }: { state: GameState }) {
     const dt = Math.min(dtRaw, 0.05), p = state.pos;
     const w = garageAt(p.x, p.z, p.y);
     state.garage = w ? { key: w.g.key, under: w.part === "hall" || p.y < -0.2 } : null;
-    // My car's wish (as its driver): a resident stopped in front of the gate, anyone stopped behind it.
+    // My car's wish (as its driver): the way in for a resident stopped in front of it in the right lane, the way out
+    // for anyone stopped behind it in the left lane; kept until the car is through.
     let req: string | null = null;
     for (const run of state.cars) {
-      if (run.seat !== 0) continue;
+      if (run.seat !== 0 || run.pos.y > 1 || run.pos.y < G - 1) continue;
       for (const g of garages()) {
         const [lx, lz] = toLocal(g.frame, run.pos.x, run.pos.z);
-        if (run.pos.y > 0.3 || lz > 2 || lz < GARAGE.gateZ - 8) continue;
+        if (lz > gateZ + 9 || lz < gateZ - 9 || lx < laneX0 - 2 || lx > laneX1 + 2) continue;
         const home = state.life.home, resident = home?.kind === "apartment" && home.building === g.key;
-        if (wantsGate(lx, lz, run.speed, resident, state.gateReq === g.key)) req = g.key;
+        for (const k of ["in", "out"] as const) if (wantsGate(k, lx, lz, run.speed, resident, state.gateReq === `${g.key}|${k}`)) req = `${g.key}|${k}`;
       }
     }
     state.gateReq = req;
     const boxes: GameState["gateBoxes"] = [];
-    for (const g of garages()) {
-      const open = req === g.key || state.gatePeers.includes(g.key);
-      const k = stepGate(gates.current.get(g.key) ?? 0, open, dt);
-      gates.current.set(g.key, k);
-      if (k < 0.5) { const [x, z] = toWorld(g.frame, (laneX0 + laneX1) / 2, gateZ + 0.22); boxes.push({ x, z, hx: 0.06, hz: (laneX1 - laneX0) / 2, yaw: g.frame.rot + Math.PI / 2 }); }
+    for (const g of garages()) for (const k of ["in", "out"] as const) {
+      const key = `${g.key}|${k}`, open = req === key || state.gatePeers.includes(key);
+      const v = stepGate(gates.current.get(key) ?? 0, open, dt);
+      gates.current.set(key, v);
+      const gt = g.gates[k];
+      if (v < 0.5) { const [x, z] = toWorld(g.frame, (gt.x0 + gt.x1) / 2, gateZ + (k === "in" ? 0.22 : -0.22)); boxes.push({ x, z, hx: 0.06, hz: (gt.x1 - gt.x0) / 2, yaw: g.frame.rot + Math.PI / 2 }); }
     }
     state.gateBoxes = boxes;
     // The hall's lights (and the ramp's) for the light pool, while you're in it or on the ramp.
@@ -249,10 +300,10 @@ export function Garages({ state }: { state: GameState }) {
       const g = garages().find((x) => x.key === state.garage!.key)!;
       const lights: [number, number][] = [];
       for (let x = g.hall.x0 + 5; x < g.hall.x1 - 3; x += 10) { lights.push([x, hallZ0 - 3.2]); lights.push([x, GARAGE.hallZ1 + 3.2]); }
-      lights.push([(laneX0 + laneX1) / 2, -8]);
+      lights.push([(laneX0 + laneX1) / 2, -7], [(laneX0 + laneX1) / 2, -19]);
       lights.forEach(([lx, lz], i) => {
         // (Hung a little under the ceiling, so it's lit too.)
-        const [x, z] = toWorld(g.frame, lx, lz), y = lz > hallZ0 ? Math.min(tunnel - 0.3, rampY(lz) + 2.6) : CEIL - 0.4;
+        const [x, z] = toWorld(g.frame, lx, lz), y = lz > -D ? tunnel - 0.3 : CEIL - 0.4;
         lightFixture({ id: `${g.key}:garage${i}`, x, y, z, power: LAMP.power * 1.3, distance: 13, decay: LAMP.decay, color: "#eef4ff", room: "garage" });
       });
     }

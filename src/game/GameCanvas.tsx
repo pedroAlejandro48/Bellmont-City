@@ -440,8 +440,6 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   const [hud, setHud] = useState(() => timeInfo(state.elapsed));
   const [health, setHealth] = useState(state.health);
   const [needs, setNeeds] = useState({ hunger: state.hunger, thirst: state.thirst, energy: state.energy });
-  const [riding, setRiding] = useState(state.scooter.riding);
-  const [speed, setSpeed] = useState(0);
   const [dead, setDead] = useState(state.health === 0);
   // The phone's back button: out of the game to the menu (saved on the way, as Exit does).
   useBack(!dead, onSignOut);
@@ -508,8 +506,6 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       setNeeds((old) => (Math.round(old.hunger * 2) === Math.round(state.hunger * 2) && Math.round(old.thirst * 2) === Math.round(state.thirst * 2) && Math.round(old.energy * 2) === Math.round(state.energy * 2) ? old : { hunger: state.hunger, thirst: state.thirst, energy: state.energy }));
       setCash(state.cash);
       setFpHint(state.firstPerson && !document.pointerLockElement && !lookSupport.lockRefused && !touchMode());
-      setRiding(state.scooter.riding);
-      setSpeed(Math.round(Math.abs(state.scooter.speed) / MPH_TO_MPS));
       if (state.deathStartedAt !== null && !deathSeen) {
         deathSeen = true;
         setDead(true);
@@ -533,7 +529,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       // The car: P puts it in Park (and out), Enter starts or stops the engine, L locks it with the key in hand.
       // (P no longer opens the phone: 1 does.)
       if (e.code === "KeyP" && !e.repeat) { state.carParkQueued = true; e.preventDefault(); return; }
-      if ((e.code === "Enter" || e.code === "NumpadEnter") && !e.repeat && state.inAuto !== null && !uiCaptured(state)) { state.carEngineQueued = true; e.preventDefault(); return; }
+      if ((e.code === "Enter" || e.code === "NumpadEnter") && !e.repeat && (state.inAuto !== null || state.scooter.riding) && !uiCaptured(state)) { state.carEngineQueued = true; e.preventDefault(); return; }
       if (e.code === "KeyL" && !e.repeat) { state.carLockQueued = true; }
       // Number keys 1–9: the inventory's slots. I or Tab opens the grid.
       const digit = /^Digit([1-9])$/.exec(e.code);
@@ -605,7 +601,6 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
           {extras?.exitNote && <span className="text-[11px] font-bold tracking-wide text-white sm:text-sm">{extras.exitNote}</span>}
         </div>
         {Overlay && <Overlay state={state} />}
-        {riding && <div className="hud-speed hud-panel absolute left-1/2 flex -translate-x-1/2 items-baseline justify-center gap-1.5" aria-label="Scooter speed"><span className="font-display tabular-nums">{speed}</span><span className="text-muted-foreground">MPH</span></div>}
         <div className="hud-bottom absolute bottom-6 left-1/2 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-stretch justify-center gap-2">
           <div className="hud-needs hud-panel w-64 min-w-0 space-y-1.5 px-4 py-2.5">
             {([["HEALTH", health, "health"], ["HUNGER", needs.hunger, "hunger"], ["THIRST", needs.thirst, "thirst"], ["ENERGY", needs.energy, "energy"]] as const).map(([label, value, kind]) => (
