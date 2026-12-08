@@ -16,7 +16,7 @@ import { InteractionPrompt } from "../InteractionPrompt";
 import { circleBoxPush, floorHeight, footprintBlocked, scooterFootprint, stickDrive, type SolidBox } from "../config";
 import { holding, handsFullMessage } from "../handsHeld";
 import { heldKind } from "../invRuntime";
-import { isItemKind, type ItemKind } from "../inventory";
+import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
 import { toast, type CarRun, type GameState } from "../state";
 import { carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
@@ -30,7 +30,8 @@ import { stepTrunk, trunkDistance, trunkE, trunkSign, trunkUsable, TrunkItems, T
 const HEADLIGHT_REACH = 130;
 
 /** Membership: cars (0x0008); they never touch traffic's bodies (0x0004), like bikes. */
-const CAR_GROUPS = (0x0008 << 16) | (0xffff & ~0x0004);
+// (Traffic's bodies, group 0x4, meet it too: a car is solid to them by its own shape.)
+const CAR_GROUPS = (0x0008 << 16) | 0xffff;
 /** How near the spot behind a door (m) E reaches; how slow the car must be to get out (m/s); hitting a person faster than this knocks them down. */
 const REACH = 1.45, OUT_SPEED = 0.8, KNOCK = 4.5;
 const MPH = 2.236936;
@@ -51,14 +52,29 @@ export function carToWorld(run: CarRun, x: number, y: number, z: number, out = n
 export function carBox(run: CarRun, spec = carSpec(run.model)): SolidBox {
   return { x: run.pos.x, z: run.pos.z, hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: run.yaw };
 }
+/**
+ * What traffic sees of a car: points along its whole outline (its middle line and both sides, nose to tail), so a
+ * car standing across a lane, or only partly in one, is seen wherever its body is — not just its middle line.
+ */
+function outlineSpots(state: GameState, key: string, x: number, z: number, yaw: number, L: number, W: number, speed: number) {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
+  for (const a of [-0.48, -0.24, 0, 0.24, 0.48]) for (const c of [-0.5, 0, 0.5]) {
+    const f = a * L, r = c * W;
+    state.carSpots.push({ key: `${key}:${a}:${c}`, x: x + fx * f + rx * r, z: z + fz * f + rz * r, speed, cx: x, cz: z, across: Math.hypot(L, W) / 2 });
+  }
+}
 /** The car you're driving (in the driver's seat, not getting in or out). */
 export const drivingCar = (s: GameState) => { const r = s.inAuto !== null ? s.cars[s.inAuto] : undefined; return r && r.seat === 0 && !r.act ? r : null; };
 /** The car you're sitting in (any seat, not getting in or out). */
 export const seatedCar = (s: GameState) => { const r = s.inAuto !== null ? s.cars[s.inAuto] : undefined; return r && r.seat !== null && !r.act ? r : null; };
 export const carMph = (s: GameState) => { const r = drivingCar(s); return r ? Math.abs(r.speed) * MPH : 0; };
 
+/** How fast a pushed car rolls (m/s): walking into it, running into it. */
+const CAR_PUSH = 0.7, CAR_PUSH_RUN = 1.1;
 const keyHeld = (s: GameState, i: number) => heldKind(s) === carKeyOf(s.life.cars[i]);
 const hasKey = (s: GameState, i: number) => s.life.inventory.includes(carKeyOf(s.life.cars[i]));
+/** The key is in the car (left in it with the engine running): anyone at the wheel can drive it, and takes it. */
+const keyInCar = (s: GameState, i: number) => s.life.cars[i]?.keyIn === true;
 const busy = (s: GameState) => !!(s.accident || s.health <= 0 || s.bench || s.script || s.seat || s.interior || s.level || s.pillion || s.scooter.riding || s.scooter.action || s.home);
 
 /** The door you'd use: the nearest seat whose spot behind its door is within reach. */
@@ -108,7 +124,7 @@ export function Cars({ state }: { state: GameState }) {
     state.cars.forEach((run, i) => {
       const spec = carSpec(run.model), b = carBox(run, spec);
       state.carBoxes.push(b);
-      for (const k of [-0.36, 0, 0.36]) { const w = carToWorld(run, k * spec.L, 0, 0); state.carSpots.push({ key: `car${i}:${k}`, x: w.x, z: w.z, speed: run.speed }); }
+      outlineSpots(state, `car${i}`, run.pos.x, run.pos.z, run.yaw, spec.L, spec.W, run.speed);
       // Kept in the save as it is.
       const own = life[i]; if (own) { own.x = run.pos.x; own.y = run.pos.y; own.z = run.pos.z; own.yaw = run.yaw; own.locked = run.locked; own.park = run.park; own.model = run.model; }
     });
@@ -116,7 +132,7 @@ export function Cars({ state }: { state: GameState }) {
     for (const [peer, rows] of state.remoteCars) rows.forEach((w, i) => {
       const spec = carSpec(w[0]);
       state.carBoxes.push({ x: w[1], z: w[3], hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: w[4] });
-      for (const k of [-0.36, 0, 0.36]) state.carSpots.push({ key: `rc${peer}:${i}:${k}`, x: w[1] + Math.sin(w[4]) * k * spec.L, z: w[3] + Math.cos(w[4]) * k * spec.L, speed: 0 });
+      outlineSpots(state, `rc${peer}:${i}`, w[1], w[3], w[4], spec.L, spec.W, 0);
     });
     const keys = [...state.remoteCars].flatMap(([peer, rows]) => rows.map((w, i) => `${peer}|${i}|${w[0]}`)).join(",");
     if (keys !== remoteKeys) setRemoteKeys(keys);
@@ -223,7 +239,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           // out of the inventory, goes back in the pocket).
           const other = door.seat !== 0 ? null : holding(state, "left") ?? (state.heldSlot === null ? holding(state, "right") : null);
           if (other) { const m = handsFullMessage(); toast(state, m.title, "warn", m.body); }
-          else if (door.seat === 0 && !hasKey(state, index)) toast(state, "You need the car key", "warn", "Keep the car key in your inventory to drive.");
+          else if (door.seat === 0 && !hasKey(state, index) && !keyInCar(state, index)) toast(state, "You need the car key", "warn", "Keep the car key in your inventory to drive.");
           else {
             if (door.seat === 0) state.heldSlot = null;
             if (state.phone.open) state.phone.open = false;
@@ -245,7 +261,12 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         } else {
           const tt = t - a.walk;
           run.pose = posePath(keys, tt); run.doors[a.seat] = doorDrive(tt);
-          if (tt >= IN_SECONDS) { run.seat = a.seat; run.act = null; run.doors[a.seat] = 0; }
+          if (tt >= IN_SECONDS) {
+            run.seat = a.seat; run.act = null; run.doors[a.seat] = 0;
+            // At the wheel of a car whose key was left in it: the key is yours now.
+            const own = state.life.cars[index];
+            if (a.seat === 0 && own?.keyIn && addItem(state.life.inventory, carKeyOf(own)) >= 0) own.keyIn = false;
+          }
         }
       } else {
         const tt = IN_SECONDS - t;
@@ -255,6 +276,14 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           const o = outsideSpot(built, a.seat), w = carToWorld(run, o.x, 0, o.z);
           state.pos.set(w.x, floorHeight(w.x, w.z), w.z); state.rotY = run.yaw;
           run.act = null; run.doors[a.seat] = 0; state.inAuto = null; run.pose = null;
+          // Out of the driver's seat with the engine running: the key stays in the ignition (out of your inventory);
+          // whoever sits at the wheel next takes it.
+          const own = state.life.cars[index], key = own ? carKeyOf(own) : null, slot = key ? state.life.inventory.indexOf(key) : -1;
+          if (a.seat === 0 && run.engine && own && slot > 0) {
+            if (state.heldSlot === slot) state.heldSlot = null;
+            removeItem(state.life.inventory, slot); own.keyIn = true;
+            toast(state, "The key is in the car", "info", "You left the engine running: whoever gets in at the wheel takes the key.");
+          }
         }
       }
     }
@@ -273,8 +302,19 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       run.speed = r.v; run.braking = r.braking;
       run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
     } else {
-      // (Nobody at the wheel: it rolls to a stop, the wheel comes back straight.)
-      run.speed = Math.abs(run.speed) < 0.05 ? 0 : run.speed * Math.exp(-2.5 * dt);
+      // (Nobody at the wheel: it rolls to a stop, the wheel comes back straight. Not in Park, someone walking into
+      // its front or back pushes it: it rolls slowly along its length that way — never sideways.)
+      const push = state.carPush, fx = Math.sin(run.yaw), fz = Math.cos(run.yaw);
+      let target = 0;
+      if (!run.park && state.inAuto === null && push && push.box === index) {
+        state.carPush = null;
+        const ox = state.pos.x - run.pos.x, oz = state.pos.z - run.pos.z;
+        const along = ox * fx + oz * fz, across = ox * -fz + oz * fx, into = push.x * fx + push.z * fz;
+        if (Math.abs(across) < spec.W / 2 - 0.05 && Math.abs(along) > spec.L / 2 - 0.3 && Math.sign(into) === -Math.sign(along) && Math.abs(into) > 0.6)
+          target = Math.sign(into) * (push.run ? CAR_PUSH_RUN : CAR_PUSH);
+      }
+      if (target !== 0) run.speed += Math.max(-1.2 * dt, Math.min(1.2 * dt, target - run.speed));
+      else run.speed = Math.abs(run.speed) < 0.05 ? 0 : run.speed * Math.exp(-2.5 * dt);
       run.steer = carSteer(run.steer, 0, run.speed, dt); run.braking = false;
     }
     if (run.speed !== 0) {

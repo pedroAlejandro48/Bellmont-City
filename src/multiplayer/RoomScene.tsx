@@ -288,26 +288,18 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
   const look = useMemo<ScooterLook>(() => ({ darkness: 0, scooter: { riding: false, steering: 0, braking: false } }), []);
   const ragdollMat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), [color]);
   const group = useRef<THREE.Group>(null);
+  const lastAt = useRef<ReturnType<NonNullable<ReturnType<typeof remotes.get>>["buffer"]["sample"]>>(null);
 
   useFrame(() => {
     const remote = remotes.get(id);
+    lastAt.current = null;
     const at = remote?.buffer.sample(Date.now());
     // (Seen in their car too: the body always shows, sitting in it.)
     if (group.current) group.current.visible = !!at;
     if (!at) return;
     rig.current.body = BODY_PARTS.map((part) => body[part].current);
     applyPose(rig.current, at.a, at.b, at.t);
-    // Riding behind someone: on their bike as it's drawn here (this player's own, or another's).
-    const root0 = rig.current.body[0];
-    if (root0 && at.b.pb) {
-      const me = state.myPeer, pb = at.b.pb;
-      const rc = pb.startsWith("rcar:") ? pb.slice(5) : null, rcBar = rc ? rc.lastIndexOf("|") : -1;
-      const under = pb.startsWith("car:") ? state.remoteCarFrames.get(`${id}|${pb.slice(4)}`)
-        : rc ? (rc.slice(0, rcBar) === me ? state.cars[Number(rc.slice(rcBar + 1))]?.view?.frame : state.remoteCarFrames.get(rc))
-        : pb.startsWith("tcar:") ? state.trafficModels[Number(pb.slice(5))] ?? undefined
-        : pb === me ? state.avatar.scooter[0] : state.remoteBikes.get(pb)?.obj;
-      if (under) onBikeHere(root0, at.a, at.b, at.t, under);
-    }
+    lastAt.current = at;
     // This player's bike, for anyone who wants to ride behind them.
     const bikeObj = rig.current.scooter;
     if (bikeObj && remote) {
@@ -335,6 +327,23 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
     look.scooter.braking = (at.b.sf & 2) === 2;
     look.scooter.steering = THREE.MathUtils.lerp(at.a.s[7] ?? 0, at.b.s[7] ?? 0, at.t); // The model steers its own front wheel from this.
   });
+
+  // Riding on someone's bike or in a car (or its bed): placed on it as it's drawn here — after every vehicle has
+  // moved this frame, so the body never lags behind it (a frame late it slid back as the car sped up).
+  useFrame(() => {
+    const at = lastAt.current;
+    if (!at || !group.current?.visible) return;
+    const root0 = rig.current.body[0];
+    if (root0 && at.b.pb) {
+      const me = state.myPeer, pb = at.b.pb;
+      const rc = pb.startsWith("rcar:") ? pb.slice(5) : null, rcBar = rc ? rc.lastIndexOf("|") : -1;
+      const under = pb.startsWith("car:") ? state.remoteCarFrames.get(`${id}|${pb.slice(4)}`)
+        : rc ? (rc.slice(0, rcBar) === me ? state.cars[Number(rc.slice(rcBar + 1))]?.view?.frame : state.remoteCarFrames.get(rc))
+        : pb.startsWith("tcar:") ? state.trafficModels[Number(pb.slice(5))] ?? undefined
+        : pb === me ? state.avatar.scooter[0] : state.remoteBikes.get(pb)?.obj;
+      if (under) onBikeHere(root0, at.a, at.b, at.t, under);
+    }
+  }, 0.55);
 
   return <group ref={group} visible={false}>
     <CharacterBody rig={body} color={color} />

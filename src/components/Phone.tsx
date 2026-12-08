@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Banknote, Briefcase, CircleUser, ListChecks, Map as MapIcon, ReceiptText, X } from "lucide-react";
 import { pay } from "@/components/ShopPanel";
 import { BILL_DAYS, LOAN_RATE, bills, canPayAhead, payAhead, payCarAhead, payBikeAhead, type BillId } from "@/game/life";
-import { HALF, blockCenter, formatClock, generateCity, timeInfo, BLOCK } from "@/game/config";
+import { HALF, blockCenter, formatClock, generateCity, timeInfo, BLOCK, PARKING_LOTS } from "@/game/config";
 import { FINE_DAYS, finesOwed, payFines, GUIDE, JOBS, QUEST_TEXT, SKILLS, SKILL_NAMES, applyForJob, borrow, deposit, jobStatus, levelOf, loanLimit, repay, skillLevel, withdraw, type JobId } from "@/game/life";
 import { canStart, quitJob, startJob } from "@/game/jobs";
 import { ATMS, BUSK_SPOT, doorOf } from "@/game/places";
@@ -240,6 +240,12 @@ function MapApp({ state, onPick }: { state: GameState; onPick: () => void }) {
       shops.forEach((s) => { dot(s.door.x, s.door.z, "#ffffff", 5); dot(s.door.x, s.door.z, SHOPS[s.kind].color === "#ffffff" ? "#d62f3a" : SHOPS[s.kind].color, 3.6); });
       // The apartment buildings (purple), and the one with your home ringed.
       city.buildings.filter((b) => b.venue === "apartments").forEach((b) => { const d = doorOf(b); dot(d.x, d.z, "#b388ff", 4.5); if (state.life.home?.building === `${b.x}:${b.z}`) { g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.beginPath(); g.arc(X(d.x), Y(d.z), 8, 0, Math.PI * 2); g.stroke(); } });
+      // The free parking lots: a blue square with a white P.
+      PARKING_LOTS.forEach((l) => {
+        const x = X((l.x0 + l.x1) / 2), y = Y((l.z0 + l.z1) / 2);
+        g.fillStyle = "#1f6fd1"; g.fillRect(x - 8, y - 8, 16, 16);
+        g.fillStyle = "#ffffff"; g.font = "bold 13px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("P", x, y + 1);
+      });
       const w = state.waypoint;
       if (w) { g.strokeStyle = "#5ec8ff"; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X(state.pos.x), Y(state.pos.z)); g.lineTo(X(w.x), Y(w.z)); g.stroke(); g.setLineDash([]); dot(w.x, w.z, "#5ec8ff", 6); }
       // You: an arrow the way you face.
@@ -259,8 +265,13 @@ function MapApp({ state, onPick }: { state: GameState; onPick: () => void }) {
   };
   return <>
     <canvas ref={canvas} className="phone-map" width={600} height={600} onPointerDown={pick} />
-    <div className="phone-legend"><span><i style={{ background: "#ff9f43" }} />Restaurants</span><span><i style={{ background: "#4fb3ff" }} />ATMs</span><span><i style={{ background: "#b388ff" }} />Apartments</span><span><i style={{ background: "#ffd166" }} />Busking</span><span><i style={{ background: "#fff", boxShadow: "inset 0 0 0 3px #2e9d5b" }} />Shops</span></div>
+    <div className="phone-legend"><span><i style={{ background: "#ff9f43" }} />Restaurants</span><span><i style={{ background: "#4fb3ff" }} />ATMs</span><span><i style={{ background: "#b388ff" }} />Apartments</span><span><i style={{ background: "#ffd166" }} />Busking</span><span><i style={{ background: "#1f6fd1", borderRadius: 2 }} />Free parking</span><span><i style={{ background: "#fff", boxShadow: "inset 0 0 0 3px #2e9d5b" }} />Shops</span></div>
     <p className="phone-note">Tap the map to set a route. </p>
+    <button type="button" className="phone-btn" onClick={() => {
+      // The nearest free lot: routed to its middle.
+      const best = [...PARKING_LOTS].sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - state.pos.x, (a.z0 + a.z1) / 2 - state.pos.z) - Math.hypot((b.x0 + b.x1) / 2 - state.pos.x, (b.z0 + b.z1) / 2 - state.pos.z))[0];
+      if (best) { state.waypoint = { x: (best.x0 + best.x1) / 2, z: (best.z0 + best.z1) / 2, label: "Free parking" }; onPick(); }
+    }}>Route to free parking</button>
     {state.waypoint && <button type="button" className="phone-btn ghost" onClick={() => { state.waypoint = null; }}>Clear route</button>}
   </>;
 }

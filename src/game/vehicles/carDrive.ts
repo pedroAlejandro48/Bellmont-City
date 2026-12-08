@@ -8,7 +8,7 @@ import type { CarSpec } from "./carModel";
 export const MAX_STEER = Math.PI / 4;
 export const steerLimit = (speed: number) => MAX_STEER / (1 + Math.abs(speed) / 6);
 /** Reverse top speed (m/s), braking (m/s²), rolling to a stop with nothing pressed (m/s²). */
-export const CAR_REVERSE = 6, CAR_BRAKE = 8.5, CAR_COAST = 0.9;
+export const CAR_REVERSE = 6, CAR_BRAKE = 17, CAR_COAST = 0.9;
 
 export type DriveInput = { forward: boolean; back: boolean; steer: number; throttle: number };
 
@@ -50,7 +50,7 @@ export const carYawStep = (speed: number, steer: number, wheelbase: number, dt: 
  */
 export function pitchFromForces(spec: CarSpec, accel: number, braking: boolean) {
   const max = 3 * Math.PI / 180;
-  if (braking || accel < -0.5) return -max * Math.min(1, Math.max(0, -accel) / CAR_BRAKE);
+  if (braking || accel < -0.5) return -max * Math.min(1, Math.max(0, -accel) / 8.5);
   if (accel > 0 && spec.acc > 5) return max * Math.min(1, accel / ((60 * MPH_TO_MPS) / spec.z60 * 1.15)) * Math.min(1, (spec.acc - 5) / 5);
   return 0;
 }

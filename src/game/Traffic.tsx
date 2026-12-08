@@ -558,13 +558,13 @@ export function Traffic({ state }: { state: GameState }) {
       riders.push({ x: o.x, z: o.z, speed: smoothed });
     }
     // Bikes standing or lying about (this player's when not ridden, and everyone else's): obstacles in the road.
-    const parked: { key: string; x: number; z: number; fallen: boolean; occupied: boolean }[] = [];
+    const parked: { key: string; x: number; z: number; fallen: boolean; occupied: boolean; cx?: number; cz?: number; across?: number }[] = [];
     const nearSomeone = (x: number, z: number) => players.some((q) => Math.hypot(q.x - x, q.z - z) < 2.5);
     for (const b of [...state.otherBikes, ...state.parkedBikes]) parked.push({ key: b.id, x: b.box.x, z: b.box.z, fallen: b.fallen ?? true, occupied: nearSomeone(b.box.x, b.box.z) });
     // Cars: parked ones are in the way; one being driven is followed like a slow vehicle.
     for (const c of state.carSpots) {
       if (Math.abs(c.speed) > 0.5) riders.push({ x: c.x, z: c.z, speed: Math.abs(c.speed) });
-      else parked.push({ key: c.key, x: c.x, z: c.z, fallen: false, occupied: nearSomeone(c.x, c.z) });
+      else parked.push({ key: c.key, x: c.x, z: c.z, fallen: false, occupied: nearSomeone(c.x, c.z), ...(c.across !== undefined ? { cx: c.cx, cz: c.cz, across: c.across } : {}) });
     }
     vehicles.forEach((v, i) => {
       const body = bodies.current[i];
@@ -719,7 +719,8 @@ export function Traffic({ state }: { state: GameState }) {
           targetSpeed = Math.min(targetSpeed, gap < 0.5 ? 0 : Math.sqrt(2 * 4 * gap));
         }
         else {
-          const lane = passLane(bikeCross, width / 2 + 1.25);
+          // (A car is gone round from its middle, clear of its whole body.)
+          const lane = obstacle.across !== undefined ? passLane(v.axis === "x" ? obstacle.cz! : obstacle.cx!, width / 2 + obstacle.across + 0.5) : passLane(bikeCross, width / 2 + 1.25);
           if (lane === null) targetSpeed = 0; else targetLane = lane;
           targetSpeed = Math.min(targetSpeed, 3.5);
           // Too close to swerve forward around it: wait instead of pivoting in place.

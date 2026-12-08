@@ -1320,3 +1320,7 @@
 1372|Aproveite sua {0}!
 1373|Ela está esperando perto da entrada.
 1374|Sua moto agora é este modelo.
+1375|Estacionamento grátis
+1376|Rota para estacionamento grátis
+1377|A chave está no carro
+1378|Deixaste o motor ligado: quem se sentar ao volante fica com a chave.
