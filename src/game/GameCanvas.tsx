@@ -59,6 +59,7 @@ import { InventoryWorld } from "./InventoryWorld";
 import { Grocery } from "./Grocery";
 import { Apartments } from "./Apartments";
 import { AptPanels } from "@/components/AptPanels";
+import { TrunkPanel } from "@/components/TrunkPanel";
 import { pressInventorySlot } from "./invRuntime";
 import { LevelBadge, Phone, Toasts } from "@/components/Phone";
 import { MiniMap } from "@/components/MiniMap";
@@ -542,6 +543,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       if (e.code === "Escape" && state.inventoryOpen) { state.inventoryOpen = false; return; }
       if (e.code === "Escape" && state.phone.open) { state.phone = { open: false, app: null, atm: false }; return; }
       if (e.code === "Escape" && state.shop) { state.shop = null; return; }
+      // (E closes a car's boot whose panel is up.)
+      if (e.code === "KeyE" && !e.repeat && state.uiLock === "trunk") { state.interactQueued = true; e.preventDefault(); return; }
       if (uiCaptured(state) || state.home) return;
       if (BLOCKED.has(e.code)) e.preventDefault();
       if (state.health === 0 || state.accident) return;
@@ -635,7 +638,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <OrderMenu state={state} />
       <MiniMap state={state} />
       <Toasts state={state} />
-      <Phone state={state} /><ShopPanel state={state} /><AptPanels state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} /><WallPicker state={state} />
+      <Phone state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
       <LoadingCover key={coverKey} />

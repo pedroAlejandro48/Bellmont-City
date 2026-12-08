@@ -1287,3 +1287,14 @@
 1339|Links
 1340|Rechts
 1341|Lenken
+1342|Kofferraum ·
+1343|Dein Inventar
+1344|Nichts zum Einladen.
+1345|Einladen
+1346|Der Kofferraum ist voll
+1347|Er fasst {0} Dinge.
+1348|Du bist von einem fahrenden Pick-up gesprungen (−{0} Gesundheit).
+1349|Ladefläche ·
+1350|Einkaufstüte
+1351|Tragetasche
+1352|Essen zum Mitnehmen

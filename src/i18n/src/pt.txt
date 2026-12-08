@@ -1287,3 +1287,14 @@
 1339|Esquerda
 1340|Direita
 1341|Direção
+1342|Porta-malas ·
+1343|Seu inventário
+1344|Nada para guardar.
+1345|Guardar
+1346|O porta-malas está cheio
+1347|Cabem {0} coisas.
+1348|Você pulou de uma picape em movimento (−{0} de saúde).
+1349|Caçamba ·
+1350|Sacola de compras
+1351|Sacola da loja
+1352|Comida para viagem

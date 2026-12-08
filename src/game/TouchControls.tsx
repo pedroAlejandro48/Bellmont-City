@@ -24,12 +24,13 @@ export function TouchControls({ state }: { state: GameState }) {
   useEffect(() => { const id = window.setInterval(() => setSalon(state.shop === "salon"), 150); return () => window.clearInterval(id); }, [state]);
   useEffect(() => { if (salon) { state.stick = null; state.stickRun = false; } }, [salon, state]);
   // (In a car: no joystick — four buttons drive, ▲ ▼ on the left, ◀ ▶ on the right.)
-  const [inCar, setInCar] = useState(false);
-  useEffect(() => { const id = window.setInterval(() => setInCar(state.inAuto !== null), 150); return () => window.clearInterval(id); }, [state]);
+  // (A passenger has no pedals: only E, with the health bars and the inventory.)
+  const [inCar, setInCar] = useState(false), [driving, setDriving] = useState(false);
+  useEffect(() => { const id = window.setInterval(() => { setInCar(state.inAuto !== null); setDriving(state.inAuto !== null && state.cars[state.inAuto]?.seat === 0); }, 150); return () => window.clearInterval(id); }, [state]);
   useEffect(() => { if (inCar) { state.stick = null; state.stickRun = false; } }, [inCar, state]);
   if (!show || salon) return null;
   return <>
-    {inCar ? <CarPedals state={state} /> : <Joystick state={state} />}
+    {inCar ? driving && <CarPedals state={state} /> : <Joystick state={state} />}
     <div className={`touch-buttons${inCar ? " in-car" : ""} pointer-events-none fixed z-20 flex items-center gap-3`} aria-label="Actions">
       {!inCar && <ActionButton label="⤒" title="Jump (Space)" onPress={() => {
         if (state.health === 0 || state.accident) return;
@@ -81,8 +82,8 @@ function CarPedals({ state }: { state: GameState }) {
       <Pedal state={state} code="ArrowRight" label="▶" title="Right" />
     </div>
     <div className="car-pedals right pointer-events-none fixed z-20" aria-label="Accelerate and brake">
-      <Pedal state={state} code="ArrowUp" label="▲" title="Forward" />
       <Pedal state={state} code="ArrowDown" label="▼" title="Brake / reverse" />
+      <Pedal state={state} code="ArrowUp" label="▲" title="Forward" />
     </div>
   </>;
 }

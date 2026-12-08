@@ -1155,9 +1155,21 @@ body:has(.touch-buttons) .shop-panel.salon { bottom: calc(164px + 64px + 12px + 
 /* (Only E is left of the action buttons in a car; it sits above ▲ ▼, and the dashboard above the pedals.) */
 .car-pedals { bottom: calc(132px + env(safe-area-inset-bottom)); display: flex; gap: 0.5rem; }
 .car-pedals.left { left: calc(16px + env(safe-area-inset-left)); }
-.car-pedals.right { right: calc(16px + env(safe-area-inset-right)); flex-direction: column; }
+.car-pedals.right { right: calc(16px + env(safe-area-inset-right)); flex-direction: column-reverse; }
 .touch-buttons.in-car { bottom: calc(132px + 8.4rem + 0.5rem + 0.75rem + env(safe-area-inset-bottom)); }
 body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(safe-area-inset-bottom)); }
+/* Upright phones: smaller pedals, and the dashboard in the same row between them (◀ ▶ · dial P engine · ▲ ▼). */
+@media (orientation: portrait) {
+  .car-pedals .car-pedal { width: 2.6rem; height: 2.6rem; border-radius: 0.7rem; font-size: 1rem; }
+  .car-pedals { gap: 0.35rem; }
+  .car-pedals.right { flex-direction: row; }
+  .car-pedals.left { left: calc(10px + env(safe-area-inset-left)); }
+  .car-pedals.right { right: calc(10px + env(safe-area-inset-right)); }
+  .touch-buttons.in-car { bottom: calc(132px + 2.6rem + 0.6rem + env(safe-area-inset-bottom)); }
+  body:has(.car-pedals) .car-hud { bottom: calc(132px - 0.55rem + env(safe-area-inset-bottom)); }
+  body:has(.car-pedals) .car-hud .car-side { gap: 0.3rem; }
+  body:has(.car-pedals) .car-hud .car-hud-row { gap: 0.3rem; }
+}
 @media (orientation: landscape) {
   .car-pedals { bottom: calc(14px + env(safe-area-inset-bottom)); }
   .car-pedals.left { left: calc(24px + env(safe-area-inset-left)); }
@@ -1174,3 +1186,6 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 @media (orientation: landscape) and (min-width: 640px) and (min-height: 561px) { body:has(.car-pedals) .car-hud { bottom: calc(1.5rem + 7rem + 0.6rem); } }
 .car-pedal { width: 4.2rem; height: 4.2rem; border-radius: 1rem; border: 2px solid rgba(255,255,255,.7); background: rgba(0,0,0,.45); color: #fff; font-size: 1.5rem; font-weight: 900; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; }
 .car-pedal.down { transform: scale(.92); background: rgba(255,181,71,.6); }
+/* A car's boot: each row's picture beside its name. */
+.trunk-row { display: inline-flex; align-items: center; gap: 0.5rem; }
+.trunk-row > svg, .trunk-row > span:first-child { width: 1.5rem; height: 1.5rem; flex: none; }

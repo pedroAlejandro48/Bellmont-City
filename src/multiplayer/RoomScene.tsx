@@ -1,4 +1,5 @@
 import { carsWire, hiddenInCar, isCarWire, type CarWire } from "../game/vehicles/Car";
+import { applyTrunkOp, isTrunkOp } from "../game/vehicles/Trunk";
 import { withHair } from "@/game/hair";
 import { withHeight } from "@/game/bodyHeight";
 import { useLiveName } from "@/platform/liveNames";
@@ -89,6 +90,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   const lastWear = useRef("");
   const lastPillion = useRef<{ peer: string | null; off: number | null }>({ peer: null, off: null });
   const lastCars = useRef<{ at: number; body: string; hid: boolean; inside: boolean }>({ at: 0, body: "", hid: false, inside: false });
+  const lastTrunkOps = useRef("");
   const lastHitAt = useRef(Date.now());
   // Until this player first moves, someone found standing on their spawn point (whose position arrived late) and who
   // was here first makes them step to that person's left, as if they had spawned there.
@@ -116,7 +118,15 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       // (In one's own car — getting in, sitting, getting out — the body goes out relative to the car's frame, like a
       // bike's passenger: others put it in that car as they draw it, so body and car move as one.)
       const auto = state.inAuto !== null ? state.cars[state.inAuto] : undefined;
-      const ref = auto?.view && (auto.seat !== null || auto.act !== null) ? { peer: `car:${state.inAuto}`, obj: auto.view.frame } : behind && state.pillion ? { peer: state.pillion.peer, obj: behind.obj } : null;
+      // (Standing in a pickup's bed, the same: relative to that truck — own "car:i", someone's "rcar:peer|i", traffic "tcar:i".)
+      const bk = state.bedKey, bedRef = (() => {
+        if (!bk) return null;
+        if (bk.startsWith("own")) { const f = state.cars[Number(bk.slice(3))]?.view?.frame; return f ? { peer: `car:${bk.slice(3)}`, obj: f } : null; }
+        if (bk.startsWith("r")) { const f = state.remoteCarFrames.get(bk.slice(1)); return f ? { peer: `rcar:${bk.slice(1)}`, obj: f } : null; }
+        if (bk.startsWith("t")) { const f = state.trafficModels[Number(bk.slice(1))]; return f ? { peer: `tcar:${bk.slice(1)}`, obj: f } : null; }
+        return null;
+      })();
+      const ref = auto?.view && (auto.seat !== null || auto.act !== null) ? { peer: `car:${state.inAuto}`, obj: auto.view.frame } : bedRef ?? (behind && state.pillion ? { peer: state.pillion.peer, obj: behind.obj } : null);
       const pose = capturePose(state.avatar, state.scooter, now, carNow, ref);
       if (pose) {
         const body = JSON.stringify([pose.b, pose.bv, pose.r, pose.s, pose.sf, pose.lk, pose.pm]);
@@ -146,6 +156,11 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
         void channel.presence({ cars: w, carHid: hid, inCar: inside }).catch(() => {});
       } else lastCars.current.at = now;
     }
+    // Things put in / taken out of others' boots: requests kept in presence 8 s, applied once by the boot's owner.
+    const tnow = Date.now();
+    if (state.trunkOps.some((o) => tnow - o.at > 8000)) state.trunkOps = state.trunkOps.filter((o) => tnow - o.at <= 8000);
+    const tops = state.trunkOps.length ? JSON.stringify(state.trunkOps) : "";
+    if (tops !== lastTrunkOps.current) { lastTrunkOps.current = tops; void channel.presence({ trunkOps: tops }).catch(() => {}); }
     // Riding behind someone (whose bike), and, riding with someone behind, when this rider asked them to get off.
     const pillion = state.pillion?.peer ?? null, pillionOff = state.pillionOffAt;
     if (pillion !== lastPillion.current.peer || pillionOff !== lastPillion.current.off) {
@@ -175,6 +190,10 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       const carsRaw = peer.presence["cars"];
       let carRows: unknown = null; try { carRows = typeof carsRaw === "string" ? JSON.parse(carsRaw) : null; } catch { carRows = null; }
       if (isCarWire(carRows) && carRows.length) cars.set(peer.peer, carRows);
+      const topsRaw = peer.presence["trunkOps"];
+      if (me0 && typeof topsRaw === "string" && topsRaw) {
+        try { const list = JSON.parse(topsRaw) as unknown; if (Array.isArray(list)) for (const o of list) if (isTrunkOp(o) && o.to === me0) applyTrunkOp(state, o); } catch { /* ignore */ }
+      }
       if (at && at.b.bv === 1 && peer.presence["inCar"] !== true && peer.presence["arriving"] !== true && !ridesWithMe && state.pillion?.peer !== peer.peer) {
         const ax = at.a.b[0]!, az = at.a.b[2]!, bx = at.b.b[0]!, bz = at.b.b[2]!;
         others.push({ x: ax + (bx - ax) * at.t, z: az + (bz - az) * at.t, r: at.b.sf & 1 ? RIDER_RADIUS : BODY_RADIUS, id: peer.peer });
@@ -278,7 +297,11 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
     const root0 = rig.current.body[0];
     if (root0 && at.b.pb) {
       const me = state.myPeer, pb = at.b.pb;
-      const under = pb.startsWith("car:") ? state.remoteCarFrames.get(`${id}|${pb.slice(4)}`) : pb === me ? state.avatar.scooter[0] : state.remoteBikes.get(pb)?.obj;
+      const rc = pb.startsWith("rcar:") ? pb.slice(5) : null, rcBar = rc ? rc.lastIndexOf("|") : -1;
+      const under = pb.startsWith("car:") ? state.remoteCarFrames.get(`${id}|${pb.slice(4)}`)
+        : rc ? (rc.slice(0, rcBar) === me ? state.cars[Number(rc.slice(rcBar + 1))]?.view?.frame : state.remoteCarFrames.get(rc))
+        : pb.startsWith("tcar:") ? state.trafficModels[Number(pb.slice(5))] ?? undefined
+        : pb === me ? state.avatar.scooter[0] : state.remoteBikes.get(pb)?.obj;
       if (under) onBikeHere(root0, at.a, at.b, at.t, under);
     }
     // This player's bike, for anyone who wants to ride behind them.

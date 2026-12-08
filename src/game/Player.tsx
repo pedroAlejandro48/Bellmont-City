@@ -32,6 +32,8 @@ import { BODY_PARTS, CharacterBody, useBodyRig } from "./CharacterBody";
 import { bumpOthers } from "@/multiplayer/bump";
 import { CHAIR, stepPerson, toLocal, toWorld } from "./restaurantRoom";
 import { rayProps, roomItems, roomProps, type Prop } from "./props";
+import { BED_FALL_HURT, BED_FALL_SPEED, bedLocal, bedWorld, clampInBed, overBed, pruneBeds } from "./vehicles/beds";
+import { toast } from "./state";
 /** Hip height (above the floor) sat on a bed's edge, and lying on it. */
 const NO_KEYS: ReadonlySet<string> = new Set();
 export const BED_SIT_HIPS = 0.62, BED_LIE_HIPS = 0.71;
@@ -160,6 +162,10 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     tired: 0,
     plant: null as Plant | null,
     collapsed: false,
+    /** Standing in a pickup's bed: where in it (along, across) and which way you face in it. */
+    bedRel: null as [number, number, number] | null,
+    /** The truck's speed a jump out of its bed took with it (m/s). */
+    bedMomentum: 0,
   });
 
   useFrame((_, raw) => {
@@ -305,6 +311,15 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     const inv = state.invAct, invT = inv ? state.simulationTime - inv.at : Infinity;
     const invLow = !!inv && (inv.kind === "drop" || inv.kind === "pickup") && invT < DROP_TIME;
     const crouch = dropping ? dropReach(dropT) : lowGrab ? grabReach(grabT) : invLow ? dropReach(invT) : 0;
+    // Standing in a pickup's bed: carried with it, where you stood in it and facing the same way in it.
+    pruneBeds(state); state.bedOver = null;
+    const bedNow = state.bedKey ? state.carBeds.get(state.bedKey) : undefined;
+    if (state.bedKey && (!bedNow || script || onBike || sitting || dead || incapacitated)) { state.bedKey = null; s.bedRel = null; }
+    if (bedNow && s.bedRel && s.grounded && state.bedKey) {
+      const [bx, bz] = bedWorld(bedNow, s.bedRel[0], s.bedRel[1]);
+      const turn = bedNow.yaw + s.bedRel[2] - state.rotY;
+      p.x = bx; p.z = bz; p.y = bedNow.y + bedNow.floor; state.rotY += turn; state.camYaw += turn;
+    }
     if (script) {
       s.vel.set(0, 0, 0); s.vy = 0; s.grounded = true;
       p.x = script.x; p.z = script.z; p.y = script.y ?? groundAt(state, p.x, p.z);
@@ -355,6 +370,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         const rise = Math.max(0.05, clear - 0.03 - (p.y + HEAD_TOP));
         s.vy = Math.min(JUMP_V, Math.sqrt(2 * GRAVITY * rise));
         s.grounded = false;
+        // Out of a moving truck's bed: you keep going the way it was going.
+        if (bedNow && state.bedKey) { s.vel.x += bedNow.vx; s.vel.z += bedNow.vz; s.bedMomentum = Math.hypot(bedNow.vx, bedNow.vz); state.bedKey = null; s.bedRel = null; }
         s.airStyle = Math.hypot(s.vel.x, s.vel.z) > 0.8 ? 1 : 0;
       }
     }
@@ -388,9 +405,19 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     } else if (!incapacitated && !onBike && !sitting && !script) {
       // Vehicles are solid: walking never pushes them, and a slow one rolling into the player shoves them along
       // (fast ones knock the player down in Traffic instead).
-      for (const v of state.vehicles) { const [vx, vz] = circleBoxPush(p.x, p.z, RADIUS, v.box); p.x += vx; p.z += vz; }
+      // (A pickup's bed: up at its sides or in it, the truck isn't in the way — you're getting in, or in it.)
+      // (Its sides are cleared from a little under their top: a running jump gets you in or out.)
+      let inside = false;
+      for (const [key, b] of state.carBeds) {
+        const inBed = overBed(b, p.x, p.z) && p.y >= b.y + b.floor - 0.3;
+        if (inBed || overBed(b, p.x, p.z, -RADIUS - 0.3) && p.y >= b.y + b.rim - 0.3) { state.bedOver = key; inside = inBed; break; }
+      }
+      const over = state.bedOver ? state.carBeds.get(state.bedOver) : undefined;
+      for (const v of state.vehicles) { if (over && over.traffic === v.index) continue; const [vx, vz] = circleBoxPush(p.x, p.z, RADIUS, v.box); p.x += vx; p.z += vz; }
       // Cars (yours, parked or driven) are solid from outside.
-      for (const b of state.carBoxes) { const [cx, cz] = circleBoxPush(p.x, p.z, RADIUS, b); p.x += cx; p.z += cz; }
+      for (const b of state.carBoxes) { if (over && over.box === b) continue; const [cx, cz] = circleBoxPush(p.x, p.z, RADIUS, b); p.x += cx; p.z += cz; }
+      // In it (not jumping clear of its sides): its sides keep you in.
+      if (over && inside && p.y < over.y + over.rim - 0.3) [p.x, p.z] = clampInBed(over, p.x, p.z, RADIUS);
       resolve(p, colliders, state.interior?.key ?? null);
       bumpOthers(p, state.others, RADIUS, dt);
       // NPCs are solid: walking into one leans on it (it gives way slowly on its own side).
@@ -437,7 +464,13 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       const fallen = [...(bike.fallen && bike.id !== null ? [scooterFootprint(bike.pos.x, bike.pos.z, bike.yaw, true, bike.fallSide)] : []), ...[...state.otherBikes, ...state.parkedBikes].filter((b) => b.fallen).map((b) => b.box)];
       for (const box of fallen) standOn = Math.max(standOn, fallenBikeStandHeight(p.x, p.z, p.y - ground, box));
     }
+    // A pickup's bed underfoot.
+    let bedHere: [string, NonNullable<typeof bedNow>] | null = null;
+    if (!sitting && !onBike && !incapacitated) for (const [key, b] of state.carBeds) {
+      if (overBed(b, p.x, p.z) && p.y >= b.y + b.floor - 0.3) { standOn = Math.max(standOn, b.y + b.floor - ground); bedHere = [key, b]; break; }
+    }
     const floor = sitting || onBike || incapacitated ? ground : ground + standOn;
+    const wasAir = !s.grounded;
     // In a moving elevator the car carries you even in the air (a jump in it goes up and down with it), and
     // nothing in it is a fall.
     const riding = state.inCar && !!state.level;
@@ -462,6 +495,28 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       else {
         s.grounded = false;
         s.vy = 0;
+      }
+    }
+    if (s.grounded && !sitting && !onBike && !incapacitated && !script) {
+      const inBed = bedHere && Math.abs(p.y - (bedHere[1].y + bedHere[1].floor)) < 0.06 ? bedHere : null;
+      if (inBed) {
+        // Landed in a bed (or still in it): moving with it again, walking about in it as on the ground.
+        if (wasAir && state.bedKey !== inBed[0]) { s.vel.x -= inBed[1].vx; s.vel.z -= inBed[1].vz; }
+        const [lx, lz] = bedLocal(inBed[1], p.x, p.z);
+        state.bedKey = inBed[0]; s.bedRel = [lx, lz, state.rotY - inBed[1].yaw]; s.bedMomentum = 0;
+      } else {
+        if (state.bedKey) { state.bedKey = null; s.bedRel = null; }
+        // Jumped out of a truck going 15 mph or more: thrown down (the ragdoll), −20 health.
+        if (wasAir && s.bedMomentum >= BED_FALL_SPEED && !dead && !state.accident) {
+          const sp = Math.hypot(s.vel.x, s.vel.z) || 1;
+          state.keys.clear(); state.jumpQueued = false;
+          state.health = Math.max(0, state.health - BED_FALL_HURT);
+          if (state.health === 0) state.deathStartedAt = performance.now();
+          state.accident = { phase: "down", startedAt: state.simulationTime, riseStartedAt: null, vehicleId: null, direction: [s.vel.x / sp, s.vel.z / sp], launchSpeed: Math.min(9, s.bedMomentum * 0.6), seed: Math.floor(Math.random() * 1e9) };
+          if (state.health > 0) toast(state, "Ouch", "warn", `You jumped off a moving truck (−${BED_FALL_HURT} health).`);
+          s.vel.set(0, 0, 0);
+        }
+        if (wasAir) s.bedMomentum = 0;
       }
     }
 

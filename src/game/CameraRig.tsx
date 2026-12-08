@@ -125,6 +125,7 @@ export function CameraRig({ state }: { state: GameState }) {
   const unlock = useRef<{ t: number; pos: THREE.Vector3; look: THREE.Vector3 } | null>(null), wasLocked = useRef(false);
   /** Dead outdoors (off a roof onto the street, say): which way the camera looks at the body from. */
   const deathView = useRef<number | null>(null);
+  const hidHead = useRef<THREE.Object3D | null>(null);
   const firstPerson = (dt: number) => {
     const head = state.avatar.body[3];
     if (!head) return false;
@@ -151,9 +152,11 @@ export function CameraRig({ state }: { state: GameState }) {
     state.camPitch = pitch;
     head.updateWorldMatrix(true, false);
     head.getWorldPosition(fpVec.head);
-    // Just in front of the eyes, whichever way the head faces.
-    const body = state.rotY;
-    camera.position.set(fpVec.head.x + Math.sin(body) * 0.2, fpVec.head.y + 0.03, fpVec.head.z + Math.cos(body) * 0.2);
+    // Just in front of the eyes, whichever way the head faces. (Seated in a car, right at the eyes — the head itself
+    // hidden from this view — so the roof's edge, the middle mirror and both side mirrors are where a driver sees them.)
+    const body = state.rotY, inCar = !!seatedCar(state), ahead = inCar ? 0.07 : 0.2;
+    if (inCar) { head.visible = false; hidHead.current = head; }
+    camera.position.set(fpVec.head.x + Math.sin(body) * ahead, fpVec.head.y + 0.03, fpVec.head.z + Math.cos(body) * ahead);
     fpVec.look.set(Math.sin(lookYaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(lookYaw) * Math.cos(pitch)).add(camera.position);
     camera.up.set(0, 1, 0); camera.lookAt(fpVec.look);
     return true;
@@ -168,7 +171,11 @@ export function CameraRig({ state }: { state: GameState }) {
     // upright phone); eased between the two.
     const cam = camera as THREE.PerspectiveCamera;
     if (cam.isPerspectiveCamera) {
-      const want = state.firstPerson ? (cam.aspect <= 1 ? 90 : Math.max(60, Math.min(90, 2 * Math.atan(Math.tan((110 * Math.PI) / 360) / cam.aspect) * 180 / Math.PI))) : 60;
+      // (Seated in a car, first person: 120° across on a wide screen, so both side mirrors and the middle one are in
+      // view; on an upright screen just a little wider than on foot, 102° up and down.)
+      const inCarSeat = state.inAuto !== null && state.cars[state.inAuto]?.seat != null;
+      const across = (h: number) => 2 * Math.atan(Math.tan((h * Math.PI) / 360) / cam.aspect) * 180 / Math.PI;
+      const want = state.firstPerson ? (inCarSeat ? (cam.aspect <= 1 ? 102 : Math.max(70, Math.min(150, across(120)))) : cam.aspect <= 1 ? 90 : Math.max(60, Math.min(90, across(110)))) : 60;
       if (Math.abs(cam.fov - want) > 0.05) { cam.fov += (want - cam.fov) * (1 - Math.exp(-8 * dt)); if (Math.abs(cam.fov - want) < 0.1) cam.fov = want; cam.updateProjectionMatrix(); }
     }
     // Dead outdoors: the camera turns to the body where it lies (the ragdoll), from up and to one side where nothing
@@ -207,6 +214,7 @@ export function CameraRig({ state }: { state: GameState }) {
     if (wasLocked.current) { wasLocked.current = false; unlock.current = state.camSnapBack ? null : { t: 0, pos: camera.position.clone(), look: lockLook.current.clone() }; }
     state.camSnapBack = false;
     lockLook.current.copy(camera.position).add(camera.getWorldDirection(vectors.direction));
+    if (hidHead.current) { hidHead.current.visible = true; hidHead.current = null; }
     if (state.firstPerson && firstPerson(dt)) return;
     // (Driving or sitting in a car: the camera goes round behind it like on the bike, further back.)
     const car = seatedCar(state);

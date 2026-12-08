@@ -29,6 +29,7 @@ function makeBeam() {
 import { allowedTurns, intersectionAhead, makeTrafficTurn, pointAlongTurn, progressOnTurn, turnDir, turnLeavesCity, mayTurnAt, type TrafficTurn, type TurnSide } from "./trafficRoutes";
 
 import { makeText } from "./textures";
+import { bedOf, keepBed } from "./vehicles/beds";
 import { CAR_SPECS, trafficCar, trafficCarSize, taxiSignMaterial } from "./vehicles/carModel";
 import { knockDown, type GameState } from "./state";
 import { TRAFFIC_SEND_SECONDS, TrafficBuffer, trafficRow } from "./trafficShare";
@@ -281,6 +282,7 @@ export function Traffic({ state }: { state: GameState }) {
   // Cars and taxis: the dealership's models (one clone each); their wheels spin and the fronts steer, and their
   // tail lights glow when they brake.
   const carModels = useMemo(() => vehicles.map((v) => v.kind === "car" || v.kind === "taxi" ? trafficCar(v.spec, v.color, v.kind === "taxi").group : null), [vehicles]);
+  useEffect(() => { state.trafficModels = carModels; return () => { if (state.trafficModels === carModels) state.trafficModels = []; }; }, [state, carModels]);
   const wheelsOf = useMemo(() => carModels.map((g) => {
     const spin: THREE.Object3D[] = [], steer: THREE.Object3D[] = [];
     g?.traverse((o) => { if (o.name === "wheelSpin") spin.push(o); else if (o.name === "wheelSteer" && o.userData["front"]) steer.push(o); });
@@ -321,6 +323,11 @@ export function Traffic({ state }: { state: GameState }) {
       if (f) f.visible = !near;
       // Near cars: wheels roll with the speed along the heading, and the fronts steer by how fast it turns.
       const w = wheelsOf[i], q = refs.current[i]?.children[0]?.quaternion;
+      // A pickup's bed can be jumped into and ridden (vehicles/beds.ts).
+      if (q && v.kind === "car" && near && bedOf(v.spec) && refs.current[i]?.visible !== false) {
+        const sol = state.vehicles.find((o) => o.index === i);
+        keepBed(state, `t${i}`, v.spec, v.x, v.z, 2 * Math.atan2(q.y, q.w) + Math.PI / 2, 0, sol?.box ?? null, i, [v.vx, v.vz]);
+      }
       if (!w || !q || !w.spin.length) return;
       const yaw = 2 * Math.atan2(q.y, q.w);
       const fwd = v.vx * Math.cos(yaw) - v.vz * Math.sin(yaw);
@@ -522,7 +529,7 @@ export function Traffic({ state }: { state: GameState }) {
         if (v.axis === "x") { boxes.vehicle.min.set(x0 - along, 0, z0 - across); boxes.vehicle.max.set(x1 + along, height, z1 + across); }
         else { boxes.vehicle.min.set(x0 - across, 0, z0 - along); boxes.vehicle.max.set(x1 + across, height, z1 + along); }
         const ridingContact = state.scooter.riding && Math.hypot(v.x - state.scooter.pos.x, v.z - state.scooter.pos.z) < length / 2 + 0.85;
-        if (!state.accident && vehicleContactHurts(speed) && (boxes.player.intersectsBox(boxes.vehicle) || ridingContact && Math.abs((v.axis === "x" ? state.scooter.pos.z - v.z : state.scooter.pos.x - v.x)) < width / 2 + 0.3)) {
+        if (!state.accident && state.bedOver !== `t${i}` && vehicleContactHurts(speed) && (boxes.player.intersectsBox(boxes.vehicle) || ridingContact && Math.abs((v.axis === "x" ? state.scooter.pos.z - v.z : state.scooter.pos.x - v.x)) < width / 2 + 0.3)) {
           if (!contacts.current.has(i)) {
             const direction = speed > 0.1 ? [v.vx / speed, v.vz / speed] as [number, number] : roadForward(v);
             if (knockDown(state, i, v, [v.x, v.z], direction, THROW_DISTANCE * 1.75, Math.floor(Math.random() * 1e8))) {
@@ -644,7 +651,7 @@ export function Traffic({ state }: { state: GameState }) {
       }
       const ridingContact = state.scooter.riding && Math.hypot(v.x - state.scooter.pos.x, v.z - state.scooter.pos.z) < length / 2 + 0.85;
       // Only a vehicle going faster than 10 mph causes an accident; slower contact just pushes (Player/Scooter).
-      if (!state.accident && vehicleContactHurts(Math.hypot(v.vx, v.vz)) && (boxes.player.intersectsBox(boxes.vehicle) || ridingContact && Math.abs((v.axis === "x" ? state.scooter.pos.z - v.z : state.scooter.pos.x - v.x)) < width / 2 + 0.3)) {
+      if (!state.accident && state.bedOver !== `t${i}` && vehicleContactHurts(Math.hypot(v.vx, v.vz)) && (boxes.player.intersectsBox(boxes.vehicle) || ridingContact && Math.abs((v.axis === "x" ? state.scooter.pos.z - v.z : state.scooter.pos.x - v.x)) < width / 2 + 0.3)) {
         if (!contacts.current.has(i)) {
           const direction = roadForward(v);
           const success = knockDown(state, i, v, [v.x, v.z], direction, THROW_DISTANCE * 1.75, Math.floor(Math.random() * 1e8));

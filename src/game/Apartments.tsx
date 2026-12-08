@@ -687,7 +687,7 @@ const FRIDGE_BINS = [0.45, 0.95, 1.45];
  * pantry's cans, anything else (a restaurant meal or drink, a ready meal) as its menu model at life size. `fit` is
  * how wide it may be (a meal on its plate is shrunk to fit its place).
  */
-function FridgeThing({ name, fit }: { name: string; fit: number }) {
+export function FridgeThing({ name, fit }: { name: string; fit: number }) {
   const looks = useLooks();
   const kind = (Object.keys(ITEMS) as BaseKind[]).find((k2) => ITEMS[k2].name === name && k2 !== "phone");
   const can = kind ? null : canByName(name);

@@ -448,6 +448,23 @@ export type GameState = {
   carOut: [number, number, number] | null;
   /** The engine sign has been seen and Enter pressed once (then it never shows again; localStorage). */
   carHintDone: boolean;
+  /** At a car's boot (vehicles/Trunk.ts): which car, opening / open (its panel up) / closing, since when, where
+   * you started from. */
+  trunk: { car: string; phase: "open" | "held" | "close"; t0: number; from: [number, number]; yaw0: number; shut: boolean } | null;
+  /** That boot as its panel shows it: what's in it, whether it's yours, whether it's a pickup's bed. */
+  trunkView: { items: import("./vehicles/trunkThings").TrunkThing[]; mine: boolean; bed: boolean } | null;
+  /** Traffic's car models as drawn here (vehicle index → group), for placing riders in a pickup's bed. */
+  trafficModels: (THREE.Object3D | null)[];
+  /** Your requests to change others' boots (rooms: presence `trunkOps`). */
+  trunkOps: import("./vehicles/Trunk").TrunkOp[];
+  /** Things to move by hand, queued by the boot's panel: into the boot (out of an inventory slot) or out of it. */
+  trunkLoad: { kind: import("./vehicles/trunkThings").TrunkThing; dir: "in" | "out" }[];
+  /** The thing in the right hand on its way in or out of the boot (drawn there). */
+  trunkHand: import("./vehicles/trunkThings").TrunkThing | null;
+  /** Pickups' open beds you can stand in (yours, others' and traffic's), kept by whoever moves each, by key. */
+  carBeds: Map<string, CarBed>;
+  /** The bed you're standing or riding in (its key), else null; the one you're over (in it, or jumping in or out). */
+  bedKey: string | null; bedOver: string | null;
   /** The cars where traffic should see them (three points along each): parked ones are obstacles, moving ones followed. */
   carSpots: { key: string; x: number; z: number; speed: number }[];
   /** Every car's footprint (solid to people on foot). */
@@ -543,7 +560,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carOut: null, carHintDone: false, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {
@@ -600,6 +617,10 @@ export function toast(state: GameState, title: string, kind: GameState["toasts"]
   if (state.toasts.length > 4) state.toasts.shift();
 }
 
+/** A pickup's bed as it is this frame: where the truck is (x, z, heading yaw, ground height y), its bed in its own
+ * frame (x0 front .. x1 back along it, ±hw across, the floor and the sides' top above the ground), how fast it's
+ * going (world m/s) and the frame it was last seen (so stale ones go). */
+export type CarBed = { x: number; z: number; yaw: number; y: number; x0: number; x1: number; hw: number; floor: number; rim: number; vx: number; vz: number; seen: number; box: SolidBox | null; traffic?: number };
 /** A car as it is now (the owned car's place, plus everything that moves while it's used). */
 export type CarRun = {
   model: string; pos: THREE.Vector3; yaw: number; speed: number; steer: number; spin: number;
@@ -617,6 +638,8 @@ export type CarRun = {
   susp: { h: number; hv: number; p: number; pv: number; r: number; rv: number };
   /** Lights flashed (lock/unlock) until this simulation time. */
   flashUntil: number;
+  /** How far the boot's lid is up (0..1). */
+  lid: number;
 };
 export function toSave(s: GameState): SaveData {
   return {

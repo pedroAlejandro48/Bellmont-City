@@ -1287,3 +1287,14 @@
 1339|Gauche
 1340|Droite
 1341|Direction
+1342|Coffre ·
+1343|Ton inventaire
+1344|Rien à ranger.
+1345|Ranger
+1346|Le coffre est plein
+1347|Il contient {0} objets.
+1348|Tu as sauté d'un pick-up en marche (−{0} de santé).
+1349|Benne ·
+1350|Sac de courses
+1351|Sac de boutique
+1352|Repas à emporter

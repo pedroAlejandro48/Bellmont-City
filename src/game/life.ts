@@ -2,7 +2,8 @@ import { readHair, type Hair } from "./hair";
 import { pieceByN } from "./clothes";
 import { newMoonBond, readMoonBond, type MoonBond } from "./moon";
 import { newKitchen, readKitchen, type Kitchen } from "./kitchen";
-import { newInventory, readInventory, addItem, type Inventory } from "./inventory";
+import { isTrunkThing, type TrunkThing } from "./vehicles/trunkThings";
+import { newInventory, readInventory, addItem, isItemKind, type Inventory, type ItemKind } from "./inventory";
 import { FREE_DAYS, type ApartmentHome } from "./apartments";
 
 // Life in the city (pure, testable): money in the bank, loans and credit, taxes and bills, experience and
@@ -91,14 +92,14 @@ export type Life = {
    *  "carKey") opens them. A save without this gets the Metro parked by the park and its key. */
   cars: OwnedCar[];
 };
-export type OwnedCar = { model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean };
+export type OwnedCar = { model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[] };
 /** Where the first car (the Metro) is parked: the −x avenue's free kerb lane beside the park, facing +z. */
 export const FIRST_CAR: OwnedCar = { model: "metro", x: -21.35, y: 0, z: 8, yaw: 0, locked: true, park: true };
 export function readCars(v: unknown): OwnedCar[] | null {
   if (!Array.isArray(v)) return null;
   const ok = (n: unknown) => typeof n === "number" && Number.isFinite(n);
   return (v as OwnedCar[]).filter((c) => c && typeof c.model === "string" && ok(c.x) && ok(c.y) && ok(c.z) && ok(c.yaw)).slice(0, 12)
-    .map((c) => ({ model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false }));
+    .map((c) => ({ model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false, trunk: Array.isArray(c.trunk) ? c.trunk.filter(isTrunkThing).slice(0, 10) : [] }));
 }
 export type Clothing = { name: string; part: "upper" | "lower"; color: string };
 export const CLOSET_MAX = 10;
