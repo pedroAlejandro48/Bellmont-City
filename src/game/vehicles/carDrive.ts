@@ -12,37 +12,50 @@ export const CAR_REVERSE = 6, CAR_BRAKE = 17, CAR_COAST = 0.9, GRAVITY = 9.8;
 /** Rolling resistance (m/s²) on a slope steeper than SLOPE_ROLLS (its sine): gravity wins and it rolls downhill. */
 export const CAR_ROLL = 0.3, SLOPE_ROLLS = 0.035, CLIMB = 6;
 
-export type DriveInput = { forward: boolean; back: boolean; steer: number; throttle: number };
+/** The automatic's selector, top to bottom: Park, Reverse, Neutral, Drive. */
+export const GEARS = ["P", "R", "N", "D"] as const;
+export type Gear = 0 | 1 | 2 | 3;
+export const PARK: Gear = 0, REVERSE: Gear = 1, NEUTRAL: Gear = 2, DRIVE: Gear = 3;
+/** In R or D with the engine running and no pedal pressed, the car creeps at 2 mph. */
+export const CREEP = 2 * MPH_TO_MPS, CREEP_PULL = 1.5;
+/** Moving the selector: a step (−1 up toward P, +1 down toward D) or straight to a place. Into P only nearly stopped. */
+export function shiftGear(now: Gear, want: number, speed: number): Gear {
+  let g = Math.max(0, Math.min(3, Math.round(want)));
+  if (g === PARK && Math.abs(speed) >= 2 && now !== PARK) g = REVERSE;
+  return g as Gear;
+}
+
+/** The pedals: gas (with how far it's pushed) and the brake (with how hard). */
+export type DriveInput = { gas: boolean; brake: boolean; steer: number; throttle: number };
 
 /**
- * One step of speed. Forward accelerates (as quick as the car's 0–60, tapering off near its top speed); back brakes
- * while going forward, then reverses. Without the engine, or in Park, it only slows (Park: a firm stop).
- * Returns the new speed and whether the driver is braking (for the brake lights).
+ * One step of speed in an automatic. P holds it (a firm stop). In D the gas speeds it up forward (as quick as the
+ * car's 0–60, tapering off near its top speed), in R backward; with no pedal it creeps at 2 mph that way. N: the gas
+ * does nothing, it rolls. The brake brakes in every gear. Without the engine it only rolls.
+ * Returns the new speed and whether it's braking (for the brake lights).
  */
-export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, park: boolean, dt: number, grade = 0) {
+export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, gear: Gear, dt: number, grade = 0) {
   const top = spec.mph * MPH_TO_MPS, a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15;
   const toward = (x: number, target: number, rate: number) => (x < target ? Math.min(target, x + rate * dt) : Math.max(target, x - rate * dt));
-  let braking = false;
-  if (park) return { v: toward(v, 0, CAR_BRAKE * 1.5), braking: false };
+  if (gear === PARK) return { v: toward(v, 0, CAR_BRAKE * 1.5), braking: false };
   // (Gravity along a slope: downhill it rolls by itself unless braked; rolling resistance holds it on gentle ones.)
-  const brakingNow = inp.forward && inp.back || inp.forward && !inp.back && v < -0.05 || inp.back && !inp.forward && v > 0.05;
-  if (!brakingNow) v += -GRAVITY * grade * dt;
-  // (Low gear: on the throttle uphill the engine also carries the slope, up to CLIMB m/s² — a steep garage ramp
+  if (!inp.brake) v += -GRAVITY * grade * dt;
+  const dir = !engine ? 0 : gear === DRIVE ? 1 : gear === REVERSE ? -1 : 0;
+  // (Low gear: on the gas up a slope the engine also carries the slope, up to CLIMB m/s² — a steep garage ramp
   // is climbed at the car's usual pull.)
-  if (engine && inp.forward && !inp.back && v >= -0.05 && grade > 0) v += Math.min(GRAVITY * grade, CLIMB) * inp.throttle * dt;
-  if (engine && inp.back && !inp.forward && v <= 0.05 && grade < 0) v -= Math.min(-GRAVITY * grade, CLIMB) * inp.throttle * dt;
+  if (dir !== 0 && inp.gas && !inp.brake && dir * v >= -0.05 && dir * grade > 0) v += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * inp.throttle * dt;
   // (On a slope only the tyres' rolling resistance holds it back, so it keeps rolling downhill.)
-  const sloped = Math.abs(grade) > SLOPE_ROLLS;
-  if (!engine) return { v: toward(v, 0, sloped ? CAR_ROLL : CAR_COAST * 2), braking: false };
-  if (inp.forward && !inp.back) {
-    if (v < -0.05) { braking = true; v = toward(v, 0, CAR_BRAKE); }
-    else v = Math.min(top, v + a0 * inp.throttle * Math.max(0.05, 1 - (v / top) ** 2) * dt);
-  } else if (inp.back && !inp.forward) {
-    if (v > 0.05) { braking = true; v = toward(v, 0, CAR_BRAKE * inp.throttle); }
-    else v = Math.max(-CAR_REVERSE, v - a0 * 0.6 * inp.throttle * dt);
-  } else if (inp.back && inp.forward) { braking = true; v = toward(v, 0, CAR_BRAKE); }
-  else v = toward(v, 0, sloped ? CAR_ROLL : CAR_COAST);
-  return { v, braking };
+  const sloped = Math.abs(grade) > SLOPE_ROLLS, coast = sloped ? CAR_ROLL : CAR_COAST;
+  if (inp.brake) return { v: toward(v, 0, CAR_BRAKE * (inp.gas ? 1 : inp.throttle)), braking: true };
+  if (dir === 0) return { v: toward(v, 0, engine ? coast : sloped ? CAR_ROLL : CAR_COAST * 2), braking: false };
+  if (inp.gas) {
+    // (Rolling the other way: the engine pulls it to a stop first.)
+    if (dir * v < -0.05) return { v: toward(v, 0, CAR_BRAKE * 0.6), braking: false };
+    return { v: dir > 0 ? Math.min(top, v + a0 * inp.throttle * Math.max(0.05, 1 - (v / top) ** 2) * dt) : Math.max(-CAR_REVERSE, v - a0 * 0.6 * inp.throttle * dt), braking: false };
+  }
+  // Creeping: up to 2 mph that way (faster, it rolls down to it).
+  if (dir * v < CREEP) return { v: toward(v, dir * CREEP, CREEP_PULL), braking: false };
+  return { v: toward(v, dir * CREEP, coast), braking: false };
 }
 
 /** The front wheels' angle eased toward where the driver steers (and back when let go). */

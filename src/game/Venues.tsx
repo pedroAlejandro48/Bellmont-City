@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ExitSign } from "./Signs";
 import { CharacterBody, useBodyRig } from "./CharacterBody";
-import { BUILDING_ENTRANCE, SIDEWALK_H, type Building, type VenueKind } from "./config";
+import { BUILDING_ENTRANCE, GARAGE_LANES, SIDEWALK_H, type Building, type VenueKind } from "./config";
 import { quality } from "./quality";
 import { CEILING, DOOR_H, LEAF, WALL, WINDOW, toWorld } from "./restaurantRoom";
 import { reachArm, POLES } from "./arms";
@@ -871,13 +871,16 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
   const layout = useMemo(() => venueLayout(b), [b]);
   const m = useVenueMaterials();
   const look = LOOK[kind];
-  const { frame, width, depth, windowSide: ws, bounds, frontWindows, sideWindows, plants, fixtures } = layout;
+  const { frame, width, depth, windowSide: ws, bounds, frontWindows, sideWindows, plants, fixtures, well } = layout;
+  // (The outside walls from the bounds — an apartment lobby's aren't centred on its door —, the front only as far as
+  // the garage's well, whose own walls and the building's face over its portal the garage draws.)
+  const ex0 = bounds.minX - WALL, ex1 = bounds.maxX + WALL, ecx = (ex0 + ex1) / 2, fx1 = well ? well.x0 + GARAGE_LANES.wallT + 0.03 : ex1;
   const own = useMemo(() => {
     const sideU = (z: number) => (ws === 1 ? -z / depth : (z + depth) / depth);
     const floorMap = makeTiles(look.floor[0], look.floor[1], kind === "clothing" ? 2 : 4); floorMap.repeat.set(width / 2, depth / 2);
     const solid = (color: string, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness });
     return {
-      front: new THREE.MeshStandardMaterial({ map: makeFront(kind, frontWindows.map(([a, c]) => [(a + width / 2) / width, (c + width / 2) / width]), [(-LEAF + width / 2) / width, (LEAF + width / 2) / width]), roughness: 0.7, alphaTest: 0.5 }),
+      front: new THREE.MeshStandardMaterial({ map: makeFront(kind, frontWindows.map(([a, c]) => [(a - ex0 + SKIN) / (fx1 - ex0 + SKIN), (c - ex0 + SKIN) / (fx1 - ex0 + SKIN)]), [(-LEAF - ex0 + SKIN) / (fx1 - ex0 + SKIN), (LEAF - ex0 + SKIN) / (fx1 - ex0 + SKIN)]), roughness: 0.7, alphaTest: 0.5 }),
       side: new THREE.MeshStandardMaterial({ map: makeFront(kind, sideWindows.map(([z0, z1]) => [sideU(z0), sideU(z1)].sort((p, q) => p - q) as [number, number]), null), roughness: 0.7, alphaTest: 0.5 }),
       blank: new THREE.MeshStandardMaterial({ map: makeBlankWall(b.variant), roughness: 0.9 }),
       floor: new THREE.MeshStandardMaterial({ map: floorMap, roughness: 0.6 }),
@@ -886,7 +889,7 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
       pot: solid(kind === "police" || kind === "gym" ? "#2b2d33" : "#f6ecd9", 0.7),
       inside: new THREE.MeshStandardMaterial({ color: look.wall, roughness: 0.9, side: THREE.BackSide, emissive: new THREE.Color("#fff3d6"), emissiveIntensity: 0 }),
     };
-  }, [kind, width, depth, b.variant, look, ws, frontWindows, sideWindows]);
+  }, [kind, width, depth, b.variant, look, ws, frontWindows, sideWindows, ex0, fx1]);
   useEffect(() => () => { for (const mm of Object.values(own)) { mm.map?.dispose(); mm.dispose(); } }, [own]);
 
   const leaves = useRef<{ left: THREE.Group | null; right: THREE.Group | null }>({ left: null, right: null });
@@ -913,18 +916,18 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
   });
 
   const { minX, maxX, minZ, maxZ } = bounds;
-  const plain = -ws, plainX = plain * maxX;
+  const plain = -ws, plainX = plain === 1 ? maxX : minX, winX = ws === 1 ? maxX : minX;
   const sideHoles: Hole[] = sideWindows.map(([z0, z1]) => ({ a0: Math.min(z0, z1), a1: Math.max(z0, z1), y0: WINDOW.y0, y1: WINDOW.y1 }));
   const frontHoles: Hole[] = [...frontWindows.map(([a0, a1]) => ({ a0, a1, y0: WINDOW.y0, y1: WINDOW.y1 })), { a0: -LEAF - 0.08, a1: LEAF + 0.08, y0: 0, y1: DOOR_H + 0.08 }];
-  const lamps: [number, number][] = [[-width / 4, -depth * 0.3], [width / 4, -depth * 0.3], [-width / 4, -depth * 0.7], [width / 4, -depth * 0.7]];
+  const lamps = ([[ecx - width / 4, -depth * 0.3], [ecx + width / 4, -depth * 0.3], [ecx - width / 4, -depth * 0.7], [ecx + width / 4, -depth * 0.7]] as [number, number][]).filter(([x, z]) => !well || x < well.x0 || z < well.z0);
   return <group position={[frame.ox, SIDEWALK_H, frame.oz]} rotation-y={frame.rot}>
     {/* Outside: the venue's front and side (with its windows), plain walls behind. */}
-    <mesh position={[0, FH / 2, SKIN]} material={own.front} castShadow receiveShadow><planeGeometry args={[width + 2 * SKIN, FH]} /></mesh>
-    <mesh position={[ws * (width / 2 + SKIN), FH / 2, -depth / 2]} rotation-y={ws * Math.PI / 2} material={own.side} castShadow receiveShadow><planeGeometry args={[depth + 2 * SKIN, FH]} /></mesh>
-    <Panel x={0} y={FH / 2} z={-depth - SKIN} w={width + 2 * SKIN} h={FH} ry={Math.PI} material={own.blank} />
-    <Panel x={-ws * (width / 2 + SKIN)} y={FH / 2} z={-depth / 2} w={depth + 2 * SKIN} h={FH} ry={-ws * Math.PI / 2} material={own.blank} />
+    <mesh position={[(ex0 - SKIN + fx1) / 2, FH / 2, SKIN]} material={own.front} castShadow receiveShadow><planeGeometry args={[fx1 - ex0 + SKIN, FH]} /></mesh>
+    <mesh position={[ws === 1 ? ex1 + SKIN : ex0 - SKIN, FH / 2, -depth / 2]} rotation-y={ws * Math.PI / 2} material={own.side} castShadow receiveShadow><planeGeometry args={[depth + 2 * SKIN, FH]} /></mesh>
+    <Panel x={ecx} y={FH / 2} z={-depth - SKIN} w={width + 2 * SKIN} h={FH} ry={Math.PI} material={own.blank} />
+    {!well && <Panel x={-ws === 1 ? ex1 + SKIN : ex0 - SKIN} y={FH / 2} z={-depth / 2} w={depth + 2 * SKIN} h={FH} ry={-ws * Math.PI / 2} material={own.blank} />}
     {frontWindows.map(([a0, a1]) => <WindowOpening key={a0} a0={a0} a1={a1} kind="burger" frame={own.metal} glass={own.glass} />)}
-    <group position={[ws * width / 2, 0, 0]} rotation-y={ws * Math.PI / 2}>
+    <group position={[ws === 1 ? ex1 : ex0, 0, 0]} rotation-y={ws * Math.PI / 2}>
       {sideWindows.map(([z0, z1]) => { const p = -ws * z0, q = -ws * z1; return <WindowOpening key={z0} a0={Math.min(p, q)} a1={Math.max(p, q)} kind="burger" frame={own.metal} glass={own.glass} />; })}
     </group>
     {/* The double glass door, opening out like the restaurants'. */}
@@ -937,15 +940,19 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
     {[1, -1].map((s) => <mesh key={s} position={[s * (LEAF - 0.48), DOOR_H - 0.01, 0.07]} material={mats.closer}><boxGeometry args={[0.06, 0.05, 0.06]} /></mesh>)}
     {[0, 1, 2, 3].map((i) => <mesh key={i} ref={(el) => { arms.current[i] = el; }} material={mats.closer}><boxGeometry args={[CLOSER_ARM, 0.022, 0.03]} /></mesh>)}
 
-    <mesh ref={proxy} position={[0, CEILING / 2, -depth / 2]} material={own.inside} visible={false}><boxGeometry args={[width - 0.3, CEILING - 0.05, depth - 0.3]} /></mesh>
+    <mesh ref={proxy} position={[well ? (ex0 + well.x0) / 2 : 0, CEILING / 2, -depth / 2]} material={own.inside} visible={false}><boxGeometry args={[(well ? well.x0 - ex0 : width) - 0.3, CEILING - 0.05, depth - 0.3]} /></mesh>
     <group ref={inner}>
-      <mesh position={[0, 0.004, -depth / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[width, depth]} /></mesh>
+      {well ? <>
+        {/* (No floor over the garage's well: the lobby's floor is the strip by the door and everything behind the well.) */}
+        <mesh position={[(ex0 + well.x0) / 2, 0.004, well.z0 / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[well.x0 - ex0, -well.z0]} /></mesh>
+        <mesh position={[ecx, 0.004, (-depth + well.z0) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[width, depth + well.z0]} /></mesh>
+      </> : <mesh position={[0, 0.004, -depth / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[width, depth]} /></mesh>}
       {(() => {
         // (An apartment lobby's ceiling is open over the elevator's shaft: the car goes up through it.)
         const sh = fixtures.find((f) => f.type === "shaft");
         if (!sh) return <mesh position={[0, CEILING, -depth / 2]} rotation-x={Math.PI / 2} material={own.ceiling}><planeGeometry args={[width, depth]} /></mesh>;
         // (…and over the stairwell beside it: the stairs go up through it.)
-        const x0 = -width / 2, x1 = width / 2, z0 = -depth, z1 = 0, hx0 = sh.x - sh.w / 2, hx1 = stairPlan(bounds).xe + 0.15, hz0 = sh.z - sh.d / 2, hz1 = sh.z + sh.d / 2;
+        const x0 = ex0, x1 = ex1, z0 = -depth, z1 = 0, hx0 = sh.x - sh.w / 2, hx1 = stairPlan(bounds).xe + 0.15, hz0 = sh.z - sh.d / 2, hz1 = sh.z + sh.d / 2;
         const parts: [number, number, number, number][] = [[x0, x1, z0, hz0], [x0, x1, hz1, z1], [x0, hx0, hz0, hz1], [hx1, x1, hz0, hz1]];
         return parts.filter(([a0, a1, b0, b1]) => a1 - a0 > 0.001 && b1 - b0 > 0.001).map(([a0, a1, b0, b1], i) => <mesh key={`c${i}`} position={[(a0 + a1) / 2, CEILING, (b0 + b1) / 2]} rotation-x={Math.PI / 2} material={own.ceiling}><planeGeometry args={[a1 - a0, b1 - b0]} /></mesh>);
       })()}
@@ -956,9 +963,14 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
         const plan = stairPlan(bounds), [o0, o1] = landingOpening(plan);
         return <OneWall x0={sh.x - sh.w / 2} x1={plan.xe + 0.15} face={sh.z + sh.d / 2 + 0.01} depth={0.13} height={CEILING} doors={[[sh.x - LIFT_DOOR / 2, sh.x + LIFT_DOOR / 2, 2.3], [o0, o1, 2.3]]} mat={own.wall} />;
       })()}
-      <Wall a0={minX} a1={maxX} place={(a) => [a, -WALL]} ry={Math.PI} low={own.trim} high={own.wall} holes={frontHoles} />
-      <Wall a0={minZ} a1={maxZ} place={(a) => [ws * maxX, a]} ry={-ws * Math.PI / 2} low={own.trim} high={own.wall} holes={sideHoles} />
-      <Wall a0={minZ} a1={maxZ} place={(a) => [plainX, a]} ry={-plain * Math.PI / 2} low={own.trim} high={own.wall} />
+      <Wall a0={minX} a1={well ? well.x0 : maxX} place={(a) => [a, -WALL]} ry={Math.PI} low={own.trim} high={own.wall} holes={frontHoles} />
+      <Wall a0={minZ} a1={ws === 1 && well ? well.z0 : maxZ} place={(a) => [winX, a]} ry={-ws * Math.PI / 2} low={own.trim} high={own.wall} holes={sideHoles} />
+      <Wall a0={minZ} a1={plain === 1 && well ? well.z0 : maxZ} place={(a) => [plainX, a]} ry={-plain * Math.PI / 2} low={own.trim} high={own.wall} />
+      {well && <>
+        {/* The garage's well from the lobby: the corridor's wall beside it, and the wall across behind it. */}
+        <Wall a0={well.z0} a1={maxZ} place={(a) => [well.x0, a]} ry={-Math.PI / 2} low={own.trim} high={own.wall} />
+        <Wall a0={well.x0} a1={maxX} place={(a) => [a, well.z0]} ry={Math.PI} low={own.trim} high={own.wall} />
+      </>}
       <Wall a0={minX} a1={maxX} place={(a) => [a, minZ]} ry={0} low={own.trim} high={own.wall} />
       {lamps.map(([x, z], i) => <mesh key={i} position={[x, CEILING - 0.03, z]} rotation-x={Math.PI / 2} material={m.lamp}><planeGeometry args={[1.2, 0.3]} /></mesh>)}
       {plants.map(([x, z]) => <Plant key={`${x}`} x={x} z={z} kind="cafe" mats={mats} pot={own.pot} />)}

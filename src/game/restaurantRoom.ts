@@ -493,19 +493,24 @@ export function sitPose(plan: SitPlan, time: number, room: Room): Pose & { chair
 
 /** Pieces of a restaurant's room in world space (for the physics colliders of its walls and ceiling). */
 export function roomShell(b: Building) {
-  const layout = roomLayout(b), { frame, width, depth } = layout;
+  const layout = roomLayout(b), { frame, depth } = layout;
   const fh = BUILDING_ENTRANCE.floorHeight;
   const piece = (x: number, z: number, hx: number, hz: number, y: number, hy: number) => {
     const [wx, wz] = toWorld(frame, x, z);
     const turned = Math.abs(frame.s) > 0.5;
     return { x: wx, z: wz, y: SIDEWALK_H + y, hx: turned ? hz : hx, hz: turned ? hx : hz, hy };
   };
+  // (From the bounds: an apartment lobby's aren't centred on its door. Its garage's well takes the front-right corner:
+  // the front wall stops at it, the right wall starts behind it, and the well's own walls are the garage's.)
+  const x0 = layout.bounds.minX - WALL, x1 = layout.bounds.maxX + WALL, cx = (x0 + x1) / 2, hw = (x1 - x0) / 2;
+  const well = (layout as { well?: { x0: number; z0: number } }).well;
+  const fx1 = well ? well.x0 : x1, rz1 = well ? well.z0 : 0;
   return [
-    piece(0, -WALL / 2, width / 2, WALL / 2, fh / 2, fh / 2),
-    piece(0, -depth + WALL / 2, width / 2, WALL / 2, fh / 2, fh / 2),
-    piece(-width / 2 + WALL / 2, -depth / 2, WALL / 2, depth / 2, fh / 2, fh / 2),
-    piece(width / 2 - WALL / 2, -depth / 2, WALL / 2, depth / 2, fh / 2, fh / 2),
-    piece(0, -depth / 2, width / 2, depth / 2, (CEILING + fh) / 2, (fh - CEILING) / 2),
+    piece((x0 + fx1) / 2, -WALL / 2, (fx1 - x0) / 2, WALL / 2, fh / 2, fh / 2),
+    piece(cx, -depth + WALL / 2, hw, WALL / 2, fh / 2, fh / 2),
+    piece(x0 + WALL / 2, -depth / 2, WALL / 2, depth / 2, fh / 2, fh / 2),
+    piece(x1 - WALL / 2, (-depth + rz1) / 2, WALL / 2, (depth + rz1) / 2, fh / 2, fh / 2),
+    piece(cx, -depth / 2, hw, depth / 2, (CEILING + fh) / 2, (fh - CEILING) / 2),
     // The divider either side of the kitchen doorway, and above it (a restaurant's; venues have none).
     ...(layout.venue ? [] : [
       ...layout.solids.slice(1, 3).map((w) => piece(w.x, w.z, w.hx, w.hz, CEILING / 2, CEILING / 2)),

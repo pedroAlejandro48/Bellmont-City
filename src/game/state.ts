@@ -459,6 +459,8 @@ export type GameState = {
   inAuto: number | null;
   /** Pressed for the car (Enter: engine, P: Park, L: lock with the key in hand), taken by Car.tsx. */
   carEngineQueued: boolean; carParkQueued: boolean; carLockQueued: boolean;
+  /** The gear selector: steps asked for (R key −1 up, F key +1 down), or a place swiped to (0 P … 3 D). */
+  carGearStep: number; carGearTo: number | null;
   /** Where you'd stand outside the car you're in (a save made in a car puts you there). */
   carOut: [number, number, number] | null;
   /** The engine sign has been seen and Enter pressed once (then it never shows again; localStorage). */
@@ -579,7 +581,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carPush: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carGearStep: 0, carGearTo: null, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carPush: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {
@@ -644,6 +646,8 @@ export type CarBed = { x: number; z: number; yaw: number; y: number; x0: number;
 export type CarRun = {
   model: string; pos: THREE.Vector3; yaw: number; speed: number; steer: number; spin: number;
   engine: boolean; park: boolean; locked: boolean; braking: boolean; accel: number;
+  /** The automatic's selector (carDrive GEARS: 0 P, 1 R, 2 N, 3 D); `park` follows it. */
+  gear: 0 | 1 | 2 | 3;
   /** How open each door is (0..1), in seat order: driver, front right, rear left, rear right. */
   doors: [number, number, number, number];
   /** The seat you sit in (null: not in it). */

@@ -1,4 +1,4 @@
-import { APARTMENT_BLOCKS, addDriveClear, addFloorDip, blockCenter, blockIndex, blockSpan, generateCity, type Building } from "./config";
+import { APARTMENT_BLOCKS, GARAGE_LANES, addDriveClear, addFloorDip, blockCenter, blockIndex, blockSpan, generateCity, type Building } from "./config";
 import { roomKey, toLocal, toWorld, type Frame } from "./restaurantRoom";
 import { venueLayout } from "./venueRoom";
 import { floorY } from "./apartments";
@@ -16,14 +16,15 @@ export const GARAGE = {
   /** The hall's floor and its ceiling's underside (under the street's ground). */
   G: -4.3, CEIL: -0.3, SLAB: 0.28,
   /**
-   * Two lanes between the lobby's right wall (LANE_X0) and the building's outer wall (LANE_X1), all of the strip the
-   * lobby's elevator and stairs leave: seen from the street the left one comes out (LANE_X0..DIV_X0), the right one
-   * goes in (DIV_X1..LANE_X1). Between them a divider half a body tall runs down the ramp.
+   * Two lanes from the lobby's door strip (LANE_X0) to the building's outer wall (LANE_X1), ~5.6 m each: seen from the
+   * street the left one comes out (LANE_X0..DIV_X0), the right one goes in (DIV_X1..LANE_X1). Between them a divider
+   * half a body tall runs down the ramp. They're open from above only as far back as WELL_Z; from there the ramp is
+   * deep under the lobby's floor (its ceiling is CEIL).
    */
-  laneX0: 1.9, divX0: 4.375, divX1: 4.575, laneX1: 7.05, wallT: 0.2, divH: 0.9,
+  ...GARAGE_LANES, divH: 0.9,
   /** The ramp starts down from the road (APRON 0) at the kerb (RAMP_Z0: every apartment building's kerb is 4.75 out
-   * from its face) and reaches G at RAMP_Z1, eased over EASE at both ends. */
-  apron: 0, rampZ0: 4.75, rampZ1: -24, ease: 3,
+   * from its face) and reaches G at RAMP_Z1 (~40% in its middle), eased over EASE at both ends. */
+  apron: 0, rampZ0: 4.75, rampZ1: -9, ease: 3,
   /** Above ground: the strip's ceiling and the portal's top. */
   tunnel: 3.0, portal: 2.8,
   /** The hall: from HALL_Z0 back to HALL_Z1, HALF either side of the block's middle. */
@@ -47,8 +48,8 @@ export type Garage = {
   /** Local z of the kerb in front of the portal (the ramp in the road meets it there). */
   kerb: number;
   hall: Rect; spots: Spot[]; walls: GWall[]; pillars: [number, number][];
-  /** World boxes: the open strip (the sidewalk's cut and the ramp under the building), the tunnel under the block
-   * behind it and the hall — for cutting the ground and finding where you are. */
+  /** World boxes: the open strip (the sidewalk's cut and the well in the building's front), the tunnel under the
+   * lobby and the block behind it and the hall — for cutting the ground and finding where you are. */
   stripW: Rect; tunnelW: Rect; hallW: Rect; allW: Rect;
   /** The two gates: post (local), the arm's world middle, the lane's x range. */
   gates: Record<GateKind, { x: number; z: number; wx: number; wz: number; x0: number; x1: number }>;
@@ -80,16 +81,16 @@ function build(b: Building): Garage {
   const [xc] = toLocal(f, blockCenter(blockIndex(b.x)), blockCenter(blockIndex(b.z)));
   const g = GARAGE, hall: Rect = { x0: xc - g.half, x1: xc + g.half, z0: g.hallZ1, z1: g.hallZ0 };
   const lane0 = g.laneX0 - g.wallT, lane1 = g.laneX1 + g.wallT, top = floorY(2);
-  const ground = rampY(-D);
   const walls: GWall[] = [
-    // The lobby's side: up to the floors above inside the building, the tunnel's ceiling under the block behind.
-    { x0: lane0, x1: g.laneX0, z0: -D, z1: 0, y0: g.G, y1: top },
-    { x0: lane0, x1: g.laneX0, z0: g.hallZ0, z1: -D, y0: g.G, y1: g.CEIL },
-    // The building's outer wall, and on under the block behind.
-    { x0: g.laneX1, x1: lane1, z0: -D, z1: 0, y0: g.G, y1: top },
-    { x0: g.laneX1, x1: lane1, z0: g.hallZ0, z1: -D, y0: g.G, y1: g.CEIL },
-    // Above ground: the strip's back wall (the tunnel goes on under it) and the lintel over the portal.
-    { x0: g.laneX0, x1: g.laneX1, z0: -D, z1: -D + 0.2, y0: Math.max(g.CEIL, ground + 2.2), y1: top },
+    // The lobby's side of the open well (up to the floors above), then the tunnel's sides under the lobby and the
+    // block behind, up to its ceiling.
+    { x0: lane0, x1: g.laneX0, z0: g.wellZ, z1: 0, y0: g.G, y1: top },
+    { x0: lane0, x1: g.laneX0, z0: g.hallZ0, z1: g.wellZ, y0: g.G, y1: g.CEIL },
+    // The building's outer wall, and on under the lobby and the block behind.
+    { x0: g.laneX1, x1: lane1, z0: g.wellZ, z1: 0, y0: g.G, y1: top },
+    { x0: g.laneX1, x1: lane1, z0: g.hallZ0, z1: g.wellZ, y0: g.G, y1: g.CEIL },
+    // The well's back wall (the lobby behind it; the tunnel goes on under it) and the lintel over the portal.
+    { x0: lane0, x1: lane1, z0: g.wellZ, z1: g.wellZ + 0.2, y0: g.CEIL, y1: top },
     { x0: g.laneX0, x1: g.laneX1, z0: -0.2, z1: 0, y0: g.portal, y1: top },
     // The hall's walls: back, sides, and the front either side of where the lanes come in.
     { x0: hall.x0 - g.wall, x1: hall.x1 + g.wall, z0: hall.z0 - g.wall, z1: hall.z0, y0: g.G, y1: g.CEIL },
@@ -116,8 +117,8 @@ function build(b: Building): Garage {
   const pillars: [number, number][] = [];
   for (let k = 2; k < back; k += 3) pillars.push([hall.x0 + W * k + (hall.x1 - hall.x0 - back * W) / 2, hall.z0 + 0.25]);
   const kerb = kerbOf(f, b);
-  const stripW = aabb(f, { x0: lane0, x1: lane1, z0: -D, z1: kerb });
-  const tunnelW = aabb(f, { x0: lane0, x1: lane1, z0: g.hallZ0, z1: -D });
+  const stripW = aabb(f, { x0: lane0, x1: lane1, z0: g.wellZ, z1: kerb });
+  const tunnelW = aabb(f, { x0: lane0, x1: lane1, z0: g.hallZ0, z1: g.wellZ });
   const hallW = aabb(f, { x0: hall.x0 - g.wall, x1: hall.x1 + g.wall, z0: hall.z0 - g.wall, z1: hall.z1 + g.wall });
   const allW = { x0: Math.min(stripW.x0, hallW.x0, tunnelW.x0), x1: Math.max(stripW.x1, hallW.x1, tunnelW.x1), z0: Math.min(stripW.z0, hallW.z0, tunnelW.z0), z1: Math.max(stripW.z1, hallW.z1, tunnelW.z1) };
   const gate = (x: number, x0: number, x1: number) => { const [wx, wz] = toWorld(f, (x0 + x1) / 2, g.gateZ); return { x, z: g.gateZ, wx, wz, x0, x1 }; };
@@ -164,12 +165,13 @@ export const garageByKey = (key: string) => garages().find((g) => g.key === key)
 
 const inR = (r: Rect, x: number, z: number, m = 0) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m;
 export type Where = { g: Garage; lx: number; lz: number; part: "ramp" | "hall" };
-/** Which garage (x, z) at height y is in, and where: on the ramp (any height in the strip), or in the hall (below ground). */
+/** Which garage (x, z) at height y is in, and where: on the ramp (any height in the open well; under the lobby's floor behind it), or in the hall (below ground). */
 export function garageAt(x: number, z: number, y: number): Where | null {
   for (const g of garages()) {
     if (!inR(g.allW, x, z)) continue;
     const [lx, lz] = toLocal(g.frame, x, z);
-    if (lx >= GARAGE.laneX0 - GARAGE.wallT && lx <= GARAGE.laneX1 + GARAGE.wallT && lz <= g.kerb && lz >= GARAGE.hallZ0) return { g, lx, lz, part: "ramp" };
+    // (Behind the well the ramp is under the lobby's floor: only what's below that floor is in it.)
+    if (lx >= GARAGE.laneX0 - GARAGE.wallT && lx <= GARAGE.laneX1 + GARAGE.wallT && lz <= g.kerb && lz >= GARAGE.hallZ0 && (lz >= GARAGE.wellZ || y < -1)) return { g, lx, lz, part: "ramp" };
     if (y < -1 && lx >= g.hall.x0 - GARAGE.wall && lx <= g.hall.x1 + GARAGE.wall && lz >= g.hall.z0 - GARAGE.wall && lz <= g.hall.z1) return { g, lx, lz, part: "hall" };
   }
   return null;

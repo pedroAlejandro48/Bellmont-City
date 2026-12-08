@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GameState } from "./state";
 import { watchTouchMode } from "./touchMode";
 import { carMph, drivingCar } from "./vehicles/Car";
+import { GEARS } from "./vehicles/carDrive";
 
 /** The dial's sweep: 0 mph at −120° (from straight up), 120 mph at +120°. */
 const MAX_MPH = 120, SWEEP = 240;
@@ -9,14 +10,14 @@ const angleOf = (mph: number) => -SWEEP / 2 + Math.max(0, Math.min(MAX_MPH, mph)
 const polar = (deg: number, r: number) => [70 + Math.sin(deg * Math.PI / 180) * r, 70 - Math.cos(deg * Math.PI / 180) * r] as const;
 
 /**
- * In the driver's seat (or riding a bike): a round speedometer (0–120 mph, red needle, the speed in digits in its middle; as tall as the needs panel), the Park sign beside it (lit while in Park; on
- * touch screens it's a button), and the engine (a sign with Enter on a computer, a button on touch screens: glowing
+ * In the driver's seat (or riding a bike): a round speedometer (0–120 mph, red needle, the speed in digits in its middle; as tall as the needs panel), the Park sign beside it (the bike: lit while in Park; on
+ * touch screens it's a button; a car has the P R N D selector instead), and the engine (a sign with Enter on a computer, a button on touch screens: glowing
  * while it runs, grey when off). Until Enter has been pressed once on this device, "Press Enter to start the
  * engine" fades in above it, and fades away after.
  */
 export function CarHud({ state }: { state: GameState }) {
   const [on, setOn] = useState(false), [park, setPark] = useState(false), [engine, setEngine] = useState(false), [hint, setHint] = useState(false);
-  const [touch, setTouch] = useState(false);
+  const [touch, setTouch] = useState(false), [gear, setGear] = useState<number | null>(null);
   useEffect(() => watchTouchMode(setTouch), []);
   const needle = useRef<SVGGElement>(null), digits = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -24,7 +25,7 @@ export function CarHud({ state }: { state: GameState }) {
     const tick = () => {
       // A car at the wheel, or a bike being ridden (the same dashboard: its engine and Park work the same way).
       const car = drivingCar(state), b = state.scooter, bike = !car && b.riding && !b.action ? b : null, v = car ?? bike;
-      setOn(!!v); setPark(!!v?.park); setEngine(!!v?.engine); setHint(!!v && !state.carHintDone);
+      setOn(!!v); setPark(!!v?.park); setGear(car ? car.gear : null); setEngine(!!v?.engine); setHint(!!v && !state.carHintDone);
       if (v) {
         const mph = car ? carMph(state) : Math.abs(b.speed) * 2.23694;
         // (The needle eases, like a real one.)
@@ -63,10 +64,13 @@ export function CarHud({ state }: { state: GameState }) {
       {/* Park and the engine side by side, centred on the dial; on a computer "Enter" always under the engine button
           (hanging below it, so the buttons stay centred). */}
       <div className="car-side">
-        <div className="car-key-col">
+        {gear === null ? <div className="car-key-col">
           <button type="button" className={`car-p ${park ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Park (P)"
             onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carParkQueued = true; }}>P</button>
-        </div>
+        </div> : <div className="car-key-col">
+          <GearSelector state={state} gear={gear} />
+          {!touch && <kbd className="car-key-name">R ▲ · F ▼</kbd>}
+        </div>}
         <div className="car-key-col">
           <button type="button" className={`car-engine ${engine ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Engine (Enter)"
             onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carEngineQueued = true; }}>
@@ -76,6 +80,35 @@ export function CarHud({ state }: { state: GameState }) {
         </div>
       </div>
     </div>
+  </div>;
+}
+
+/**
+ * The automatic's selector, like the stick between the seats: P at the top, then R, N, D. Swiped up or down (a
+ * finger or the mouse), it moves as many places as the finger goes; on a computer R moves it up, F down.
+ */
+function GearSelector({ state, gear }: { state: GameState; gear: number }) {
+  const drag = useRef<{ y: number; from: number; at: number; step: number; tapped: number; moved: boolean } | null>(null);
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current; if (!d) return;
+    if (Math.abs(e.clientY - d.y) > 6) d.moved = true;
+    const to = Math.max(0, Math.min(3, d.from + Math.round((e.clientY - d.y) / d.step)));
+    if (to !== d.at) { d.at = to; state.carGearTo = to; }
+  };
+  // (A tap without a swipe goes straight to the letter tapped.)
+  const end = () => { const d = drag.current; if (d && !d.moved && d.tapped !== d.at) state.carGearTo = d.tapped; drag.current = null; };
+  const cancel = () => { drag.current = null; };
+  return <div className="car-gear pointer-events-auto" role="slider" aria-label="Gear" aria-valuemin={0} aria-valuemax={3} aria-valuenow={gear}
+    onPointerDown={(e) => {
+      e.preventDefault(); e.stopPropagation(); try { (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); } catch { /* a pointer the browser doesn't know (synthetic) */ }
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), step = r.height / 4;
+      // (A swipe from anywhere moves it by how far the finger goes, a place per letter's height.)
+      const tapped = Math.max(0, Math.min(3, Math.floor((e.clientY - r.top) / step)));
+      drag.current = { y: e.clientY, from: gear, at: gear, step: step * 0.8, tapped, moved: false };
+    }}
+    onPointerMove={move} onPointerUp={end} onPointerCancel={cancel} onContextMenu={(e) => e.preventDefault()}>
+    <div className="car-gear-knob" style={{ transform: `translateY(${gear * 100}%)` }} />
+    {GEARS.map((g, i) => <span key={g} className={`car-gear-l ${i === gear ? "on" : ""} g${g}`}>{g}</span>)}
   </div>;
 }
 

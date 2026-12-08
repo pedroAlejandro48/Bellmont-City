@@ -1382,5 +1382,8 @@
   "You need the bike key",
   "Keep the bike key in your inventory to start the engine.",
   "The key is in the bike",
-  "You left the engine running: whoever gets on takes the key."
+  "You left the engine running: whoever gets on takes the key.",
+  "Brake",
+  "Gas",
+  "Gear"
 ]

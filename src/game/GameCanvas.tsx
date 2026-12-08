@@ -531,6 +531,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       if (e.code === "KeyP" && !e.repeat) { state.carParkQueued = true; e.preventDefault(); return; }
       if ((e.code === "Enter" || e.code === "NumpadEnter") && !e.repeat && (state.inAuto !== null || state.scooter.riding) && !uiCaptured(state)) { state.carEngineQueued = true; e.preventDefault(); return; }
       if (e.code === "KeyL" && !e.repeat) { state.carLockQueued = true; }
+      // (At the wheel: R moves the gear selector up a place, F down.)
+      if ((e.code === "KeyR" || e.code === "KeyF") && state.inAuto !== null && state.cars[state.inAuto]?.seat === 0 && !uiCaptured(state)) { state.carGearStep += e.code === "KeyR" ? -1 : 1; e.preventDefault(); return; }
       // Number keys 1–9: the inventory's slots. I or Tab opens the grid.
       const digit = /^Digit([1-9])$/.exec(e.code);
       // (In a car only the phone can be used.)

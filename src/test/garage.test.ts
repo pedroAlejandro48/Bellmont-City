@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { GARAGE, garageAt, garageGround, garages, rampY, wantsGate } from "../game/garage";
-import { SIDEWALK_H, floorHeight, generateCity, blockCenter, APARTMENT_BLOCKS } from "../game/config";
-import { toWorld } from "../game/restaurantRoom";
+import { LOBBY_DOOR_X, SIDEWALK_H, floorHeight, generateCity, blockCenter, APARTMENT_BLOCKS } from "../game/config";
+import { LEAF, toWorld } from "../game/restaurantRoom";
+import { venueLayout } from "../game/venueRoom";
 
 describe("apartment garages", () => {
   it("one per apartment building, 20 bays each, inside its block", () => {
@@ -27,11 +28,16 @@ describe("apartment garages", () => {
     expect(rampY(GARAGE.rampZ1)).toBeCloseTo(GARAGE.G, 5);
     let max = 0;
     for (let z = GARAGE.rampZ0; z > GARAGE.rampZ1; z -= 0.05) max = Math.max(max, (rampY(z) - rampY(z - 0.05)) / 0.05);
-    expect(max).toBeLessThan(0.25);
-    // Room for the tallest pickup (1.98 m) where the ramp leaves the building for the tunnel under the next one.
-    expect(GARAGE.CEIL - rampY(-14.5)).toBeGreaterThan(2.2);
-    const g = garages()[0]!, [x, z] = toWorld(g.frame, 5, -7);
-    expect(garageGround(x, z, 3)).toBeCloseTo(rampY(-7), 5);
+    expect(max).toBeLessThan(0.45);
+    // Room for the tallest pickup (1.98 m) where the ramp goes under the lobby's floor, and on under the stairs.
+    expect(GARAGE.CEIL - rampY(GARAGE.wellZ)).toBeGreaterThan(2.5);
+    expect(rampY(-11.9)).toBeCloseTo(GARAGE.G, 5);
+    const g = garages()[0]!, [x, z] = toWorld(g.frame, 5, -3);
+    expect(garageGround(x, z, 3)).toBeCloseTo(rampY(-3), 5);
+    // Over the tunnel, the lobby's floor is the lobby's, not the ramp under it.
+    const [lx, lz] = toWorld(g.frame, 3, -9);
+    expect(garageGround(lx, lz, 0.15)).toBeNull();
+    expect(garageGround(lx, lz, -3.5)).toBeCloseTo(rampY(-9), 5);
     const [hx, hz] = toWorld(g.frame, g.hall.x0 + 3, GARAGE.hallZ0 - 2);
     expect(garageGround(hx, hz, -2)).toBe(GARAGE.G);
     expect(garageGround(hx, hz, 0.15)).toBeNull();
@@ -51,10 +57,23 @@ describe("apartment garages", () => {
       expect(at(GARAGE.laneX0 - GARAGE.wallT - 0.3, 2)).toBeCloseTo(SIDEWALK_H, 5);
     }
   });
-  it("the lanes keep the lobby's stairwell and elevator as they were", () => {
-    const stairWall = 1.64;
-    expect(GARAGE.laneX0 - GARAGE.wallT).toBeGreaterThanOrEqual(stairWall);
+  it("two wide lanes to the building's edge, the lobby's door beside them", () => {
+    expect(GARAGE.divX0 - GARAGE.laneX0).toBeGreaterThan(5.5);
+    expect(GARAGE.laneX1 - GARAGE.divX1).toBeGreaterThan(5.5);
     expect(GARAGE.laneX1 + GARAGE.wallT).toBeCloseTo(7.25, 5);
+    // The door (two leaves and their frame) fits in the strip between the building's wall and the lanes' wall.
+    expect(GARAGE.laneX0 - GARAGE.wallT - (-7.25 + 0.2)).toBeGreaterThanOrEqual(2 * LEAF + 0.16);
+    for (const g of garages()) {
+      const L = venueLayout(g.b), full = venueLayout(g.b, true);
+      // The lobby's shaft and stairs stand where the floors above have them.
+      const [ax, az] = toWorld(L.frame, L.bounds.minX, L.bounds.minZ), [bx, bz] = toWorld(full.frame, full.bounds.minX, full.bounds.minZ);
+      expect(Math.hypot(ax - bx, az - bz)).toBeLessThan(1e-6);
+      // The door's in the strip, and the well's edge is the lanes' wall.
+      const [dx, dz] = toWorld(L.frame, 0, 0), [ex, ez] = toWorld(g.frame, LOBBY_DOOR_X, 0);
+      expect(Math.hypot(dx - ex, dz - ez)).toBeLessThan(1e-6);
+      const [wx, wz] = toWorld(L.frame, L.well!.x0, 0), [vx, vz] = toWorld(g.frame, GARAGE.laneX0 - GARAGE.wallT, 0);
+      expect(Math.hypot(wx - vx, wz - vz)).toBeLessThan(1e-6);
+    }
   });
   it("gates: in for residents stopped outside in the right lane, out for anyone stopped inside in the left lane", () => {
     const inX = (GARAGE.divX1 + GARAGE.laneX1) / 2, outX = (GARAGE.laneX0 + GARAGE.divX0) / 2;

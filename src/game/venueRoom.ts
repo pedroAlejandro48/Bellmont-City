@@ -3,7 +3,7 @@
 // someone looking at the door from outside, so also to the right of someone walking in). Each room is a list of
 // fixtures; the solid ones are what people bump into, and the renderer draws each by its type.
 import { threadsLayout } from "./threads";
-import { GARAGE_STRIP, buildingLayout, type Building, type VenueKind } from "./config";
+import { GARAGE_LANES, LOBBY_DOOR_X, buildingLayout, type Building, type VenueKind } from "./config";
 import { LEAF, WALL, roomKey, type Box, type Frame, type RoomLayout } from "./restaurantRoom";
 import { SW, landingOpening, lobbyStairWall, stairPlan, stairWalls } from "./stairs";
 
@@ -27,6 +27,9 @@ export type VenueLayout = RoomLayout & {
   stairGate?: Box;
   /** Apartments' lobby: the shaft's walls (the camera stays in front of them). */
   walls?: Box[];
+  /** Apartments' lobby: the garage's open well in its front-right corner (local x from `x0` to the right wall, z from
+   * `z0` to the front): not part of the room — no floor, walls round it. */
+  well?: { x0: number; z0: number };
   venue: VenueKind;
   fixtures: Fixture[];
   /** Where a customer stands to be served (the counter or the desk), facing `yaw` (local). */
@@ -81,24 +84,26 @@ const FRUITS = ["apple", "banana", "orange", "pear", "kiwi", "plum", "grape", "p
 const PAINTS = ["#c9281f", "#1f5fbf", "#ffb547", "#2b2d33", "#27877b"];
 
 /**
- * A venue's room. An apartment building's lobby is narrower than the building: the strip on its right (seen from
- * the street) is the underground garage's ramp (GARAGE_STRIP wide), so the lobby's frame is moved left by half of
- * it — its door moved toward the reception — and it has no side windows. `full`: the whole building's width in its
- * entrance frame (the apartment floors, the roof and the outside walls above the lobby use that).
+ * A venue's room. An apartment building's lobby is the whole ground floor but the garage's well (its front-right
+ * corner, where the ramp goes down): its door is in the strip left of the well, so its frame's origin (the door's
+ * middle) is LOBBY_DOOR_X from the building's middle and its bounds aren't centred on it; it has no side or front
+ * windows. `full`: the whole building in its entrance frame, centred (the apartment floors, the roof and the outside
+ * walls above the lobby use that).
  */
 export function venueLayout(b: Building, full = false): VenueLayout {
   const venue = b.venue!;
   const L = buildingLayout(b);
   const alongX = L.door === "x";
-  const lobby = venue === "apartments" && !full, shift = lobby ? GARAGE_STRIP / 2 : 0;
+  const lobby = venue === "apartments" && !full, shift = lobby ? -LOBBY_DOOR_X : 0;
   const rot = alongX ? L.sx * Math.PI / 2 : L.sz === 1 ? 0 : Math.PI;
   const c0 = Math.cos(rot), s0 = Math.sin(rot);
   const ox = (alongX ? b.x + L.sx * b.w / 2 : b.x) - shift * c0, oz = (alongX ? b.z : b.z + L.sz * b.d / 2) + shift * s0;
   const frame: Frame = { ox, oz, c: c0, s: s0, rot };
-  const width = (alongX ? b.d : b.w) - 2 * shift, depth = alongX ? b.w : b.d;
+  const width = alongX ? b.d : b.w, depth = alongX ? b.w : b.d;
   const [nx, nz] = alongX ? [0, L.sz] : [L.sx, 0];
   const windowSide = (lobby ? -1 : nx * frame.c - nz * frame.s > 0 ? 1 : -1) as 1 | -1;
-  const bounds = { minX: -width / 2 + WALL, maxX: width / 2 - WALL, minZ: -depth + WALL, maxZ: -WALL };
+  const bounds = { minX: -width / 2 + shift + WALL, maxX: width / 2 + shift - WALL, minZ: -depth + WALL, maxZ: -WALL };
+  const well = lobby ? { x0: GARAGE_LANES.laneX0 - GARAGE_LANES.wallT + shift, z0: GARAGE_LANES.wellZ } : undefined;
   const { minX, maxX, minZ } = bounds;
   const F: Fixture[] = [];
   const add = (type: FixtureType, x: number, z: number, rot: number, w: number, d: number, solid = true, tag?: string) => F.push({ type, x, z, rot, w, d, solid, ...(tag ? { tag } : {}) });
@@ -211,21 +216,23 @@ export function venueLayout(b: Building, full = false): VenueLayout {
     add("roundRug", 0, (minZ + 3.4 - 0.8) / 2, 0, 2.8, 2.8, false);
     add("chandelier", 0, (minZ + 3.4 - 0.8) / 2, 0, 0.9, 0.9, false);
   } else if (venue === "apartments") {
-    // The lobby: the reception desk along the left wall, the elevator's shaft in the back-left corner with its
-    // doors facing the reception, a sitting corner on the right (a sofa and two armchairs round a rug, all to sit
-    // on), mailboxes by the door.
-    const z = -4.2;
-    add("desk", minX + 1.1, z, Math.PI / 2, 2.4, 0.8);
-    service = { x: minX + 1.1 + 0.4 + 0.55, z, yaw: -Math.PI / 2 }; staff = { x: minX + 0.38, z, yaw: Math.PI / 2, sit: false };
+    // The lobby (behind the garage's well and the door's strip beside it): the elevator's shaft in the back-left
+    // corner with the stairwell beside it, the reception desk at the back on the right (past the stairwell), a
+    // sitting corner along the right wall (a sofa and two armchairs round a rug, all to sit on), mailboxes by the door.
+    const w0 = well ? well.z0 : GARAGE_LANES.wellZ, hall = (minZ + w0) / 2;
+    const dx = Math.min(maxX - 1.9, stairPlan(bounds).xe + 2.6), dz = minZ + 2.1;
+    add("desk", dx, dz, 0, 2.6, 0.8);
+    service = { x: dx, z: dz + 0.4 + 0.5, yaw: Math.PI }; staff = { x: dx, z: dz - 0.4 - 0.45, yaw: 0, sit: false };
     add("shaft", minX + SHAFT / 2, minZ + SHAFT / 2, 0, SHAFT, SHAFT);
     // (The armchairs stand well clear of the sofa's ends, so every seat can be walked up to and sat on.)
-    add("rug", maxX - 1.7, midZ, 0, 3.2, 3.8, false);
-    add("sofa", maxX - 0.48, midZ, -Math.PI / 2, 2.2, 0.85);
-    add("armchair", maxX - 1.95, midZ - 1.9, 0, 0.85, 0.8);
-    add("armchair", maxX - 1.95, midZ + 1.9, Math.PI, 0.85, 0.8);
-    add("mailboxes", maxX - 0.03, -2.2, -Math.PI / 2, 1.6, 0.05, false);
-    // (The painting on the back wall past the stairwell.)
-    add("painting", Math.min(maxX - 1.4, stairPlan(bounds).xe + 1.6), minZ + 0.03, 0, 1.6, 0.05, false);
+    const sz = hall + 1.2;
+    add("rug", maxX - 1.7, sz, 0, 3.2, 3.6, false);
+    add("sofa", maxX - 0.48, sz, -Math.PI / 2, 2.2, 0.85);
+    add("armchair", maxX - 1.95, sz - 1.8, 0, 0.85, 0.8);
+    add("armchair", maxX - 1.95, sz + 1.8, Math.PI, 0.85, 0.8);
+    add("mailboxes", minX + 0.03, -2.2, Math.PI / 2, 1.6, 0.05, false);
+    // (The painting on the back wall over the desk.)
+    add("painting", dx, minZ + 0.03, 0, 1.6, 0.05, false);
   } else {
     // The grocery: the checkout on the right, its register at its left end; fruit crates along the left wall,
     // shelving aisles in the middle, the baskets by the door.
@@ -267,19 +274,23 @@ export function venueLayout(b: Building, full = false): VenueLayout {
     stairGate = { x: 1e6, z: 1e6, hx: (c - a) / 2, hz: SW / 2, home: [(a + c) / 2, st.z1 + SW / 2] } as Box;
     solids.push(stairGate);
     walls = [...sh.walls, ...sw].map((w) => ({ ...w }));
+    // (The camera stays out of the garage's well too.)
+    if (well) walls.push({ x: (well.x0 + maxX + WALL) / 2, z: well.z0 / 2, hx: (maxX + WALL - well.x0) / 2, hz: -well.z0 / 2 });
   }
-  const plants: [number, number][] = venue === "grocery" ? [[windowSide * (maxX - 0.4), -0.65]] : venue === "gym" ? [[windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.45), minZ + 0.45]] : [[maxX - 0.4, -0.65], [minX + 0.4, -0.65]];
+  // (The garage's well is a block in the lobby: its walls are the room's there.)
+  if (well) solids.push({ x: (well.x0 + maxX + WALL) / 2, z: well.z0 / 2, hx: (maxX + WALL - well.x0) / 2, hz: -well.z0 / 2 });
+  const plants: [number, number][] = well ? [[well.x0 + 0.4, well.z0 - 0.45], [maxX - 0.4, well.z0 - 0.45]] : venue === "grocery" ? [[windowSide * (maxX - 0.4), -0.65]] : venue === "gym" ? [[windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.45), minZ + 0.45]] : [[maxX - 0.4, -0.65], [minX + 0.4, -0.65]];
   // (The hospital's reception has another, in its corner by the wall and the door.)
   if (ward) plants.push([-windowSide * (maxX - 0.45), ward.z + 0.5]);
   for (const [x, z] of plants) solids.push({ x, z, hx: 0.28, hz: 0.28 });
   const counterFix = F.find((f) => f.type === "desk" || f.type === "checkout" || f.type === "thrCounter")!;
-  const frontWindows: [number, number][] = [[-width / 2 + 0.7, -LEAF - 0.75], [LEAF + 0.75, width / 2 - 0.7]];
+  const frontWindows: [number, number][] = well ? [] : [[-width / 2 + 0.7, -LEAF - 0.75], [LEAF + 0.75, width / 2 - 0.7]];
   const from = minZ + 0.6, to = -WALL - 0.6, half = (to - from - 0.6) / 2;
   // (The hospital's: one in the treatment room and one in the reception, each its own side of the wall between.)
   const sideWindows: [number, number][] = venue === "apartments" ? [] : ward ? [[from, ward.z - 0.5], [ward.z + 0.5, to]] : [[from, from + half], [to - half, to]];
   return {
     key: roomKey(b), kind: "cafe", venue, frame, width, depth, bounds, counter: fixtureBox(counterFix), windowSide,
     // No divider: the lights hang over the front and back halves.
-    divider: { z: midZ, doorX: 0 }, frontWindows, sideWindows, solids, plants, fixtures: F, service, staff, ...(liftDoor ? { liftDoor } : {}), ...(stairGate ? { stairGate } : {}), ...(walls ? { walls } : {}), ...(ward ? { ward } : {}),
+    divider: { z: midZ, doorX: 0 }, frontWindows, sideWindows, solids, plants, fixtures: F, service, staff, ...(liftDoor ? { liftDoor } : {}), ...(stairGate ? { stairGate } : {}), ...(walls ? { walls } : {}), ...(well ? { well } : {}), ...(ward ? { ward } : {}),
   };
 }
