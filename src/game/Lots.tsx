@@ -34,7 +34,7 @@ export function rampGeo(r: CurbRamp) {
   const N = 14, along = r.axis === "z", v: number[] = [], uv: number[] = [], idx: number[] = [], k = 1 / CITY_GROUND_SIZE;
   const [a0, a1] = along ? [r.x0, r.x1] : [r.z0, r.z1];
   for (let i = 0; i <= N; i++) {
-    const t = i / N, p = r.foot + (r.top - r.foot) * t, y = SIDEWALK_H * rampProfile(t) + 0.004;
+    const t = i / N, p = r.foot + (r.top - r.foot) * t, y = (r.h ?? SIDEWALK_H) * rampProfile(t) + 0.004;
     for (const a of [a0, a1]) {
       const x = along ? a : p, z = along ? p : a;
       v.push(x, y, z); uv.push((x + CITY_GROUND_SIZE / 2) * k, 1 - (z + CITY_GROUND_SIZE / 2) * k);

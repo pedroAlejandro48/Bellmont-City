@@ -1324,3 +1324,8 @@
 1376|Itinéraire vers un parking gratuit
 1377|La clé est dans la voiture
 1378|Vous avez laissé le moteur tourner : celui qui prend le volant prend la clé.
+1379|Clé de la moto
+1380|Il te faut la clé de la moto
+1381|Garde la clé de la moto dans ton inventaire pour démarrer le moteur.
+1382|La clé est sur la moto
+1383|Tu as laissé le moteur tourner : celui qui monte dessus prend la clé.

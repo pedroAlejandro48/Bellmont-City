@@ -6,14 +6,15 @@ import { InteractionPrompt } from "./InteractionPrompt";
 import { Headlight } from "./Headlight";
 import * as THREE from "three";
 import { canInteractScooter, scooterSide, floorHeight, headingVelocity, smoothSteer, stickDrive, scooterNextAction, scooterSpeed, scooterCanDismount, scooterTurn, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, nearestBenchSeat, scooterTipStep, SCOOTER_MASS, SCOOTER_COLLISION_PARTS, SCOOTER_COLLISION_GROUPS, bikeOutOfBoxes, fallenBikeOutOfBoxes, bikeCanPushVehicle, BIKE_PUSH_SPEED, bikeImpactCrashes, bikeTouchesCircle, footprintBlocked, scooterFootprint } from "./config";
-import { crashBike, type GameState } from "./state";
+import { crashBike, toast, type GameState } from "./state";
+import { addItem, removeItem } from "./inventory";
 import { MOUNT_SECONDS, DISMOUNT_SECONDS } from "./vehicles/bikeMount";
 import { bikeModel, bikeSeats, type BuiltBike } from "./vehicles/bikeModel";
 import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
 import { BIKE_SHOVE_SPEED } from "./config";
 
 /** What the model reads to draw lights and steering; a remote player's scooter passes its own copy. */
-export type ScooterLook = { darkness: number; scooter: { riding: boolean; steering: number; braking: boolean; speed?: number }; life?: { bikePaint: string | null; bike?: string } };
+export type ScooterLook = { darkness: number; scooter: { riding: boolean; steering: number; braking: boolean; speed?: number; engine?: boolean }; life?: { bikePaint: string | null; bike?: string } };
 
 /** A bought motorcycle's model (bikeModel), with its own copies of the head and tail light materials. */
 function ownBike(id: string, color: string): BuiltBike {
@@ -43,8 +44,8 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     }
   });
   useFrame(() => {
-    // Headlight only while ridden.
-    const on = state.scooter.riding;
+    // Headlight while the engine runs.
+    const on = state.scooter.engine ?? state.scooter.riding;
     if (beam.current) { beam.current.intensity = on ? 10 + state.darkness * 70 : 0; beam.current.visible = state.darkness > 0.03; }
     materials.paint.color.set(state.life?.bikePaint ?? "#27877b");
     materials.light.emissiveIntensity = on ? 0.65 + state.darkness * 2.5 : 0; if (front.current) front.current.rotation.y = state.scooter.steering; if (tail.current) tail.current.emissiveIntensity = state.scooter.braking ? 5 : 0.65; });
@@ -103,6 +104,20 @@ export function Scooter({ state }: { state: GameState }) {
     return () => { try { if (body.isValid()) world.removeRigidBody(body); } catch { /* Physics owner already disposed its world. */ } bodyRef.current = null; };
   }, [world, rapier, state]);
   const offAfter = useRef<number | null>(null);
+  // The engine and Park, as on a car (Enter / the engine button, P): the engine of your own bike only starts with its
+  // key in your inventory (a room's shared bikes need none); Park only at walking pace. (Before Car.tsx lets go of
+  // what no car used, at −0.96.)
+  useFrame(() => {
+    const bike = state.scooter;
+    if (!bike.riding || bike.action) return;
+    if (state.carEngineQueued) {
+      state.carEngineQueued = false;
+      if (bike.engine) bike.engine = false;
+      else if (bike.id === "own" && !state.life.inventory.includes("bikeKey")) toast(state, "You need the bike key", "warn", "Keep the bike key in your inventory to start the engine.");
+      else { bike.engine = true; state.carHintDone = true; try { localStorage.setItem("bellmont-engine-hint", "1"); } catch { /* private mode */ } }
+    }
+    if (state.carParkQueued) { state.carParkQueued = false; if (Math.abs(bike.speed) < 2 || bike.park) bike.park = !bike.park; }
+  }, -0.965);
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05), bike = state.scooter, now = state.simulationTime;
     const nearby = canInteractScooter([state.pos.x, state.pos.z], [bike.pos.x, bike.pos.z], bike.yaw, bike.fallen, bike.fallSide);
@@ -128,10 +143,20 @@ export function Scooter({ state }: { state: GameState }) {
       const duration = bike.action === "pickup" ? SCOOTER_PICKUP_SECONDS : bike.action === "mount" ? MOUNT_SECONDS : DISMOUNT_SECONDS;
       if (now - bike.actionAt >= duration) {
         if (bike.action === "pickup") { bike.fallen = false; bike.fallenAt = null; bike.throwRemaining = 0; bike.throwVelocity.set(0, 0, 0); }
-        else if (bike.action === "mount") { bike.riding = true; state.pos.copy(bike.pos); state.rotY = bike.yaw; }
+        else if (bike.action === "mount") {
+          bike.riding = true; state.pos.copy(bike.pos); state.rotY = bike.yaw;
+          // The key left in it (engine running) goes into your inventory.
+          if (bike.id === "own" && state.life.bikeKeyIn && addItem(state.life.inventory, "bikeKey") >= 0) state.life.bikeKeyIn = false;
+        }
         else {
           // Off on the bike's right, standing beside the seat facing it (where the move off ends).
           bike.riding = false; bike.speed = 0;
+          // Off with the engine running: the key stays in it (out of your inventory), for whoever gets on next.
+          const slot = state.life.inventory.indexOf("bikeKey");
+          if (bike.id === "own" && bike.engine && slot > 0) {
+            removeItem(state.life.inventory, slot); state.life.bikeKeyIn = true;
+            toast(state, "The key is in the bike", "info", "You left the engine running: whoever gets on takes the key.");
+          }
           const ahead = new THREE.Vector3(Math.sin(bike.yaw), 0, Math.cos(bike.yaw)), right = new THREE.Vector3(Math.cos(bike.yaw), 0, -Math.sin(bike.yaw));
           state.pos.copy(bike.pos).addScaledVector(ahead, bikeSeats(state.life.bike).seat[0] - 0.005).addScaledVector(right, -0.5); state.rotY = bike.yaw + Math.PI / 2;
         }
@@ -148,7 +173,12 @@ export function Scooter({ state }: { state: GameState }) {
       const steerInput = drive ? drive.steer : Number(keyLeft) - Number(keyRight);
       const previousSpeed = bike.speed;
       const spec = bikeDrive(state.life.bike);
-      bike.speed = scooterSpeed(bike.speed, forward, reverse, dt, drive ? drive.throttle : 1, spec.max, spec.accel);
+      if (bike.engine && !bike.park) bike.speed = scooterSpeed(bike.speed, forward, reverse, dt, drive ? drive.throttle : 1, spec.max, spec.accel);
+      else {
+        // Engine off: it only rolls to a stop (S brakes); in Park it's held still.
+        const rate = bike.park ? 14 : reverse && bike.speed > 0 || forward && bike.speed < 0 ? 14 : 1.8;
+        bike.speed = Math.sign(bike.speed) * Math.max(0, Math.abs(bike.speed) - rate * dt);
+      }
       bike.braking = Math.abs(bike.speed) < Math.abs(previousSpeed) - 0.001 || forward && reverse;
       turnRate.current = smoothSteer(turnRate.current, steerInput, dt);
       bike.steering += (steerInput * 0.5 - bike.steering) * (1 - Math.exp(-8 * dt));

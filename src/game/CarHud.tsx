@@ -9,7 +9,7 @@ const angleOf = (mph: number) => -SWEEP / 2 + Math.max(0, Math.min(MAX_MPH, mph)
 const polar = (deg: number, r: number) => [70 + Math.sin(deg * Math.PI / 180) * r, 70 - Math.cos(deg * Math.PI / 180) * r] as const;
 
 /**
- * In the driver's seat: a round speedometer (0–120 mph, red needle, the speed in digits in its middle; as tall as the needs panel), the Park sign beside it (lit while in Park; on
+ * In the driver's seat (or riding a bike): a round speedometer (0–120 mph, red needle, the speed in digits in its middle; as tall as the needs panel), the Park sign beside it (lit while in Park; on
  * touch screens it's a button), and the engine (a sign with Enter on a computer, a button on touch screens: glowing
  * while it runs, grey when off). Until Enter has been pressed once on this device, "Press Enter to start the
  * engine" fades in above it, and fades away after.
@@ -22,13 +22,15 @@ export function CarHud({ state }: { state: GameState }) {
   useEffect(() => {
     let id = 0, shown = 0;
     const tick = () => {
-      const car = drivingCar(state);
-      setOn(!!car); setPark(!!car?.park); setEngine(!!car?.engine); setHint(!!car && !state.carHintDone);
-      if (car) {
+      // A car at the wheel, or a bike being ridden (the same dashboard: its engine and Park work the same way).
+      const car = drivingCar(state), b = state.scooter, bike = !car && b.riding && !b.action ? b : null, v = car ?? bike;
+      setOn(!!v); setPark(!!v?.park); setEngine(!!v?.engine); setHint(!!v && !state.carHintDone);
+      if (v) {
+        const mph = car ? carMph(state) : Math.abs(b.speed) * 2.23694;
         // (The needle eases, like a real one.)
-        shown += (carMph(state) - shown) * 0.25;
+        shown += (mph - shown) * 0.25;
         needle.current?.setAttribute("transform", `rotate(${angleOf(shown).toFixed(2)} 70 70)`);
-        if (digits.current) digits.current.textContent = String(Math.round(carMph(state)));
+        if (digits.current) digits.current.textContent = String(Math.round(mph));
       } else shown = 0;
       id = requestAnimationFrame(tick);
     };

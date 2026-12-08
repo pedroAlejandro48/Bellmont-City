@@ -445,7 +445,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         if (p.x < g.allW.x0 - 2 || p.x > g.allW.x1 + 2 || p.z < g.allW.z0 - 2 || p.z > g.allW.z1 + 2) continue;
         for (const w of garageWalls(g, p.y, 1.8)) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       }
-      if (p.y < GARAGE.G + GARAGE.armY + 0.05) for (const w of state.gateBoxes) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
+      if (p.y < GARAGE.apron + GARAGE.armY + 0.05) for (const w of state.gateBoxes) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       bumpOthers(p, state.others, RADIUS, dt);
       // NPCs are solid: walking into one leans on it (it gives way slowly on its own side).
       for (const n of state.npcs) {
