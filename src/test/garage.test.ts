@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GARAGE, garageAt, garageGround, garages, rampY, wantsGate } from "../game/garage";
-import { floorHeight, generateCity, blockCenter, APARTMENT_BLOCKS } from "../game/config";
+import { SIDEWALK_H, floorHeight, generateCity, blockCenter, APARTMENT_BLOCKS } from "../game/config";
 import { toWorld } from "../game/restaurantRoom";
 
 describe("apartment garages", () => {
@@ -23,7 +23,7 @@ describe("apartment garages", () => {
     }
   });
   it("ramp runs smoothly from the portal down to the hall", () => {
-    expect(rampY(0)).toBeCloseTo(GARAGE.apron, 5);
+    expect(rampY(GARAGE.rampZ0)).toBeCloseTo(GARAGE.apron, 5);
     expect(rampY(GARAGE.rampZ1)).toBeCloseTo(GARAGE.G, 5);
     let max = 0;
     for (let z = GARAGE.rampZ0; z > GARAGE.rampZ1; z -= 0.05) max = Math.max(max, (rampY(z) - rampY(z - 0.05)) / 0.05);
@@ -37,20 +37,24 @@ describe("apartment garages", () => {
     expect(garageGround(hx, hz, 0.15)).toBeNull();
     expect(garageAt(hx, hz, -2)?.part).toBe("hall");
   });
-  it("the cut in the sidewalk starts at road level at the kerb and goes down to the portal", () => {
+  it("the ramp starts down from the road at the kerb, straight through the sidewalk", () => {
     for (const g of garages()) {
-      const [x, z] = toWorld(g.frame, 5, g.kerb - 0.01), [x2, z2] = toWorld(g.frame, 5, 0.01), [x3, z3] = toWorld(g.frame, 5, g.kerb / 2);
-      expect(floorHeight(x, z)).toBeCloseTo(0, 2);
-      expect(floorHeight(x2, z2)).toBeCloseTo(GARAGE.apron, 2);
-      expect(floorHeight(x3, z3)).toBeLessThan(0);
+      expect(g.kerb).toBeCloseTo(GARAGE.rampZ0, 5);
+      const at = (lx: number, lz: number) => { const [x, z] = toWorld(g.frame, lx, lz); return floorHeight(x, z); };
+      expect(at(5, g.kerb - 0.001)).toBeCloseTo(0, 2);
+      expect(at(5, g.kerb + 0.3)).toBeCloseTo(0, 5);
+      // Going in, it only ever goes down.
+      let last = at(5, g.kerb - 0.001);
+      for (let z = g.kerb - 0.001; z >= 0; z -= 0.25) { const y = at(5, z); expect(y).toBeLessThanOrEqual(last + 1e-9); last = y; }
+      expect(at(5, 0.01)).toBeLessThan(-0.3);
+      // Beside the cut, the sidewalk is level.
+      expect(at(GARAGE.laneX0 - GARAGE.wallT - 0.3, 2)).toBeCloseTo(SIDEWALK_H, 5);
     }
   });
-  it("no other building stands in a garage's annex", () => {
-    for (const g of garages()) {
-      const city = generateCity(5, g.b.x, g.b.z, 0);
-      const pts = [[GARAGE.laneX1 + 0.3, -0.5], [GARAGE.laneX1 + 0.3, -14], [GARAGE.laneX1 + 0.6, -7]].map(([x, z]) => toWorld(g.frame, x!, z!));
-      for (const o of city.buildings) if (o.venue !== "apartments") for (const [px, pz] of pts) expect(Math.abs(px - o.x) < o.w / 2 && Math.abs(pz - o.z) < o.d / 2).toBe(false);
-    }
+  it("the lanes keep the lobby's stairwell and elevator as they were", () => {
+    const stairWall = 1.64;
+    expect(GARAGE.laneX0 - GARAGE.wallT).toBeGreaterThanOrEqual(stairWall);
+    expect(GARAGE.laneX1 + GARAGE.wallT).toBeCloseTo(7.25, 5);
   });
   it("gates: in for residents stopped outside in the right lane, out for anyone stopped inside in the left lane", () => {
     const inX = (GARAGE.divX1 + GARAGE.laneX1) / 2, outX = (GARAGE.laneX0 + GARAGE.divX0) / 2;

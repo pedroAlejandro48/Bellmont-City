@@ -326,27 +326,9 @@ const VENUE_AT = new Map(Object.entries(VENUE_BLOCKS).map(([k, [i, j]]) => [`${i
 /** The six apartment buildings' blocks (one building in each: 15 floors, the lobby on the ground floor). */
 /** Every apartment building is this wide and deep; the right-hand GARAGE_STRIP of its ground floor (seen from the
  * street) is the underground garage's ramp, beside the (narrower) lobby. */
-export const APT_SIZE = 14.5, GARAGE_STRIP = 4;
-/** The garage's entry lane runs beside the building in a low annex out to this (local x in the building's entrance
- * frame, right of its middle); the block's other buildings are trimmed back to leave room for it. */
-export const GARAGE_ANNEX = 15.6;
-/** Trims the block's other buildings clear of an apartment building's garage annex (on its right seen from the street). */
-function clearAnnex(own: Building, others: Building[]) {
-  const L = buildingLayout(own), alongX = L.door === "x";
-  const rot = alongX ? L.sx * Math.PI / 2 : L.sz === 1 ? 0 : Math.PI, c = Math.round(Math.cos(rot)), s = Math.round(Math.sin(rot));
-  const ox = alongX ? own.x + L.sx * own.w / 2 : own.x, oz = alongX ? own.z : own.z + L.sz * own.d / 2;
-  // Local (x, z) → world: (ox + x c + z s, oz − x s + z c). The annex: x from the building's edge to GARAGE_ANNEX, z 0..−depth.
-  const depth = alongX ? own.w : own.d, half = (alongX ? own.d : own.w) / 2;
-  const pts = [[half, 0], [GARAGE_ANNEX, 0], [half, -depth], [GARAGE_ANNEX, -depth]].map(([x, z]) => [ox + x! * c + z! * s, oz - x! * s + z! * c]);
-  const ax0 = Math.min(...pts.map((p) => p[0]!)), ax1 = Math.max(...pts.map((p) => p[0]!)), az0 = Math.min(...pts.map((p) => p[1]!)), az1 = Math.max(...pts.map((p) => p[1]!));
-  for (const o of others) {
-    if (o === own || o.x + o.w / 2 <= ax0 || o.x - o.w / 2 >= ax1 || o.z + o.d / 2 <= az0 || o.z - o.d / 2 >= az1) continue;
-    if (c !== 0) {
-      // Trimmed along world x: its side toward the building moves out to the annex's far edge.
-      if (c > 0) { const x1 = o.x + o.w / 2; o.w = x1 - ax1; o.x = (ax1 + x1) / 2; } else { const x0 = o.x - o.w / 2; o.w = ax0 - x0; o.x = (x0 + ax0) / 2; }
-    } else if (-s > 0) { const z1 = o.z + o.d / 2; o.d = z1 - az1; o.z = (az1 + z1) / 2; } else { const z0 = o.z - o.d / 2; o.d = az0 - z0; o.z = (z0 + az0) / 2; }
-  }
-}
+export const APT_SIZE = 14.5, GARAGE_STRIP = 5.35;
+/* (The strip is as wide as the building allows: the lobby's elevator shaft and stairwell along its back wall reach
+ * 1.64 m right of the building's middle, and the lobby's own wall stands just past them.) */
 export const APARTMENT_BLOCKS: [number, number][] = [[2, -2], [-2, 2], [3, 1], [-3, -1], [1, 3], [-1, -3]];
 const APARTMENT_AT = new Set(APARTMENT_BLOCKS.map(([i, j]) => `${i},${j}`));
 /**
@@ -622,12 +604,7 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
         // An apartment building: the block's building nearest the park, 15 floors tall.
         if (APARTMENT_AT.has(`${i},${j}`)) {
           const own = city.buildings.slice(first).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
-          if (own) {
-            own.venue = "apartments"; own.h = APT_HEIGHT; own.w = APT_SIZE; own.d = APT_SIZE;
-            // Its door faces the street that puts the garage's annex (on its right) toward the block's middle.
-            own.door = Math.sign(own.x - cx) * Math.sign(own.z - cz) > 0 ? "x" : "z";
-            clearAnnex(own, city.buildings.slice(first));
-          }
+          if (own) { own.venue = "apartments"; own.h = APT_HEIGHT; own.w = APT_SIZE; own.d = APT_SIZE; }
         }
       } else if (!center) {
         const reach = (size: number) => Math.floor((size / 2 - 8) / 6);
@@ -710,7 +687,11 @@ export function farCity(all: { buildings: Building[]; lamps: Prop[] }, x: number
   return { buildings: all.buildings.filter((b) => !near(b.x, b.z)), lamps: all.lamps.filter((l) => !near(l.x, l.z)) };
 }
 
+/** Places where the floor dips below the sidewalk (the apartment garages' ramps through it; garage.ts adds them). */
+const FLOOR_DIPS: ((x: number, z: number) => number | null)[] = [];
+export function addFloorDip(f: (x: number, z: number) => number | null) { FLOOR_DIPS.push(f); }
 export function floorHeight(x: number, z: number) {
+  for (const f of FLOOR_DIPS) { const h = f(x, z); if (h !== null) return h; }
   const i = blockIndex(x);
   const j = blockIndex(z);
   if (Math.abs(i) > HALF || Math.abs(j) > HALF) return 0;
@@ -754,16 +735,16 @@ export type SavedGround = { kind: string; x: number; z: number; y?: number; yaw:
 export type SavedHeld = { slot: number | null; trash: import("./inventory").TrashKind | null; trashL?: import("./inventory").TrashKind | null; bag: string[] | null; left?: string | null; right?: string | null };
 export type SavedPack = { where: "held" | "ground"; hand: "left" | "right"; key: string; kind: "bag" | "cup" | "big"; bags: number; cups: number; items: string[]; bottle?: boolean; x: number; y: number; z: number; yaw: number };
 export type SavedApt = { building: string; floor: number; x: number; z: number; yaw: number; outside: [number, number]; outsideYaw: number; v?: number };
-/** Saves from before apartment buildings faced the street that puts their garage toward the block's middle (v < 2):
- * a place in one of the buildings that was turned round is moved with it (same spot in the building's own frame). */
+/** For a while (saves marked v 2) two apartment buildings were turned round to face the other street; a place saved
+ * in one of them then is moved back with it (same spot in the building's own frame). Other saves are as they are. */
 export function migrateApt(a: SavedApt): SavedApt {
-  if ((a.v ?? 1) >= 2) return a;
+  if (a.v !== 2) return a.v === 3 ? a : { ...a, v: 3 };
   const [bx, bz] = a.building.split(":").map(Number) as [number, number];
-  if (!Number.isFinite(bx) || !Number.isFinite(bz)) return { ...a, v: 2 };
+  if (!Number.isFinite(bx) || !Number.isFinite(bz)) return { ...a, v: 3 };
   const sx = bx - blockCenter(blockIndex(bx)) >= 0 ? 1 : -1, sz = bz - blockCenter(blockIndex(bz)) >= 0 ? 1 : -1;
-  const now: "x" | "z" = sx * sz > 0 ? "x" : "z", h = APT_SIZE / 2;
-  const before = buildingLayout({ x: bx, z: bz }).door;
-  if (before === now) return { ...a, v: 2 };
+  const before: "x" | "z" = sx * sz > 0 ? "x" : "z", h = APT_SIZE / 2;
+  const now = buildingLayout({ x: bx, z: bz }).door;
+  if (before === now) return { ...a, v: 3 };
   const frame = (door: "x" | "z") => door === "x" ? { ox: bx + sx * h, oz: bz, rot: sx * Math.PI / 2 } : { ox: bx, oz: bz + sz * h, rot: sz === 1 ? 0 : Math.PI };
   const f0 = frame(before), f1 = frame(now), d = f1.rot - f0.rot;
   const move = (x: number, z: number): [number, number] => {
@@ -772,7 +753,7 @@ export function migrateApt(a: SavedApt): SavedApt {
     return [f1.ox + lx * c1 + lz * s1, f1.oz - lx * s1 + lz * c1];
   };
   const [x, z] = move(a.x, a.z);
-  return { ...a, x, z, yaw: a.yaw + d, outside: move(a.outside[0], a.outside[1]), outsideYaw: a.outsideYaw + d, v: 2 };
+  return { ...a, x, z, yaw: a.yaw + d, outside: move(a.outside[0], a.outside[1]), outsideYaw: a.outsideYaw + d, v: 3 };
 }
 /** Every character starts with this much money. */
 export const STARTING_CASH = 200;

@@ -32,7 +32,7 @@ import type { GameState } from "./state";
 import { BODY_PARTS, CharacterBody, useBodyRig } from "./CharacterBody";
 import { bumpOthers } from "@/multiplayer/bump";
 import { CHAIR, stepPerson, toLocal, toWorld } from "./restaurantRoom";
-import { GARAGE, garageWalls, garages, underground } from "./garage";
+import { GARAGE, GATE_Y, garageWalls, garages, underground } from "./garage";
 import { rayProps, roomItems, roomProps, type Prop } from "./props";
 import { BED_FALL_HURT, BED_FALL_SPEED, bedLocal, bedWorld, clampInBed, overBed, pruneBeds } from "./vehicles/beds";
 import { toast } from "./state";
@@ -445,7 +445,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         if (p.x < g.allW.x0 - 2 || p.x > g.allW.x1 + 2 || p.z < g.allW.z0 - 2 || p.z > g.allW.z1 + 2) continue;
         for (const w of garageWalls(g, p.y, 1.8)) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       }
-      if (p.y < GARAGE.apron + GARAGE.armY + 0.05) for (const w of state.gateBoxes) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
+      if (p.y < GATE_Y + GARAGE.armY + 0.05) for (const w of state.gateBoxes) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       bumpOthers(p, state.others, RADIUS, dt);
       // NPCs are solid: walking into one leans on it (it gives way slowly on its own side).
       for (const n of state.npcs) {

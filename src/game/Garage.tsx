@@ -2,23 +2,20 @@ import { useMemo, useReducer, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import * as THREE from "three";
-import { CITY_GROUND_SIZE, SIDEWALK_H, rampProfile } from "./config";
-import { COLUMNS, GARAGE, GATE, garageAt, garages, gateAngle, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
+import { CITY_GROUND_SIZE, SIDEWALK_H } from "./config";
+import { GARAGE, GATE, GATE_Y, garageAt, garages, gateAngle, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
 import { toLocal, toWorld } from "./restaurantRoom";
 import { floorY } from "./apartments";
 import { Panel, SKIN } from "./Restaurants";
 import { cityAsphalt, makeBlankWall } from "./textures";
-import { rampGeo } from "./Lots";
 import { LAMP, lightFixture } from "./roomLight";
 import type { GameState } from "./state";
 
-const { G, CEIL, laneX0, laneX1, divX0, divX1, divH, wallT, tunnel, portal, hallZ0, laneEnd, gateZ, armY, apron } = GARAGE;
-const D = 14.5, BX = D / 2, TOP = floorY(2), ROOF = tunnel + 0.15;
-/** The lanes' surface at local z: the sidewalk's cut (from the road at the kerb down to the portal), the ramp, the hall. */
-export function laneY(g: Garage, z: number) {
-  if (z <= hallZ0) return G;
-  if (z <= 0) return rampY(z);
-  return apron * rampProfile((g.kerb - z) / g.kerb);
+const { G, CEIL, laneX0, laneX1, divX0, divX1, divH, wallT, tunnel, portal, hallZ0, laneEnd, gateZ, armY } = GARAGE;
+const D = 14.5, TOP = floorY(2), ROOF = tunnel + 0.12;
+/** The lanes' surface at local z: the ramp (from the road at the kerb down), the hall. */
+export function laneY(_g: Garage, z: number) {
+  return z <= hallZ0 ? G : rampY(z);
 }
 /** The left lane wall's face, just in front of the lobby's outside panel on that side (no shared plane). */
 const LEFT_FACE = laneX0 + 0.05;
@@ -48,9 +45,8 @@ export function cityGroundGeo() {
 /** A garage's solids for the physics (ragdolls, the camera, cars' walls): walls, the divider, floors, ceilings, the ramp. */
 export function GaragePhysics({ g }: { g: Garage }) {
   const f = g.frame;
-  // The lanes' surface in slanted pieces: the sidewalk's cut, the level bit at the gates, the ramp down.
+  // The ramp down in slanted pieces (the sidewalk in front is the block's own slab).
   const cuts: number[] = [];
-  for (let k = 0; k <= 4; k++) cuts.push(g.kerb * (1 - k / 4));
   for (let k = 0; k <= 16; k++) cuts.push(GARAGE.rampZ0 + (GARAGE.rampZ1 - GARAGE.rampZ0) * k / 16);
   return <RigidBody type="fixed" colliders={false} position={[f.ox, 0, f.oz]} rotation={[0, f.rot, 0]}>
     {g.walls.map((w, i) => <CuboidCollider key={`w${i}`} args={[(w.x1 - w.x0) / 2, (w.y1 - w.y0) / 2, (w.z1 - w.z0) / 2]} position={[(w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2]} />)}
@@ -158,6 +154,29 @@ function alongSurface(g: Garage, x0: number, x1: number, z0: number, z1: number,
   return geo;
 }
 
+/** The ramp's cut through the sidewalk: its surface from the road at the kerb down to the portal, and the cut's two
+ * sides from that surface up to the sidewalk (in the garage's frame; asphalt UVs in world space). */
+function cutGeo(f: Garage["frame"], kerb: number) {
+  const lane0 = laneX0 - wallT, lane1 = laneX1 + wallT, N = 16, v: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const z = kerb * (1 - i / N), y = rampY(z) + 0.004;
+    for (const x of [lane0, lane1]) { v.push(x, y, z); worldUv(f, x, z, uv); }
+    if (i < N) { const b = i * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+  }
+  const top = new THREE.BufferGeometry();
+  top.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); top.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); top.setIndex(idx); top.computeVertexNormals();
+  if ((top.attributes["normal"] as THREE.BufferAttribute).getY(0) < 0) { top.setIndex(idx.map((_, i) => idx[i - (i % 3) + (2 - (i % 3))]!)); top.computeVertexNormals(); }
+  // The sides: quads from the ramp up to the sidewalk's top, facing into the cut.
+  const sv: number[] = [];
+  for (let i = 0; i < N; i++) {
+    const za = kerb * (1 - i / N), zb = kerb * (1 - (i + 1) / N), ya = rampY(za), yb = rampY(zb);
+    // Left side (x = lane0) faces +x; right side (x = lane1) faces −x.
+    sv.push(lane0, ya, za, lane0, SIDEWALK_H, za, lane0, yb, zb, lane0, yb, zb, lane0, SIDEWALK_H, za, lane0, SIDEWALK_H, zb);
+    sv.push(lane1, ya, za, lane1, yb, zb, lane1, SIDEWALK_H, za, lane1, SIDEWALK_H, za, lane1, yb, zb, lane1, SIDEWALK_H, zb);
+  }
+  const sides = new THREE.BufferGeometry(); sides.setAttribute("position", new THREE.Float32BufferAttribute(sv, 3)); sides.computeVertexNormals();
+  return { top, sides };
+}
 /** A garage, drawn in its building's frame. */
 function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: string) => number }) {
   const f = g.frame, floor = useMemo(() => floorTexture(g), [g]);
@@ -175,9 +194,9 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     if ((geo.attributes["normal"] as THREE.BufferAttribute).getY(0) < 0) { geo.setIndex(idx.map((_, i) => idx[i - (i % 3) + (2 - (i % 3))]!)); geo.computeVertexNormals(); }
     return geo;
   }, [f]);
-  // The cut in the sidewalk (world coordinates), the divider down the middle.
-  const drive = useMemo(() => rampGeo(g.ramp), [g]);
-  const divider = useMemo(() => alongSurface(g, divX0, divX1, 0, laneEnd, divH), [g]);
+  // The cut through the sidewalk, the divider down the middle.
+  const cut = useMemo(() => cutGeo(f, g.kerb), [f, g.kerb]);
+  const divider = useMemo(() => alongSurface(g, divX0, divX1, GARAGE.divZ0, laneEnd, divH), [g]);
   const signs = useMemo(() => ({ go: laneSign(true), no: laneSign(false) }), []);
   const arms = useRef<Record<GateKind, THREE.Group | null>>({ in: null, out: null });
   useFrame(() => {
@@ -192,40 +211,32 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
   for (let x = g.hall.x0 + 2.5; x < g.hall.x1 - 2; x += 5) { leds.push([x, hallZ0 - 3.2, 0]); leds.push([x, GARAGE.hallZ1 + 3.2, 0]); }
   for (let z = -3.5; z > hallZ0 + 1; z -= 5) { leds.push([outC, z, Math.PI / 2]); leds.push([inC, z, Math.PI / 2]); }
   const ledY = (z: number) => (z > -D ? tunnel : CEIL) - 0.04;
-  const kerb = g.kerb, ya = apron - 0.12;
   return <>
-  {/* The cut in the sidewalk, from the road down to the portal (world coordinates). */}
-  <mesh geometry={drive} material={mats.ramp} receiveShadow />
   <group position={[f.ox, 0, f.oz]} rotation-y={f.rot}>
     <mesh geometry={ramp} material={mats.ramp} receiveShadow />
-    {/* The cut's sides (the sidewalk's edge down to the ramp). */}
-    {box("cutL", lane0, lane0 + 0.05, ya, SIDEWALK_H, 0, kerb, mats.concrete, false)}
-    {box("cutR", lane1 - 0.05, lane1, ya, SIDEWALK_H, 0, kerb, mats.concrete, false)}
-    {/* The lane walls: the lobby's side (its face just in front of the lobby's outside panel), the annex's outer wall;
+    {/* The cut through the sidewalk: the ramp's top part and its sides. */}
+    <mesh geometry={cut.top} material={mats.ramp} receiveShadow />
+    <mesh geometry={cut.sides} material={mats.concrete} receiveShadow />
+    {/* The lane walls: the lobby's side (its face just in front of the lobby's outside panel), the building's outer wall;
         under the block behind only up to the tunnel's ceiling. */}
     {box("lw", lane0 + 0.02, LEFT_FACE, G, tunnel, -D, 0, mats.wall)}
     {box("lw2", lane0 + 0.02, LEFT_FACE, G, CEIL, hallZ0, -D, mats.wall)}
-    {box("rw", laneX1, lane1, G, ROOF, -D, 0, mats.wall)}
+    {box("rw", laneX1, lane1, G, tunnel, -D, 0, mats.wall)}
     {box("rw2", laneX1, lane1, G, CEIL, hallZ0, -D, mats.wall)}
-    {/* The divider, a yellow nose at its front, the columns on it carrying the building's edge. */}
+    {/* The divider, a yellow nose at its front */}
     <mesh geometry={divider} material={mats.concrete} castShadow receiveShadow />
-    {box("nose", divX0 - 0.01, divX1 + 0.01, apron - 0.02, apron + divH + 0.01, -0.12, 0.01, mats.yellow, false)}
-    {box("beam", BX - 0.3, BX, portal, tunnel, -D + 0.2, -0.2, mats.concrete)}
-    {COLUMNS.map(([x, z], i) => box(`col${i}`, x - 0.15, x + 0.15, rampY(z) - 0.05, tunnel, z - 0.15, Math.min(-0.005, z + 0.15), mats.concrete))}
-    {/* The building's outside at the strip: its face over the annex, the annex's side, the fronts over the portal, the backs. */}
-    <Panel x={BX + SKIN} y={(ROOF + TOP) / 2} z={-D / 2} w={D} h={TOP - ROOF} ry={Math.PI / 2} material={mats.blank} />
-    <Panel x={lane1 + SKIN} y={(SIDEWALK_H + ROOF) / 2} z={-D / 2} w={D + 2 * SKIN} h={ROOF - SIDEWALK_H} ry={Math.PI / 2} material={mats.blank} />
-    <Panel x={(laneX0 + 0.03 + BX) / 2} y={(portal + TOP) / 2} z={SKIN} w={BX - laneX0 - 0.03} h={TOP - portal} material={mats.blank} />
-    <Panel x={(BX + lane1 + SKIN) / 2} y={(portal + ROOF) / 2} z={SKIN} w={lane1 + SKIN - BX} h={ROOF - portal} material={mats.blank} />
-    <Panel x={(laneX0 + 0.03 + BX) / 2} y={(SIDEWALK_H + TOP) / 2} z={-D - SKIN} w={BX - laneX0 - 0.03} h={TOP - SIDEWALK_H} ry={Math.PI} material={mats.blank} />
-    <Panel x={(BX + lane1 + SKIN) / 2} y={(SIDEWALK_H + ROOF) / 2} z={-D - SKIN} w={lane1 + SKIN - BX} h={ROOF - SIDEWALK_H} ry={Math.PI} material={mats.blank} />
+    {box("nose", divX0 - 0.01, divX1 + 0.01, rampY(GARAGE.divZ0) - 0.02, rampY(GARAGE.divZ0) + divH + 0.01, GARAGE.divZ0 - 0.12, GARAGE.divZ0 + 0.01, mats.yellow, false)}
+    {/* The building's outside at the strip: its side, the front over the portal, the back. */}
+    <Panel x={lane1 + SKIN} y={(SIDEWALK_H + TOP) / 2} z={-D / 2} w={D + 2 * SKIN} h={TOP - SIDEWALK_H} ry={Math.PI / 2} material={mats.blank} />
+    <Panel x={(laneX0 + 0.03 + lane1 + SKIN) / 2} y={(portal + TOP) / 2} z={SKIN} w={lane1 + SKIN - laneX0 - 0.03} h={TOP - portal} material={mats.blank} />
+    <Panel x={(laneX0 + 0.03 + lane1 + SKIN) / 2} y={(SIDEWALK_H + TOP) / 2} z={-D - SKIN} w={lane1 + SKIN - laneX0 - 0.03} h={TOP - SIDEWALK_H} ry={Math.PI} material={mats.blank} />
     {box("lintel", LEFT_FACE, laneX1, portal, tunnel, -0.2, 0, mats.concrete)}
     {box("back", LEFT_FACE, laneX1, CEIL, tunnel, -D, -D + 0.2, mats.wall)}
-    {box("roof", lane0 + 0.02, lane1, tunnel, ROOF, -D + 0.01, -0.01, mats.ceiling)}
+    {box("roof", lane0 + 0.02, lane1 - 0.01, tunnel, ROOF, -D + 0.01, -0.01, mats.ceiling)}
     {box("tunnelCeil", lane0 + 0.02, lane1 - 0.01, CEIL, -0.02, hallZ0, -D, mats.ceiling)}
     {/* Yellow-and-black edges at the portal, a P over it, the lanes' signs (way in on the right, no entry on the left). */}
-    {box("edgeL", LEFT_FACE, LEFT_FACE + 0.06, apron, portal, -0.25, -0.02, mats.yellow, false)}
-    {box("edgeR", laneX1 - 0.06, laneX1, apron, portal, -0.25, -0.02, mats.yellow, false)}
+    {box("edgeL", LEFT_FACE, LEFT_FACE + 0.06, rampY(0) - 0.05, portal, -0.25, -0.02, mats.yellow, false)}
+    {box("edgeR", laneX1 - 0.06, laneX1, rampY(0) - 0.05, portal, -0.25, -0.02, mats.yellow, false)}
     <mesh position={[(divX0 + divX1) / 2, portal + 0.55, SKIN + 0.012]} material={mats.sign}><planeGeometry args={[1.4, 0.7]} /></mesh>
     <mesh position={[inC, portal + 0.5, SKIN + 0.012]} material={signs.go}><planeGeometry args={[0.6, 0.6]} /></mesh>
     <mesh position={[outC, portal + 0.5, SKIN + 0.012]} material={signs.no}><planeGeometry args={[0.6, 0.6]} /></mesh>
@@ -248,7 +259,7 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
         way out's on the left (turned round, its arm across the left lane, its plate facing the way out). */}
     {(["in", "out"] as const).map((k) => {
       const gt = g.gates[k], len = gt.x1 - gt.x0 - 0.35;
-      return <group key={k} position={[gt.x, apron, gateZ]} rotation-y={k === "in" ? 0 : Math.PI}>
+      return <group key={k} position={[gt.x, GATE_Y, gateZ]} rotation-y={k === "in" ? 0 : Math.PI}>
         {box("post", -0.16, 0.16, 0, armY + 0.12, -0.16, 0.16, mats.yellow)}
         {box("cap", -0.17, 0.17, armY + 0.12, armY + 0.18, -0.17, 0.17, mats.black)}
         <group ref={(r) => { arms.current[k] = r; }} position={[0, armY, 0.22]}>
