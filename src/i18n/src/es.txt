@@ -1373,3 +1373,7 @@
 1372|¡Disfruta tu {0}!
 1373|Te espera junto a la entrada.
 1374|Desde ahora tu moto es este modelo.
+1375|Aparcamiento gratis
+1376|Ruta al aparcamiento gratis
+1377|La llave está en el coche
+1378|Dejaste el motor en marcha: quien se siente al volante se lleva la llave.

@@ -1320,3 +1320,7 @@
 1372|Profite de ta {0} !
 1373|Elle t'attend près de l'allée.
 1374|Ta moto est ce modèle désormais.
+1375|Parking gratuit
+1376|Itinéraire vers un parking gratuit
+1377|La clé est dans la voiture
+1378|Vous avez laissé le moteur tourner : celui qui prend le volant prend la clé.

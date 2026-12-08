@@ -1320,3 +1320,7 @@
 1372|Viel Spaß mit deiner {0}!
 1373|Es wartet an der Einfahrt.
 1374|Dein Motorrad ist ab jetzt dieses Modell.
+1375|Kostenloser Parkplatz
+1376|Route zum kostenlosen Parkplatz
+1377|Der Schlüssel steckt im Auto
+1378|Du hast den Motor laufen lassen: Wer sich ans Steuer setzt, nimmt den Schlüssel.

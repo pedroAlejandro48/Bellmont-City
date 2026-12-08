@@ -417,7 +417,17 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       const over = state.bedOver ? state.carBeds.get(state.bedOver) : undefined;
       for (const v of state.vehicles) { if (over && over.traffic === v.index) continue; const [vx, vz] = circleBoxPush(p.x, p.z, RADIUS, v.box); p.x += vx; p.z += vz; }
       // Cars (yours, parked or driven) are solid from outside.
-      for (const b of state.carBoxes) { if (over && over.box === b) continue; const [cx, cz] = circleBoxPush(p.x, p.z, RADIUS, b); p.x += cx; p.z += cz; }
+      // (Leaning on one — walking into it — is noted for Car.tsx: a car not in Park rolls the way it's pushed.)
+      state.carBoxes.forEach((b, bi) => {
+        if (over && over.box === b) return;
+        const [cx, cz] = circleBoxPush(p.x, p.z, RADIUS, b); p.x += cx; p.z += cz;
+        // Walking into it: touching it (or about to) while moving toward it.
+        const sp = Math.hypot(s.vel.x, s.vel.z);
+        if (sp > 0.3) {
+          const [ax, az] = circleBoxPush(p.x + s.vel.x / sp * 0.12, p.z + s.vel.z / sp * 0.12, RADIUS, b);
+          if (ax * s.vel.x + az * s.vel.z < -1e-6) state.carPush = { box: bi, x: s.vel.x / sp, z: s.vel.z / sp, run: running, at: state.simulationTime };
+        }
+      });
       // In it (not jumping clear of its sides): its sides keep you in.
       if (over && inside && p.y < over.y + over.rim - 0.3) [p.x, p.z] = clampInBed(over, p.x, p.z, RADIUS);
       resolve(p, colliders, state.interior?.key ?? null);

@@ -1320,3 +1320,7 @@
 1372|Goditi la tua {0}!
 1373|Ti aspetta vicino al passo carrabile.
 1374|Da ora la tua moto è questo modello.
+1375|Parcheggio gratuito
+1376|Percorso al parcheggio gratuito
+1377|La chiave è nell'auto
+1378|Hai lasciato il motore acceso: chi si siede al volante prende la chiave.

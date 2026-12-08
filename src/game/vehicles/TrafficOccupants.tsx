@@ -99,7 +99,9 @@ const Occupant = memo(function Occupant({ state, at, vehicles, models, shown }: 
     h.updateMatrixWorld(true);
     const k = `${at.veh}:${at.seat}:${v.spec}`;
     if (posed.current !== k) { poseRig(rig, h.matrixWorld, seatPoses(v.kind === "taxi" ? "metro" : v.spec)[at.seat]!); posed.current = k; }
-  });
+  // After Traffic has moved the cars this frame (children's frame callbacks would otherwise run first, a frame
+  // behind: the people slid back as the car sped up), before the frame is drawn (RenderGate, priority 1).
+  }, 0.55);
   return <group ref={holder} matrixAutoUpdate={false} visible={false}>
     {person && <>
       <CharacterBody rig={rig} color={person.color} />
