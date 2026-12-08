@@ -8,7 +8,7 @@ import { GARAGE, GATE, GATE_Y, garageAt, garages, gateAngle, rampY, stepGate, wa
 import { toLocal, toWorld } from "./restaurantRoom";
 import { floorY } from "./apartments";
 import { Panel, SKIN } from "./Restaurants";
-import { cityAsphalt, makeBlankWall } from "./textures";
+import { cityAsphalt, makeBlankWall, makeNoise } from "./textures";
 import { LAMP, lightFixture } from "./roomLight";
 import type { GameState } from "./state";
 
@@ -118,7 +118,9 @@ type Mats = ReturnType<typeof makeMats>;
 function makeMats() {
   const std = (color: string, roughness = 0.85, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
   return {
-    concrete: std("#a4a19b", 0.92), wall: std("#d2cfc8", 0.9), ceiling: std("#d8d6d0", 0.95), dark: std("#3a3b3e", 0.8),
+    concrete: std("#a4a19b", 0.92),
+    // (The sidewalk's own texture, both faces: the cut's triangular sides between the ramp and the sidewalk's top.)
+    sidewalk: new THREE.MeshStandardMaterial({ map: makeNoise("#a8a49c", "#5a5650", 20, "#8c887f"), roughness: 0.9, side: THREE.DoubleSide }), wall: std("#d2cfc8", 0.9), ceiling: std("#d8d6d0", 0.95), dark: std("#3a3b3e", 0.8),
     // (The streets' asphalt, untinted, mapped in world space like theirs: the driveway and ramp match the road.)
     ramp: new THREE.MeshStandardMaterial({ map: cityAsphalt(), roughness: 0.95 }),
     yellow: std("#e7c33a", 0.6), black: std("#1d1d1f", 0.6), steel: std("#9aa0a6", 0.35, { metalness: 0.6 }),
@@ -177,7 +179,11 @@ function cutGeo(f: Garage["frame"], kerb: number) {
     sv.push(lane0, ya, za, lane0, SIDEWALK_H, za, lane0, yb, zb, lane0, yb, zb, lane0, SIDEWALK_H, za, lane0, SIDEWALK_H, zb);
     sv.push(lane1, ya, za, lane1, yb, zb, lane1, SIDEWALK_H, za, lane1, SIDEWALK_H, za, lane1, yb, zb, lane1, SIDEWALK_H, zb);
   }
-  const sides = new THREE.BufferGeometry(); sides.setAttribute("position", new THREE.Float32BufferAttribute(sv, 3)); sides.computeVertexNormals();
+  const sides = new THREE.BufferGeometry(); sides.setAttribute("position", new THREE.Float32BufferAttribute(sv, 3));
+  // (The sidewalk slab's scale: its texture covers a 40 m block.)
+  const su: number[] = [];
+  for (let i = 0; i < sv.length; i += 3) su.push(sv[i + 2]! / 40, sv[i + 1]! / 40);
+  sides.setAttribute("uv", new THREE.Float32BufferAttribute(su, 2)); sides.computeVertexNormals();
   return { top, sides };
 }
 /** A garage, drawn in its building's frame. */
@@ -219,7 +225,7 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     <mesh geometry={ramp} material={mats.ramp} receiveShadow />
     {/* The cut through the sidewalk: the ramp's top part and its sides. */}
     <mesh geometry={cut.top} material={mats.ramp} receiveShadow />
-    <mesh geometry={cut.sides} material={mats.concrete} receiveShadow />
+    <mesh geometry={cut.sides} material={mats.sidewalk} receiveShadow />
     {/* The lane walls: the lobby's side (its face just in front of the lobby's outside panel), the building's outer wall;
         under the block behind only up to the tunnel's ceiling. */}
     {box("lw", lane0 + 0.02, LEFT_FACE, G, tunnel, wellZ, 0, mats.wall)}
@@ -312,13 +318,15 @@ export function Garages({ state }: { state: GameState }) {
     // The hall's lights (and the ramp's) for the light pool, while you're in it or on the ramp.
     if (state.garage) {
       const g = garages().find((x) => x.key === state.garage!.key)!;
-      const lights: [number, number][] = [];
-      for (let x = g.hall.x0 + 5; x < g.hall.x1 - 3; x += 10) { lights.push([x, hallZ0 - 3.2]); lights.push([x, GARAGE.hallZ1 + 3.2]); }
-      lights.push([(laneX0 + laneX1) / 2, -2], [(laneX0 + laneX1) / 2, -10], [(laneX0 + laneX1) / 2, -19]);
-      lights.forEach(([lx, lz], i) => {
+      // Every light in it on at once, whatever the distance: four broad lights (never more than the light pool's
+      // smallest size, so the pool never has to choose and switch them by nearness) — three along the hall's middle,
+      // one over the ramp's way down under the lobby. The LED strips themselves are always lit.
+      const mx = (g.hall.x0 + g.hall.x1) / 2, mz = (hallZ0 + GARAGE.hallZ1) / 2, step = (g.hall.x1 - g.hall.x0) / 3;
+      const lights: [number, number, number, number][] = [[mx - step, mz, 17, 2.6], [mx, mz, 17, 2.6], [mx + step, mz, 17, 2.6], [(laneX0 + laneX1) / 2, (wellZ + hallZ0) / 2 + 2, 18, 2.2]];
+      lights.forEach(([lx, lz, distance, k], i) => {
         // (Hung a little under the ceiling, so it's lit too.)
         const [x, z] = toWorld(g.frame, lx, lz), y = lz > wellZ ? tunnel - 0.3 : CEIL - 0.4;
-        lightFixture({ id: `${g.key}:garage${i}`, x, y, z, power: LAMP.power * 1.3, distance: 13, decay: LAMP.decay, color: "#eef4ff", room: "garage" });
+        lightFixture({ id: `${g.key}:garage${i}`, x, y, z, power: LAMP.power * k, distance, decay: LAMP.decay, color: "#eef4ff", room: "garage", must: true });
       });
     }
   });
