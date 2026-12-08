@@ -1340,3 +1340,14 @@
 1339|Izquierda
 1340|Derecha
 1341|Dirección
+1342|Maletero ·
+1343|Tu inventario
+1344|Nada que guardar.
+1345|Guardar
+1346|El maletero está lleno
+1347|Caben {0} cosas.
+1348|Saltaste de una camioneta en marcha (−{0} de salud).
+1349|Caja de la camioneta ·
+1350|Bolsa de la compra
+1351|Bolsa de tienda
+1352|Comida para llevar

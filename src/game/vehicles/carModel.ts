@@ -39,10 +39,50 @@ export function carHulls(c: CarSpec): Float32Array[] {
     ? [[L2, c.nose], [L2 - 0.28, c.hood - 0.02], [c.wsB, c.belt], [c.rgB, c.belt], [c.rgB - 0.12, c.deck], [-L2 + 0.22, c.deck], [-L2, c.tail]]
     : [[L2, c.nose], [L2 - 0.28, c.hood - 0.02], [c.wsB, c.belt], [-L2 + 0.05, c.belt], [-L2, c.tail]];
   const lower: number[] = [];
-  for (const [x, y] of [...top, [-L2, c.sill], [L2, c.sill]]) for (const z of [-hw, hw]) lower.push(x!, y!, z);
+  // (A pickup: the body up to its cab, and its bed only as high as the bed's floor, so it can be stood in.)
+  const cb = c.cb;
+  const pts = cb === undefined ? [...top, [-L2, c.sill], [L2, c.sill]] : [...top.filter(([x]) => x! > cb), [cb, c.belt], [cb, c.sill], [L2, c.sill]];
+  for (const [x, y] of pts) for (const z of [-hw, hw]) lower.push(x!, y!, z);
+  if (cb !== undefined) { const bed: number[] = [], fl = c.sill + 0.28; for (const [x, y] of [[cb, c.sill], [cb, fl], [-L2, fl], [-L2, c.sill]]) for (const z of [-hw, hw]) bed.push(x!, y!, z); return [new Float32Array(lower), new Float32Array(bed), cabinOf(c, hw - 0.1)]; }
+  return [new Float32Array(lower), cabinOf(c, cw)];
+}
+function cabinOf(c: CarSpec, cw: number) {
   const cabin: number[] = [];
   for (const [x, y] of [[c.wsB, c.belt - 0.02], [c.rf, c.roof], [c.rr, c.roof], [c.rgB, c.belt - 0.02]]) for (const z of [-cw, cw]) cabin.push(x!, y!, z);
-  return [new Float32Array(lower), new Float32Array(cabin)];
+  return new Float32Array(cabin);
+}
+
+/**
+ * The boot (figure frame of a fitted spec): `lid` — a sedan's flat boot lid hinged at its front edge, or a
+ * hatchback's/SUV's rear glass hinged at the roof — or `bed`, a pickup's open bed. The space inside runs from `x0`
+ * (front) back to `x1`, ±`hw` across, its floor at `floor`; the lid's back edge is `edge` closed, turning `open`
+ * radians up about `hinge`.
+ */
+export type Trunk = { kind: "lid" | "bed"; hatch: boolean; x0: number; x1: number; hw: number; floor: number; rim: number; hinge: [number, number]; edge: [number, number]; open: number };
+export function trunkOf(c: CarSpec): Trunk {
+  const L2 = c.L / 2, hw = c.W / 2;
+  if (c.cb !== undefined) return { kind: "bed", hatch: false, x0: c.cb - 0.06, x1: -L2 + 0.1, hw: hw - 0.13, floor: c.sill + 0.28, rim: c.deck, hinge: [0, 0], edge: [0, 0], open: 0 };
+  const R = c.r + 0.06, ra = -c.wb / 2;
+  const arch = (x: number) => { let y = c.sill; const d = x - ra; if (Math.abs(d) < R) y = Math.max(y, c.r + Math.sqrt(R * R - d * d)); return y; };
+  if (c.rgB > -L2 + 0.2) {
+    const x0 = c.rgB - 0.14, x1 = -L2 + 0.1;
+    let hi = 0; for (let x = x1; x <= x0; x += 0.02) hi = Math.max(hi, arch(x));
+    return { kind: "lid", hatch: false, x0, x1, hw: hw - 0.1, floor: Math.min(c.deck - 0.22, Math.max(c.deck - 0.42, hi + 0.06)), rim: c.deck, hinge: [x0, c.deck], edge: [x1, c.deck], open: 1.15 };
+  }
+  const x0 = c.dr - 0.04, x1 = -L2 + 0.1;
+  let hi = 0; for (let x = x1; x <= x0; x += 0.02) hi = Math.max(hi, arch(x));
+  return { kind: "lid", hatch: true, x0, x1, hw: hw - 0.1, floor: Math.min(c.belt - 0.25, hi + 0.04), rim: c.belt, hinge: [c.rr, c.roof], edge: [c.rgB, c.belt], open: 1.75 };
+}
+/** Where the boot's `i`th thing lies (of TRUNK_MAX): five across, two rows from the back. */
+export const TRUNK_MAX = 10;
+export function trunkSlot(t: Trunk, i: number): [number, number, number] {
+  const row = Math.floor(i / 5), col = i % 5, depth = Math.min(0.75, t.x0 - t.x1 - 0.12);
+  return [t.x1 + 0.1 + (row + 0.5) * depth / 2 - 0.05, t.floor + (t.kind === "lid" ? 0.016 : 0), -t.hw + 0.14 + col * (2 * t.hw - 0.28) / 4];
+}
+/** The lid's back edge (figure frame) opened `k` (0..1) of the way. */
+export function lidEdge(t: Trunk, k: number): [number, number] {
+  const a = t.open * k, dx = t.edge[0] - t.hinge[0], dy = t.edge[1] - t.hinge[1];
+  return [t.hinge[0] + dx * Math.cos(a) + dy * Math.sin(a), t.hinge[1] - dx * Math.sin(a) + dy * Math.cos(a)];
 }
 
 /** Financing: a fixed payment every 30 days, about $500 each. */
@@ -92,6 +132,8 @@ export function seatsOf(c: CarSpec): CarSeat[] {
   return [one(fx, -sx, frontMax, false), one(fx, sx, frontMax, false), one(rx, -sx, rearMax, true), one(rx, sx, rearMax, true)];
 }
 
+/** The speedometer's needle angle for a speed (mph): 0 down-left, 120 down-right. */
+export const needleAngle = (mph: number) => (135 - Math.min(124, Math.max(0, mph)) / 120 * 270) * Math.PI / 180;
 /** Where the steering wheel is (its middle) and its tilt, for a spec. */
 export function wheelOf(c: CarSpec) {
   const s = seatsOf(c)[0]!, fx = s.x, sT = s.sT;
@@ -124,6 +166,24 @@ function makeMats() {
     lens: new THREE.MeshStandardMaterial({ color: 0xcfd8de, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.55 }),
     cap: new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 0.35, metalness: 0.8 }),
     glowTex,
+    gauge: (() => {
+      // The little speedometer's face: 0–120 mph over 270°, a number every 20.
+      const cv = document.createElement("canvas"); cv.width = cv.height = 256;
+      const x = cv.getContext("2d")!, cx = 128, cy = 128;
+      x.fillStyle = "#0d0f12"; x.beginPath(); x.arc(cx, cy, 126, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = "#8d949b"; x.lineWidth = 5; x.beginPath(); x.arc(cx, cy, 122, 0, Math.PI * 2); x.stroke();
+      x.fillStyle = "#f2f2ee"; x.strokeStyle = "#f2f2ee"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = "bold 26px sans-serif";
+      for (let v = 0; v <= 120; v += 5) {
+        const t = (135 - v / 120 * 270) * Math.PI / 180, dx = -Math.sin(t), dy = -Math.cos(t), big = v % 10 === 0;
+        x.lineWidth = big ? 5 : 2.5; x.strokeStyle = v >= 100 ? "#e84a3c" : "#f2f2ee";
+        x.beginPath(); x.moveTo(cx + dx * 112, cy + dy * 112); x.lineTo(cx + dx * (big ? 92 : 100), cy + dy * (big ? 92 : 100)); x.stroke();
+        if (v % 20 === 0) x.fillText(String(v), cx + dx * 72, cy + dy * 72);
+      }
+      x.font = "bold 16px sans-serif"; x.fillStyle = "#9aa3ab"; x.fillText("MPH", cx, cy + 54);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      return new THREE.MeshBasicMaterial({ map: tex });
+    })(),
+    needle: new THREE.MeshBasicMaterial({ color: 0xff3b24 }),
   };
 }
 const paints = new Map<string, THREE.MeshStandardMaterial>();
@@ -136,6 +196,12 @@ export type BuiltCar = {
   head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; glow: THREE.SpriteMaterial; wheelCenter: THREE.Vector3;
   /** The solid box of the body (figure frame): half sizes and middle. */
   box: { hx: number; hy: number; hz: number; cx: number; cy: number };
+  /** The boot, its lid (turned about its hinge; null for a pickup's bed) and where the things in it are drawn. */
+  trunk: Trunk; lid: THREE.Group | null; items: THREE.Group;
+  /** The mirrors' glass and their one material (its map: the rear view while you drive). */
+  mirrors: { mat: THREE.MeshBasicMaterial; glass: THREE.Mesh[] };
+  /** The speedometer's needle (rotation.z: needleAngle(mph)). */
+  needle: THREE.Group;
   dispose(): void;
 };
 
@@ -176,7 +242,11 @@ export function buildCar(spec: CarSpec): BuiltCar {
   };
   slab(L2, c.df + 0.006, c.W, 0, body, 0.05);
   const rearEnd = c.cb !== undefined ? c.cb : -L2;
-  slab(c.dr - 0.006, rearEnd, c.W, 0, body, 0.05);
+  const tk = trunkOf(c);
+  // The boot is a hollow in the rear body: its floor across the whole width, its sides and back left standing.
+  const boot = tk.kind === "lid" ? (x: number) => (x < tk.x0 && x > tk.x1 ? tk.floor - 0.05 : yT(x)) : yT;
+  slab(c.dr - 0.006, rearEnd, c.W, 0, body, 0.05, boot);
+  if (tk.kind === "lid") for (const s of [-1, 1]) slab(Math.min(tk.x0 + 0.02, c.dr - 0.006), tk.x1 - 0.02, 0.1, s * (hw - 0.05), body, 0.02, (x) => yT(x) - (tk.hatch ? 0 : 0.04), () => tk.floor - 0.06);
   if (c.cb !== undefined) {
     const bedLo = -L2;
     for (const s of [-1, 1]) slab(c.cb, bedLo, 0.09, s * (hw - 0.045), body, 0.02, () => c.deck, yB);
@@ -193,7 +263,33 @@ export function buildCar(spec: CarSpec): BuiltCar {
     return mesh(geo, mat);
   };
   quad([c.wsB, c.belt, -gz], [c.wsB, c.belt, gz], [c.rf, c.roof, gz - 0.06], [c.rf, c.roof, -gz + 0.06], M.glass2);
-  quad([c.rr, c.roof, -gz + 0.06], [c.rr, c.roof, gz - 0.06], [c.rgB, c.belt, gz], [c.rgB, c.belt, -gz], M.glass2);
+  // The lid: a sedan's boot lid, or a hatchback's rear glass in its frame — both turned up about their hinge.
+  let lid: THREE.Group | null = null;
+  if (tk.kind === "lid") {
+    lid = new THREE.Group(); lid.position.set(tk.hinge[0], tk.hinge[1], 0); lid.name = "trunkLid"; g.add(lid);
+    const [hx, hy] = tk.hinge;
+    if (tk.hatch) {
+      const geo = new THREE.BufferGeometry(), a = [c.rr - hx, c.roof - hy, -gz + 0.06], b = [c.rr - hx, c.roof - hy, gz - 0.06], cc = [c.rgB - hx, c.belt - hy, gz], d = [c.rgB - hx, c.belt - hy, -gz];
+      geo.setAttribute("position", new THREE.Float32BufferAttribute([...a, ...b, ...cc, ...a, ...cc, ...d], 3)); geo.computeVertexNormals();
+      mesh(geo, M.glass2, 0, 0, 0, lid);
+      // Its frame: the bottom rail (with the handle under it) and the two sides.
+      const rail = box(0.06, 0.07, 2 * gz, body, c.rgB - hx + 0.01, c.belt - hy + 0.02, 0, lid);
+      void rail;
+      box(0.025, 0.03, 0.18, M.trim, c.rgB - hx - 0.025, c.belt - hy - 0.03, 0, lid);
+      for (const sd of [-1, 1]) { const len = Math.hypot(c.rr - c.rgB, c.roof - c.belt), m = box(len, 0.05, 0.05, body, (c.rr + c.rgB) / 2 - hx, (c.roof + c.belt) / 2 - hy, sd * (gz - 0.07), lid); m.rotation.z = Math.atan2(c.roof - c.belt, c.rr - c.rgB); }
+    } else {
+      const lshape = new THREE.Shape(), n = 12;
+      lshape.moveTo(0, yT(tk.x0) - hy + 0.004);
+      for (let i = 0; i <= n; i++) { const x = tk.x0 - (tk.x0 - tk.x1) * i / n; lshape.lineTo(x - hx, yT(x) - hy + 0.004); }
+      for (let i = n; i >= 0; i--) { const x = tk.x0 - (tk.x0 - tk.x1) * i / n; lshape.lineTo(x - hx, yT(x) - hy - 0.036); }
+      const lg = new THREE.ExtrudeGeometry(lshape, { depth: c.W - 0.06, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.01, bevelSegments: 2 }); lg.translate(0, 0, -(c.W - 0.06) / 2);
+      mesh(lg, body, 0, 0, 0, lid);
+      box(0.025, 0.03, 0.2, M.chrome, tk.x1 - hx + 0.02, c.deck - hy - 0.07, 0, lid);
+    }
+  } else quad([c.rr, c.roof, -gz + 0.06], [c.rr, c.roof, gz - 0.06], [c.rgB, c.belt, gz], [c.rgB, c.belt, -gz], M.glass2);
+  // (The boot's floor, dark carpet.)
+  if (tk.kind === "lid") box(tk.x0 - tk.x1, 0.02, 2 * tk.hw, M.dark, (tk.x0 + tk.x1) / 2, tk.floor + 0.006, 0);
+  const items = new THREE.Group(); items.name = "trunkItems"; g.add(items);
   const strut = (x0: number, y0: number, x1: number, y1: number, z: number, mat: THREE.Material, w = 0.07) => {
     const len = Math.hypot(x1 - x0, y1 - y0), m = box(len, w, 0.06, mat, (x0 + x1) / 2, (y0 + y1) / 2, z); m.rotation.z = Math.atan2(y1 - y0, x1 - x0); return m;
   };
@@ -217,12 +313,37 @@ export function buildCar(spec: CarSpec): BuiltCar {
   mesh(new THREE.TorusGeometry(0.17, 0.022, 10, 30), M.trim, 0, 0, 0, turn).rotation.y = Math.PI / 2;
   box(0.03, 0.03, 0.3, M.trim, 0, 0, 0, turn); box(0.03, 0.16, 0.03, M.trim, 0, -0.08, 0, turn);
   { const a = wc, b = V(wc.x + 0.26, wc.y - 0.1, wc.z), d = b.clone().sub(a), col = mesh(new THREE.CylinderGeometry(0.03, 0.03, d.length(), 12), M.trim); col.position.copy(a).add(b).multiplyScalar(0.5); col.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); }
+  // A little round speedometer on top of the steering column, facing the driver (its needle: BuiltCar.needle).
+  const gaugeG = new THREE.Group(); gaugeG.position.set(wc.x + 0.07, wc.y + 0.2, wc.z); gaugeG.rotation.set(-0.55, -Math.PI / 2, 0, "YXZ"); g.add(gaugeG);
+  mesh(new THREE.CylinderGeometry(0.068, 0.07, 0.05, 28), M.trim, 0, 0, -0.026, gaugeG).rotation.x = Math.PI / 2;
+  box(0.05, 0.16, 0.06, M.trim, 0, -0.1, -0.035, gaugeG);
+  mesh(new THREE.CircleGeometry(0.06, 40), M.gauge, 0, 0, 0.0005, gaugeG);
+  const needle = new THREE.Group(); needle.position.z = 0.004; gaugeG.add(needle);
+  box(0.004, 0.05, 0.002, M.needle, 0, 0.02, 0, needle); mesh(new THREE.CircleGeometry(0.007, 16), M.trim, 0, 0, 0.002, needle);
+  needle.rotation.z = 135 * Math.PI / 180;
   const dashX = wc.x + 0.2;
   box(c.wsB + 0.05 - dashX, 0.3, c.W - 0.2, M.trim, (c.wsB + 0.05 + dashX) / 2, c.belt - 0.17, 0);
   const fx = seats[0]!.x, flo = seats[0]!.flo, sx = -seats[0]!.z;
   box(0.4, 0.2, 0.22, M.trim, fx + 0.25, flo + 0.1, 0);
   const ax = seats[0]!.ank[0].x;
   box(0.03, 0.1, 0.07, M.dark, ax + 0.13, flo + 0.09, -sx - 0.06); box(0.03, 0.15, 0.06, M.dark, ax + 0.13, flo + 0.11, -sx + 0.1);
+  // Mirrors: glass showing a crop of one rear view (Car.tsx renders it while you sit in your own car), flipped as a
+  // mirror flips it. `u`/`v` pick the crop of the picture; facing −x (back toward the seats), turned by `turn`.
+  const mirrorMat = new THREE.MeshBasicMaterial({ color: 0x5d6873, toneMapped: false });
+  const mirrorGlass: THREE.Mesh[] = [];
+  const mirror = (w: number, h: number, u: [number, number], v: [number, number], x: number, y: number, z: number, turn: number, p: THREE.Object3D = g) => {
+    const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes["uv"] as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, u[1] - uv.getX(i) * (u[1] - u[0]), v[0] + uv.getY(i) * (v[1] - v[0]));
+    const m = mesh(geo, mirrorMat, x, y, z, p); m.rotation.y = -Math.PI / 2 + turn; m.castShadow = false; mirrorGlass.push(m);
+  };
+  { // The headliner (the roof seen from inside), and the middle mirror hanging from it just behind the top of the
+    // windscreen, angled to the driver.
+    box(Math.max(0.2, c.rf - c.rr - 0.06), 0.02, c.W - 0.3, M.cabin, (c.rf + c.rr) / 2 - 0.02, c.roof - 0.045, 0);
+    const my = c.roof - 0.19, mx = c.wsB - (my - c.belt) / (c.roof - c.belt) * (c.wsB - c.rf) - 0.06;
+    { const a = V(mx + 0.01, my + 0.03, 0), b = V(Math.min(c.rf - 0.02, mx + 0.1), c.roof - 0.05, 0), d = b.clone().sub(a), st = mesh(new THREE.CylinderGeometry(0.008, 0.008, d.length(), 8), M.trim); st.position.copy(a).add(b).multiplyScalar(0.5); st.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); }
+    const t = -0.22, hous = box(0.03, 0.065, 0.22, M.trim, mx, my, 0); hous.rotation.y = t;
+    mirror(0.2, 0.05, [0.3, 0.7], [0.35, 0.75], mx - 0.0155 * Math.cos(t), my, 0.0155 * Math.sin(t), t);
+  }
   // Doors: hinge at the front edge, open outward.
   const doors: CarDoor[] = [];
   const door = (front: number, back: number, s: -1 | 1, rear: boolean) => {
@@ -240,7 +361,11 @@ export function buildCar(spec: CarSpec): BuiltCar {
     for (let i = n; i >= 0; i--) { const x = (a + 0.04) - ((a + 0.04) - (b - 0.04)) * i / n; fs.lineTo(x, Math.max(c.belt + 0.01, roofY(x + front) - 0.06)); }
     mesh(new THREE.ExtrudeGeometry(fs, { depth: 0.03, bevelEnabled: false }), body, 0, 0, -s * 0.11 - 0.015, piv);
     box(0.16, 0.035, 0.03, M.chrome, (lo - front) + 0.2, c.belt - 0.1, s > 0 ? 0.012 : 0.07 + 0.012 - 0.07 - 0.024, piv);
-    if (front === c.df) box(0.12, 0.1, 0.16, body, -0.1, c.belt + 0.08, s * 0.09, piv);
+    if (front === c.df) {
+      box(0.12, 0.1, 0.16, body, -0.1, c.belt + 0.08, s * 0.09, piv);
+      // Its glass, facing back at the driver: the left mirror shows the car's left behind, the right its right.
+      mirror(0.14, 0.08, s < 0 ? [0.6, 1] : [0, 0.4], [0.2, 0.8], -0.1 - 0.0615, c.belt + 0.08, s * 0.09, 0, piv);
+    }
     doors.push({ piv, side: s, rear, out: V((lo - front) + 0.2, c.belt - 0.1, s * 0.03), inn: V((lo - front) + 0.3, c.belt - 0.04, -s * 0.12), back: lo, front, open: 0 });
   };
   for (const s of [-1, 1] as const) { door(c.df, c.dm + 0.01, s, false); door(c.dm - 0.01, c.dr, s, true); box(0.14, c.belt - c.sill - 0.06, 0.05, body, c.dm, (c.belt + c.sill) / 2, s * (hw - 0.1)); }
@@ -283,7 +408,8 @@ export function buildCar(spec: CarSpec): BuiltCar {
   return {
     spec: c, group: g, doors: byOrder, wheels, wheelTurn: turn, seats, head, tail, glow: glowM, wheelCenter: wc.clone(),
     box: { hx: L2 + 0.05, hy: (c.roof + 0.04) / 2, hz: hw, cx: 0, cy: (c.roof + 0.04) / 2 },
-    dispose() { for (const geo of geos) geo.dispose(); head.dispose(); tail.dispose(); glowM.dispose(); },
+    trunk: tk, lid, items, mirrors: { mat: mirrorMat, glass: mirrorGlass }, needle,
+    dispose() { for (const geo of geos) geo.dispose(); head.dispose(); tail.dispose(); glowM.dispose(); mirrorMat.dispose(); },
   };
 }
 

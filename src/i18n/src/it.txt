@@ -1287,3 +1287,14 @@
 1339|Sinistra
 1340|Destra
 1341|Sterza
+1342|Bagagliaio ·
+1343|Il tuo inventario
+1344|Niente da mettere dentro.
+1345|Metti dentro
+1346|Il bagagliaio è pieno
+1347|Contiene {0} oggetti.
+1348|Sei saltato da un pick-up in movimento (−{0} salute).
+1349|Cassone ·
+1350|Sacchetto della spesa
+1351|Borsa del negozio
+1352|Cibo da asporto

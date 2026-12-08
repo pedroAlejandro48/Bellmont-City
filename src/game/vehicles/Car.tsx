@@ -6,7 +6,9 @@
 // the joystick) drive. E gets out (stopped). Player.tsx poses the body from `run.pose` in the car's frame.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
+import { warmMirrors } from "../mirrorWarm";
+import { quality } from "../quality";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
 import { aimBox } from "../aim";
@@ -14,12 +16,18 @@ import { InteractionPrompt } from "../InteractionPrompt";
 import { circleBoxPush, floorHeight, footprintBlocked, scooterFootprint, stickDrive, type SolidBox } from "../config";
 import { holding, handsFullMessage } from "../handsHeld";
 import { heldKind } from "../invRuntime";
+import { isItemKind, type ItemKind } from "../inventory";
 import { toast, type CarRun, type GameState } from "../state";
 import type { OwnedCar } from "../life";
-import { buildCar, carHulls, carSpec, type BuiltCar } from "./carModel";
+import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
 import { carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
 import { inKeys, outsideSpot, posePath, seatedPose, stand } from "./carMoves";
 import { walkUp } from "./bikeMount";
+import { keepBed } from "./beds";
+import { isTrunkThing, type TrunkThing } from "./trunkThings";
+import { stepTrunk, trunkDistance, trunkE, trunkSign, trunkUsable, TrunkItems, TRUNK_REACH, sendTrunkOp, type TrunkCar } from "./Trunk";
+/** As far as traffic's headlights reach (Traffic HEADLIGHT_REACH). */
+const HEADLIGHT_REACH = 130;
 
 /** Membership: cars (0x0008); they never touch traffic's bodies (0x0004), like bikes. */
 const CAR_GROUPS = (0x0008 << 16) | (0xffff & ~0x0004);
@@ -30,7 +38,7 @@ const MPH = 2.236936;
 function runOf(c: OwnedCar): CarRun {
   return {
     model: c.model, pos: new THREE.Vector3(c.x, c.y, c.z), yaw: c.yaw, speed: 0, steer: 0, spin: 0, engine: false, park: c.park, locked: c.locked,
-    braking: false, accel: 0, doors: [0, 0, 0, 0], seat: null, act: null, susp: { h: c.y, hv: 0, p: 0, pv: 0, r: 0, rv: 0 }, flashUntil: 0, view: null, pose: null,
+    braking: false, accel: 0, doors: [0, 0, 0, 0], seat: null, act: null, susp: { h: c.y, hv: 0, p: 0, pv: 0, r: 0, rv: 0 }, flashUntil: 0, view: null, pose: null, lid: 0,
   };
 }
 
@@ -67,13 +75,13 @@ function doorAt(s: GameState, run: CarRun): { seat: number; d: number } | null {
 
 /** A car as the others in a room see it: model, x, body height, z, yaw, pitch, roll, steer, wheel turn, the four
  * doors (0..1), engine on, braking. Sent ~10×/s while anything changes (RoomScene `cars`). */
-export type CarWire = [string, number, number, number, number, number, number, number, number, number, number, number, number, 0 | 1, 0 | 1];
+export type CarWire = [string, number, number, number, number, number, number, number, number, number, number, number, number, 0 | 1, 0 | 1, number?, string?];
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export function carsWire(state: GameState): CarWire[] {
-  return state.cars.map((c) => [c.model, r3(c.pos.x), r3(c.susp.h), r3(c.pos.z), r3(c.yaw), r3(c.susp.p), r3(c.susp.r), r3(c.steer), r3(c.spin % (Math.PI * 2)), r3(c.doors[0]), r3(c.doors[1]), r3(c.doors[2]), r3(c.doors[3]), c.engine ? 1 : 0, c.braking ? 1 : 0]);
+  return state.cars.map((c, i) => [c.model, r3(c.pos.x), r3(c.susp.h), r3(c.pos.z), r3(c.yaw), r3(c.susp.p), r3(c.susp.r), r3(c.steer), r3(c.spin % (Math.PI * 2)), r3(c.doors[0]), r3(c.doors[1]), r3(c.doors[2]), r3(c.doors[3]), c.engine ? 1 : 0, c.braking ? 1 : 0, r3(c.lid), (state.life.cars[i]?.trunk ?? []).join(",")]);
 }
 export function isCarWire(v: unknown): v is CarWire[] {
-  return Array.isArray(v) && v.every((r) => Array.isArray(r) && r.length === 15 && typeof r[0] === "string" && r.slice(1, 13).every((n) => typeof n === "number" && Number.isFinite(n)));
+  return Array.isArray(v) && v.every((r) => Array.isArray(r) && r.length >= 15 && typeof r[0] === "string" && r.slice(1, 13).every((n) => typeof n === "number" && Number.isFinite(n)));
 }
 /** Whether others should hide the body in a car: never — it always shows in its seat (kept for older peers). */
 export const hiddenInCar = (_s: GameState) => false;
@@ -140,6 +148,48 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     return () => { try { if (body.isValid()) world.removeRigidBody(body); } catch { /* the world is gone */ } bodyRef.current = null; };
   }, [world, rapier, built, state, index]);
   const tmp = useMemo(() => ({ q: new THREE.Quaternion(), e: new THREE.Euler(), m: new THREE.Matrix4(), v: new THREE.Vector3(), accel: 0, lastStop: 0 }), []);
+  // Its boot for the trunk code (vehicles/Trunk.tsx): yours while the key is in your inventory.
+  const tcar = useMemo<TrunkCar>(() => {
+    const run = () => state.cars[index]!;
+    return {
+      get pos() { return run().pos; }, get yaw() { return run().yaw; }, get speed() { return run().speed; }, get lid() { return run().lid; },
+      get mine() { return hasKey(state); },
+      setLid: (k) => { run().lid = k; },
+      items: () => state.life.cars[index]?.trunk ?? [],
+      put: (k) => { const c = state.life.cars[index]; if (c) (c.trunk ??= []).push(k); },
+      take: (k) => { const t = state.life.cars[index]?.trunk; const i = t ? t.lastIndexOf(k) : -1; if (t && i >= 0) t.splice(i, 1); },
+    };
+  }, [state, index]);
+  // The headlights' real light on the road ahead (like traffic's and the bike's): mounted always, shown at night
+  // (so the night's light count never changes), lit while the engine runs.
+  const beam = useRef<THREE.SpotLight>(null);
+  const beamTarget = useMemo(() => new THREE.Object3D(), []);
+  // Mirrors: one rear view drawn into a small picture each frame while you sit in this car; the three glasses show
+  // their own crops of it (carModel mirror()). Its shaders are built ahead (warmMirrors) so the first look is smooth.
+  const { gl, scene, camera } = useThree();
+  const rear = useMemo(() => {
+    const rt = new THREE.WebGLRenderTarget(480, 160, { samples: 0 });
+    const cam = new THREE.PerspectiveCamera(42, 3, 0.15, 400);
+    return { rt, cam, on: false, frame: 0, v: new THREE.Vector3(), t: new THREE.Vector3() };
+  }, []);
+  useEffect(() => { built.mirrors.mat.map = rear.rt.texture; built.mirrors.mat.needsUpdate = true; return () => { built.mirrors.mat.map = null; rear.rt.dispose(); }; }, [built, rear]);
+  useEffect(() => { const id = window.setTimeout(() => warmMirrors(gl, scene, camera, new THREE.Vector3(state.pos.x, 1, state.pos.z), "car"), 6000); return () => window.clearTimeout(id); }, [gl, scene, camera, state]);
+  useFrame(() => {
+    const run = state.cars[index], on = !!run && state.inAuto === index && run.seat !== null;
+    if (on !== rear.on) { rear.on = on; built.mirrors.mat.color.setHex(on ? 0xffffff : 0x5d6873); }
+    if (!on || (quality().detail < 1 && rear.frame++ % 2)) return;
+    const L2 = built.spec.L / 2, c = built.spec;
+    built.group.updateMatrixWorld();
+    rear.cam.position.copy(built.group.localToWorld(rear.v.set(-L2 - 0.05, c.belt + 0.32, 0)));
+    rear.cam.lookAt(built.group.localToWorld(rear.t.set(-L2 - 20, c.belt - 0.9, 0)));
+    rear.cam.updateMatrixWorld();
+    for (const m of built.mirrors.glass) m.visible = false;
+    const prev = gl.getRenderTarget(), sh = gl.shadowMap.autoUpdate;
+    gl.shadowMap.autoUpdate = false;
+    gl.setRenderTarget(rear.rt); gl.render(scene, rear.cam); gl.setRenderTarget(prev);
+    gl.shadowMap.autoUpdate = sh;
+    for (const m of built.mirrors.glass) m.visible = true;
+  }, 0.4);
 
   useFrame((_, raw) => {
     const run = state.cars[index];
@@ -161,17 +211,22 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     if (state.inAuto === null) {
       const near = Math.hypot(run.pos.x - state.pos.x, run.pos.z - state.pos.z) < 14;
       if (state.carLockQueued && near && keyHeld(state) && !run.locked) { state.carLockQueued = false; run.locked = true; run.flashUntil = now + 0.7; }
-      if (state.interactQueued && !busy(state)) {
-        const door = doorAt(state, run);
-        if (door && run.locked && keyHeld(state)) { state.interactQueued = false; run.locked = false; run.flashUntil = now + 0.45; }
+      if (state.interactQueued && !busy(state) && !state.trunk) {
+        const door0 = doorAt(state, run), dT = trunkDistance(state, run, built);
+        // The boot when you're nearer it than any door.
+        const door = door0 && dT < TRUNK_REACH && door0.d > dT && trunkUsable(tcar, built) ? null : door0;
+        if (!door && trunkE(state, tcar, built, `own${index}`)) { /* at the boot */ }
+        else if (door && run.locked && keyHeld(state)) { state.interactQueued = false; run.locked = false; run.flashUntil = now + 0.45; }
         else if (door && !run.locked) {
           state.interactQueued = false;
-          const other = holding(state, "left") ?? (state.heldSlot === null ? holding(state, "right") : null);
+          // A passenger may sit holding things; the driver needs both hands for the wheel (the key, or anything else
+          // out of the inventory, goes back in the pocket).
+          const other = door.seat !== 0 ? null : holding(state, "left") ?? (state.heldSlot === null ? holding(state, "right") : null);
           if (other) { const m = handsFullMessage(); toast(state, m.title, "warn", m.body); }
           else if (door.seat === 0 && !hasKey(state)) toast(state, "You need the car key", "warn", "Keep the car key in your inventory to drive.");
           else {
-            // (The key or whatever was out goes back in the pocket: the hands take the handles.)
-            state.heldSlot = null; if (state.phone.open) state.phone.open = false;
+            if (door.seat === 0) state.heldSlot = null;
+            if (state.phone.open) state.phone.open = false;
             const o = outsideSpot(built, door.seat), w = carToWorld(run, o.x, 0, o.z);
             run.act = { kind: "in", seat: door.seat, at: now, origin: state.pos.clone(), yaw: state.rotY, walk: 0.35 + Math.hypot(w.x - state.pos.x, w.z - state.pos.z) / 1.5 };
             state.inAuto = index; state.keys.clear(); state.jumpQueued = false;
@@ -203,6 +258,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         }
       }
     }
+    stepTrunk(state, tcar, built, `own${index}`);
     if (mine && run.seat !== null && !run.act) run.pose = seatedPose(built, run.seat, run.steer * 2.2);
     if (mine && run.seat !== null) { const o = outsideSpot(built, run.seat), w = carToWorld(run, o.x, 0, o.z); state.carOut = [w.x, floorHeight(w.x, w.z), w.z]; }
     // ----- driving -----
@@ -273,7 +329,9 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       w.spin.rotation.z = -run.spin;
     }
     built.wheelTurn.rotation.x = -run.steer * 2.2;
+    built.needle.rotation.z = needleAngle(Math.abs(run.speed) * 2.236936);
     built.doors.forEach((d, i) => { d.open = run.doors[i]!; d.piv.rotation.y = d.side * d.open * 1.1; });
+    if (built.lid) built.lid.rotation.z = -built.trunk.open * run.lid;
     // Lights: headlights while the engine runs; tail lights grey-red off, deeper red on, bright red braking.
     const flash = now < run.flashUntil && Math.floor((run.flashUntil - now) / 0.12) % 2 === 0;
     const lit = run.engine, dark = state.darkness;
@@ -282,11 +340,19 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     built.tail.color.setHex(braking || flash ? 0xff0000 : lit ? 0x9a1510 : 0x5a2220);
     built.tail.emissiveIntensity = braking || flash ? 2.2 : lit ? 0.45 + dark * 0.8 : 0.04;
     built.glow.opacity = braking ? 0.9 : 0;
+    if (beam.current) {
+      const front = spec.L / 2 + 0.1, w = carToWorld(run, front, spec.nose - 0.11, 0, tmp.v);
+      beam.current.position.set(w.x, run.susp.h + spec.nose - 0.11, w.z);
+      carToWorld(run, front + 30, 0, 0, tmp.v); beamTarget.position.set(tmp.v.x, run.susp.h, tmp.v.z); beamTarget.updateMatrixWorld();
+      beam.current.intensity = lit ? 10 + dark * 70 : 0;
+      beam.current.visible = dark > 0.03;
+    }
     const body = bodyRef.current;
     if (body) {
       body.setNextKinematicTranslation({ x: run.pos.x, y: run.susp.h, z: run.pos.z });
       body.setNextKinematicRotation(tmp.q.setFromEuler(tmp.e.set(0, run.yaw - Math.PI / 2, 0)));
     }
+    if (built.trunk.kind === "bed") keepBed(state, `own${index}`, run.model, run.pos.x, run.pos.z, run.yaw, run.susp.h, state.carBoxes[index] ?? null, undefined, [Math.sin(run.yaw) * run.speed, Math.cos(run.yaw) * run.speed]);
     outer.current.updateMatrixWorld(true);
   }, -0.97);
 
@@ -306,8 +372,12 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   };
   return <>
     <group ref={outer}><group rotation-y={-Math.PI / 2}><group ref={tilt}><primitive object={built.group} /></group></group></group>
+    <primitive object={beamTarget} />
+    <spotLight ref={beam} target={beamTarget} color="#fff0cd" intensity={0} distance={HEADLIGHT_REACH} angle={0.42} penumbra={0.55} decay={1} />
     {[0, 1, 2, 3].map((i) => <InteractionPrompt key={i} state={state} sample={door(i)} />)}
     <InteractionPrompt state={state} sample={lock} />
+    <InteractionPrompt state={state} sample={() => { const run = state.cars[index]; return run?.view ? trunkSign(state, tcar, built, state.inAuto === null && !busy(state)) : { visible: false, x: 0, y: 0, z: 0, time: 0 }; }} />
+    <TrunkItems built={built} state={state} hand kinds={tcar.items} />
   </>;
 }
 
@@ -316,7 +386,7 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
   const built = useMemo<BuiltCar>(() => buildCar(carSpec(model)), [model]);
   useEffect(() => () => built.dispose(), [built]);
   const outer = useRef<THREE.Group>(null), tilt = useRef<THREE.Group>(null);
-  const cur = useRef<number[] | null>(null);
+  const cur = useRef<number[] | null>(null), lidNow = useRef(0);
   // (Solid here too, as it's drawn: people knocked down hit it and can land on it.)
   const { world, rapier } = useRapier();
   const bodyRef = useRef<ReturnType<typeof world.createRigidBody> | null>(null);
@@ -328,6 +398,21 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
     return () => { try { if (body.isValid()) world.removeRigidBody(body); } catch { /* the world is gone */ } bodyRef.current = null; };
   }, [world, rapier, built]);
   const kq = useMemo(() => ({ q: new THREE.Quaternion(), e: new THREE.Euler() }), []);
+  // Its boot: open (or a pickup's bed), anyone may use it; what you put in or take goes to its owner as a request,
+  // shown here at once (until their next update says what's in it).
+  const tkey = `r${peer}|${index}`;
+  const rbeam = useRef<THREE.SpotLight>(null);
+  const rbeamTarget = useMemo(() => new THREE.Object3D(), []);
+  const tcar = useMemo<TrunkCar & { wire: string; list: TrunkThing[]; at: { x: number; z: number; t: number } }>(() => {
+    const o = {
+      pos: new THREE.Vector3(), yaw: 0, speed: 0, lid: 0, mine: false, wire: "", list: [] as TrunkThing[], at: { x: 0, z: 0, t: 0 },
+      setLid: () => {},
+      items: () => o.list,
+      put: (k: TrunkThing) => { o.list = [...o.list, k]; sendTrunkOp(state, peer, index, "in", k); },
+      take: (k: TrunkThing) => { const i = o.list.lastIndexOf(k); if (i >= 0) o.list = o.list.filter((_, j) => j !== i); sendTrunkOp(state, peer, index, "out", k); },
+    };
+    return o;
+  }, [state, peer, index]);
   // (Its frame, so the bodies of whoever is in it are drawn in it here.)
   useEffect(() => { const key = `${peer}|${index}`; state.remoteCarFrames.set(key, built.group); return () => { if (state.remoteCarFrames.get(key) === built.group) state.remoteCarFrames.delete(key); }; }, [state, peer, index, built]);
   useFrame((_, raw) => {
@@ -352,15 +437,39 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
       wh.steer.rotation.y = wh.front ? steer : 0; wh.spin.rotation.z = -spin;
     }
     built.wheelTurn.rotation.x = -steer * 2.2;
+    built.needle.rotation.z = needleAngle(tcar.speed * 2.236936);
     [d0, d1, d2, d3].forEach((o, i) => { const d = built.doors[i]!; d.open = o; d.piv.rotation.y = d.side * o * 1.1; });
+    if (built.lid) { const want = typeof w[15] === "number" ? w[15] : 0; lidNow.current += (want - lidNow.current) * k; built.lid.rotation.z = -built.trunk.open * lidNow.current; }
     const lit = w[13] === 1, braking = w[14] === 1, dark = state.darkness;
     built.head.emissiveIntensity = lit ? 0.7 + dark * 2.4 : 0.05;
     built.tail.color.setHex(braking ? 0xff0000 : lit ? 0x9a1510 : 0x5a2220);
     built.tail.emissiveIntensity = braking ? 2.2 : lit ? 0.45 + dark * 0.8 : 0.04;
     built.glow.opacity = braking ? 0.9 : 0;
+    if (rbeam.current) {
+      const fx = Math.sin(yaw), fz = Math.cos(yaw), front = spec.L / 2 + 0.1;
+      rbeam.current.position.set(x + fx * front, h + spec.nose - 0.11, z + fz * front);
+      rbeamTarget.position.set(x + fx * (front + 30), h, z + fz * (front + 30)); rbeamTarget.updateMatrixWorld();
+      rbeam.current.intensity = lit ? 10 + dark * 70 : 0;
+      rbeam.current.visible = dark > 0.03;
+    }
     outer.current.updateMatrixWorld(true);
     const kb = bodyRef.current;
     if (kb) { kb.setNextKinematicTranslation({ x, y: h, z }); kb.setNextKinematicRotation(kq.q.setFromEuler(kq.e.set(0, yaw - Math.PI / 2, 0))); }
+    // (The boot: where, how fast, the lid, what's in it.)
+    const now = state.simulationTime, sdt = now - tcar.at.t;
+    if (sdt > 0) { const v = Math.hypot(x - tcar.at.x, z - tcar.at.z) / sdt; tcar.speed += (v - tcar.speed) * Math.min(1, sdt * 8); tcar.at = { x, z, t: now }; }
+    tcar.pos.set(x, h, z); tcar.yaw = yaw; tcar.lid = lidNow.current;
+    const tw = typeof w[16] === "string" ? w[16] : "";
+    if (tw !== tcar.wire) { tcar.wire = tw; tcar.list = tw ? tw.split(",").filter(isTrunkThing) : []; }
+    if (state.inAuto === null && !busy(state)) trunkE(state, tcar, built, tkey);
+    stepTrunk(state, tcar, built, tkey);
+    if (built.trunk.kind === "bed") keepBed(state, `r${peer}|${index}`, model, x, z, yaw, h, state.carBoxes.find((b) => Math.abs(b.x - w[1]) < 1e-6 && Math.abs(b.z - w[3]) < 1e-6) ?? null);
   }, -0.97);
-  return <group ref={outer}><group rotation-y={-Math.PI / 2}><group ref={tilt}><primitive object={built.group} /></group></group></group>;
+  return <>
+    <group ref={outer}><group rotation-y={-Math.PI / 2}><group ref={tilt}><primitive object={built.group} /></group></group></group>
+    <InteractionPrompt state={state} sample={() => trunkSign(state, tcar, built, state.inAuto === null && !busy(state))} />
+    <TrunkItems built={built} state={state} hand={state.trunk?.car === tkey} kinds={tcar.items} />
+    <primitive object={rbeamTarget} />
+    <spotLight ref={rbeam} target={rbeamTarget} color="#fff0cd" intensity={0} distance={HEADLIGHT_REACH} angle={0.42} penumbra={0.55} decay={1} />
+  </>;
 }

@@ -1340,5 +1340,16 @@
   "Brake / reverse",
   "Left",
   "Right",
-  "Steer"
+  "Steer",
+  "Trunk ·",
+  "Your inventory",
+  "Nothing to put in.",
+  "Put in",
+  "The trunk is full",
+  "It holds {0} things.",
+  "You jumped off a moving truck (−{0} health).",
+  "Truck bed ·",
+  "Grocery bag",
+  "Shopping bag",
+  "Food to go"
 ]

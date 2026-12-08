@@ -12,7 +12,7 @@ import { seatedPose } from "./carMoves";
 import { poseRig, type Pose } from "./rigIK";
 
 /**
- * The people in traffic cars: every car has a driver (taxis run empty for now), and some carry passengers — the
+ * The people in traffic cars: every car and taxi has a driver (taxis carry nobody else yet), and some carry passengers — the
  * front seat first, then the back — fixed per vehicle by the world's seed, so everyone in a room sees the same.
  * Only the nearest cars (drawn in full) have bodies: a small pool, each body posed once in its seat and then
  * moved with the car's own frame every frame, so it's one with the car.
@@ -34,6 +34,8 @@ function seatPoses(specId: string): Pose[] {
 
 /** How many sit in a traffic car (driver included): mostly alone, sometimes one or two more, rarely full. */
 export function occupantsOf(worldSeed: number, v: { id: number; kind: string }): number {
+  // (A taxi has its driver and no passengers yet.)
+  if (v.kind === "taxi") return 1;
   if (v.kind !== "car") return 0;
   const r = rng(worldSeed * 7 + v.id * 131 + 17)();
   return r < 0.58 ? 1 : r < 0.84 ? 2 : r < 0.95 ? 3 : 4;
@@ -96,7 +98,7 @@ const Occupant = memo(function Occupant({ state, at, vehicles, models, shown }: 
     h.matrix.copy(model.matrixWorld); h.matrixWorldNeedsUpdate = true;
     h.updateMatrixWorld(true);
     const k = `${at.veh}:${at.seat}:${v.spec}`;
-    if (posed.current !== k) { poseRig(rig, h.matrixWorld, seatPoses(v.spec)[at.seat]!); posed.current = k; }
+    if (posed.current !== k) { poseRig(rig, h.matrixWorld, seatPoses(v.kind === "taxi" ? "metro" : v.spec)[at.seat]!); posed.current = k; }
   });
   return <group ref={holder} matrixAutoUpdate={false} visible={false}>
     {person && <>
