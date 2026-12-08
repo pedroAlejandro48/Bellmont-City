@@ -344,13 +344,19 @@ export type ParkingLot = {
   poles: { x: number; z: number; face: number }[];
   /** The entrance's middle at the kerb, and the P sign beside the driveway. */
   gate: { x: number; z: number }; sign: { x: number; z: number; yaw: number };
+  /** The solid little things on it (world rects, `top` their height): the wheel stops and the kerbs along its
+   * sidewalk sides. A wheel rolls up onto them (floorHeight). */
+  bumps: LotBump[];
 };
+export type LotBump = { x0: number; x1: number; z0: number; z1: number; top: number; kind: "stop" | "kerb" };
 /** A ramp in the sidewalk from its top down to the road at the kerb line: `top`/`foot` along `axis` (x or z). */
 export type CurbRamp = { x0: number; x1: number; z0: number; z1: number; top: number; foot: number; axis?: "x" | "z" };
 /** How far into the sidewalk a driveway's ramp starts (it ends at the kerb line, level with the road). */
 export const CURB_RAMP = 1.5;
 /** Lot measurements from the block's middle (block-local, toward the lot's corner): paved 0.5..16 both ways. */
-export const LOT = { inner: 0.5, outer: 16, row: 5, aisle0: 5.5, aisle1: 11, spots: 6, pole: 9 };
+export const LOT = { inner: 0.5, outer: 16, row: 5, aisle0: 5.5, aisle1: 11, spots: 5, pole: 9 };
+/** The wheel stops' and the lot kerbs' height above the lot (and their depth across). */
+export const LOT_BUMP = { h: 0.12, d: 0.22, stopLen: 1.7 };
 export function parkingLot(i: number, j: number): ParkingLot {
   const cx = blockCenter(i), cz = blockCenter(j), qx = Math.sign(i) || 1, qz = Math.sign(j) || 1;
   const X = (u: number) => cx + qx * u, Z = (v: number) => cz + qz * v;
@@ -370,7 +376,15 @@ export function parkingLot(i: number, j: number): ParkingLot {
     { x: X(u), z: Z(LOT.outer + 0.25), face: qz > 0 ? Math.PI : 0 },
   ]);
   const mid = (LOT.aisle0 + LOT.aisle1) / 2;
-  return { i, j, qx, qz, ...lot, drive, ramp, spots, poles, gate: { x: X(BLOCK / 2), z: Z(mid) }, sign: { x: X(BLOCK / 2 - 0.8), z: Z(LOT.aisle1 + 0.6), yaw: 0 } };
+  // The wheel stops 0.75 m in from each bay's back; kerbs along the lot's two sidewalk sides (not the driveway).
+  const top = SIDEWALK_H + LOT_BUMP.h, hd = LOT_BUMP.d / 2, bumps: LotBump[] = [];
+  for (const back of [LOT.inner + 0.75, LOT.outer - 0.75])
+    for (let k = 0; k < LOT.spots; k++) { const u = LOT.inner + w * (k + 0.5); bumps.push({ ...rect(u - LOT_BUMP.stopLen / 2, u + LOT_BUMP.stopLen / 2, back - hd, back + hd), top, kind: "stop" }); }
+  const edge = LOT.outer + 0.11;
+  bumps.push({ ...rect(LOT.inner, edge + hd, edge - hd, edge + hd), top, kind: "kerb" });
+  bumps.push({ ...rect(edge - hd, edge + hd, LOT.inner, LOT.aisle0), top, kind: "kerb" });
+  bumps.push({ ...rect(edge - hd, edge + hd, LOT.aisle1, edge - hd), top, kind: "kerb" });
+  return { i, j, qx, qz, ...lot, drive, ramp, spots, poles, gate: { x: X(BLOCK / 2), z: Z(mid) }, sign: { x: X(BLOCK / 2 - 0.8), z: Z(LOT.aisle1 + 0.6), yaw: 0 }, bumps };
 }
 export const PARKING_LOTS = PARKING_BLOCKS.map(([i, j]) => parkingLot(i, j));
 const LOT_AT = new Map(PARKING_LOTS.map((l) => [`${l.i},${l.j}`, l]));
@@ -382,6 +396,14 @@ export const curbRamps = (): readonly CurbRamp[] => CURB_RAMPS;
 for (const l of PARKING_LOTS) addCurbRamp(l.ramp);
 /** A ramp's height share 0..1 from its foot (0) to its top (1): eased at both ends, so it rolls smoothly on and off. */
 export function rampProfile(k: number) { const c = Math.max(0, Math.min(1, k)); return c * c * (3 - 2 * c); }
+/** The top of a parking lot's wheel stop or kerb at (x, z), or null when not on one. */
+export function lotBumpHeight(x: number, z: number) {
+  for (const l of PARKING_LOTS) {
+    if (x < l.x0 - 0.5 || x > l.x1 + 0.5 || z < l.z0 - 0.5 || z > l.z1 + 0.5) continue;
+    for (const b of l.bumps) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return b.top;
+  }
+  return null;
+}
 export function curbRampHeight(x: number, z: number) {
   for (const r of CURB_RAMPS) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return SIDEWALK_H * rampProfile(((r.axis === "z" ? z : x) - r.foot) / (r.top - r.foot));
   return null;
@@ -661,6 +683,8 @@ export function floorHeight(x: number, z: number) {
   const [x0, x1] = blockSpan(i), [z0, z1] = blockSpan(j);
   const ramp = curbRampHeight(x, z);
   if (ramp !== null) return ramp;
+  const bump = lotBumpHeight(x, z);
+  if (bump !== null) return bump;
   return x >= x0 && x <= x1 && z >= z0 && z <= z1 ? SIDEWALK_H : 0;
 }
 
