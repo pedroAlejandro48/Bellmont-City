@@ -18,7 +18,8 @@ const SOLE_V = new THREE.Vector3();
 import { HoodMove } from "./HoodMove";
 import { POLES, carryElbow, reachArm } from "./arms";
 import { poseRig, partAt } from "./vehicles/rigIK";
-import { bikeFrame, bikeWorld, grips, mountPose, passengerSeated, riderSeated, standing, walkUp, SCOOTER_SEATS, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS, PILLION_MOVE } from "./vehicles/bikeMount";
+import { bikeSeats } from "./vehicles/bikeModel";
+import { bikeFrame, bikeWorld, grips, mountPose, passengerSeated, riderSeated, standing, walkUp, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS, PILLION_MOVE } from "./vehicles/bikeMount";
 const IK_M1 = new THREE.Matrix4(), IK_M2 = new THREE.Matrix4(), IK_M3 = new THREE.Matrix4(), PL_E = new THREE.Euler(), PL_Q = new THREE.Quaternion();
 import { DROP_TIME, EAT_SECONDS, GRAB_TIME, PACK_SIZE, dropReach, grabReach } from "./food";
 import { FOOD_SCALE, biteCount } from "./dishes";
@@ -876,7 +877,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // tail while the body turns to face forward, then the seat. Off is the same backward, on the right.
     if (usingBike && !incapacitated && bike.action !== "pickup" && root.current) {
       const frame = bikeFrame(bikeWorld(bike.pos, bike.yaw, bike.lean, IK_M1), IK_M2);
-      const R = SCOOTER_SEATS, hipX = color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
+      const R = bikeSeats(state.life.bike), hipX = color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
       const steer = state.avatar.scooter[1]?.rotation.y ?? bike.steering;
       const seated = riderSeated(R, steer, s.reverseBlend), t = state.simulationTime - bike.actionAt;
       let pose = seated;
@@ -903,7 +904,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     if (pl && under && !incapacitated && root.current) {
       under.obj.updateWorldMatrix(true, false);
       const frame = bikeFrame(under.obj.matrixWorld, IK_M2);
-      const R = SCOOTER_SEATS, hipX = color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
+      const R = bikeSeats(under.model), hipX = color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
       const shoulders: [THREE.Vector3, THREE.Vector3] | null = under.rider.armL.current && under.rider.armR.current
         ? [partAt(under.rider.armL.current, frame), partAt(under.rider.armR.current, frame)] : null;
       const seated = passengerSeated(R, shoulders), t = state.simulationTime - pl.at;

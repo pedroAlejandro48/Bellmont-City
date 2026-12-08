@@ -10,3 +10,9 @@ export const BIKE_SPECS: BikeSpec[] = [
   { id: "strada", name: "Strada RR", cls: "Superbike", color: "#d9121f", price: 24500, mph: 186, z60: 2.8, hp: 205, acc: 10 },
 ];
 export const bikeSpec = (id: string | null | undefined) => BIKE_SPECS.find((b) => b.id === id) ?? BIKE_SPECS[0]!;
+
+/** How a bike drives: top speed (m/s) and pull (m/s²: 0–60 mph in z60 seconds; the scooter keeps its gentle 3.8). */
+export function bikeDrive(id: string | null | undefined) {
+  const b = bikeSpec(id);
+  return { max: b.mph * 0.44704, accel: b.z60 ? 26.8224 / b.z60 : 3.8 };
+}

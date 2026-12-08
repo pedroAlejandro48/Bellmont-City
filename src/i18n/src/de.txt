@@ -1314,3 +1314,9 @@
 1366|Autorate
 1367|{0} alle {1} Tage · noch {2}
 1368|{0} ist abbezahlt!
+1369|Ein neues Motorrad ersetzt dein jetziges.
+1370|Bezahle zuerst dein Motorrad ab
+1371|Die Raten stehen in der Rechnungen-App.
+1372|Viel Spaß mit deiner {0}!
+1373|Es wartet an der Einfahrt.
+1374|Dein Motorrad ist ab jetzt dieses Modell.

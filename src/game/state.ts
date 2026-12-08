@@ -480,7 +480,7 @@ export type GameState = {
   remoteCars: Map<string, import("./vehicles/Car").CarWire[]>;
   /** Other players' cars as drawn here (`peer|index` → the car's figure frame), for placing their bodies in them. */
   remoteCarFrames: Map<string, THREE.Object3D>;
-  remoteBikes: Map<string, { obj: THREE.Object3D; riding: boolean; rider: BodyRig; passenger: string | null; down: boolean; speed: number; askOff: number | null }>;
+  remoteBikes: Map<string, { obj: THREE.Object3D; model: string; riding: boolean; rider: BodyRig; passenger: string | null; down: boolean; speed: number; askOff: number | null }>;
   /** Who rides behind this player (a peer id), and when they asked this player to stop (so the rider waits for them
    * to get off first). */
   myPassenger: string | null;

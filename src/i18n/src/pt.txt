@@ -1314,3 +1314,9 @@
 1366|Parcela do carro
 1367|{0} a cada {1} dias · faltam {2}
 1368|{0} está quitado!
+1369|Uma moto nova substitui a que você usa agora.
+1370|Termine de pagar sua moto primeiro
+1371|As parcelas estão no app Contas.
+1372|Aproveite sua {0}!
+1373|Ela está esperando perto da entrada.
+1374|Sua moto agora é este modelo.

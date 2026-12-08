@@ -1039,14 +1039,16 @@ export function recenterOrbit(orbit: number, movingForward: boolean, dt: number)
   return shortest * Math.exp(-4 * dt);
 }
 /** `throttle` (0..1, the joystick's push): how much of full speed is asked for. Keys always ask for all of it. */
-export function scooterSpeed(current: number, forward: boolean, reverse: boolean, dt: number, throttle = 1) {
+/** `max` (m/s) and `accel` (m/s²) are the bike's own (a bought motorcycle's top speed and pull); the scooter's by default. */
+export function scooterSpeed(current: number, forward: boolean, reverse: boolean, dt: number, throttle = 1, max = SCOOTER_MAX_SPEED, accel = 3.8) {
   const t = Math.max(0, Math.min(1, throttle));
-  const requested = forward === reverse ? 0 : reverse ? -SCOOTER_REVERSE_SPEED * t : SCOOTER_MAX_SPEED * t;
+  const requested = forward === reverse ? 0 : reverse ? -SCOOTER_REVERSE_SPEED * t : max * t;
   // Brake completely before changing direction; never jump across zero in one step.
   const braking = current * requested < 0;
   const target = braking ? 0 : requested;
-  const acceleration = braking || (forward && reverse) ? 14 : reverse ? 2.4 : forward ? 3.8 : 1.8;
-  return Math.max(-SCOOTER_REVERSE_SPEED, Math.min(SCOOTER_MAX_SPEED, current + Math.sign(target - current) * Math.min(Math.abs(target - current), acceleration * dt)));
+  // (Faster bikes brake harder too.)
+  const acceleration = braking || (forward && reverse) ? Math.max(14, accel * 1.6) : reverse ? 2.4 : forward ? accel : 1.8;
+  return Math.max(-SCOOTER_REVERSE_SPEED, Math.min(max, current + Math.sign(target - current) * Math.min(Math.abs(target - current), acceleration * dt)));
 }
 
 /** Facade styles (window size/shape families) available per wall colour. */

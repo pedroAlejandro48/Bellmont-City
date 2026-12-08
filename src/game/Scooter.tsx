@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { footBox } from "./aim";
@@ -7,16 +7,41 @@ import { Headlight } from "./Headlight";
 import * as THREE from "three";
 import { canInteractScooter, scooterSide, floorHeight, headingVelocity, smoothSteer, stickDrive, scooterNextAction, scooterSpeed, scooterCanDismount, scooterTurn, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, nearestBenchSeat, scooterTipStep, SCOOTER_MASS, SCOOTER_COLLISION_PARTS, SCOOTER_COLLISION_GROUPS, bikeOutOfBoxes, fallenBikeOutOfBoxes, bikeCanPushVehicle, BIKE_PUSH_SPEED, bikeImpactCrashes, bikeTouchesCircle, footprintBlocked, scooterFootprint } from "./config";
 import { crashBike, type GameState } from "./state";
-import { MOUNT_SECONDS, DISMOUNT_SECONDS, SCOOTER_SEATS } from "./vehicles/bikeMount";
+import { MOUNT_SECONDS, DISMOUNT_SECONDS } from "./vehicles/bikeMount";
+import { bikeModel, bikeSeats, type BuiltBike } from "./vehicles/bikeModel";
+import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
 import { BIKE_SHOVE_SPEED } from "./config";
 
 /** What the model reads to draw lights and steering; a remote player's scooter passes its own copy. */
-export type ScooterLook = { darkness: number; scooter: { riding: boolean; steering: number; braking: boolean }; life?: { bikePaint: string | null } };
+export type ScooterLook = { darkness: number; scooter: { riding: boolean; steering: number; braking: boolean; speed?: number }; life?: { bikePaint: string | null; bike?: string } };
+
+/** A bought motorcycle's model (bikeModel), with its own copies of the head and tail light materials. */
+function ownBike(id: string, color: string): BuiltBike {
+  const b = bikeModel(id, color), tail = b.tail.clone(), head = b.head.clone();
+  b.group.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (m.material === b.tail) m.material = tail; else if (m.material === b.head) m.material = head; });
+  return { ...b, tail, head };
+}
 
 export function ScooterModel({ state, headlight = true, frontRef }: { state: ScooterLook; headlight?: boolean; frontRef?: (group: THREE.Group | null) => void }) {
   const tail = useRef<THREE.MeshStandardMaterial>(null);
   const front = useRef<THREE.Group | null>(null);
   const beam = useRef<THREE.SpotLight>(null);
+  // Which bike it is: the Vespetta (drawn here), or a bought motorcycle (vehicles/bikeModel, in the figure frame).
+  const [kind, setKind] = useState("scooter|");
+  const built = useMemo(() => { const [id, paint] = kind.split("|"); return id && id !== "scooter" ? ownBike(id, paint || bikeSpec(id).color) : null; }, [kind]);
+  const spin = useRef(0);
+  useFrame((_, dt) => {
+    const id = state.life?.bike ?? "scooter", k = `${id}|${id === "scooter" ? "" : state.life?.bikePaint ?? ""}`;
+    if (k !== kind) setKind(k);
+    if (built) {
+      const on = state.scooter.riding;
+      if (built.steer) built.steer.rotation.y = front.current?.rotation.y ?? state.scooter.steering;
+      built.head.emissiveIntensity = on ? 1.2 + state.darkness * 3 : 0.35;
+      built.tail.emissiveIntensity = state.scooter.braking ? 2.5 : on ? 0.5 : 0.04;
+      spin.current += (state.scooter.speed ?? 0) * Math.min(dt, 0.05) / 0.32;
+      for (const w of built.wheels) w.spin.rotation.x = spin.current;
+    }
+  });
   useFrame(() => {
     // Headlight only while ridden.
     const on = state.scooter.riding;
@@ -31,6 +56,8 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     light: new THREE.MeshStandardMaterial({ color: "#fff0cb", emissive: "#fff0cb", emissiveIntensity: 0.65 }),
   }), []);
   return <group>
+    {built && <group rotation-y={-Math.PI / 2}><primitive object={built.group} /></group>}
+    <group visible={!built}>
     {[-0.65].map((z) => <group key={z} position={[0, 0.28, z]} rotation-y={Math.PI / 2}>
       <mesh material={materials.rubber} castShadow><torusGeometry args={[0.21, 0.065, 10, 24]} /></mesh>
       <mesh material={materials.chrome} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.16, 0.16, 0.12, 20]} /></mesh>
@@ -51,6 +78,7 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     </group>)}
     <mesh material={materials.chrome} position={[0.22, 0.3, -0.48]} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.06, 0.06, 0.65, 12]} /></mesh>
     <mesh position={[0, 0.6, -0.85]}><boxGeometry args={[0.19, 0.08, 0.025]} /><meshStandardMaterial color="#b93429" emissive="#b93429" ref={tail} emissiveIntensity={0.8} /></mesh>
+    </group>
     {headlight && <Headlight position={[0, 1.1, 0.7]} lightRef={beam} />}
   </group>;
 }
@@ -105,7 +133,7 @@ export function Scooter({ state }: { state: GameState }) {
           // Off on the bike's right, standing beside the seat facing it (where the move off ends).
           bike.riding = false; bike.speed = 0;
           const ahead = new THREE.Vector3(Math.sin(bike.yaw), 0, Math.cos(bike.yaw)), right = new THREE.Vector3(Math.cos(bike.yaw), 0, -Math.sin(bike.yaw));
-          state.pos.copy(bike.pos).addScaledVector(ahead, SCOOTER_SEATS.seat[0] - 0.005).addScaledVector(right, -0.5); state.rotY = bike.yaw + Math.PI / 2;
+          state.pos.copy(bike.pos).addScaledVector(ahead, bikeSeats(state.life.bike).seat[0] - 0.005).addScaledVector(right, -0.5); state.rotY = bike.yaw + Math.PI / 2;
         }
         bike.action = null;
       }
@@ -119,7 +147,8 @@ export function Scooter({ state }: { state: GameState }) {
       const forward = drive ? drive.forward : keyForward, reverse = drive ? drive.reverse : keyReverse;
       const steerInput = drive ? drive.steer : Number(keyLeft) - Number(keyRight);
       const previousSpeed = bike.speed;
-      bike.speed = scooterSpeed(bike.speed, forward, reverse, dt, drive ? drive.throttle : 1);
+      const spec = bikeDrive(state.life.bike);
+      bike.speed = scooterSpeed(bike.speed, forward, reverse, dt, drive ? drive.throttle : 1, spec.max, spec.accel);
       bike.braking = Math.abs(bike.speed) < Math.abs(previousSpeed) - 0.001 || forward && reverse;
       turnRate.current = smoothSteer(turnRate.current, steerInput, dt);
       bike.steering += (steerInput * 0.5 - bike.steering) * (1 - Math.exp(-8 * dt));
