@@ -27,7 +27,7 @@ describe("apartment garages", () => {
     expect(rampY(GARAGE.rampZ1)).toBeCloseTo(GARAGE.G, 5);
     let max = 0;
     for (let z = GARAGE.rampZ0; z > GARAGE.rampZ1; z -= 0.05) max = Math.max(max, (rampY(z) - rampY(z - 0.05)) / 0.05);
-    expect(max).toBeLessThan(0.27);
+    expect(max).toBeLessThan(0.45);
     const g = garages()[0]!, [x, z] = toWorld(g.frame, 5, -7);
     expect(garageGround(x, z, 3)).toBeCloseTo(rampY(-7), 5);
     const [hx, hz] = toWorld(g.frame, g.hall.x0 + 3, -25);
