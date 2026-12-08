@@ -81,7 +81,8 @@ function floorTexture(g: Garage) {
   for (let lx = g.hall.x0 + 3; lx < g.hall.x1 - 2; lx += 6) {
     const u = U(lx); x.beginPath(); x.moveTo(u - 0.9 * PX, zm - 0.18 * PX); x.lineTo(u + 0.3 * PX, zm - 0.18 * PX); x.lineTo(u + 0.3 * PX, zm - 0.45 * PX); x.lineTo(u + 0.95 * PX, zm); x.lineTo(u + 0.3 * PX, zm + 0.45 * PX); x.lineTo(u + 0.3 * PX, zm + 0.18 * PX); x.lineTo(u - 0.9 * PX, zm + 0.18 * PX); x.closePath(); x.fill();
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  // (Row 0 is the hall's front: unflipped it lands at v 0, which the plane turned flat puts at +z, the front.)
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false;
   return t;
 }
 function signTexture(text: string, bg: string, fg = "#ffffff", w = 512, h = 256) {

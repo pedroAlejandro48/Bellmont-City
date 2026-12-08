@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { CITY_GROUND_SIZE, DOUBLE_LINE_GAP, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, WORLD_HALF, wildernessCenter } from "./config";
 import { cityAsphalt, makeNoise } from "./textures";
@@ -89,11 +88,20 @@ export function WorldRoads({ x, z, seed }: { x: number; z: number; seed: number 
   }, [x, z, seed]);
   useEffect(() => () => { assets.road?.dispose(); assets.yellow?.dispose(); assets.white?.dispose(); }, [assets]);
   const textures = useMemo(() => ({ asphalt: cityAsphalt(), ground: makeNoise("#516c42", "#7d895e", 60) }), []);
-  // The countryside's ground lies just under the city's: from a garage's ramp or hall (the camera below it) it would cut across the view.
-  const grass = useRef<THREE.Mesh>(null);
-  useFrame(({ camera }) => { if (grass.current) grass.current.visible = camera.position.y > 0.1; });
+  // The countryside's ground, with the city's ground cut out of it: under the city it showed through the garages' ramps.
+  const grassGeo = useMemo(() => {
+    const H = 450, C = CITY_GROUND_SIZE / 2, shape = new THREE.Shape();
+    shape.moveTo(-H, -H); shape.lineTo(H, -H); shape.lineTo(H, H); shape.lineTo(-H, H); shape.closePath();
+    // The city's square in the plane's own coordinates (shape y is −z once laid flat), clipped to it.
+    const x0 = Math.max(-H + 0.01, -C - x), x1 = Math.min(H - 0.01, C - x), y0 = Math.max(-H + 0.01, -C + z), y1 = Math.min(H - 0.01, C + z);
+    if (x1 > x0 && y1 > y0) { const hole = new THREE.Path(); hole.moveTo(x0, y0); hole.lineTo(x0, y1); hole.lineTo(x1, y1); hole.lineTo(x1, y0); hole.closePath(); shape.holes.push(hole); }
+    const geo = new THREE.ShapeGeometry(shape), pos = geo.attributes["position"]!, uv = geo.attributes["uv"]!;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + H) / (2 * H), (pos.getY(i) + H) / (2 * H));
+    return geo;
+  }, [x, z]);
+  useEffect(() => () => grassGeo.dispose(), [grassGeo]);
   return <>
-    <mesh ref={grass} position={[x, -0.04, z]} rotation-x={-Math.PI / 2} receiveShadow><planeGeometry args={[900, 900]} /><meshStandardMaterial map={textures.ground} roughness={1} /></mesh>
+    <mesh geometry={grassGeo} position={[x, -0.04, z]} rotation-x={-Math.PI / 2} receiveShadow><meshStandardMaterial map={textures.ground} roughness={1} /></mesh>
     {assets.road && <mesh geometry={assets.road} receiveShadow><meshStandardMaterial map={textures.asphalt} roughness={0.95} polygonOffset polygonOffsetFactor={-1} /></mesh>}
     {assets.yellow && <mesh geometry={assets.yellow}><meshStandardMaterial color="#e8c547" roughness={0.8} polygonOffset polygonOffsetFactor={-2} /></mesh>}
     {assets.white && <mesh geometry={assets.white}><meshStandardMaterial color="#d8dcd7" roughness={0.8} polygonOffset polygonOffsetFactor={-2} /></mesh>}
