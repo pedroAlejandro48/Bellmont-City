@@ -658,6 +658,8 @@ export type CarRun = {
   lid: number;
   /** Off the ground (flown off the top of a garage ramp too fast): its height's speed; no steering or throttle. */
   air?: boolean; vy?: number;
+  /** The slope under its wheels along its length (sine, + nose up): gravity pulls it downhill by 9.8 × this. */
+  grade?: number;
 };
 export function toSave(s: GameState): SaveData {
   return {

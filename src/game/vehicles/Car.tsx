@@ -21,7 +21,7 @@ import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
 import { toast, type CarRun, type GameState } from "../state";
 import { carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
-import { wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
+import { CAR_ROLL, GRAVITY, SLOPE_ROLLS, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
 import { inKeys, outsideSpot, posePath, seatedPose, stand } from "./carMoves";
 import { walkUp } from "./bikeMount";
 import { keepBed } from "./beds";
@@ -36,6 +36,7 @@ const CAR_GROUPS = (0x0008 << 16) | 0xffff;
 /** How near the spot behind a door (m) E reaches; how slow the car must be to get out (m/s); hitting a person faster than this knocks them down. */
 const REACH = 1.45, OUT_SPEED = 0.8, KNOCK = 4.5;
 const MPH = 2.236936;
+const pitched = new THREE.Euler();
 
 function runOf(c: OwnedCar): CarRun {
   return {
@@ -165,6 +166,14 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     return () => { try { if (body.isValid()) world.removeRigidBody(body); } catch { /* the world is gone */ } bodyRef.current = null; };
   }, [world, rapier, built, state, index]);
   const tmp = useMemo(() => ({ q: new THREE.Quaternion(), e: new THREE.Euler(), m: new THREE.Matrix4(), v: new THREE.Vector3(), accel: 0, lastStop: 0 }), []);
+  // The shapes it meets walls with: its body and cabin hulls (the solid shape others meet), cut off below 0.45 m so
+  // kerbs and wheel stops are left to the wheels.
+  const wallShapes = useMemo(() => carHulls(built.spec).flatMap((h) => {
+    const p = new Float32Array(h);
+    for (let i = 1; i < p.length; i += 3) p[i] = Math.max(p[i]!, 0.45);
+    const sh = rapier.ColliderDesc.convexHull(p)?.shape;
+    return sh ? [sh] : [];
+  }), [built, rapier]);
   // Its boot for the trunk code (vehicles/Trunk.tsx): yours while the key is in your inventory.
   const tcar = useMemo<TrunkCar>(() => {
     const run = () => state.cars[index]!;
@@ -301,7 +310,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const inp = { forward: drive ? drive.forward : keyF, back: drive ? drive.reverse : keyB, steer: drive ? drive.steer : Number(keyL) - Number(keyR), throttle: drive ? drive.throttle : 1 };
       // (In the air nothing the wheels do counts: no throttle, brake or steering till it lands.)
       if (!run.air) {
-        const r = carSpeed(spec, run.speed, inp, run.engine, run.park, dt);
+        const r = carSpeed(spec, run.speed, inp, run.engine, run.park, dt, run.grade ?? 0);
         run.speed = r.v; run.braking = r.braking;
         run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
       }
@@ -318,7 +327,10 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           target = Math.sign(into) * (push.run ? CAR_PUSH_RUN : CAR_PUSH);
       }
       if (target !== 0) run.speed += Math.max(-1.2 * dt, Math.min(1.2 * dt, target - run.speed));
-      else run.speed = Math.abs(run.speed) < 0.05 ? 0 : run.speed * Math.exp(-2.5 * dt);
+      else if (!run.park && !run.air && Math.abs(run.grade ?? 0) > SLOPE_ROLLS) {
+        // (Out of Park on a slope it rolls downhill by itself, its tyres' resistance taken off.)
+        run.speed += -GRAVITY * (run.grade ?? 0) * dt; run.speed -= Math.sign(run.speed) * Math.min(Math.abs(run.speed), CAR_ROLL * dt);
+      } else run.speed = Math.abs(run.speed) < 0.05 ? 0 : run.speed * Math.exp(-2.5 * dt);
       run.steer = carSteer(run.steer, 0, run.speed, dt); run.braking = false;
     }
     if (run.speed !== 0) {
@@ -344,10 +356,16 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const solid = others.some((o) => footprintBlocked(box, [o], []) && (!footprintBlocked(cur, [o], []) || closer(o)))
         || state.gateBoxes.some((o) => run.pos.y < GARAGE.G + 0.6 && footprintBlocked(box, [], [o]))
         || [...state.vehicles.map((v) => v.box), ...bikes, ...otherCars].some((o) => footprintBlocked(box, [], [o]) && (!footprintBlocked(cur, [], [o]) || closer(o)));
-      tmp.q.setFromEuler(tmp.e.set(0, yaw - Math.PI / 2, 0));
-      const g = run.air ? run.pos.y : garageGround(nx, nz, run.pos.y) ?? floorHeight(nx, nz), b = built.box;
-      const wall = world.intersectionWithShape({ x: nx, y: g + 0.45 + (b.hy * 2 - 0.45) / 2, z: nz }, tmp.q, new rapier.Cuboid(b.hx, (b.hy * 2 - 0.45) / 2, b.hz), undefined, undefined, undefined, bodyRef.current ?? undefined,
-        (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); });
+      // (The wall test's box is tilted with the car: level, a long car's front on a ramp would hit what's over it.)
+      tmp.q.setFromEuler(pitched.set(0, yaw - Math.PI / 2, run.susp.p, "YXZ"));
+      const g = run.air ? run.pos.y : garageGround(nx, nz, run.pos.y) ?? floorHeight(nx, nz);
+      // (Tested with the car's own shape — its body and cabin as drawn, from 0.45 m up — not a box round it.)
+      let wall: ReturnType<typeof world.intersectionWithShape> = null;
+      for (const sh of wallShapes) {
+        wall = world.intersectionWithShape({ x: nx, y: g, z: nz }, tmp.q, sh, undefined, undefined, undefined, bodyRef.current ?? undefined,
+          (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); });
+        if (wall) break;
+      }
       if (import.meta.env['VITE_TRAFFIC_AUDIT'] && (solid || wall || hitPerson)) (window as unknown as { __carBlock: unknown }).__carBlock = { solid, gate: state.gateBoxes.some((o) => footprintBlocked(box, [], [o])), wall: wall ? { t: wall.parent()?.userData, x: wall.translation().x, y: wall.translation().y, z: wall.translation().z, h: wall.shape.type === rapier.ShapeType.Cuboid ? wall.halfExtents() : null } : null, hitPerson, at: [nx, nz, g] };
       if (solid || wall || hitPerson) {
         // A thump: the body rocks on its springs by how hard it stopped.
@@ -370,7 +388,9 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     const gFL = gAt(fa, -hw), gFR = gAt(fa, hw), gRL = gAt(-fa, -hw), gRR = gAt(-fa, hw);
     if (slide !== 0) { const sv = Math.sign(slide) * Math.min(1.2, 0.5 + Math.abs(run.speed) * 0.1) * dt; run.pos.x += cfz * sv; run.pos.z -= cfx * sv; }
     const hTarget = (gFL + gFR + gRL + gRR) / 4;
-    const pTarget = Math.atan2((gFL + gFR) / 2 - (gRL + gRR) / 2, spec.wb) + pitchFromForces(spec, run.accel, run.braking);
+    const slope = Math.atan2((gFL + gFR) / 2 - (gRL + gRR) / 2, spec.wb);
+    run.grade = run.air ? 0 : Math.sin(slope);
+    const pTarget = slope + pitchFromForces(spec, run.accel, run.braking);
     const rTarget = Math.atan2((gFL + gRL) / 2 - (gFR + gRR) / 2, spec.W - 0.3);
     // Flying: off the top of a ramp taken too fast the ground falls away faster than gravity can follow — the car
     // leaves it with its upward speed, falls, and lands on its springs (a bounce by how hard).

@@ -8,7 +8,9 @@ import type { CarSpec } from "./carModel";
 export const MAX_STEER = Math.PI / 4;
 export const steerLimit = (speed: number) => MAX_STEER / (1 + Math.abs(speed) / 6);
 /** Reverse top speed (m/s), braking (m/s²), rolling to a stop with nothing pressed (m/s²). */
-export const CAR_REVERSE = 6, CAR_BRAKE = 17, CAR_COAST = 0.9;
+export const CAR_REVERSE = 6, CAR_BRAKE = 17, CAR_COAST = 0.9, GRAVITY = 9.8;
+/** Rolling resistance (m/s²) on a slope steeper than SLOPE_ROLLS (its sine): gravity wins and it rolls downhill. */
+export const CAR_ROLL = 0.3, SLOPE_ROLLS = 0.035;
 
 export type DriveInput = { forward: boolean; back: boolean; steer: number; throttle: number };
 
@@ -17,12 +19,17 @@ export type DriveInput = { forward: boolean; back: boolean; steer: number; throt
  * while going forward, then reverses. Without the engine, or in Park, it only slows (Park: a firm stop).
  * Returns the new speed and whether the driver is braking (for the brake lights).
  */
-export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, park: boolean, dt: number) {
+export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, park: boolean, dt: number, grade = 0) {
   const top = spec.mph * MPH_TO_MPS, a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15;
   const toward = (x: number, target: number, rate: number) => (x < target ? Math.min(target, x + rate * dt) : Math.max(target, x - rate * dt));
   let braking = false;
   if (park) return { v: toward(v, 0, CAR_BRAKE * 1.5), braking: false };
-  if (!engine) return { v: toward(v, 0, CAR_COAST * 2), braking: false };
+  // (Gravity along a slope: downhill it rolls by itself unless braked; rolling resistance holds it on gentle ones.)
+  const brakingNow = inp.forward && inp.back || inp.forward && !inp.back && v < -0.05 || inp.back && !inp.forward && v > 0.05;
+  if (!brakingNow) v += -GRAVITY * grade * dt;
+  // (On a slope only the tyres' rolling resistance holds it back, so it keeps rolling downhill.)
+  const sloped = Math.abs(grade) > SLOPE_ROLLS;
+  if (!engine) return { v: toward(v, 0, sloped ? CAR_ROLL : CAR_COAST * 2), braking: false };
   if (inp.forward && !inp.back) {
     if (v < -0.05) { braking = true; v = toward(v, 0, CAR_BRAKE); }
     else v = Math.min(top, v + a0 * inp.throttle * Math.max(0.05, 1 - (v / top) ** 2) * dt);
@@ -30,7 +37,7 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
     if (v > 0.05) { braking = true; v = toward(v, 0, CAR_BRAKE * inp.throttle); }
     else v = Math.max(-CAR_REVERSE, v - a0 * 0.6 * inp.throttle * dt);
   } else if (inp.back && inp.forward) { braking = true; v = toward(v, 0, CAR_BRAKE); }
-  else v = toward(v, 0, CAR_COAST);
+  else v = toward(v, 0, sloped ? CAR_ROLL : CAR_COAST);
   return { v, braking };
 }
 

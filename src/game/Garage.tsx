@@ -17,6 +17,12 @@ const D = 14.5, TOP = floorY(2);
 /** The left lane wall's face, just in front of the lobby's outside panel on that side (no shared plane). */
 const LEFT_FACE = laneX0 + 0.05;
 
+/** Pushes the city's world-space asphalt UVs (as the streets', Lots groundRect) for a point in a garage's frame. */
+function worldUv(f: Garage["frame"], x: number, z: number, out: number[]) {
+  const [wx, wz] = toWorld(f, x, z), k = 1 / CITY_GROUND_SIZE;
+  out.push((wx + CITY_GROUND_SIZE / 2) * k, 1 - (wz + CITY_GROUND_SIZE / 2) * k);
+}
+
 /** The city's ground plane with the garages' ramps cut out of it (UVs as the plain plane's). */
 export function cityGroundGeo() {
   const S = CITY_GROUND_SIZE / 2, shape = new THREE.Shape();
@@ -104,7 +110,8 @@ function makeMats() {
   const std = (color: string, roughness = 0.85, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
   return {
     concrete: std("#a4a19b", 0.92), wall: std("#d2cfc8", 0.9), ceiling: std("#d8d6d0", 0.95), dark: std("#3a3b3e", 0.8),
-    ramp: new THREE.MeshStandardMaterial({ map: cityAsphalt(), roughness: 0.95, color: "#b8b8b8" }),
+    // (The streets' asphalt, untinted, mapped in world space like theirs: the driveway and ramp match the road.)
+    ramp: new THREE.MeshStandardMaterial({ map: cityAsphalt(), roughness: 0.95 }),
     yellow: std("#e7c33a", 0.6), black: std("#1d1d1f", 0.6), steel: std("#9aa0a6", 0.35, { metalness: 0.6 }),
     arm: new THREE.MeshStandardMaterial({ map: stripes(), roughness: 0.5 }),
     led: new THREE.MeshStandardMaterial({ color: "#f4f8ff", emissive: new THREE.Color("#eef4ff"), emissiveIntensity: 2.2, roughness: 0.3 }),
@@ -124,15 +131,27 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     const N = 40, v: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let i = 0; i <= N; i++) {
       const z = -0.6 + (hallZ0 + 0.6) * i / N, y = rampY(z) + 0.004;
-      for (const x of [LEFT_FACE, laneX1]) { v.push(x, y, z); uv.push(x / 16, z / 16); }
+      for (const x of [LEFT_FACE, laneX1]) { v.push(x, y, z); worldUv(f, x, z, uv); }
       if (i < N) { const b = i * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     if ((geo.attributes["normal"] as THREE.BufferAttribute).getY(0) < 0) { geo.setIndex(idx.map((_, i) => idx[i - (i % 3) + (2 - (i % 3))]!)); geo.computeVertexNormals(); }
     return geo;
-  }, []);
+  }, [f]);
   const drive = useMemo(() => rampGeo(g.ramp), [g]);
+  // The driveway's flat part: asphalt over the sidewalk from the kerb ramp's top to the portal.
+  const flat = useMemo(() => {
+    const r = g.ramp, [, zTop] = toLocal(f, r.axis === "z" ? (r.x0 + r.x1) / 2 : r.top, r.axis === "z" ? r.top : (r.z0 + r.z1) / 2);
+    const y = SIDEWALK_H + 0.004, v: number[] = [], uv: number[] = [];
+    for (const [x, z] of [[laneX0, zTop], [laneX1, zTop], [laneX0, GARAGE.rampZ0], [laneX1, GARAGE.rampZ0]] as const) { v.push(x, y, z); worldUv(f, x, z, uv); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    // (Wound to face up, whichever way the frame's z runs.)
+    geo.setIndex([0, 1, 2, 1, 3, 2]); geo.computeVertexNormals();
+    if ((geo.attributes["normal"] as THREE.BufferAttribute).getY(0) < 0) { geo.setIndex([0, 2, 1, 1, 2, 3]); geo.computeVertexNormals(); }
+    return geo;
+  }, [g, f]);
   const arm = useRef<THREE.Group>(null);
   useFrame(() => { if (arm.current) arm.current.rotation.z = -gateAngle(gate(g.key)); });
   const hw = (g.hall.x1 - g.hall.x0) / 2, hx = (g.hall.x0 + g.hall.x1) / 2, hd = (hallZ0 - GARAGE.hallZ1) / 2, hz = (hallZ0 + GARAGE.hallZ1) / 2;
@@ -142,12 +161,15 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
   // The ceiling's long LED lights: over both rows of bays and along the lane.
   const leds: [number, number, number][] = [];
   for (let x = g.hall.x0 + 2.5; x < g.hall.x1 - 2; x += 5) { leds.push([x, hallZ0 - 3.2, 0]); leds.push([x, GARAGE.hallZ1 + 3.2, 0]); }
+  // (The ramp's own lights are on its ceiling, the tunnel's, not at the hall's ceiling height.)
   for (let z = -3; z > -14; z -= 5) leds.push([lc, z, Math.PI / 2]);
+  const ledY = (z: number) => (z > hallZ0 ? tunnel : CEIL) - 0.04;
   return <>
   {/* The driveway's ramp in the sidewalk (in world coordinates). */}
   <mesh geometry={drive} material={mats.ramp} receiveShadow />
   <group position={[f.ox, 0, f.oz]} rotation-y={f.rot}>
     <mesh geometry={ramp} material={mats.ramp} receiveShadow />
+    <mesh geometry={flat} material={mats.ramp} receiveShadow />
     {/* The lane's walls: the lobby's side (its face just in front of the lobby's outside panel), the building's outer wall. */}
     {box("lw", laneX0 - wallT + 0.02, LEFT_FACE, G, tunnel, laneEnd, 0, mats.wall)}
     {box("rw", laneX1, lane1, G, tunnel, laneEnd, 0, mats.wall)}
@@ -172,7 +194,7 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
       {box("c", x - 0.22, x + 0.22, G, CEIL, z - 0.22, z + 0.22, mats.concrete)}
       {box("y", x - 0.225, x + 0.225, G, G + 0.9, z - 0.225, z + 0.225, mats.yellow)}
     </group>)}
-    {leds.map(([x, z, r], i) => <group key={`l${i}`} position={[x, CEIL - 0.04, z]} rotation-y={r}>
+    {leds.map(([x, z, r], i) => <group key={`l${i}`} position={[x, ledY(z), z]} rotation-y={r}>
       <mesh material={mats.housing}><boxGeometry args={[2.4, 0.06, 0.16]} /></mesh>
       <mesh position={[0, -0.031, 0]} rotation-x={Math.PI / 2} material={mats.led}><planeGeometry args={[2.3, 0.1]} /></mesh>
     </group>)}
