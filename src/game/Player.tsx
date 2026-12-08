@@ -32,6 +32,7 @@ import type { GameState } from "./state";
 import { BODY_PARTS, CharacterBody, useBodyRig } from "./CharacterBody";
 import { bumpOthers } from "@/multiplayer/bump";
 import { CHAIR, stepPerson, toLocal, toWorld } from "./restaurantRoom";
+import { GARAGE, garageWalls, garages, underground } from "./garage";
 import { rayProps, roomItems, roomProps, type Prop } from "./props";
 import { BED_FALL_HURT, BED_FALL_SPEED, bedLocal, bedWorld, clampInBed, overBed, pruneBeds } from "./vehicles/beds";
 import { toast } from "./state";
@@ -112,7 +113,13 @@ export function Player({ state, city }: { state: GameState; city: City }) {
   const color = useCharacterColor(state);
   const colliders = useMemo<Colliders>(
     () => ({
-      boxes: city.buildings.map((b) => ({ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2, key: `${b.x}:${b.z}` })),
+      // (An apartment building's box leaves out its garage strip: the ramp's walls stand for that part.)
+      boxes: city.buildings.map((b) => {
+        const g = b.venue === "apartments" ? garages().find((x) => x.b.x === b.x && x.b.z === b.z) : undefined;
+        if (!g) return { minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2, key: `${b.x}:${b.z}` };
+        const a = toWorld(g.frame, -b.w / 2, 0), c = toWorld(g.frame, GARAGE.laneX0 - GARAGE.wallT, -b.d);
+        return { minX: Math.min(a[0], c[0]), maxX: Math.max(a[0], c[0]), minZ: Math.min(a[1], c[1]), maxZ: Math.max(a[1], c[1]), key: `${b.x}:${b.z}` };
+      }),
       circles: [
         ...city.trees.map((t) => ({ x: t.x, z: t.z, r: 0.25 })),
         ...city.lamps.map((l) => ({ x: l.x, z: l.z, r: 0.15 })),
@@ -430,7 +437,15 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       });
       // In it (not jumping clear of its sides): its sides keep you in.
       if (over && inside && p.y < over.y + over.rim - 0.3) [p.x, p.z] = clampInBed(over, p.x, p.z, RADIUS);
-      resolve(p, colliders, state.interior?.key ?? null);
+      // A garage: under the street only its walls count (not the buildings, trees and park above); its walls (the
+      // ramp's, the hall's, the gate's arm unless jumped over) count wherever they're beside you.
+      const under = underground(p.x, p.z, p.y);
+      if (!under) resolve(p, colliders, state.interior?.key ?? null);
+      for (const g of garages()) {
+        if (p.x < g.allW.x0 - 2 || p.x > g.allW.x1 + 2 || p.z < g.allW.z0 - 2 || p.z > g.allW.z1 + 2) continue;
+        for (const w of garageWalls(g, p.y, 1.8)) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
+      }
+      if (p.y < GARAGE.G + GARAGE.armY + 0.05) for (const w of state.gateBoxes) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       bumpOthers(p, state.others, RADIUS, dt);
       // NPCs are solid: walking into one leans on it (it gives way slowly on its own side).
       for (const n of state.npcs) {
@@ -439,7 +454,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         if (d < min && d > 1e-5) { p.x = n.x + dx / d * min; p.z = n.z + dz / d * min; }
       }
       const ground0 = groundAt(state, p.x, p.z);
-      for (const [i, box] of PARK_SOLIDS.entries()) { if (i < 4 && p.y - ground0 >= BENCH_SEAT_TOP - 0.1) { const back = BENCH_BACKRESTS[i]; if (back && p.y - ground0 < BENCH_BACK_TOP - 0.05) { const [bx, bz] = circleBoxPush(p.x, p.z, RADIUS, back); p.x += bx; p.z += bz; } continue; } const [dx, dz] = circleBoxPush(p.x, p.z, RADIUS, box); p.x += dx; p.z += dz; }
+      if (!under) for (const [i, box] of PARK_SOLIDS.entries()) { if (i < 4 && p.y - ground0 >= BENCH_SEAT_TOP - 0.1) { const back = BENCH_BACKRESTS[i]; if (back && p.y - ground0 < BENCH_BACK_TOP - 0.05) { const [bx, bz] = circleBoxPush(p.x, p.z, RADIUS, back); p.x += bx; p.z += bz; } continue; } const [dx, dz] = circleBoxPush(p.x, p.z, RADIUS, box); p.x += dx; p.z += dz; }
       // Up on a fallen bike, it is underfoot rather than in the way.
       const onTop = (p.y - groundAt(state, p.x, p.z)) >= FALLEN_BIKE_TOP - 0.12;
       const [dx, dz] = bike.fallen && onTop ? [0, 0] : circleBoxPush(p.x, p.z, RADIUS, scooterFootprint(bike.pos.x, bike.pos.z, bike.yaw, bike.fallen, bike.fallSide));

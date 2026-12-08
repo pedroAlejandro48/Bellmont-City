@@ -13,6 +13,7 @@ import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
 import { aimBox } from "../aim";
 import { InteractionPrompt } from "../InteractionPrompt";
+import { GARAGE, garageGround } from "../garage";
 import { circleBoxPush, floorHeight, footprintBlocked, scooterFootprint, stickDrive, type SolidBox } from "../config";
 import { holding, handsFullMessage } from "../handsHeld";
 import { heldKind } from "../invRuntime";
@@ -274,7 +275,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         if (tt <= 0) {
           // Out, standing just behind the door facing the way the car faces.
           const o = outsideSpot(built, a.seat), w = carToWorld(run, o.x, 0, o.z);
-          state.pos.set(w.x, floorHeight(w.x, w.z), w.z); state.rotY = run.yaw;
+          state.pos.set(w.x, garageGround(w.x, w.z, run.pos.y) ?? floorHeight(w.x, w.z), w.z); state.rotY = run.yaw;
           run.act = null; run.doors[a.seat] = 0; state.inAuto = null; run.pose = null;
           // Out of the driver's seat with the engine running: the key stays in the ignition (out of your inventory);
           // whoever sits at the wheel next takes it.
@@ -289,7 +290,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     }
     stepTrunk(state, tcar, built, `own${index}`);
     if (mine && run.seat !== null && !run.act) run.pose = seatedPose(built, run.seat, run.steer * 2.2);
-    if (mine && run.seat !== null) { const o = outsideSpot(built, run.seat), w = carToWorld(run, o.x, 0, o.z); state.carOut = [w.x, floorHeight(w.x, w.z), w.z]; }
+    if (mine && run.seat !== null) { const o = outsideSpot(built, run.seat), w = carToWorld(run, o.x, 0, o.z); state.carOut = [w.x, garageGround(w.x, w.z, run.pos.y) ?? floorHeight(w.x, w.z), w.z]; }
     // ----- driving -----
     const driving = mine && run.seat === 0 && !run.act && !state.accident && state.health > 0;
     const prev = run.speed;
@@ -298,9 +299,12 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const keyF = state.keys.has("KeyW") || state.keys.has("ArrowUp"), keyB = state.keys.has("KeyS") || state.keys.has("ArrowDown");
       const drive = keyL || keyR || keyF || keyB ? null : stickDrive(state.stick);
       const inp = { forward: drive ? drive.forward : keyF, back: drive ? drive.reverse : keyB, steer: drive ? drive.steer : Number(keyL) - Number(keyR), throttle: drive ? drive.throttle : 1 };
-      const r = carSpeed(spec, run.speed, inp, run.engine, run.park, dt);
-      run.speed = r.v; run.braking = r.braking;
-      run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
+      // (In the air nothing the wheels do counts: no throttle, brake or steering till it lands.)
+      if (!run.air) {
+        const r = carSpeed(spec, run.speed, inp, run.engine, run.park, dt);
+        run.speed = r.v; run.braking = r.braking;
+        run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
+      }
     } else {
       // (Nobody at the wheel: it rolls to a stop, the wheel comes back straight. Not in Park, someone walking into
       // its front or back pushes it: it rolls slowly along its length that way — never sideways.)
@@ -338,11 +342,13 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const cur: SolidBox = { x: run.pos.x, z: run.pos.z, hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: run.yaw };
       const closer = (o: { x: number; z: number }) => Math.hypot(nx - o.x, nz - o.z) < Math.hypot(run.pos.x - o.x, run.pos.z - o.z) - 1e-4;
       const solid = others.some((o) => footprintBlocked(box, [o], []) && (!footprintBlocked(cur, [o], []) || closer(o)))
+        || state.gateBoxes.some((o) => run.pos.y < GARAGE.G + 0.6 && footprintBlocked(box, [], [o]))
         || [...state.vehicles.map((v) => v.box), ...bikes, ...otherCars].some((o) => footprintBlocked(box, [], [o]) && (!footprintBlocked(cur, [], [o]) || closer(o)));
       tmp.q.setFromEuler(tmp.e.set(0, yaw - Math.PI / 2, 0));
-      const g = floorHeight(nx, nz), b = built.box;
+      const g = run.air ? run.pos.y : garageGround(nx, nz, run.pos.y) ?? floorHeight(nx, nz), b = built.box;
       const wall = world.intersectionWithShape({ x: nx, y: g + 0.45 + (b.hy * 2 - 0.45) / 2, z: nz }, tmp.q, new rapier.Cuboid(b.hx, (b.hy * 2 - 0.45) / 2, b.hz), undefined, undefined, undefined, bodyRef.current ?? undefined,
-        (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); });
+        (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); });
+      if (import.meta.env['VITE_TRAFFIC_AUDIT'] && (solid || wall || hitPerson)) (window as unknown as { __carBlock: unknown }).__carBlock = { solid, gate: state.gateBoxes.some((o) => footprintBlocked(box, [], [o])), wall: wall ? { t: wall.parent()?.userData, x: wall.translation().x, y: wall.translation().y, z: wall.translation().z, h: wall.shape.type === rapier.ShapeType.Cuboid ? wall.halfExtents() : null } : null, hitPerson, at: [nx, nz, g] };
       if (solid || wall || hitPerson) {
         // A thump: the body rocks on its springs by how hard it stopped.
         run.susp.pv += -Math.sign(run.speed) * Math.min(0.6, Math.abs(run.speed) * 0.05);
@@ -358,23 +364,40 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // its tyre up on an edge rolls off it, nudging the car sideways.)
     const cfx = Math.sin(run.yaw), cfz = Math.cos(run.yaw);
     let slide = 0;
-    const gAt = (x: number, z: number) => { const w = carToWorld(run, x, 0, z, tmp.v), g = wheelGround(floorHeight, w.x, w.z, cfx, cfz, spec.r); slide += g.slide; return g.h; };
+    // (The ground: the street's, or a garage's ramp and floor for a car at its height.)
+    const yNow = run.pos.y, ground = (x: number, z: number) => garageGround(x, z, yNow) ?? floorHeight(x, z);
+    const gAt = (x: number, z: number) => { const w = carToWorld(run, x, 0, z, tmp.v), g = wheelGround(ground, w.x, w.z, cfx, cfz, spec.r); slide += g.slide; return g.h; };
     const gFL = gAt(fa, -hw), gFR = gAt(fa, hw), gRL = gAt(-fa, -hw), gRR = gAt(-fa, hw);
     if (slide !== 0) { const sv = Math.sign(slide) * Math.min(1.2, 0.5 + Math.abs(run.speed) * 0.1) * dt; run.pos.x += cfz * sv; run.pos.z -= cfx * sv; }
     const hTarget = (gFL + gFR + gRL + gRR) / 4;
     const pTarget = Math.atan2((gFL + gFR) / 2 - (gRL + gRR) / 2, spec.wb) + pitchFromForces(spec, run.accel, run.braking);
     const rTarget = Math.atan2((gFL + gRL) / 2 - (gFR + gRR) / 2, spec.W - 0.3);
-    const hs = spring(run.susp.h, run.susp.hv, hTarget, dt, 260, 16); run.susp.h = hs.x; run.susp.hv = hs.v;
-    const ps = spring(run.susp.p, run.susp.pv, pTarget, dt); run.susp.p = ps.x; run.susp.pv = ps.v;
-    const rs = spring(run.susp.r, run.susp.rv, rTarget, dt); run.susp.r = rs.x; run.susp.rv = rs.v;
-    run.pos.y = hTarget;
+    // Flying: off the top of a ramp taken too fast the ground falls away faster than gravity can follow — the car
+    // leaves it with its upward speed, falls, and lands on its springs (a bounce by how hard).
+    // (The rate it climbs comes from the ground's slope under its wheels and its speed, so a kerb's step or a car
+    // put somewhere new never throws it up; only a slope ending under a fast car does.)
+    if (!run.air) {
+      const vy = run.speed * Math.sin(Math.atan2((gFL + gFR) / 2 - (gRL + gRR) / 2, spec.wb));
+      if (Math.abs(run.speed) > 4 && (run.vy ?? 0) > 0.8 && Math.abs(hTarget - run.pos.y) < 0.5 && hTarget < run.pos.y + (run.vy ?? 0) * dt - 4.9 * dt * dt - 0.015) run.air = true;
+      else { run.vy = vy; run.pos.y = hTarget; }
+    }
+    if (run.air) {
+      run.vy = (run.vy ?? 0) - 9.8 * dt; run.pos.y += run.vy * dt;
+      if (run.pos.y <= hTarget) {
+        run.susp.hv = run.vy * 0.6; run.susp.pv += Math.max(-0.8, Math.min(0.8, run.vy * 0.06));
+        run.pos.y = hTarget; run.air = false; run.vy = 0;
+      } else { run.susp.h = run.pos.y; run.susp.hv = run.vy; }
+    }
+    const hs = run.air ? { x: run.pos.y, v: run.vy ?? 0 } : spring(run.susp.h, run.susp.hv, hTarget, dt, 260, 16); run.susp.h = hs.x; run.susp.hv = hs.v;
+    const ps = spring(run.susp.p, run.susp.pv, run.air ? run.susp.p : pTarget, dt); run.susp.p = ps.x; run.susp.pv = ps.v;
+    const rs = spring(run.susp.r, run.susp.rv, run.air ? run.susp.r : rTarget, dt); run.susp.r = rs.x; run.susp.rv = rs.v;
     // ----- drawing -----
     outer.current.position.set(run.pos.x, run.susp.h, run.pos.z); outer.current.rotation.y = run.yaw;
     tilt.current.rotation.set(run.susp.r, 0, run.susp.p, "XYZ");
     for (const w of built.wheels) {
       // (Every wheel stays on the ground under it, whatever the body does.)
-      const ground = wheelGround(floorHeight, carToWorld(run, w.x, 0, w.z, tmp.v).x, tmp.v.z, cfx, cfz, spec.r).h, body = run.susp.h + w.x * Math.sin(run.susp.p) - w.z * Math.sin(run.susp.r);
-      w.steer.position.y = spec.r + Math.max(-0.16, Math.min(0.16, ground - body));
+      const gw = wheelGround(ground, carToWorld(run, w.x, 0, w.z, tmp.v).x, tmp.v.z, cfx, cfz, spec.r).h, body = run.susp.h + w.x * Math.sin(run.susp.p) - w.z * Math.sin(run.susp.r);
+      w.steer.position.y = spec.r + Math.max(-0.16, Math.min(0.16, gw - body));
       w.steer.rotation.y = w.front ? run.steer : 0;
       w.spin.rotation.z = -run.spin;
     }
@@ -482,7 +505,7 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
     const spec = built.spec;
     for (const wh of built.wheels) {
       const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw);
-      const ground = wheelGround(floorHeight, x + fx * wh.x + rx * wh.z, z + fz * wh.x + rz * wh.z, fx, fz, spec.r).h, body = h + wh.x * Math.sin(p) - wh.z * Math.sin(r);
+      const ground = wheelGround((gx, gz) => garageGround(gx, gz, h) ?? floorHeight(gx, gz), x + fx * wh.x + rx * wh.z, z + fz * wh.x + rz * wh.z, fx, fz, spec.r).h, body = h + wh.x * Math.sin(p) - wh.z * Math.sin(r);
       wh.steer.position.y = spec.r + Math.max(-0.16, Math.min(0.16, ground - body));
       wh.steer.rotation.y = wh.front ? steer : 0; wh.spin.rotation.z = -spin;
     }

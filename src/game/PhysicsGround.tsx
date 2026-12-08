@@ -1,5 +1,7 @@
 import { BallCollider, CuboidCollider, RigidBody } from "@react-three/rapier";
 import { roomShell } from "./restaurantRoom";
+import { garages, groundHoles, rectMinus } from "./garage";
+import { GaragePhysics } from "./Garage";
 import { isSolidNear, useSolidBlock } from "./nearPhysics";
 import type { GameState } from "./state";
 import { BUILDING_ENTRANCE, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, PARK_OBELISK_HEIGHT, PARK_BENCHES, PARK_ARCH, type City, openGroundFloor, PARKING_LOTS, LOT } from "./config";
@@ -11,9 +13,16 @@ import { BUILDING_ENTRANCE, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, PARK_OBELI
 export function PhysicsGround({ city, x, z, state }: { city: City; x: number; z: number; state: GameState }) {
   const block = useSolidBlock(state), near = (px: number, pz: number) => isSolidNear(block, px, pz);
   const parkNear = near(0, 0);
-  return <RigidBody type="fixed" colliders={false}>
-    <CuboidCollider args={[500, 0.5, 500]} position={[x, -0.5, z]} friction={1.2} />
-    {city.blocks.filter((b) => near(b.x, b.z)).map((b) => <CuboidCollider key={`p${b.x}:${b.z}`} args={[b.w / 2, SIDEWALK_H / 2, b.d / 2]} position={[b.x, SIDEWALK_H / 2, b.z]} />)}
+  // (Nearby garages' ramps and halls are holes in the ground; the ramps' strips holes in their blocks' sidewalks.)
+  const gs = garages().filter((g) => near((g.allW.x0 + g.allW.x1) / 2, (g.allW.z0 + g.allW.z1) / 2));
+  const ground = rectMinus({ x0: x - 500, x1: x + 500, z0: z - 500, z1: z + 500 }, gs.flatMap(groundHoles));
+  return <>
+  <RigidBody type="fixed" colliders={false} ref={(body) => { if (body) body.userData = "ground"; }}>
+    {ground.map((r) => <CuboidCollider key={`g${r.x0}:${r.z0}`} args={[(r.x1 - r.x0) / 2, 0.5, (r.z1 - r.z0) / 2]} position={[(r.x0 + r.x1) / 2, -0.5, (r.z0 + r.z1) / 2]} friction={1.2} />)}
+  </RigidBody>
+  <RigidBody type="fixed" colliders={false}>
+    {city.blocks.filter((b) => near(b.x, b.z)).flatMap((b) => rectMinus({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 }, gs.map((g) => g.stripW)).map((r) =>
+      <CuboidCollider key={`p${r.x0}:${r.z0}`} args={[(r.x1 - r.x0) / 2, SIDEWALK_H / 2, (r.z1 - r.z0) / 2]} position={[(r.x0 + r.x1) / 2, SIDEWALK_H / 2, (r.z0 + r.z1) / 2]} />))}
     {city.buildings.filter((b) => near(b.x, b.z)).map((b) => {
       // A restaurant's ground floor is a room (its walls are below); the building is solid above it.
       const base = openGroundFloor(b) ? BUILDING_ENTRANCE.floorHeight : 0, h = b.h - base;
@@ -42,7 +51,9 @@ export function PhysicsGround({ city, x, z, state }: { city: City; x: number; z:
       {PARK_LAMPS.map((l, i) => <CuboidCollider key={`plamp${i}`} args={[0.12, PARK_LAMP_HEIGHT / 2, 0.12]} position={[l.x, SIDEWALK_H + PARK_LAMP_HEIGHT / 2, l.z]} />)}
     </>}
     {parkNear && city.blocks.some((b) => b.x === 0 && b.z === 0) && <CuboidCollider args={[0.65, PARK_OBELISK_HEIGHT / 2, 0.65]} position={[0, PARK_OBELISK_HEIGHT / 2, 0]} />}
-  </RigidBody>;
+  </RigidBody>
+  {gs.map((g) => <GaragePhysics key={g.key} g={g} />)}
+  </>;
 }
 
 /** The walls and ceiling of each restaurant's room (the camera stays inside them, or outside). */

@@ -3,7 +3,7 @@
 // someone looking at the door from outside, so also to the right of someone walking in). Each room is a list of
 // fixtures; the solid ones are what people bump into, and the renderer draws each by its type.
 import { threadsLayout } from "./threads";
-import { buildingLayout, type Building, type VenueKind } from "./config";
+import { GARAGE_STRIP, buildingLayout, type Building, type VenueKind } from "./config";
 import { LEAF, WALL, roomKey, type Box, type Frame, type RoomLayout } from "./restaurantRoom";
 import { SW, landingOpening, lobbyStairWall, stairPlan, stairWalls } from "./stairs";
 
@@ -80,16 +80,24 @@ export function setLiftDoor(door: Box & { home?: [number, number] }, shut: boole
 const FRUITS = ["apple", "banana", "orange", "pear", "kiwi", "plum", "grape", "peach"];
 const PAINTS = ["#c9281f", "#1f5fbf", "#ffb547", "#2b2d33", "#27877b"];
 
-export function venueLayout(b: Building): VenueLayout {
+/**
+ * A venue's room. An apartment building's lobby is narrower than the building: the strip on its right (seen from
+ * the street) is the underground garage's ramp (GARAGE_STRIP wide), so the lobby's frame is moved left by half of
+ * it — its door moved toward the reception — and it has no side windows. `full`: the whole building's width in its
+ * entrance frame (the apartment floors, the roof and the outside walls above the lobby use that).
+ */
+export function venueLayout(b: Building, full = false): VenueLayout {
   const venue = b.venue!;
   const L = buildingLayout(b);
   const alongX = L.door === "x";
-  const ox = alongX ? b.x + L.sx * b.w / 2 : b.x, oz = alongX ? b.z : b.z + L.sz * b.d / 2;
+  const lobby = venue === "apartments" && !full, shift = lobby ? GARAGE_STRIP / 2 : 0;
   const rot = alongX ? L.sx * Math.PI / 2 : L.sz === 1 ? 0 : Math.PI;
-  const frame: Frame = { ox, oz, c: Math.cos(rot), s: Math.sin(rot), rot };
-  const width = alongX ? b.d : b.w, depth = alongX ? b.w : b.d;
+  const c0 = Math.cos(rot), s0 = Math.sin(rot);
+  const ox = (alongX ? b.x + L.sx * b.w / 2 : b.x) - shift * c0, oz = (alongX ? b.z : b.z + L.sz * b.d / 2) + shift * s0;
+  const frame: Frame = { ox, oz, c: c0, s: s0, rot };
+  const width = (alongX ? b.d : b.w) - 2 * shift, depth = alongX ? b.w : b.d;
   const [nx, nz] = alongX ? [0, L.sz] : [L.sx, 0];
-  const windowSide = (nx * frame.c - nz * frame.s > 0 ? 1 : -1) as 1 | -1;
+  const windowSide = (lobby ? -1 : nx * frame.c - nz * frame.s > 0 ? 1 : -1) as 1 | -1;
   const bounds = { minX: -width / 2 + WALL, maxX: width / 2 - WALL, minZ: -depth + WALL, maxZ: -WALL };
   const { minX, maxX, minZ } = bounds;
   const F: Fixture[] = [];
@@ -268,7 +276,7 @@ export function venueLayout(b: Building): VenueLayout {
   const frontWindows: [number, number][] = [[-width / 2 + 0.7, -LEAF - 0.75], [LEAF + 0.75, width / 2 - 0.7]];
   const from = minZ + 0.6, to = -WALL - 0.6, half = (to - from - 0.6) / 2;
   // (The hospital's: one in the treatment room and one in the reception, each its own side of the wall between.)
-  const sideWindows: [number, number][] = ward ? [[from, ward.z - 0.5], [ward.z + 0.5, to]] : [[from, from + half], [to - half, to]];
+  const sideWindows: [number, number][] = venue === "apartments" ? [] : ward ? [[from, ward.z - 0.5], [ward.z + 0.5, to]] : [[from, from + half], [to - half, to]];
   return {
     key: roomKey(b), kind: "cafe", venue, frame, width, depth, bounds, counter: fixtureBox(counterFix), windowSide,
     // No divider: the lights hang over the front and back halves.

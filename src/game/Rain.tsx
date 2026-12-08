@@ -72,7 +72,7 @@ export function Rain({ state }: { state: GameState }) {
     }
     const r = state.weather.rain, l = lines.current;
     if (!l) return;
-    l.visible = r > 0.01 && !state.home;
+    l.visible = r > 0.01 && !state.home && !state.garage?.under;
     if (!l.visible) return;
     mat.uniforms["time"]!.value += Math.min(dt, 0.1);
     (mat.uniforms["center"]!.value as THREE.Vector3).copy(camera.position);

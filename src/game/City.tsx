@@ -11,6 +11,7 @@ import { Trees } from "./Trees";
 import { Park } from "./Park";
 import { Restaurants } from "./Restaurants";
 import { Lots, RampedBlocks, lotLightHeads, rampedBlock } from "./Lots";
+import { Garages, cityGroundGeo } from "./Garage";
 import { DEALER, PARKING_LOTS } from "./config";
 
 function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, mats: THREE.Matrix4[]) {
@@ -63,6 +64,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   // Box groups: +X, -X, +Y, -Y, +Z, -Z. Instances are rotated so local +X/+Z face the streets; interior sides stay windowless.
   const facadeSets = useMemo(() => facadeMats.map((street, i) => { const blank = blankMats[i % 4] ?? street; return [street, blank, roofMat, roofMat, street, blank]; }), [facadeMats, blankMats, roofMat]);
   const asphalt = useMemo(() => cityAsphalt(), []);
+  const groundGeo = useMemo(() => cityGroundGeo(), []);
   const concrete = useMemo(() => makeNoise("#a8a49c", "#5a5650", 20, "#8c887f"), []);
   const grass = useMemo(() => makeNoise("#4f7a3a", "#2e4d22", 12), []);
   const glowTex = useMemo(() => makeGlow(), []);
@@ -197,8 +199,8 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   return (
     <group>
       {/* ground / streets */}
-      <mesh position={[0, 0, 0]} rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[CITY_GROUND_SIZE, CITY_GROUND_SIZE]} />
+      {/* (The garages' ramps are holes in it.) */}
+      <mesh position={[0, 0, 0]} rotation-x={-Math.PI / 2} receiveShadow geometry={groundGeo}>
         <meshStandardMaterial map={asphalt} roughness={0.95} />
       </mesh>
       <instancedMesh ref={dashRef} args={[undefined, undefined, 2048]} receiveShadow>
@@ -222,6 +224,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
       <instancedMesh ref={backDoorRef} args={[unitPlane, backDoorMat, 128]} receiveShadow />
       <group name="perf:restaurants"><Restaurants city={city} state={state} /></group>
       <Lots city={city} state={state} />
+      <Garages state={state} />
       <group name="perf:trees"><Trees trees={city.trees} state={state} buildings={city.buildings} /></group>
       {city.blocks.some((b) => b.x === 0 && b.z === 0) && <group name="perf:parkprops"><Park /></group>}
 

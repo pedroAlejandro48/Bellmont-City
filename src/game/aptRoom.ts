@@ -73,7 +73,7 @@ export type AptFloor = Room & {
 };
 
 export function aptFloor(b: Building, floor: number): AptFloor {
-  const base = venueLayout(b), { bounds, windowSide: ws } = base;
+  const base = venueLayout(b, true), { bounds, windowSide: ws } = base;
   const { minX, maxX, minZ, maxZ } = bounds;
   const W = maxX - minX;
   const hall0 = minZ + SHAFT, hall1 = hall0 + HALL, wallZ = hall1, inside0 = wallZ + INNER_WALL;

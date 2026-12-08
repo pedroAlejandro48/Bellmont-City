@@ -36,7 +36,7 @@ export type RoofPlan = {
 };
 /** In the building's entrance frame (that of its floors). */
 export function roofPlan(b: Building): RoofPlan {
-  const L = venueLayout(b), { minX, minZ } = L.bounds;
+  const L = venueLayout(b, true), { minX, minZ } = L.bounds;
   // On the hallway's front wall (the apartment's), across the hallway from the elevator; facing −z.
   const n = -1 as const, wallZ = minZ + SHAFT + HALL_W, ladX = minX + SHAFT + 0.9;
   const zs = (a: number, b: number) => [Math.min(wallZ + n * a, wallZ + n * b), Math.max(wallZ + n * a, wallZ + n * b)] as const;
