@@ -25,7 +25,7 @@ import { FOOD_SCALE, biteCount } from "./dishes";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { drinkHeight } from "./InventoryWorld";
-import { SIGNAL_POLES, benchJoints, benchPose, floorHeight, cameraRelativeVelocity, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, type City, PARK_SOLIDS, circleBoxPush, bikePushShare, scooterFootprint, scooterSide, SCOOTER_TIP, BENCH_SEATS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, benchStandHeight, BENCH_SEAT_TOP, BENCH_BACK_TOP, BENCH_BACKRESTS, FALLEN_BIKE_TOP, fallenBikeStandHeight, PARK_BINS, BIN } from "./config";
+import { SIGNAL_POLES, benchJoints, benchPose, floorHeight, cameraRelativeVelocity, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, type City, PARK_SOLIDS, circleBoxPush, bikePushShare, scooterFootprint, scooterSide, SCOOTER_TIP, BENCH_SEATS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, benchStandHeight, BENCH_SEAT_TOP, BENCH_BACK_TOP, BENCH_BACKRESTS, FALLEN_BIKE_TOP, fallenBikeStandHeight, PARK_BINS, BIN, PARKING_LOTS } from "./config";
 import { groundAt } from "./state";
 import type { GameState } from "./state";
 import { BODY_PARTS, CharacterBody, useBodyRig } from "./CharacterBody";
@@ -116,6 +116,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         ...city.trees.map((t) => ({ x: t.x, z: t.z, r: 0.25 })),
         ...city.lamps.map((l) => ({ x: l.x, z: l.z, r: 0.15 })),
         ...SIGNAL_POLES.map((l) => ({ x: l.x, z: l.z, r: 0.15 })),
+        ...PARKING_LOTS.flatMap((lot) => lot.poles.map((p) => ({ x: p.x, z: p.z, r: 0.3 }))),
         ...PARK_BINS.map((b) => ({ x: b.x, z: b.z, r: BIN.r })),
         ...ATMS.map((a) => ({ x: a.x, z: a.z, r: 0.45 })),
       ],
