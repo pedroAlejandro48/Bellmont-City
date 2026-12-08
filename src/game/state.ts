@@ -4,6 +4,7 @@ import { isItemKind, type ItemKind } from "./inventory";
 import * as THREE from "three";
 import type { Room, SitPlan } from "./restaurantRoom";
 import { floorY } from "./apartments";
+import { garageGround } from "./garage";
 import type { NpcLink } from "./pedestrians";
 import type { FoodLink, Mode, PackKind } from "./food";
 import type { TrafficLink } from "./trafficShare";
@@ -212,6 +213,14 @@ export type GameState = {
   /** The room of an apartment floor you're in ("hall" / "main" / "bed" / "bath", "car" in the elevator), for lights
    * without shadows (LightPool lights only that room's). */
   lightRoom: string | null;
+  /** The garage (its building's key) you're in — the ramp or the hall — and whether you're under the street. */
+  garage: { key: string; under: boolean } | null;
+  /** The garages' boom gates' arms while down (cars stop against them). */
+  gateBoxes: SolidBox[];
+  /** Whether your car wants a gate up (garage key), for the room (presence `gate`). */
+  gateReq: string | null;
+  /** Other players' gate requests (garage keys). */
+  gatePeers: string[];
   /** While a hinged apartment door is being opened: the room beyond (lit from the start of the move), the doorway's
    *  face on its side and its normal into it (world), how open the door is (0..1), and whether a glow comes through it
    *  onto the dark room's floor (gx, gz: the doorway's face on that side; y the floor). */
@@ -544,7 +553,7 @@ export function createState(save: SaveData): GameState {
     extraDoorUses: [],
     level: save.apt && save.apt.floor >= 2 ? { building: save.apt.building, floor: save.apt.floor, y: floorY(save.apt.floor) } : null,
     seatSurface: null,
-    inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftLook: null, lightRoom: null, lightKeep: null, lightPeek: null, glowPeek: null, liftBridge: null, aptHere: null,
+    inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftLook: null, lightRoom: null, garage: null, gateBoxes: [], gateReq: null, gatePeers: [], lightKeep: null, lightPeek: null, glowPeek: null, liftBridge: null, aptHere: null,
     uiLock: null, fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
     keys: new Set(),
     jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, take: null, regrip: null, carry: { left: null, right: null }, pick: null, lay: null, fit: null, pay: null, exit: null, checkout: false, ask: null, letGo: false }, thrBags: [], thrPicker: null, thrPickN: null, thrBoxes: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
@@ -613,7 +622,7 @@ export function lookCaptured(s: GameState) {
 }
 
 /** The height of the ground under (x, z): an apartment building's floor while up there, else the street's. */
-export const groundAt = (s: GameState, x: number, z: number) => (s.stairGround ? s.stairGround(x, z) : s.level ? s.level.y : (s.gymGround?.(x, z) ?? floorHeight(x, z)));
+export const groundAt = (s: GameState, x: number, z: number) => (s.stairGround ? s.stairGround(x, z) : s.level ? s.level.y : (s.gymGround?.(x, z) ?? garageGround(x, z, s.pos.y) ?? floorHeight(x, z)));
 
 export function toast(state: GameState, title: string, kind: GameState["toasts"][number]["kind"] = "info", body?: string) {
   // The same notice again replaces the one showing (its time starts over); different ones stack.
@@ -647,6 +656,8 @@ export type CarRun = {
   flashUntil: number;
   /** How far the boot's lid is up (0..1). */
   lid: number;
+  /** Off the ground (flown off the top of a garage ramp too fast): its height's speed; no steering or throttle. */
+  air?: boolean; vy?: number;
 };
 export function toSave(s: GameState): SaveData {
   return {

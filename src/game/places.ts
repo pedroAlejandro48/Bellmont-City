@@ -1,6 +1,6 @@
 // Fixed places for life in the city (pure): ATMs, the busking spot, where homes are, and street addresses for
 // deliveries (in front of a building's door).
-import { SIDEWALK_H, blockIndex, buildingLayout, generateCity, type Building } from "./config";
+import { GARAGE_STRIP, SIDEWALK_H, blockIndex, buildingLayout, generateCity, type Building } from "./config";
 
 /** ATMs on the park's sidewalk, one on each side (opposite the bins), facing the street. */
 export const ATMS: { x: number; z: number; yaw: number }[] = [
@@ -16,8 +16,11 @@ export const BUSK_SPOT = { x: 0, z: 11, r: 1.3 };
 /** A point on the sidewalk in front of a building's front door, and the direction it faces (out). */
 export function doorOf(b: Building): { x: number; z: number; yaw: number } {
   const L = buildingLayout(b);
-  if (L.door === "x") return { x: b.x + L.sx * (b.w / 2 + 1.2), z: b.z, yaw: L.sx > 0 ? Math.PI / 2 : -Math.PI / 2 };
-  return { x: b.x, z: b.z + L.sz * (b.d / 2 + 1.2), yaw: L.sz > 0 ? 0 : Math.PI };
+  // An apartment building's lobby door is moved left by half the garage strip (venueLayout).
+  const sh = b.venue === "apartments" ? GARAGE_STRIP / 2 : 0;
+  const rot = L.door === "x" ? L.sx * Math.PI / 2 : L.sz === 1 ? 0 : Math.PI, dx = -sh * Math.cos(rot), dz = sh * Math.sin(rot);
+  if (L.door === "x") return { x: b.x + L.sx * (b.w / 2 + 1.2) + dx, z: b.z + dz, yaw: L.sx > 0 ? Math.PI / 2 : -Math.PI / 2 };
+  return { x: b.x + dx, z: b.z + L.sz * (b.d / 2 + 1.2) + dz, yaw: L.sz > 0 ? 0 : Math.PI };
 }
 
 

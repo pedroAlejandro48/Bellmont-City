@@ -173,7 +173,7 @@ const slotMats = {
   frame: new THREE.MeshStandardMaterial({ color: "#b9c0c8", roughness: 0.4, metalness: 0.5 }),
 };
 function AptExterior({ b, state }: { b: Building; state: GameState }) {
-  const layout = useMemo(() => venueLayout(b), [b]);
+  const layout = useMemo(() => venueLayout(b, true), [b]);
   const key = aptKey(b);
   // The rented floors (not free to rent today, or yours): their lights are on at night.
   const litOf = () => { const free = freeFloors(state.worldSeed, key, timeInfo(state.elapsed).day), home = state.life.home; return Array.from({ length: APT_FLOORS - 1 }, (_, i) => i + 2).filter((f) => !free.includes(f) || (home?.building === key && home.floor === f)).join(","); };
@@ -316,7 +316,7 @@ function DoorGlow({ state }: { state: GameState }) {
 }
 /** The roof (with the ladder's hatch) and the little room on it round the hatch, open by a doorway. */
 function RoofTop({ b, mat, y, state }: { b: Building; mat: THREE.Material; y: number; state: GameState }) {
-  const plan = useMemo(() => roofPlan(b), [b]), L = useMemo(() => venueLayout(b), [b]);
+  const plan = useMemo(() => roofPlan(b), [b]), L = useMemo(() => venueLayout(b, true), [b]);
   const { bulk: K } = plan, t = K.t, wallH = BULK_H, doorH = 2.05;
   // (The doorway in the wall at K.doorZ; the solid wall at the other end.)
   const [w0, w1] = K.doorZ === K.z1 ? [K.z0, K.z0 + t] : [K.z1 - t, K.z1], [d0, d1] = K.doorZ === K.z1 ? [K.z1 - t, K.z1] : [K.z0, K.z0 + t];
@@ -1610,7 +1610,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       else if (F) {
         const [lx, lz] = toLocal(F.frame, p.x, p.z), B = F.bath;
         state.lightRoom = lz < F.wallZ + INNER_WALL / 2 ? "hall" : lx >= B.x0 && lx <= B.x1 && lz >= B.z0 ? "bath" : lx < F.divX ? "bed" : "main";
-      } else state.lightRoom = null;
+      } else state.lightRoom = state.garage ? "garage" : null;
       // Headlights and other spot lights reach this floor only through its windows (lightCut winPass).
       setWindowFloor(F && F.upper >= 2 && F.upper <= APT_FLOORS ? { frame: F.frame, bounds: F.bounds, y: F.y, ceiling: FLOOR_CLEAR, ws: F.windowSide, hallEnd: F.wallZ + INNER_WALL / 2, divX: F.divX, bath: F.bath, front: F.front, side: F.side, top: WIN.y1 } : null);
       if (F) {

@@ -38,7 +38,7 @@ export function RoofAccess({ state, city }: { state: GameState; city: City }) {
     const k = aptKey(b);
     let p = plans.current.get(k);
     if (!p) {
-      const plan = roofPlan(b), L = venueLayout(b), e = plan.edge, M = 3;
+      const plan = roofPlan(b), L = venueLayout(b, true), e = plan.edge, M = 3;
       // The roof as a room: its little room's walls; room to walk right off its edge.
       const room = { ...L, key: floorKey(b, ROOF_FLOOR), items: [], doors: { left: 0, right: 0 }, solids: plan.solids, walls: [] as [], roof: true as const, bulk: plan.bulk, bulkH: BULK_H, bounds: { minX: e.minX - M, maxX: e.maxX + M, minZ: e.minZ - M, maxZ: e.maxZ + M } };
       p = { plan, room };

@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CITY_GROUND_SIZE, LOT, PARKING_LOTS, SIDEWALK_H, curbRamps, rampProfile, type City, type CurbRamp, type ParkingLot } from "./config";
 import { cityAsphalt, makeGlow } from "./textures";
+import { garages } from "./garage";
 import type { GameState } from "./state";
 
 /** Where each lot pole's lamp heads are (for LampLights' real lights): over the bays, facing the aisle. */
@@ -47,7 +48,8 @@ export function rampGeo(r: CurbRamp) {
   if ((g.attributes["normal"] as THREE.BufferAttribute).getY(0) < 0) { g.setIndex(idx.map((_, i) => idx[i - (i % 3) + (2 - (i % 3))]!)); g.computeVertexNormals(); }
   return g;
 }
-const rampsOn = (b: { x: number; z: number; w: number; d: number }) => curbRamps().filter((r) => r.x1 > b.x - b.w / 2 && r.x0 < b.x + b.w / 2 && r.z1 > b.z - b.d / 2 && r.z0 < b.z + b.d / 2);
+// (The apartment garages' ramp strips are cut out of their blocks' sidewalks too.)
+const rampsOn = (b: { x: number; z: number; w: number; d: number }) => [...curbRamps(), ...garages().map((g) => g.stripW)].filter((r) => r.x1 > b.x - b.w / 2 && r.x0 < b.x + b.w / 2 && r.z1 > b.z - b.d / 2 && r.z0 < b.z + b.d / 2);
 /** Whether a block has a driveway's ramp cut into its sidewalk (drawn by RampedBlocks instead of the plain slab). */
 export const rampedBlock = (b: { x: number; z: number; w: number; d: number }) => rampsOn(b).length > 0;
 /** Those blocks' sidewalk slabs: the block cut into boxes round each ramp (the ramps' sides are their faces), with the

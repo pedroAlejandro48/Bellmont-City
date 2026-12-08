@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CITY_GROUND_SIZE, DOUBLE_LINE_GAP, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, WORLD_HALF, wildernessCenter } from "./config";
 import { cityAsphalt, makeNoise } from "./textures";
@@ -88,8 +89,11 @@ export function WorldRoads({ x, z, seed }: { x: number; z: number; seed: number 
   }, [x, z, seed]);
   useEffect(() => () => { assets.road?.dispose(); assets.yellow?.dispose(); assets.white?.dispose(); }, [assets]);
   const textures = useMemo(() => ({ asphalt: cityAsphalt(), ground: makeNoise("#516c42", "#7d895e", 60) }), []);
+  // The countryside's ground lies just under the city's: from a garage's ramp or hall (the camera below it) it would cut across the view.
+  const grass = useRef<THREE.Mesh>(null);
+  useFrame(({ camera }) => { if (grass.current) grass.current.visible = camera.position.y > 0.1; });
   return <>
-    <mesh position={[x, -0.04, z]} rotation-x={-Math.PI / 2} receiveShadow><planeGeometry args={[900, 900]} /><meshStandardMaterial map={textures.ground} roughness={1} /></mesh>
+    <mesh ref={grass} position={[x, -0.04, z]} rotation-x={-Math.PI / 2} receiveShadow><planeGeometry args={[900, 900]} /><meshStandardMaterial map={textures.ground} roughness={1} /></mesh>
     {assets.road && <mesh geometry={assets.road} receiveShadow><meshStandardMaterial map={textures.asphalt} roughness={0.95} polygonOffset polygonOffsetFactor={-1} /></mesh>}
     {assets.yellow && <mesh geometry={assets.yellow}><meshStandardMaterial color="#e8c547" roughness={0.8} polygonOffset polygonOffsetFactor={-2} /></mesh>}
     {assets.white && <mesh geometry={assets.white}><meshStandardMaterial color="#d8dcd7" roughness={0.8} polygonOffset polygonOffsetFactor={-2} /></mesh>}

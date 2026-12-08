@@ -1,0 +1,251 @@
+import { useMemo, useReducer, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { CuboidCollider, RigidBody } from "@react-three/rapier";
+import * as THREE from "three";
+import { CITY_GROUND_SIZE, SIDEWALK_H } from "./config";
+import { GARAGE, GATE, garageAt, garages, gateAngle, rampY, stepGate, wantsGate, type Garage } from "./garage";
+import { toLocal, toWorld } from "./restaurantRoom";
+import { floorY } from "./apartments";
+import { Panel, SKIN } from "./Restaurants";
+import { cityAsphalt, makeBlankWall } from "./textures";
+import { rampGeo } from "./Lots";
+import { LAMP, lightFixture } from "./roomLight";
+import type { GameState } from "./state";
+
+const { G, CEIL, laneX0, laneX1, wallT, tunnel, portal, hallZ0, laneEnd, gateZ, armY } = GARAGE;
+const D = 14.5, TOP = floorY(2);
+/** The left lane wall's face, just in front of the lobby's outside panel on that side (no shared plane). */
+const LEFT_FACE = laneX0 + 0.05;
+
+/** The city's ground plane with the garages' ramps cut out of it (UVs as the plain plane's). */
+export function cityGroundGeo() {
+  const S = CITY_GROUND_SIZE / 2, shape = new THREE.Shape();
+  shape.moveTo(-S, -S); shape.lineTo(S, -S); shape.lineTo(S, S); shape.lineTo(-S, S); shape.closePath();
+  for (const g of garages()) {
+    const r = g.stripW, h = new THREE.Path();
+    // (The plane is turned flat: its y is the world's −z.)
+    h.moveTo(r.x0, -r.z1); h.lineTo(r.x0, -r.z0); h.lineTo(r.x1, -r.z0); h.lineTo(r.x1, -r.z1); h.closePath();
+    shape.holes.push(h);
+  }
+  const geo = new THREE.ShapeGeometry(shape);
+  const pos = geo.attributes["position"] as THREE.BufferAttribute, uv = geo.attributes["uv"] as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + S) / CITY_GROUND_SIZE, (pos.getY(i) + S) / CITY_GROUND_SIZE);
+  return geo;
+}
+
+/** A garage's solids for the physics (ragdolls, the camera, cars' walls): walls, floors, ceilings, the ramp. */
+export function GaragePhysics({ g }: { g: Garage }) {
+  const f = g.frame, segs = 12, z0 = GARAGE.rampZ0, z1 = GARAGE.rampZ1;
+  return <RigidBody type="fixed" colliders={false} position={[f.ox, 0, f.oz]} rotation={[0, f.rot, 0]}>
+    {g.walls.map((w, i) => <CuboidCollider key={`w${i}`} args={[(w.x1 - w.x0) / 2, (w.y1 - w.y0) / 2, (w.z1 - w.z0) / 2]} position={[(w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2]} />)}
+    {g.pillars.map(([x, z], i) => <CuboidCollider key={`p${i}`} args={[0.22, (CEIL - G) / 2, 0.22]} position={[x, (CEIL + G) / 2, z]} />)}
+    {/* The hall's floor and ceiling (thin: the cars' wall test leaves slabs out), the tunnel's ceiling. */}
+    <CuboidCollider args={[(g.hall.x1 - g.hall.x0) / 2 + 0.3, 0.15, (hallZ0 - GARAGE.hallZ1) / 2 + 0.3]} position={[(g.hall.x0 + g.hall.x1) / 2, G - 0.15, (hallZ0 + GARAGE.hallZ1) / 2]} />
+    <CuboidCollider args={[(g.hall.x1 - g.hall.x0) / 2 + 0.3, (-0.02 - CEIL) / 2, (hallZ0 - GARAGE.hallZ1) / 2 + 0.3]} position={[(g.hall.x0 + g.hall.x1) / 2, (CEIL - 0.02) / 2, (hallZ0 + GARAGE.hallZ1) / 2]} />
+    <CuboidCollider args={[(laneX1 - laneX0) / 2 + wallT, 0.06, D / 2]} position={[(laneX0 + laneX1) / 2, tunnel + 0.06, -D / 2]} />
+    {/* The ramp in slanted pieces, and level under its foot. */}
+    {Array.from({ length: segs }, (_, k) => {
+      const za = z0 + (z1 - z0) * k / segs, zb = z0 + (z1 - z0) * (k + 1) / segs, ya = rampY(za), yb = rampY(zb);
+      const len = Math.hypot(za - zb, ya - yb), ang = Math.atan2(ya - yb, za - zb);
+      return <CuboidCollider key={`r${k}`} args={[(laneX1 - laneX0) / 2, 0.1, len / 2 + 0.02]} position={[(laneX0 + laneX1) / 2, (ya + yb) / 2 - 0.1 * Math.cos(ang), (za + zb) / 2]} rotation={[-ang, 0, 0]} />;
+    })}
+    <CuboidCollider args={[(laneX1 - laneX0) / 2, 0.1, (z1 - laneEnd) / 2]} position={[(laneX0 + laneX1) / 2, G - 0.1, (z1 + laneEnd) / 2]} />
+  </RigidBody>;
+}
+
+/** The hall's floor picture: concrete, the bays' white lines and numbers, arrows along the aisle. */
+function floorTexture(g: Garage) {
+  const PX = 40, w = g.hall.x1 - g.hall.x0, d = hallZ0 - GARAGE.hallZ1;
+  const c = document.createElement("canvas"); c.width = Math.round(w * PX); c.height = Math.round(d * PX);
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#7a7c7f"; x.fillRect(0, 0, c.width, c.height);
+  // (Mottled concrete.)
+  let s = 7;
+  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${rnd() < 0.5 ? "40,40,44" : "200,200,205"},${0.04 + rnd() * 0.05})`; const r = 4 + rnd() * 30; x.beginPath(); x.arc(rnd() * c.width, rnd() * c.height, r, 0, 7); x.fill(); }
+  const U = (lx: number) => (lx - g.hall.x0) * PX, V = (lz: number) => (hallZ0 - lz) * PX;
+  // The aisle: a darker band with arrows.
+  x.fillStyle = "rgba(30,30,34,0.18)"; x.fillRect(0, V(hallZ0 - GARAGE.spotL), c.width, V(GARAGE.hallZ1 + GARAGE.spotL) - V(hallZ0 - GARAGE.spotL));
+  x.strokeStyle = "#f2f2ee"; x.lineWidth = 0.1 * PX; x.fillStyle = "#f2f2ee";
+  for (const sp of g.spots) {
+    const x0 = U(sp.x - GARAGE.spotW / 2), x1 = U(sp.x + GARAGE.spotW / 2), za = V(sp.z + GARAGE.spotL / 2), zb = V(sp.z - GARAGE.spotL / 2);
+    x.beginPath(); x.moveTo(x0, za); x.lineTo(x0, zb); x.moveTo(x1, za); x.lineTo(x1, zb); x.stroke();
+    // The bay's number, read from the aisle.
+    x.save(); x.translate(U(sp.x), V(sp.z + (sp.yaw === 0 ? -1 : 1) * 1.3)); if (sp.yaw === 0) x.rotate(Math.PI);
+    x.font = `800 ${0.9 * PX}px Arial, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(sp.n), 0, 0); x.restore();
+    // A yellow stop line at its back.
+    x.fillStyle = "#e7c33a"; const zs = V(sp.z + (sp.yaw === 0 ? 1 : -1) * (GARAGE.spotL / 2 - 0.5)); x.fillRect(U(sp.x) - 0.75 * PX, zs - 0.06 * PX, 1.5 * PX, 0.12 * PX); x.fillStyle = "#f2f2ee";
+  }
+  // Arrows along the aisle's middle.
+  const zm = V((hallZ0 + GARAGE.hallZ1) / 2);
+  for (let lx = g.hall.x0 + 3; lx < g.hall.x1 - 2; lx += 6) {
+    const u = U(lx); x.beginPath(); x.moveTo(u - 0.9 * PX, zm - 0.18 * PX); x.lineTo(u + 0.3 * PX, zm - 0.18 * PX); x.lineTo(u + 0.3 * PX, zm - 0.45 * PX); x.lineTo(u + 0.95 * PX, zm); x.lineTo(u + 0.3 * PX, zm + 0.45 * PX); x.lineTo(u + 0.3 * PX, zm + 0.18 * PX); x.lineTo(u - 0.9 * PX, zm + 0.18 * PX); x.closePath(); x.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+function signTexture(text: string, bg: string, fg = "#ffffff", w = 512, h = 256) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d")!;
+  x.fillStyle = bg; x.beginPath(); x.roundRect(4, 4, w - 8, h - 8, 26); x.fill();
+  x.fillStyle = fg; x.font = `900 ${h * 0.62}px Arial Black, Arial, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, w / 2, h * 0.54);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function stripes() {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 16;
+  const x = c.getContext("2d")!;
+  for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? "#f4f4f0" : "#c8261e"; x.fillRect(i * 32, 0, 32, 16); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+type Mats = ReturnType<typeof makeMats>;
+function makeMats() {
+  const std = (color: string, roughness = 0.85, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+  return {
+    concrete: std("#a4a19b", 0.92), wall: std("#d2cfc8", 0.9), ceiling: std("#d8d6d0", 0.95), dark: std("#3a3b3e", 0.8),
+    ramp: new THREE.MeshStandardMaterial({ map: cityAsphalt(), roughness: 0.95, color: "#b8b8b8" }),
+    yellow: std("#e7c33a", 0.6), black: std("#1d1d1f", 0.6), steel: std("#9aa0a6", 0.35, { metalness: 0.6 }),
+    arm: new THREE.MeshStandardMaterial({ map: stripes(), roughness: 0.5 }),
+    led: new THREE.MeshStandardMaterial({ color: "#f4f8ff", emissive: new THREE.Color("#eef4ff"), emissiveIntensity: 2.2, roughness: 0.3 }),
+    housing: std("#d6d8da", 0.5, { metalness: 0.3 }),
+    blank: new THREE.MeshStandardMaterial({ map: makeBlankWall(2), roughness: 0.9 }),
+    sign: new THREE.MeshBasicMaterial({ map: signTexture("P", "#1e5bc6") }),
+    stripe: std("#e7c33a", 0.6),
+  };
+}
+
+/** A garage, drawn in its building's frame. */
+function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: string) => number }) {
+  const f = g.frame, floor = useMemo(() => floorTexture(g), [g]);
+  const floorMat = useMemo(() => new THREE.MeshStandardMaterial({ map: floor, roughness: 0.85 }), [floor]);
+  const ramp = useMemo(() => {
+    // The ramp's surface from the portal down to the hall's floor, a strip of quads (the asphalt's UVs in metres).
+    const N = 40, v: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= N; i++) {
+      const z = -0.6 + (hallZ0 + 0.6) * i / N, y = rampY(z) + 0.004;
+      for (const x of [LEFT_FACE, laneX1]) { v.push(x, y, z); uv.push(x / 16, z / 16); }
+      if (i < N) { const b = i * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    if ((geo.attributes["normal"] as THREE.BufferAttribute).getY(0) < 0) { geo.setIndex(idx.map((_, i) => idx[i - (i % 3) + (2 - (i % 3))]!)); geo.computeVertexNormals(); }
+    return geo;
+  }, []);
+  const drive = useMemo(() => rampGeo(g.ramp), [g]);
+  const arm = useRef<THREE.Group>(null);
+  useFrame(() => { if (arm.current) arm.current.rotation.z = -gateAngle(gate(g.key)); });
+  const hw = (g.hall.x1 - g.hall.x0) / 2, hx = (g.hall.x0 + g.hall.x1) / 2, hd = (hallZ0 - GARAGE.hallZ1) / 2, hz = (hallZ0 + GARAGE.hallZ1) / 2;
+  const box = (key: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, m: THREE.Material, cast = true) =>
+    <mesh key={key} position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]} material={m} castShadow={cast} receiveShadow><boxGeometry args={[x1 - x0, y1 - y0, z1 - z0]} /></mesh>;
+  const lane0 = laneX0 - wallT, lane1 = laneX1 + wallT, lc = (laneX0 + laneX1) / 2;
+  // The ceiling's long LED lights: over both rows of bays and along the lane.
+  const leds: [number, number, number][] = [];
+  for (let x = g.hall.x0 + 2.5; x < g.hall.x1 - 2; x += 5) { leds.push([x, hallZ0 - 3.2, 0]); leds.push([x, GARAGE.hallZ1 + 3.2, 0]); }
+  for (let z = -3; z > -14; z -= 5) leds.push([lc, z, Math.PI / 2]);
+  return <>
+  {/* The driveway's ramp in the sidewalk (in world coordinates). */}
+  <mesh geometry={drive} material={mats.ramp} receiveShadow />
+  <group position={[f.ox, 0, f.oz]} rotation-y={f.rot}>
+    <mesh geometry={ramp} material={mats.ramp} receiveShadow />
+    {/* The lane's walls: the lobby's side (its face just in front of the lobby's outside panel), the building's outer wall. */}
+    {box("lw", laneX0 - wallT + 0.02, LEFT_FACE, G, tunnel, laneEnd, 0, mats.wall)}
+    {box("rw", laneX1, lane1, G, tunnel, laneEnd, 0, mats.wall)}
+    {/* The building's outside at the strip: its side, front over the portal, back. */}
+    <Panel x={lane1 + SKIN} y={(SIDEWALK_H + TOP) / 2} z={-D / 2} w={D + 2 * SKIN} h={TOP - SIDEWALK_H} ry={Math.PI / 2} material={mats.blank} />
+    <Panel x={(laneX0 + 0.03 + lane1 + SKIN) / 2} y={(portal + TOP) / 2} z={SKIN} w={lane1 + SKIN - laneX0 - 0.03} h={TOP - portal} material={mats.blank} />
+    <Panel x={(laneX0 + 0.03 + lane1 + SKIN) / 2} y={(SIDEWALK_H + TOP) / 2} z={-D - SKIN} w={lane1 + SKIN - laneX0 - 0.03} h={TOP - SIDEWALK_H} ry={Math.PI} material={mats.blank} />
+    {box("lintel", LEFT_FACE, laneX1, portal, tunnel, -0.2, 0, mats.concrete)}
+    {box("back", LEFT_FACE, laneX1, CEIL, tunnel, -D, -D + 0.2, mats.wall)}
+    {box("tunnelCeil", lane0 + 0.02, lane1 - 0.01, tunnel, tunnel + 0.12, -D + 0.01, -0.01, mats.ceiling)}
+    {/* Yellow-and-black edges at the portal, a P over it. */}
+    {box("edgeL", LEFT_FACE, LEFT_FACE + 0.06, SIDEWALK_H, portal, -0.25, -0.02, mats.yellow, false)}
+    {box("edgeR", laneX1 - 0.06, laneX1, SIDEWALK_H, portal, -0.25, -0.02, mats.yellow, false)}
+    <mesh position={[lc, portal + 0.55, SKIN + 0.012]} material={mats.sign}><planeGeometry args={[1.4, 0.7]} /></mesh>
+    {/* The hall: floor, ceiling (a slab under the street), walls, pillars. */}
+    <mesh position={[hx, G, hz]} rotation-x={-Math.PI / 2} material={floorMat} receiveShadow><planeGeometry args={[hw * 2, hd * 2]} /></mesh>
+    {box("ceil", g.hall.x0 - 0.3, g.hall.x1 + 0.3, CEIL, -0.02, GARAGE.hallZ1 - 0.3, hallZ0 + 0.3, mats.ceiling)}
+    {g.walls.slice(4).map((w, i) => box(`h${i}`, w.x0, w.x1, w.y0, w.y1, w.z0, w.z1, mats.wall))}
+    {/* (Painted bands along the bottom of the hall's walls.) */}
+    {box("bandF", g.hall.x0, lane0, G, G + 0.6, hallZ0 - 0.01, hallZ0 + 0.002 - 0.01, mats.stripe, false)}
+    {g.pillars.map(([x, z], i) => <group key={`p${i}`}>
+      {box("c", x - 0.22, x + 0.22, G, CEIL, z - 0.22, z + 0.22, mats.concrete)}
+      {box("y", x - 0.225, x + 0.225, G, G + 0.9, z - 0.225, z + 0.225, mats.yellow)}
+    </group>)}
+    {leds.map(([x, z, r], i) => <group key={`l${i}`} position={[x, CEIL - 0.04, z]} rotation-y={r}>
+      <mesh material={mats.housing}><boxGeometry args={[2.4, 0.06, 0.16]} /></mesh>
+      <mesh position={[0, -0.031, 0]} rotation-x={Math.PI / 2} material={mats.led}><planeGeometry args={[2.3, 0.1]} /></mesh>
+    </group>)}
+    {/* The boom gate: a post on the right, its striped arm across the lane (pivots up). */}
+    <group position={[g.gate.x, G, gateZ]}>
+      {box("post", -0.16, 0.16, 0, armY + 0.12, -0.16, 0.16, mats.yellow)}
+      {box("cap", -0.17, 0.17, armY + 0.12, armY + 0.18, -0.17, 0.17, mats.black)}
+      <group ref={arm} position={[0, armY, 0.22]}>
+        <mesh position={[-(laneX1 - laneX0 - 0.3) / 2, 0, 0]} material={mats.arm} castShadow><boxGeometry args={[laneX1 - laneX0 - 0.3, 0.09, 0.05]} /></mesh>
+      </group>
+      {/* A small P plate on the post, facing the way in. */}
+      <mesh position={[0, 0.7, 0.161]} material={mats.sign}><planeGeometry args={[0.28, 0.14]} /></mesh>
+    </group>
+  </group>
+  </>;
+}
+
+/**
+ * The garages near you (drawn), and their runtime: where you are (state.garage), the boom gates (yours and the room's
+ * requests, the arms, cars' stops at them) and their ceiling lights for the light pool.
+ */
+export function Garages({ state }: { state: GameState }) {
+  const mats = useMemo(makeMats, []);
+  const gates = useRef(new Map<string, number>());
+  const [near] = useNearGarages(state);
+  useFrame((_, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.05), p = state.pos;
+    const w = garageAt(p.x, p.z, p.y);
+    state.garage = w ? { key: w.g.key, under: w.part === "hall" || p.y < -0.2 } : null;
+    // My car's wish (as its driver): a resident stopped in front of the gate, anyone stopped behind it.
+    let req: string | null = null;
+    for (const run of state.cars) {
+      if (run.seat !== 0) continue;
+      for (const g of garages()) {
+        const [lx, lz] = toLocal(g.frame, run.pos.x, run.pos.z);
+        if (run.pos.y > 0.3 || lz > 2 || lz < GARAGE.gateZ - 8) continue;
+        const home = state.life.home, resident = home?.kind === "apartment" && home.building === g.key;
+        if (wantsGate(lx, lz, run.speed, resident, state.gateReq === g.key)) req = g.key;
+      }
+    }
+    state.gateReq = req;
+    const boxes: GameState["gateBoxes"] = [];
+    for (const g of garages()) {
+      const open = req === g.key || state.gatePeers.includes(g.key);
+      const k = stepGate(gates.current.get(g.key) ?? 0, open, dt);
+      gates.current.set(g.key, k);
+      if (k < 0.5) { const [x, z] = toWorld(g.frame, (laneX0 + laneX1) / 2, gateZ + 0.22); boxes.push({ x, z, hx: 0.06, hz: (laneX1 - laneX0) / 2, yaw: g.frame.rot + Math.PI / 2 }); }
+    }
+    state.gateBoxes = boxes;
+    // The hall's lights (and the ramp's) for the light pool, while you're in it or on the ramp.
+    if (state.garage) {
+      const g = garages().find((x) => x.key === state.garage!.key)!;
+      const lights: [number, number][] = [];
+      for (let x = g.hall.x0 + 5; x < g.hall.x1 - 3; x += 10) { lights.push([x, hallZ0 - 3.2]); lights.push([x, GARAGE.hallZ1 + 3.2]); }
+      lights.push([(laneX0 + laneX1) / 2, -8]);
+      lights.forEach(([lx, lz], i) => {
+        // (Hung a little under the ceiling, so it's lit too.)
+        const [x, z] = toWorld(g.frame, lx, lz), y = lz > hallZ0 ? Math.min(tunnel - 0.3, rampY(lz) + 2.6) : CEIL - 0.4;
+        lightFixture({ id: `${g.key}:garage${i}`, x, y, z, power: LAMP.power * 1.3, distance: 13, decay: LAMP.decay, color: "#eef4ff", room: "garage" });
+      });
+    }
+  });
+  const gate = (key: string) => gates.current.get(key) ?? 0;
+  return <group name="perf:garages">{near.map((g) => <GarageView key={g.key} g={g} mats={mats} gate={gate} />)}</group>;
+}
+
+/** The garages within ~90 m of you (re-checked as you move). */
+function useNearGarages(state: GameState): [Garage[], () => void] {
+  const ref = useRef<Garage[]>([]);
+  const [, force] = useForce();
+  useFrame(() => {
+    const p = state.pos, list = garages().filter((g) => Math.hypot((g.allW.x0 + g.allW.x1) / 2 - p.x, (g.allW.z0 + g.allW.z1) / 2 - p.z) < 110);
+    if (list.length !== ref.current.length || list.some((g, i) => g !== ref.current[i])) { ref.current = list; force(); }
+  });
+  return [ref.current, force];
+}
+function useForce(): [number, () => void] { const [n, f] = useReducer((x: number) => x + 1, 0); return [n, f as () => void]; }

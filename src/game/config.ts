@@ -324,6 +324,9 @@ export const VENUE_BLOCKS: Record<Exclude<VenueKind, "apartments">, [number, num
 };
 const VENUE_AT = new Map(Object.entries(VENUE_BLOCKS).map(([k, [i, j]]) => [`${i},${j}`, k as VenueKind]));
 /** The six apartment buildings' blocks (one building in each: 15 floors, the lobby on the ground floor). */
+/** Every apartment building is this wide and deep; the right-hand GARAGE_STRIP of its ground floor (seen from the
+ * street) is the underground garage's ramp, beside the (narrower) lobby. */
+export const APT_SIZE = 14.5, GARAGE_STRIP = 4;
 export const APARTMENT_BLOCKS: [number, number][] = [[2, -2], [-2, 2], [3, 1], [-3, -1], [1, 3], [-1, -3]];
 const APARTMENT_AT = new Set(APARTMENT_BLOCKS.map(([i, j]) => `${i},${j}`));
 /**
@@ -393,6 +396,9 @@ export const parkingLotAt = (i: number, j: number) => LOT_AT.get(`${i},${j}`);
 const CURB_RAMPS: CurbRamp[] = [];
 export function addCurbRamp(r: CurbRamp) { CURB_RAMPS.push(r); }
 export const curbRamps = (): readonly CurbRamp[] => CURB_RAMPS;
+/** More driveways nothing may stand on (the apartment garages' — garage.ts adds them). */
+const DRIVE_CLEAR: { x0: number; x1: number; z0: number; z1: number }[] = [];
+export function addDriveClear(r: { x0: number; x1: number; z0: number; z1: number }) { DRIVE_CLEAR.push(r); }
 for (const l of PARKING_LOTS) addCurbRamp(l.ramp);
 /** A ramp's height share 0..1 from its foot (0) to its top (1): eased at both ends, so it rolls smoothly on and off. */
 export function rampProfile(k: number) { const c = Math.max(0, Math.min(1, k)); return c * c * (3 - 2 * c); }
@@ -594,7 +600,7 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
         // An apartment building: the block's building nearest the park, 15 floors tall.
         if (APARTMENT_AT.has(`${i},${j}`)) {
           const own = city.buildings.slice(first).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
-          if (own) { own.venue = "apartments"; own.h = APT_HEIGHT; }
+          if (own) { own.venue = "apartments"; own.h = APT_HEIGHT; own.w = APT_SIZE; own.d = APT_SIZE; }
         }
       } else if (!center) {
         const reach = (size: number) => Math.floor((size / 2 - 8) / 6);
@@ -639,6 +645,7 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
     }
   }
   // Nothing stands on a parking lot's (or the dealership's) driveway (it crosses the sidewalk).
+  for (const d of DRIVE_CLEAR) { const clear = (p: { x: number; z: number }) => !(p.x > d.x0 && p.x < d.x1 && p.z > d.z0 && p.z < d.z1); city.trees = city.trees.filter(clear); city.lamps = city.lamps.filter(clear); }
   for (const l of [...PARKING_LOTS, DEALER]) {
     const d = l.drive, clear = (p: { x: number; z: number }) => !(p.x > d.x0 - 2 && p.x < d.x1 + 2 && p.z > d.z0 - 1.7 && p.z < d.z1 + 1.7);
     city.trees = city.trees.filter(clear); city.lamps = city.lamps.filter(clear);

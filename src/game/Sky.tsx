@@ -259,7 +259,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
       // On Low there are no reflections lighting the shaded sides, so the sky light makes up for them.
       // Inside a room the sky can't light everything evenly: daylight comes in through the windows and doors
       // (the sun's shadows keep it to them) and only a little of it bounces round the room.
-      const inside = (state.level && state.level.floor < ROOF_FLOOR) || state.interior?.phase === "inside" ? 1 : 0;
+      const inside = (state.level && state.level.floor < ROOF_FLOOR) || state.interior?.phase === "inside" || state.garage?.under ? 1 : 0;
       indoor.current += (inside - indoor.current) * Math.min(1, Math.min(raw, 0.1) * 2.5);
       const k = indoor.current;
       const outdoorHemi = sunI * (quality().environment ? 0.7 : 1.6) * (1 - grey * 0.2);
