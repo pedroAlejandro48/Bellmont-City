@@ -720,7 +720,7 @@ function aptSave(s: GameState): import("./config").SavedApt | null {
     const lobby = s.rooms.get(building);
     if (!lobby) return null;
     const f = lobby.frame, at: [number, number] = [lobby.bounds.minX + LOBBY_SHAFT / 2, lobby.bounds.minZ + LOBBY_SHAFT + 0.9];
-    return { building, floor: 1, x: f.ox + at[0] * f.c + at[1] * f.s, z: f.oz - at[0] * f.s + at[1] * f.c, yaw: f.rot, outside, outsideYaw, v: 2 };
+    return { building, floor: 1, x: f.ox + at[0] * f.c + at[1] * f.s, z: f.oz - at[0] * f.s + at[1] * f.c, yaw: f.rot, outside, outsideYaw, v: 3 };
   }
   let floor = lvl?.floor;
   if (!floor || floor < 2) return null;
@@ -729,7 +729,7 @@ function aptSave(s: GameState): import("./config").SavedApt | null {
     const room = s.rooms.get(`${building}#15`) as (import("./restaurantRoom").Room & { roofSpot?: [number, number] }) | undefined;
     if (!room?.roofSpot) return null;
     const f = room.frame, at = room.roofSpot;
-    return { building, floor: 15, x: f.ox + at[0] * f.c + at[1] * f.s, z: f.oz - at[0] * f.s + at[1] * f.c, yaw: f.rot, outside, outsideYaw, v: 2 };
+    return { building, floor: 15, x: f.ox + at[0] * f.c + at[1] * f.s, z: f.oz - at[0] * f.s + at[1] * f.c, yaw: f.rot, outside, outsideYaw, v: 3 };
   }
   floor = floor as number;
   let x = s.pos.x, z = s.pos.z, yaw = s.rotY;
@@ -741,7 +741,7 @@ function aptSave(s: GameState): import("./config").SavedApt | null {
     x = f.ox + at[0] * f.c + at[1] * f.s; z = f.oz - at[0] * f.s + at[1] * f.c;
     yaw = f.rot + s.seat.plan.startYaw;
   }
-  return { building, floor, x, z, yaw, outside, outsideYaw, v: 2 };
+  return { building, floor, x, z, yaw, outside, outsideYaw, v: 3 };
 }
 /** The elevator shaft's size (venueRoom SHAFT), for the lobby spot in front of it. */
 const LOBBY_SHAFT = 2.6;
