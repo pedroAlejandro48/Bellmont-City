@@ -147,6 +147,6 @@ export function bikeFrame(bikeWorld: THREE.Matrix4, out = new THREE.Matrix4()) {
 const TURN = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
 
 /** A bike's world matrix from where it is, which way it faces and how far it leans (Scooter.tsx draws it so). */
-export function bikeWorld(pos: THREE.Vector3, yaw: number, lean: number, out = new THREE.Matrix4()) {
-  return out.compose(new THREE.Vector3(pos.x, pos.y + 0.3 * Math.abs(lean) / (Math.PI / 2), pos.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, lean, "YXZ")), new THREE.Vector3(1, 1, 1));
+export function bikeWorld(pos: THREE.Vector3, yaw: number, lean: number, out = new THREE.Matrix4(), pitch = 0) {
+  return out.compose(new THREE.Vector3(pos.x, pos.y + 0.3 * Math.abs(lean) / (Math.PI / 2), pos.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, yaw, lean, "YXZ")), new THREE.Vector3(1, 1, 1));
 }

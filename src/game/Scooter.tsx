@@ -12,6 +12,37 @@ import { MOUNT_SECONDS, DISMOUNT_SECONDS } from "./vehicles/bikeMount";
 import { bikeModel, bikeSeats, type BuiltBike } from "./vehicles/bikeModel";
 import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
 import { BIKE_SHOVE_SPEED } from "./config";
+import { garageGround } from "./garage";
+import { wheelGround, spring, GRAVITY, CLIMB, SLOPE_ROLLS } from "./vehicles/carDrive";
+import { bikeWheels } from "./vehicles/bikeModel";
+
+type BikeState = GameState["scooter"];
+/** The ground under a bike: the garage's ramp and hall where it's in one, else the city's floor (kerbs, ramps, lots). */
+const bikeGround = (y: number) => (x: number, z: number) => garageGround(x, z, y) ?? floorHeight(x, z);
+/**
+ * Both wheels on the ground, each on its own (wheelGround: a round tyre rolls up a kerb's edge instead of sinking
+ * into it), the body on springs over them: height at the bike's origin and pitch (+ nose up) from the two contacts.
+ * Riding fast off a drop, it flies (vy, gravity) until the wheels meet the ground again, landing on the springs.
+ */
+function settleBike(bike: BikeState, model: string | null | undefined, dt: number, canFly: boolean) {
+  const w = bikeWheels(model), fx = Math.sin(bike.yaw), fz = Math.cos(bike.yaw), g = bikeGround(bike.pos.y + 0.6);
+  const gr = wheelGround(g, bike.pos.x + fx * w.rz, bike.pos.z + fz * w.rz, fx, fz, w.rr, 0.05).h;
+  const gf = wheelGround(g, bike.pos.x + fx * w.fz, bike.pos.z + fz * w.fz, fx, fz, w.fr, 0.05).h;
+  const span = w.fz - w.rz, hT = gr + (gf - gr) * (0 - w.rz) / span, pT = Math.atan2(gf - gr, span);
+  const s = bike.susp ??= { h: hT, hv: 0, p: pT, pv: 0, vy: 0, air: false };
+  if (bike.pitch === undefined) bike.pitch = pT;
+  if (!s.air && canFly && Math.abs(bike.speed) > 4 && hT < s.h - 0.12 && s.vy > -0.5) s.air = true;
+  if (s.air) {
+    s.vy -= GRAVITY * dt; s.h += s.vy * dt;
+    if (s.h <= hT) { s.hv = s.vy * 0.5; s.pv += Math.max(-1, Math.min(1, s.vy * 0.1)); s.h = hT - 0.02; s.air = false; s.vy = 0; }
+  } else {
+    const before = s.h, hs = spring(s.h, s.hv, hT, dt, 300, 20);
+    // Never below the ground (a spring catching up from under a kerb would put the tyres in it).
+    s.h = Math.max(hs.x, hT - 0.04); s.hv = hs.v; s.vy = dt > 0 ? (s.h - before) / dt : 0;
+  }
+  const ps = spring(s.p, s.pv, s.air ? s.p : pT, dt, 200, 16); s.p = ps.x; s.pv = ps.v;
+  bike.pos.y = s.h; bike.pitch = s.p;
+}
 
 /** What the model reads to draw lights and steering; a remote player's scooter passes its own copy. */
 export type ScooterLook = { darkness: number; scooter: { riding: boolean; steering: number; braking: boolean; speed?: number; engine?: boolean }; life?: { bikePaint: string | null; bike?: string } };
@@ -179,7 +210,16 @@ export function Scooter({ state }: { state: GameState }) {
         const rate = bike.park ? 14 : reverse && bike.speed > 0 || forward && bike.speed < 0 ? 14 : 1.8;
         bike.speed = Math.sign(bike.speed) * Math.max(0, Math.abs(bike.speed) - rate * dt);
       }
-      bike.braking = Math.abs(bike.speed) < Math.abs(previousSpeed) - 0.001 || forward && reverse;
+      // Gravity on slopes (the garage ramp, kerb ramps, lot driveways), as on a car: pulled downhill unless braking or
+      // in Park; climbing on the throttle the engine cancels the pull up to CLIMB (low gear); off it, it rolls back.
+      const grade = bike.susp?.air ? 0 : Math.sin(bike.pitch ?? 0), dir = Math.sign(bike.speed) || (forward ? 1 : reverse ? -1 : 0);
+      const brakingInput = forward && bike.speed < -0.1 || reverse && bike.speed > 0.1;
+      if (!bike.park && !brakingInput && (Math.abs(grade) > SLOPE_ROLLS || bike.engine)) {
+        bike.speed += -GRAVITY * grade * dt;
+        const pushing = bike.engine && (dir > 0 ? forward : reverse);
+        if (pushing && dir * grade > 0) bike.speed += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * (drive ? drive.throttle : 1) * dt;
+      }
+      bike.braking = Math.abs(bike.speed) < Math.abs(previousSpeed) - 0.001 && brakingInput || forward && reverse;
       turnRate.current = smoothSteer(turnRate.current, steerInput, dt);
       bike.steering += (steerInput * 0.5 - bike.steering) * (1 - Math.exp(-8 * dt));
       bike.yaw = scooterTurn(bike.yaw, turnRate.current, bike.speed, dt);
@@ -238,7 +278,7 @@ export function Scooter({ state }: { state: GameState }) {
       if (blocked && fast && bike.riding) crash();
       else if (blocked) bike.speed = 0;
       else bike.pos.copy(next);
-      bike.pos.y = floorHeight(bike.pos.x, bike.pos.z);
+      settleBike(bike, state.life.bike, dt, true);
       if (bike.riding) { state.pos.copy(bike.pos); state.rotY = bike.yaw; }
     }
     // A slow vehicle rolling into the bike (ridden or not) shoves it aside; fast ones crash it in Traffic.
@@ -263,7 +303,9 @@ export function Scooter({ state }: { state: GameState }) {
         (c) => c.parent()?.userData !== "ragdoll" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2))
         || footprintBlocked(box, state.others, [...state.vehicles.map((v) => v.box), ...state.otherBikes.map((b) => b.box), ...state.parkedBikes.map((b) => b.box)]));
       if (!blocked) bike.pos.copy(next); else bike.pushVelocity.set(0, 0, 0);
-      bike.pos.y = floorHeight(bike.pos.x, bike.pos.z); bike.pushVelocity.multiplyScalar(Math.exp(-7 * dt));
+      if (bike.fallen) { bike.pos.y = bikeGround(bike.pos.y + 0.6)(bike.pos.x, bike.pos.z); bike.pitch = 0; delete bike.susp; }
+      else settleBike(bike, state.life.bike, dt, false);
+      bike.pushVelocity.multiplyScalar(Math.exp(-7 * dt));
     }
     if (bike.fallen && bike.throwRemaining > 0) {
       bike.throwRemaining = Math.max(0, bike.throwRemaining - dt);
@@ -272,7 +314,7 @@ export function Scooter({ state }: { state: GameState }) {
       const blocked = world.intersectionWithShape({ x: next.x, y: next.y + 0.3, z: next.z }, new THREE.Quaternion(), new rapier.Ball(0.65), undefined, undefined, undefined, bodyRef.current ?? undefined,
         (c) => c.parent()?.userData !== "ragdoll" && c.parent()?.userData !== "vehicle" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2));
       if (!blocked) bike.pos.copy(next); else { bike.throwVelocity.x *= -0.15; bike.throwVelocity.z *= -0.15; }
-      const floor = floorHeight(bike.pos.x, bike.pos.z);
+      const floor = bikeGround(bike.pos.y + 0.6)(bike.pos.x, bike.pos.z);
       if (bike.pos.y < floor) { bike.pos.y = floor; bike.throwVelocity.y = Math.abs(bike.throwVelocity.y) * 0.12; bike.throwVelocity.x *= Math.exp(-5 * dt); bike.throwVelocity.z *= Math.exp(-5 * dt); }
     }
     // Lying down (thrown in a crash, or tipped over), its whole footprint stays clear of every vehicle, the one that
@@ -280,7 +322,7 @@ export function Scooter({ state }: { state: GameState }) {
     if (bike.fallen && bike.action !== "pickup") {
       const out = fallenBikeOutOfBoxes(bike.pos.x, bike.pos.z, bike.yaw, bike.fallSide, state.vehicles.map((v) => v.box));
       if (out.dx || out.dz) {
-        bike.pos.x += out.dx; bike.pos.z += out.dz; bike.pos.y = Math.max(bike.pos.y, floorHeight(bike.pos.x, bike.pos.z));
+        bike.pos.x += out.dx; bike.pos.z += out.dz; bike.pos.y = Math.max(bike.pos.y, bikeGround(bike.pos.y + 0.6)(bike.pos.x, bike.pos.z));
         // Flying into it: the sideways part of the throw stops against it.
         const n = Math.hypot(out.dx, out.dz), nx = out.dx / n, nz = out.dz / n, into = bike.throwVelocity.x * nx + bike.throwVelocity.z * nz;
         if (into < 0) { bike.throwVelocity.x -= into * nx; bike.throwVelocity.z -= into * nz; }
@@ -293,11 +335,11 @@ export function Scooter({ state }: { state: GameState }) {
     const desiredLean = bike.fallen ? (1 - lift * lift * (3 - 2 * lift)) * -Math.PI / 2 * bike.fallSide : bike.riding ? -turnRate.current * bike.speed * 0.014 : -0.08 - bike.tip;
     lean.current += (desiredLean - lean.current) * (1 - Math.exp(-9 * dt));
     bike.lean = lean.current;
-    if (root.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += 0.3 * Math.abs(lean.current) / (Math.PI / 2); root.current.rotation.set(0, bike.yaw, lean.current); }
+    if (root.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += 0.3 * Math.abs(lean.current) / (Math.PI / 2); root.current.rotation.set(-(bike.fallen ? 0 : bike.pitch ?? 0), bike.yaw, lean.current, "YXZ"); }
     const body = bodyRef.current;
     if (body) {
       body.setNextKinematicTranslation({ x: bike.pos.x, y: bike.pos.y + 0.3 * Math.abs(lean.current) / (Math.PI / 2), z: bike.pos.z });
-      body.setNextKinematicRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, bike.yaw, lean.current, "YXZ")));
+      body.setNextKinematicRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(-(bike.fallen ? 0 : bike.pitch ?? 0), bike.yaw, lean.current, "YXZ")));
     }
   });
   return <>

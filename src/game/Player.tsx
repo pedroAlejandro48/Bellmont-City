@@ -874,7 +874,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           grip.lerp(new THREE.Vector3(0.2, 0.85, -0.5), s.reverseBlend);
           grip.y += Math.sin(s.reverseBlend * Math.PI) * 0.18;
         }
-        return grip.applyEuler(new THREE.Euler(0, bike.yaw, bike.lean, "YXZ")).add(bike.pos).add(new THREE.Vector3(0, 0.3 * Math.abs(bike.lean) / (Math.PI / 2), 0));
+        return grip.applyEuler(new THREE.Euler(-(bike.pitch ?? 0), bike.yaw, bike.lean, "YXZ")).add(bike.pos).add(new THREE.Vector3(0, 0.3 * Math.abs(bike.lean) / (Math.PI / 2), 0));
       };
       // After the bike settles upright, the arms let go and ease back down to rest.
       const pickupProgress = pickup ? Math.min(1, (state.simulationTime - bike.actionAt) / SCOOTER_PICKUP_SECONDS) : 0;
@@ -905,7 +905,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // vehicles/bikeMount.ts) — beside the seat facing the bike, a step up onto the peg, the straight leg swung over the
     // tail while the body turns to face forward, then the seat. Off is the same backward, on the right.
     if (usingBike && !incapacitated && bike.action !== "pickup" && root.current) {
-      const frame = bikeFrame(bikeWorld(bike.pos, bike.yaw, bike.lean, IK_M1), IK_M2);
+      const frame = bikeFrame(bikeWorld(bike.pos, bike.yaw, bike.lean, IK_M1, bike.pitch ?? 0), IK_M2);
       const R = bikeSeats(state.life.bike), hipX = color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
       const steer = state.avatar.scooter[1]?.rotation.y ?? bike.steering;
       const seated = riderSeated(R, steer, s.reverseBlend), t = state.simulationTime - bike.actionAt;

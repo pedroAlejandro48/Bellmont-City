@@ -168,3 +168,10 @@ export function bikeSeats(id: string | null | undefined): BikeSeats {
   const r = bikeRider(id!);
   return { seat: r.seat, pass: r.pass, feet: r.feet, pfeet: r.pfeet, grip: r.grip, pivot: [P.hz, P.rw], lean: r.lean, plean: r.plean };
 }
+
+/** Where a bike's wheels touch: rear and front along its length (local +z forward) and their radii. */
+export function bikeWheels(id: string | null | undefined): { rz: number; fz: number; rr: number; fr: number } {
+  const P = id ? PARAMS[id] : undefined;
+  if (!P) return { rz: -0.65, fz: 0.65, rr: 0.275, fr: 0.275 };
+  return { rz: P.rz, fz: P.fz, rr: P.r, fr: P.rw };
+}

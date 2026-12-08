@@ -726,8 +726,9 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
 
 /** Where the lights hang inside a restaurant (world space): the dining room, then the kitchen. */
 function lightSpots(layout: RoomLayout) {
-  const { bounds, divider } = layout;
-  return [toWorld(layout.frame, 0, (bounds.maxZ + divider.z) / 2), toWorld(layout.frame, 0, (bounds.minZ + divider.z - WALL) / 2)];
+  const { bounds, divider } = layout, cx = (bounds.minX + bounds.maxX) / 2;
+  // (Over the room's middle: a lobby's bounds aren't centred on its frame.)
+  return [toWorld(layout.frame, cx, (bounds.maxZ + divider.z) / 2), toWorld(layout.frame, cx, (bounds.minZ + divider.z - WALL) / 2)];
 }
 
 /**

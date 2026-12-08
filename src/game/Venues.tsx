@@ -10,12 +10,15 @@ import { ExitSign } from "./Signs";
 import { CharacterBody, useBodyRig } from "./CharacterBody";
 import { BUILDING_ENTRANCE, GARAGE_LANES, SIDEWALK_H, type Building, type VenueKind } from "./config";
 import { quality } from "./quality";
+import { LAMP, lightFixture } from "./roomLight";
 import { CEILING, DOOR_H, LEAF, WALL, WINDOW, toWorld } from "./restaurantRoom";
 import { reachArm, POLES } from "./arms";
 import { dealerShow, handOver } from "./vehicles/dealer";
 import { ARM_Y, CLOSER_ARM, INTERIOR_REACH, Leaf, Panel, Plant, SKIN, Wall, WindowOpening, closerArms, makeTiles, type Hole, type Materials } from "./Restaurants";
 import { ScooterModel, type ScooterLook } from "./Scooter";
 import type { GameState } from "./state";
+/** The apartment lobbies (room keys): the light pool's "lobby" room. */
+export const LOBBY_KEYS = new Set<string>();
 import { canvas, groundY, makeBlankWall, tex } from "./textures";
 import { LIFT_DOOR, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
 import { DRINK_SHELF, drinkSection } from "./groceryRun";
@@ -901,6 +904,14 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
     if (proxy.current) proxy.current.visible = !near;
     own.glass.emissiveIntensity = state.darkness * 0.5;
     own.inside.emissiveIntensity = state.darkness * 0.3;
+    // An apartment lobby's ceiling panels are real lights (the light pool's, room "lobby") while you're in it.
+    if (kind === "apartments") {
+      LOBBY_KEYS.add(layout.key);
+      if (state.interior?.key === layout.key && !state.level) lamps.forEach(([x, z], i) => {
+        const [wx, wz] = toWorld(frame, x, z);
+        lightFixture({ id: `${layout.key}:lobby${i}`, x: wx, y: SIDEWALK_H + CEILING - 0.35, z: wz, power: LAMP.power * 1.2, distance: 12, decay: LAMP.decay, color: "#fff4e2", room: "lobby", must: true });
+      });
+    }
     const room = state.rooms.get(layout.key);
     const doors = room?.doors ?? { left: 0, right: 0 };
     // (The hospital's inner door: as open as the nurse's round has it — Hospital sets it on the room.)

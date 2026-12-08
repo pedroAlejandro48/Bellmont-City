@@ -42,6 +42,8 @@ export type ScooterState = {
   fallSide: 1 | -1;
   /** Upright tilt (rad, + toward local +x) and its angular velocity while parked. */
   tip: number; tipVel: number;
+  /** Nose-up tilt (rad) from the wheels' ground (kerbs, ramps), the suspended body height and its springs, and the fall speed off an edge. */
+  pitch?: number; susp?: { h: number; hv: number; p: number; pv: number; vy: number; air: boolean };
   /** The engine (started with the key, Enter / the engine button) and Park (P), as on a car. */
   engine: boolean; park: boolean;
 };
