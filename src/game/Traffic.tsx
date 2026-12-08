@@ -2,7 +2,8 @@ import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
 import { mergeColored } from "./mergeModel";
 import { SOLID_VEHICLE_REACH } from "./nearPhysics";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { TrafficOccupants } from "./vehicles/TrafficOccupants";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
 import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, TRAFFIC_CORNER_SPEED, brakingGap, scooterBypassReady, wildernessCenter, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
@@ -293,6 +294,7 @@ export function Traffic({ state }: { state: GameState }) {
   };
   /** Each vehicle's full model and its far stand-in (one box), swapped by distance from the character. */
   const detail = useRef<(THREE.Group | null)[]>([]), farBox = useRef<(THREE.Group | null)[]>([]);
+  const shownNear = useCallback((i: number) => !!detail.current[i]?.visible, []);
   // Each vehicle baked into one coloured mesh (shared by every vehicle of the same kind and paint).
   const farMat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }), []);
   useEffect(() => {
@@ -875,6 +877,8 @@ export function Traffic({ state }: { state: GameState }) {
           </group>
         );
       })}
+      {/* Drivers (and some passengers) in the nearest cars, sitting in them. */}
+      <TrafficOccupants state={state} vehicles={vehicles} models={carModels} shown={shownNear} />
     </>
   );
 }

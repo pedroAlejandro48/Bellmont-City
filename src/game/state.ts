@@ -116,7 +116,7 @@ export type Interior = {
 };
 
 /** An NPC as the rest of the game sees it: where it stands, whether it is down, and a hit waiting to be felt. */
-export type NpcBody = { id: number; x: number; z: number; down: boolean; moving: boolean; hit: { direction: [number, number] } | null };
+export type NpcBody = { id: number; x: number; z: number; down: boolean; moving: boolean; hit: { direction: [number, number]; speed?: number | undefined } | null };
 
 /** Food in one of this player's hands. */
 export type Held = { id: number; kind: PackKind; bags: number; cups: number; items?: string[] };

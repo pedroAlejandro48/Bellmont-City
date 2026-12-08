@@ -139,6 +139,7 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
   const resting = useRef<{ p: THREE.Vector3; q: THREE.Quaternion }[]>([]);
   const standOrigin = useRef(new THREE.Vector3());
   const riseYaw = useRef(0);
+  const stillSince = useRef<number | null>(null), nudgedAt = useRef(-Infinity);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), [color]);
   const rotation = useMemo(() => new THREE.Quaternion(), []);
   const temp = useMemo(() => new THREE.Vector3(), []);
@@ -167,7 +168,7 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
       return;
     }
     if (active.current !== accident) {
-      dispose(); active.current = accident;
+      dispose(); active.current = accident; stillSince.current = null; nudgedAt.current = -Infinity;
       const random = rng(accident.seed);
       rotation.setFromAxisAngle(new THREE.Vector3(0, 1, 0), subject.yaw());
       // Up in a building: a floor for the body to land on.
@@ -294,8 +295,21 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
     }
     if (accident.phase === "down") {
       subject.pos.set(position.x, ground(position.x, position.z), position.z);
-      if (subject.canRise() && now - accident.startedAt >= KNOCKDOWN_SECONDS) {
+      // Up only once the body has come to rest lying on the ground: while something (a car still pushing it) moves
+      // it, or it lies on top of something (a car's hood or roof), it stays down. At rest up on something outdoors for
+      // a while, it slides off the side (a car parked with someone on it doesn't hold them there for ever).
+      let moving = 0;
+      for (const body of bodies.current) { const v = body.linvel(); moving = Math.max(moving, Math.hypot(v.x, v.y, v.z)); }
+      if (moving > 0.35) stillSince.current = null; else if (stillSince.current === null) stillSince.current = now;
+      const lying = position.y - ground(position.x, position.z) < 0.4;
+      const restFor = stillSince.current === null ? 0 : now - stillSince.current;
+      const indoors = subject.floorY?.() !== null && subject.floorY?.() !== undefined;
+      if (subject.canRise() && now - accident.startedAt >= KNOCKDOWN_SECONDS && restFor >= 0.7 && (lying || indoors)) {
         accident.phase = "rising"; accident.riseStartedAt = now;
+      } else if (!lying && !indoors && restFor > 3.5 && now - nudgedAt.current > 2.5) {
+        nudgedAt.current = now; stillSince.current = null;
+        const side = (accident.seed & 1) ? 1 : -1, dx = -accident.direction[1] * side, dz = accident.direction[0] * side;
+        for (const body of bodies.current) body.setLinvel({ x: dx * 1.8, y: 0.8, z: dz * 1.8 }, true);
       }
     }
     if (accident.phase === "rising" && resting.current.length === 0) {

@@ -234,7 +234,7 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
     const players = [{ x: p.x, z: p.z }, ...state.others];
     const anchor = players[Math.floor(Math.random() * players.length)] ?? p;
     const fi = blockIndex(anchor.x), fj = blockIndex(anchor.z);
-    if (link) for (const hit of link.takeHits()) { const n = npcs[hit.id]; if (n && n.active && !n.accident) n.body.hit = { direction: hit.direction }; }
+    if (link) for (const hit of link.takeHits()) { const n = npcs[hit.id]; if (n && n.active && !n.accident) n.body.hit = { direction: hit.direction, speed: hit.speed }; }
     // Busier by day, quieter at night: people come out of their apartment buildings (out of the very door, if
     // anyone's near it) or go home (walking in at the door, if they're on its block; else out of sight). Nobody
     // just appears or vanishes where they can be seen.
@@ -295,7 +295,8 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
     // Built once a frame for everyone (not once per person): the bikes, vehicles and players they keep clear of.
     const frameBikes = [...state.otherBikes, ...state.parkedBikes];
     const frameBikeBoxes = [bikeBox, ...frameBikes.map((o) => o.box)];
-    const frameBoxes = [...frameBikeBoxes, ...state.vehicles.map((v) => v.box)];
+    // (Players' cars, ours and others', are walked round like any vehicle.)
+    const frameBoxes = [...frameBikeBoxes, ...state.vehicles.map((v) => v.box), ...state.carBoxes];
     const framePeople = [...(playerOnFoot ? [{ x: p.x, z: p.z, r: 0.35 }] : []), ...state.others];
     for (const npc of npcs) {
       const b = npc.body;
@@ -309,7 +310,7 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
           if (held.length) state.foodHandle?.(`ped:${b.id}`, { type: "drop", packs: held.map((q, k) => ({ id: q.id, x: Math.round((npc.pos.x + (k ? 0.3 : -0.3)) * 100) / 100, z: Math.round(npc.pos.z * 100) / 100, yaw: npc.yaw })) });
           npc.meal = null; npc.reach = null;
         }
-        npc.accident = { phase: "down", startedAt: now, riseStartedAt: null, vehicleId: null, direction: b.hit.direction, launchSpeed: THROW_DISTANCE * 1.75, seed: Math.floor(npc.random() * 1e8) };
+        npc.accident = { phase: "down", startedAt: now, riseStartedAt: null, vehicleId: null, direction: b.hit.direction, launchSpeed: b.hit.speed !== undefined ? Math.min(14, b.hit.speed * 0.85) : THROW_DISTANCE * 1.75, seed: Math.floor(npc.random() * 1e8) };
         npc.mode = "walk"; npc.speed = 0;
       }
       b.hit = null;
@@ -466,6 +467,7 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
       for (const o of people) if (Math.abs(o.x - x) < 4 && Math.abs(o.z - z) < 4) near.push({ x: o.x, z: o.z, r: o.r });
       for (const other of npcs) if (other !== npc && other.active && !other.accident && Math.abs(other.pos.x - x) < 3 && Math.abs(other.pos.z - z) < 3) near.push({ x: other.pos.x, z: other.pos.z, r: NPC_RADIUS });
       for (const v of state.vehicles) if (Math.abs(v.box.x - x) < 10 && Math.abs(v.box.z - z) < 10) near.push(...boxObstacles(v.box));
+      for (const cb of state.carBoxes) if (Math.abs(cb.x - x) < 10 && Math.abs(cb.z - z) < 10) near.push(...boxObstacles(cb));
 
       const walking = npc.mode === "walk";
       const pace = walking ? (npc.crossing && npc.leg.kind === "cross" && npc.leg.avenue ? CROSS_SPEED : WALK_SPEED) : 0;
@@ -490,6 +492,7 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
         if (d < min && d > 1e-5) { npc.pos.x = o.x + ddx / d * min; npc.pos.z = o.z + ddz / d * min; }
       }
       for (const v of state.vehicles) { const [vx, vz] = circleBoxPush(npc.pos.x, npc.pos.z, NPC_RADIUS, v.box); npc.pos.x += vx; npc.pos.z += vz; }
+      for (const cb of state.carBoxes) { const [vx, vz] = circleBoxPush(npc.pos.x, npc.pos.z, NPC_RADIUS, cb); npc.pos.x += vx; npc.pos.z += vz; }
       for (const box of frameBikeBoxes) { const [bx, bz] = circleBoxPush(npc.pos.x, npc.pos.z, NPC_RADIUS, box); npc.pos.x += bx; npc.pos.z += bz; }
       for (const q of people) {
         // Players are solid to them (each keeps out of NPCs); someone leaned into gives way slowly.
@@ -520,7 +523,7 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
       const b = npc.body;
       if (b.hit) {
         // Our traffic hit them: the host decides (and we see it in the next snapshot).
-        if (now - npc.hitSentAt > 1.5) { link.sendHit(b.id, b.hit.direction); npc.hitSentAt = now; }
+        if (now - npc.hitSentAt > 1.5) { link.sendHit(b.id, b.hit.direction, b.hit.speed); npc.hitSentAt = now; }
         b.hit = null;
       }
       const row = seen?.snapshot.list.find((r) => r[0] === b.id);

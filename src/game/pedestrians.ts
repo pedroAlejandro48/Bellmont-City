@@ -169,9 +169,9 @@ export type NpcLink = {
   publish: (snapshot: NpcSnapshot) => void;
   /** The host's latest snapshot (null when this player is the host or none has arrived). */
   latest: () => NpcSnapshot | null;
-  sendHit: (id: number, direction: [number, number]) => void;
+  sendHit: (id: number, direction: [number, number], speed?: number) => void;
   /** Hits other players reported since last asked (host only). */
-  takeHits: () => { id: number; direction: [number, number] }[];
+  takeHits: () => { id: number; direction: [number, number]; speed?: number | undefined }[];
 };
 export function isNpcSnapshot(value: unknown): value is NpcSnapshot {
   const v = value as { list?: unknown } | null;

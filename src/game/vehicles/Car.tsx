@@ -16,7 +16,7 @@ import { holding, handsFullMessage } from "../handsHeld";
 import { heldKind } from "../invRuntime";
 import { toast, type CarRun, type GameState } from "../state";
 import type { OwnedCar } from "../life";
-import { buildCar, carSpec, type BuiltCar } from "./carModel";
+import { buildCar, carHulls, carSpec, type BuiltCar } from "./carModel";
 import { carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
 import { inKeys, outsideSpot, posePath, seatedPose, stand } from "./carMoves";
 import { walkUp } from "./bikeMount";
@@ -132,8 +132,10 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     const run = state.cars[index]!, b = built.box;
     const body = world.createRigidBody(rapier.RigidBodyDesc.kinematicPositionBased().setTranslation(run.pos.x, run.pos.y, run.pos.z));
     body.userData = "car";
-    // (Its bottom above the kerbs; the body's box in the figure frame, turned with the car.)
-    world.createCollider(rapier.ColliderDesc.cuboid(b.hx, b.hy - 0.15, b.hz).setTranslation(b.cx, b.cy + 0.15, 0).setCollisionGroups(CAR_GROUPS), body);
+    // (Its body and cabin as they're shaped, in the figure frame, turned with the car: a person thrown onto it lands
+    // on the hood, the roof or the boot.)
+    for (const h of carHulls(built.spec)) { const d = rapier.ColliderDesc.convexHull(h); if (d) world.createCollider(d.setFriction(0.9).setCollisionGroups(CAR_GROUPS), body); }
+    void b;
     bodyRef.current = body;
     return () => { try { if (body.isValid()) world.removeRigidBody(body); } catch { /* the world is gone */ } bodyRef.current = null; };
   }, [world, rapier, built, state, index]);
@@ -229,7 +231,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       for (const n of state.npcs) {
         if (n.down) continue;
         const [px, pz] = circleBoxPush(n.x, n.z, 0.35, box);
-        if (px || pz) { if (fast) { if (!n.hit) n.hit = { direction: dir }; } else hitPerson = true; }
+        if (px || pz) { if (fast) { if (!n.hit) n.hit = { direction: dir, speed: Math.abs(run.speed) }; } else hitPerson = true; }
       }
       const others = state.others.filter((o) => o.r < 0.5);
       const bikes = [...state.otherBikes, ...state.parkedBikes].map((b) => b.box);
@@ -315,6 +317,17 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
   useEffect(() => () => built.dispose(), [built]);
   const outer = useRef<THREE.Group>(null), tilt = useRef<THREE.Group>(null);
   const cur = useRef<number[] | null>(null);
+  // (Solid here too, as it's drawn: people knocked down hit it and can land on it.)
+  const { world, rapier } = useRapier();
+  const bodyRef = useRef<ReturnType<typeof world.createRigidBody> | null>(null);
+  useEffect(() => {
+    const body = world.createRigidBody(rapier.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -50, 0));
+    body.userData = "car";
+    for (const h of carHulls(built.spec)) { const d = rapier.ColliderDesc.convexHull(h); if (d) world.createCollider(d.setFriction(0.9).setCollisionGroups(CAR_GROUPS), body); }
+    bodyRef.current = body;
+    return () => { try { if (body.isValid()) world.removeRigidBody(body); } catch { /* the world is gone */ } bodyRef.current = null; };
+  }, [world, rapier, built]);
+  const kq = useMemo(() => ({ q: new THREE.Quaternion(), e: new THREE.Euler() }), []);
   // (Its frame, so the bodies of whoever is in it are drawn in it here.)
   useEffect(() => { const key = `${peer}|${index}`; state.remoteCarFrames.set(key, built.group); return () => { if (state.remoteCarFrames.get(key) === built.group) state.remoteCarFrames.delete(key); }; }, [state, peer, index, built]);
   useFrame((_, raw) => {
@@ -346,6 +359,8 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
     built.tail.emissiveIntensity = braking ? 2.2 : lit ? 0.45 + dark * 0.8 : 0.04;
     built.glow.opacity = braking ? 0.9 : 0;
     outer.current.updateMatrixWorld(true);
+    const kb = bodyRef.current;
+    if (kb) { kb.setNextKinematicTranslation({ x, y: h, z }); kb.setNextKinematicRotation(kq.q.setFromEuler(kq.e.set(0, yaw - Math.PI / 2, 0))); }
   }, -0.97);
   return <group ref={outer}><group rotation-y={-Math.PI / 2}><group ref={tilt}><primitive object={built.group} /></group></group></group>;
 }
