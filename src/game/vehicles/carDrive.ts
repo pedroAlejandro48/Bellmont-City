@@ -10,7 +10,7 @@ export const steerLimit = (speed: number) => MAX_STEER / (1 + Math.abs(speed) / 
 /** Reverse top speed (m/s), braking (m/s²), rolling to a stop with nothing pressed (m/s²). */
 export const CAR_REVERSE = 6, CAR_BRAKE = 17, CAR_COAST = 0.9, GRAVITY = 9.8;
 /** Rolling resistance (m/s²) on a slope steeper than SLOPE_ROLLS (its sine): gravity wins and it rolls downhill. */
-export const CAR_ROLL = 0.3, SLOPE_ROLLS = 0.035;
+export const CAR_ROLL = 0.3, SLOPE_ROLLS = 0.035, CLIMB = 6;
 
 export type DriveInput = { forward: boolean; back: boolean; steer: number; throttle: number };
 
@@ -27,6 +27,10 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
   // (Gravity along a slope: downhill it rolls by itself unless braked; rolling resistance holds it on gentle ones.)
   const brakingNow = inp.forward && inp.back || inp.forward && !inp.back && v < -0.05 || inp.back && !inp.forward && v > 0.05;
   if (!brakingNow) v += -GRAVITY * grade * dt;
+  // (Low gear: on the throttle uphill the engine also carries the slope, up to CLIMB m/s² — a steep garage ramp
+  // is climbed at the car's usual pull.)
+  if (engine && inp.forward && !inp.back && v >= -0.05 && grade > 0) v += Math.min(GRAVITY * grade, CLIMB) * inp.throttle * dt;
+  if (engine && inp.back && !inp.forward && v <= 0.05 && grade < 0) v -= Math.min(-GRAVITY * grade, CLIMB) * inp.throttle * dt;
   // (On a slope only the tyres' rolling resistance holds it back, so it keeps rolling downhill.)
   const sloped = Math.abs(grade) > SLOPE_ROLLS;
   if (!engine) return { v: toward(v, 0, sloped ? CAR_ROLL : CAR_COAST * 2), braking: false };

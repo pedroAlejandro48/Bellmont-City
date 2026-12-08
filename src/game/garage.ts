@@ -11,7 +11,7 @@ import { floorY } from "./apartments";
  */
 export const GARAGE = {
   /** The hall's floor and its ceiling's underside (under the street's ground). */
-  G: -2.5, CEIL: -0.3, SLAB: 0.28,
+  G: -4.3, CEIL: -0.3, SLAB: 0.28,
   /** The lane between its two walls (the lobby's right wall, the building's outer wall). */
   laneX0: 3.25, laneX1: 7.05, wallT: 0.2,
   /** The ramp: level with the sidewalk to RAMP_Z0, down to G at RAMP_Z1, eased over EASE at both ends. */
