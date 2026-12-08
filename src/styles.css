@@ -1135,9 +1135,9 @@ body:has(.touch-buttons) .shop-panel.salon { bottom: calc(164px + 64px + 12px + 
 .car-hud-row { display: flex; align-items: center; gap: 0.5rem; }
 .car-dial { position: relative; width: 3.75rem; height: 3.75rem; filter: drop-shadow(0 3px 8px rgba(0,0,0,.45)); }
 .car-digits { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-62%); text-align: center; font-weight: 800; font-size: 0.72rem; line-height: 1; color: #fff; }
-.car-side { display: flex; flex-direction: row; align-items: flex-start; gap: 0.45rem; }
-.car-key-col { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
-.car-key-name { border-radius: 0.3rem; background: rgba(14,18,22,.82); padding: 0.05rem 0.4rem; font-size: 0.68rem; font-weight: 700; color: #e8edf2; font-family: inherit; }
+.car-side { display: flex; flex-direction: row; align-items: center; gap: 0.45rem; }
+.car-key-col { position: relative; display: flex; flex-direction: column; align-items: center; }
+.car-key-name { position: absolute; top: calc(100% + 0.3rem); left: 50%; transform: translateX(-50%); white-space: nowrap; border-radius: 0.3rem; background: rgba(14,18,22,.82); padding: 0.05rem 0.4rem; font-size: 0.68rem; font-weight: 700; color: #e8edf2; font-family: inherit; }
 .car-p, .car-engine { width: 2.2rem; height: 2.2rem; border-radius: 0.5rem; border: 2px solid #4a535d; background: rgba(14,18,22,.82); color: #6f7a85; font-weight: 900; font-size: 1rem; display: flex; align-items: center; justify-content: center; position: relative; transition: color .2s, border-color .2s, box-shadow .2s; touch-action: none; user-select: none; }
 .car-p.on { color: #ffd23a; border-color: #ffd23a; box-shadow: 0 0 10px rgba(255,210,58,.55); }
 .car-engine { border-radius: 0.6rem; }
@@ -1146,7 +1146,7 @@ body:has(.touch-buttons) .shop-panel.salon { bottom: calc(164px + 64px + 12px + 
 .car-hint { padding: 0.35rem 0.8rem; font-size: 0.8rem; font-weight: 700; color: #fff; opacity: 0; transition: opacity .8s; white-space: nowrap; }
 .car-hint.show { opacity: 1; }
 @media (min-width: 640px) and (min-height: 561px) {
-  .car-hud { bottom: calc(1.5rem + 7rem + 0.6rem); }
+  .car-hud { bottom: calc(1.5rem + 7rem + 0.2rem); }
   .car-dial { width: 7rem; height: 7rem; }
   .car-digits { font-size: 1.45rem; }
   .car-p, .car-engine { width: 2.6rem; height: 2.6rem; font-size: 1.1rem; }

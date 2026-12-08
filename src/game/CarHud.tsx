@@ -58,12 +58,12 @@ export function CarHud({ state }: { state: GameState }) {
         </svg>
         <span ref={digits} className="car-digits tabular-nums">0</span>
       </div>
-      {/* Park and the engine side by side; on a computer "Enter" under the engine button. */}
+      {/* Park and the engine side by side, centred on the dial; on a computer "Enter" always under the engine button
+          (hanging below it, so the buttons stay centred). */}
       <div className="car-side">
         <div className="car-key-col">
           <button type="button" className={`car-p ${park ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Park (P)"
             onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carParkQueued = true; }}>P</button>
-          {!touch && <kbd className="car-key-name">P</kbd>}
         </div>
         <div className="car-key-col">
           <button type="button" className={`car-engine ${engine ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Engine (Enter)"

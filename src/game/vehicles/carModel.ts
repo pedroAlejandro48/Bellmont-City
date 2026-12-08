@@ -28,6 +28,23 @@ export const CAR_SPECS: CarSpec[] = [
 ];
 export const carSpec = (id: string) => CAR_SPECS.find((c) => c.id === id) ?? CAR_SPECS[0]!;
 
+/**
+ * The car's solid shape for physics, in its figure frame (x forward, y up from the ground, z right): the body as one
+ * convex hull of its side profile (sill to the hood/deck line, nose and tail slopes) and the cabin as another
+ * (windscreen, roof, rear glass), so a body thrown onto it lands on the hood, the roof or the boot where they are.
+ */
+export function carHulls(c: CarSpec): Float32Array[] {
+  const L2 = c.L / 2, hw = c.W / 2, cw = hw - 0.1;
+  const top = (c.rgB > -L2 + 0.2)
+    ? [[L2, c.nose], [L2 - 0.28, c.hood - 0.02], [c.wsB, c.belt], [c.rgB, c.belt], [c.rgB - 0.12, c.deck], [-L2 + 0.22, c.deck], [-L2, c.tail]]
+    : [[L2, c.nose], [L2 - 0.28, c.hood - 0.02], [c.wsB, c.belt], [-L2 + 0.05, c.belt], [-L2, c.tail]];
+  const lower: number[] = [];
+  for (const [x, y] of [...top, [-L2, c.sill], [L2, c.sill]]) for (const z of [-hw, hw]) lower.push(x!, y!, z);
+  const cabin: number[] = [];
+  for (const [x, y] of [[c.wsB, c.belt - 0.02], [c.rf, c.roof], [c.rr, c.roof], [c.rgB, c.belt - 0.02]]) for (const z of [-cw, cw]) cabin.push(x!, y!, z);
+  return [new Float32Array(lower), new Float32Array(cabin)];
+}
+
 /** Financing: a fixed payment every 30 days, about $500 each. */
 export function financePlan(price: number) { const n = Math.max(1, Math.round(price / 500)); return { n, each: Math.round(price / n * 100) / 100 }; }
 
