@@ -69,7 +69,7 @@ export function LifeWorld({ state }: { state: GameState }) {
         state.rotY = worldYaw(room.frame, s.yaw);
       }
       if (d > 1.3) served.current = false;
-    } else served.current = false;
+    } else if (!state.script) served.current = false;
     // A marked place (not a job's stop, which the job clears) is done with once you're there.
     const w = state.waypoint;
     // (Its spot: on the sidewalk on foot, at the kerb on a vehicle.)

@@ -1,0 +1,207 @@
+// Bellmont Motors in the world: its lot (asphalt, painted bays, the driveway and its ramp, four tall LED poles, the
+// pylon sign), one of every model on display with a price card, and the sale — asked for at the desk (ShopPanel's
+// dealer panel sets state.dealerAsk), paid (in full or the first of the 30-day payments), the car waiting on the
+// spot by the driveway, and the salesperson handing the key over the desk (the key drawn moving between the hands,
+// the buyer's right hand taking it and putting it in the pocket: the inventory).
+
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useRapier } from "@react-three/rapier";
+import * as THREE from "three";
+import { DEALER, SIDEWALK_H, timeInfo, type City } from "../config";
+import { Instances, LotPole, groundRect, makeLotMats, rampGeo } from "../Lots";
+import { toWorld, worldYaw } from "../restaurantRoom";
+import { venueService } from "../venueRoom";
+import { buyCar, carKeyOf } from "../life";
+import { addItem } from "../inventory";
+import { toast, type GameState } from "../state";
+import { carHulls, carSpec, trafficCar } from "./carModel";
+import { bikeModel } from "./bikeModel";
+import { FOR_SALE, HAND, dealerShow, financePlan, forSale, handOver } from "./dealer";
+
+const CAR_GROUPS = (0x0008 << 16) | (0xffff & ~0x0004);
+const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+const near = (city: City) => city.blocks.some((b) => Math.abs(b.x - DEALER.office.x) < 30 && Math.abs(b.z - DEALER.office.z) < 30);
+const cars = FOR_SALE.filter((v) => v.kind === "car"), bikes = FOR_SALE.filter((v) => v.kind === "bike");
+
+/** A display's price card: the name, the class, the price and the 30-day payment. */
+function cardTexture(v: (typeof FOR_SALE)[number]) {
+  const c = document.createElement("canvas"); c.width = 320; c.height = 200;
+  const g = c.getContext("2d")!, plan = financePlan(v.price);
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, 320, 200);
+  g.fillStyle = "#c8102e"; g.fillRect(0, 0, 320, 14);
+  g.fillStyle = "#1f2a44"; g.textAlign = "center";
+  g.font = "800 40px Arial, sans-serif"; g.fillText(v.name, 160, 62);
+  g.font = "500 22px Arial, sans-serif"; g.fillStyle = "#5a6270"; g.fillText(v.cls, 160, 92);
+  g.font = "900 46px Arial, sans-serif"; g.fillStyle = "#c8102e"; g.fillText(money(v.price), 160, 146);
+  g.font = "600 21px Arial, sans-serif"; g.fillStyle = "#1f2a44"; g.fillText(`or ${money(plan.each)} / 30 days`, 160, 182);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+function pylonTexture() {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 256;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#c8102e"; g.fillRect(0, 0, 512, 256);
+  g.strokeStyle = "#ffffff"; g.lineWidth = 8; g.strokeRect(14, 14, 484, 228);
+  g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "900 78px Arial Black, Arial, sans-serif"; g.fillText("BELLMONT", 256, 100);
+  g.font = "800 58px Arial, sans-serif"; g.fillText("MOTORS", 256, 176);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+export function Dealer({ city, state }: { city: City; state: GameState }) {
+  const shown = useMemo(() => near(city), [city]);
+  useDealerSale(state);
+  return <>
+    <DisplaySolids state={state} />
+    {shown && <DealerLot state={state} />}
+    <HandedKey state={state} />
+  </>;
+}
+
+const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+const at = (x: number, y: number, z: number, sx: number, sz: number) => m4.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(0, 0, 0)), new THREE.Vector3(sx, 1, sz)).clone();
+
+function DealerLot({ state }: { state: GameState }) {
+  const mats = useMemo(() => makeLotMats(), []);
+  const pylon = useMemo(() => new THREE.MeshStandardMaterial({ map: pylonTexture(), roughness: 0.5, emissive: "#ffffff", emissiveMap: null, emissiveIntensity: 0 }), []);
+  const built = useMemo(() => {
+    const y = SIDEWALK_H + 0.006, lines: THREE.Matrix4[] = [];
+    // Bay lines either side of every display (cars 5.2 m long bays, bikes 2.2 m).
+    for (const [list, half, len] of [[DEALER.cars, 1.575, 5.4], [DEALER.bikes, 0.95, 2.4]] as const)
+      for (const s of list) for (const k of [-1, 1]) lines.push(at(s.x + k * half, y + 0.003, s.z, 0.1, len));
+    return {
+      paved: DEALER.paved.map((r) => groundRect(r.x0, r.x1, r.z0, r.z1, y)),
+      drive: groundRect(DEALER.drive.x0, DEALER.drive.x1, DEALER.drive.z0, DEALER.drive.z1, y),
+      ramp: rampGeo(DEALER.ramp), lines,
+    };
+  }, []);
+  const unit = useMemo(() => new THREE.BoxGeometry(1, 0.008, 1), []);
+  const models = useMemo(() => [
+    ...cars.map((v, i) => ({ v, spot: DEALER.cars[i]!, group: trafficCar(v.id, v.color, false).group, front: carSpec(v.id).L / 2 + 0.55 })),
+    ...bikes.map((v, i) => ({ v, spot: DEALER.bikes[i]!, group: bikeModel(v.id, v.color).group, front: 1.35 })),
+  ], []);
+  const cards = useMemo(() => models.map((m) => new THREE.MeshStandardMaterial({ map: cardTexture(m.v), roughness: 0.6 })), [models]);
+  useFrame(() => { const d = state.darkness; mats.led.emissiveIntensity = d * 5; mats.glow.opacity = d * 0.85; pylon.emissiveIntensity = d * 0.5; pylon.emissiveMap = pylon.map; });
+  const sx = DEALER.drive.x1 + 1.2, sz = DEALER.drive.z0 - 0.6;
+  return <group name="perf:dealer">
+    {built.paved.map((g, i) => <mesh key={i} geometry={g} material={mats.asphalt} receiveShadow />)}
+    <mesh geometry={built.drive} material={mats.ramp} receiveShadow />
+    <mesh geometry={built.ramp} material={mats.ramp} receiveShadow />
+    <Instances geo={unit} mat={mats.paint} list={built.lines} />
+    {DEALER.poles.map((p, i) => <LotPole key={i} x={p.x} z={p.z} face={p.face} mats={mats} />)}
+    {models.map((m, i) => {
+      const fx = Math.sin(m.spot.yaw), fz = Math.cos(m.spot.yaw);
+      return <group key={m.v.id}>
+        <group position={[m.spot.x, SIDEWALK_H, m.spot.z]} rotation-y={m.spot.yaw - Math.PI / 2}><primitive object={m.group} /></group>
+        {/* (The card on a little stand in front of the nose, facing the aisle.) */}
+        <group position={[m.spot.x + fx * m.front, SIDEWALK_H, m.spot.z + fz * m.front]} rotation-y={m.spot.yaw}>
+          <mesh position={[0, 0.45, 0]} material={mats.pole} castShadow><cylinderGeometry args={[0.02, 0.02, 0.9, 8]} /></mesh>
+          <mesh position={[0, 0.98, 0]} rotation-x={-0.35} material={mats.edge} castShadow><boxGeometry args={[0.5, 0.32, 0.015]} /></mesh>
+          <mesh position={[0, 0.98 + 0.0026, 0.0071]} rotation-x={-0.35} material={cards[i]!}><planeGeometry args={[0.48, 0.3]} /></mesh>
+        </group>
+      </group>;
+    })}
+    {/* The pylon by the driveway: BELLMONT MOTORS on both faces, read from either way along the street. */}
+    <group position={[sx, SIDEWALK_H, sz]}>
+      <mesh position={[0, 2.2, 0]} material={mats.pole} castShadow><boxGeometry args={[0.24, 4.4, 0.24]} /></mesh>
+      <mesh position={[0, 4.4, 0]} material={mats.edge} castShadow><boxGeometry args={[2.4, 1.25, 0.16]} /></mesh>
+      {[0, Math.PI].map((r) => <mesh key={r} position={[0, 4.4, r ? -0.081 : 0.081]} rotation-y={r} material={pylon}><planeGeometry args={[2.3, 1.15]} /></mesh>)}
+    </group>
+  </group>;
+}
+
+/** The displays are solid: their footprints for people on foot and traffic, and their real shapes for cars and
+ * ragdolls (the same hulls as a car of that model). */
+function DisplaySolids({ state }: { state: GameState }) {
+  const { world, rapier } = useRapier();
+  useEffect(() => {
+    const bodies = [
+      ...cars.map((v, i) => {
+        const s = DEALER.cars[i]!, body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(s.x, SIDEWALK_H, s.z).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s.yaw - Math.PI / 2, 0))));
+        for (const h of carHulls(carSpec(v.id))) { const d = rapier.ColliderDesc.convexHull(h); if (d) world.createCollider(d.setCollisionGroups(CAR_GROUPS), body); }
+        return body;
+      }),
+      ...DEALER.bikes.map((s) => { const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(s.x, SIDEWALK_H + 0.5, s.z)); world.createCollider(rapier.ColliderDesc.cuboid(0.22, 0.5, 1.0), body); return body; }),
+    ];
+    return () => { for (const b of bodies) try { if (b.isValid()) world.removeRigidBody(b); } catch { /* the world is gone */ } };
+  }, [world, rapier]);
+  useFrame(() => {
+    // (Added after Cars rebuilt the list for this frame.)
+    cars.forEach((v, i) => { const s = DEALER.cars[i]!, c = carSpec(v.id); state.carBoxes.push({ x: s.x, z: s.z, hx: c.W / 2, hz: c.L / 2 + 0.03, yaw: s.yaw }); });
+    for (const s of DEALER.bikes) state.carBoxes.push({ x: s.x, z: s.z, hx: 0.25, hz: 1.0, yaw: s.yaw });
+  }, -0.97);
+  return null;
+}
+
+/** Where the bought car waits: the spot by the driveway, or the next one along if something's standing on it. */
+function freeSpot(state: GameState) {
+  const s = DEALER.spawn;
+  for (const dx of [0, 6.5, 13]) {
+    const x = s.x + dx, z = s.z;
+    if (!state.carBoxes.some((b) => Math.hypot(b.x - x, b.z - z) < 3.4)) return { x, z, yaw: s.yaw };
+  }
+  return { x: s.x, z: s.z, yaw: s.yaw };
+}
+const newId = () => Math.random().toString(36).slice(2, 10);
+
+function useDealerSale(state: GameState) {
+  const own = useRef(false);
+  useFrame(() => {
+    const inter = state.interior, room = inter?.phase === "inside" ? state.rooms.get(inter.key) : undefined;
+    const ask = state.dealerAsk;
+    if (ask) {
+      state.dealerAsk = null;
+      const v = forSale(ask.id);
+      if (v && v.kind === "car" && room?.venue === "dealer" && !state.dealerDeal) {
+        const spot = freeSpot(state), day = timeInfo(state.elapsed).day, plan = ask.finance ? financePlan(v.price) : null;
+        const r = buyCar(state.life, state.cash, day, { model: v.id, name: v.name, price: v.price, ...spot }, plan, newId());
+        if (r.result === "full") toast(state, "No room for the key", "warn", "Make space in your inventory first.");
+        else if (r.result === "money") toast(state, "Not enough money", "warn", plan ? `The first payment is ${money(plan.each)}.` : `You need ${money(v.price)} in cash and in the bank.`);
+        else {
+          state.cash = r.cash; state.shop = null;
+          state.dealerDeal = { t0: state.simulationTime, room: room.key, car: state.life.cars.length - 1, keyGiven: false };
+        }
+      }
+    }
+    const deal = state.dealerDeal;
+    if (!deal) { dealerShow.t = -1; if (own.current) { own.current = false; state.foodScript = null; } return; }
+    const t = state.simulationTime - deal.t0, here = room?.key === deal.room ? room : undefined;
+    const give = () => {
+      if (deal.keyGiven) return;
+      deal.keyGiven = true;
+      const car = state.life.cars[deal.car], v = car ? forSale(car.model) : null;
+      if (car) addItem(state.life.inventory, carKeyOf(car));
+      if (car) state.waypoint = { x: car.x, z: car.z, label: v?.name ?? "Your car" };
+      toast(state, "Enjoy your new car!", "money", "The key is in your inventory. Your car is waiting by the driveway.");
+    };
+    if (!here || t > HAND.done + 0.15) { give(); state.dealerDeal = null; dealerShow.t = -1; if (own.current) { own.current = false; state.foodScript = null; } return; }
+    dealerShow.t = t; dealerShow.room = here.key;
+    const svc = venueService(here), h = handOver(t, svc.z - 0.9, svc);
+    const [wx, wz] = toWorld(here.frame, svc.x, svc.z);
+    let right: { at: THREE.Vector3; blend: number; pole: "low" } | null = null;
+    if (h.buyer > 0 && h.key) { const [kx, kz] = toWorld(here.frame, h.key[0], h.key[2]); right = { at: new THREE.Vector3(kx, SIDEWALK_H + h.key[1], kz), blend: h.buyer, pole: "low" }; }
+    state.foodScript = { x: wx, z: wz, yaw: worldYaw(here.frame, svc.yaw), walk: 0, sit: 0, shuffle: 0, lean: 0, left: null, right };
+    own.current = true;
+    if (t >= HAND.pocket) give();
+  }, -0.65);
+}
+
+/** The key while it's handed over: on the desk, over its front edge, into the buyer's pocket. */
+function HandedKey({ state }: { state: GameState }) {
+  const g = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const o = g.current; if (!o) return;
+    const deal = state.dealerDeal, room = deal ? state.rooms.get(deal.room) : undefined;
+    if (!deal || !room || dealerShow.t < 0) { o.visible = false; return; }
+    const svc = venueService(room), h = handOver(dealerShow.t, svc.z - 0.9, svc);
+    if (!h.key) { o.visible = false; return; }
+    const [kx, kz] = toWorld(room.frame, h.key[0], h.key[2]);
+    o.visible = true; o.position.set(kx, SIDEWALK_H + h.key[1], kz); o.rotation.set(0, worldYaw(room.frame, 0), 0);
+  });
+  return <group ref={g} visible={false}>
+    <mesh position={[0, 0, 0.004]}><boxGeometry args={[0.034, 0.013, 0.05]} /><meshStandardMaterial color="#1f2226" roughness={0.45} /></mesh>
+    <mesh position={[0, 0, -0.045]}><boxGeometry args={[0.009, 0.003, 0.05]} /><meshStandardMaterial color="#c9ced4" metalness={0.7} roughness={0.3} /></mesh>
+  </group>;
+}

@@ -2,7 +2,7 @@ import { BallCollider, CuboidCollider, RigidBody } from "@react-three/rapier";
 import { roomShell } from "./restaurantRoom";
 import { isSolidNear, useSolidBlock } from "./nearPhysics";
 import type { GameState } from "./state";
-import { BUILDING_ENTRANCE, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, PARK_OBELISK_HEIGHT, PARK_BENCHES, PARK_ARCH, type City, openGroundFloor } from "./config";
+import { BUILDING_ENTRANCE, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, PARK_OBELISK_HEIGHT, PARK_BENCHES, PARK_ARCH, type City, openGroundFloor, PARKING_LOTS, LOT } from "./config";
 
 /**
  * What the character can bump into: the ground everywhere, and the blocks, buildings, trees, lamps and the park's
@@ -31,6 +31,9 @@ export function PhysicsGround({ city, x, z, state }: { city: City; x: number; z:
     })}
     {city.trees.filter((t) => near(t.x, t.z)).map((t) => <CuboidCollider key={`t${t.x}:${t.z}`} args={[0.25, 2, 0.25]} position={[t.x, 2, t.z]} />)}
     {city.lamps.filter((l) => near(l.x, l.z)).map((l) => <CuboidCollider key={`l${l.x}:${l.z}`} args={[0.15, 3, 0.15]} position={[l.x, 3, l.z]} />)}
+    {PARKING_LOTS.filter((l) => near((l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2)).map((l) => <group key={`lot${l.i},${l.j}`}>
+      {l.poles.map((p, i) => <CuboidCollider key={i} args={[0.2, LOT.pole / 2, 0.2]} position={[p.x, SIDEWALK_H + LOT.pole / 2, p.z]} />)}
+    </group>)}
     {parkNear && city.blocks.some((b) => b.x === 0 && b.z === 0) && <>
       {PARK_BENCHES.map((b, i) => <CuboidCollider key={`bench${i}`} args={[1.3, 0.7, 0.4]} position={[b.x, 0.85, b.z]} rotation={[0, b.rot, 0]} />)}
       {[-1, 1].map((s) => <CuboidCollider key={`arch${s}`} args={[(PARK_ARCH.outer - PARK_ARCH.inner) / 2, PARK_ARCH.spring / 2, PARK_ARCH.depth / 2]} position={[s * (PARK_ARCH.outer + PARK_ARCH.inner) / 2, SIDEWALK_H + PARK_ARCH.spring / 2, PARK_ARCH.z]} />)}

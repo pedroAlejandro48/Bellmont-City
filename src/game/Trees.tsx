@@ -17,6 +17,8 @@ function segment(a: THREE.Vector3, b: THREE.Vector3, radius: number, sides = 9) 
  * A tree's shapes. `far`: the same tree for a distance (where fog softens it anyway) in a fraction of the
  * triangles: three rounded clusters of leaves on a plain trunk. Near: seven clusters on forked branches.
  */
+/** A sidewalk tree's bed: a ring kerb (inner and outer radius, height above the sidewalk). */
+export const BED_IN = 0.6, BED_OUT = 0.72, BED_H = 0.15;
 function treeGeometry(seed: number, far = false) {
   const r = rng(seed), wood: THREE.BufferGeometry[] = [], leaves: THREE.BufferGeometry[] = [], stones: THREE.BufferGeometry[] = [];
   if (far) {
@@ -45,12 +47,10 @@ function treeGeometry(seed: number, far = false) {
     canopy.scale(1.45 + r() * 0.55, 1.2 + r() * 0.5, 1.5 + r() * 0.4);
     canopy.translate(end.x, end.y + 0.45, end.z); canopy.computeVertexNormals(); leaves.push(canopy);
   }
-  for (let i = 0; i < 13; i++) {
-    const angle = i * Math.PI * 2 / 13;
-    const stone = new THREE.DodecahedronGeometry(0.2 + r() * 0.08, 0);
-    stone.scale(1.3, 0.65, 1); stone.rotateY(r() * 6);
-    stone.translate(Math.cos(angle) * 1.2, 0.12, Math.sin(angle) * 1.2); stones.push(stone);
-  }
+  // The bed's edge: a small round kerb on top of the sidewalk, as tall as the sidewalk (BED_IN..BED_OUT across, a
+  // rounded top), the soil inside it.
+  const rim = [[BED_IN, 0], [BED_OUT, 0], [BED_OUT, BED_H - 0.02], [BED_OUT - 0.015, BED_H], [BED_IN + 0.015, BED_H], [BED_IN, BED_H - 0.02], [BED_IN, 0]].map(([x, y]) => new THREE.Vector2(x, y));
+  stones.push(new THREE.LatheGeometry(rim, 40));
   const merge = (g: THREE.BufferGeometry[]) => { const result = mergeGeometries(g); g.forEach((v) => v.dispose()); return result; };
   return { wood: merge(wood), leaves: merge(leaves), stones: merge(stones) };
 }
@@ -87,7 +87,7 @@ export function Trees({ trees, state, buildings = [] }: { trees: Prop[]; state: 
   const materials = useMemo(() => [
     new THREE.MeshStandardMaterial({ map: makeNoise("#574b3a", "#272a20", 1), roughness: 1 }),
     new THREE.MeshStandardMaterial({ map: makeNoise("#417b42", "#a0b65a", 1), roughness: 0.95 }),
-    new THREE.MeshStandardMaterial({ map: makeNoise("#969c95", "#505954", 1), roughness: 1 }),
+    new THREE.MeshStandardMaterial({ map: makeNoise("#b9b6ad", "#8d8a83", 1), roughness: 0.92 }),
   ], []);
   // Inside a building, no part of a tree is ever inside it (the branches reaching over the sidewalk stop at its
   // walls): its footprint as four planes clipping only what's inside all four. Always four (moved far away when
@@ -112,12 +112,12 @@ export function Trees({ trees, state, buildings = [] }: { trees: Prop[]; state: 
   const dirt = useMemo(() => makeNoise("#34372b", "#867b60", 1), []);
   useLayoutEffect(() => {
     const o = new THREE.Object3D();
-    beds.forEach((t, i) => { o.position.set(t.x, 0.16, t.z); o.rotation.set(-Math.PI / 2, 0, t.rot); o.scale.setScalar(t.s); o.updateMatrix(); soil.current?.setMatrixAt(i, o.matrix); });
+    beds.forEach((t, i) => { o.position.set(t.x, 0.15 + BED_H - 0.035, t.z); o.rotation.set(-Math.PI / 2, 0, t.rot); o.scale.setScalar(t.s); o.updateMatrix(); soil.current?.setMatrixAt(i, o.matrix); });
     if (soil.current) { soil.current.count = beds.length; soil.current.instanceMatrix.needsUpdate = true; soil.current.computeBoundingSphere(); }
   }, [beds]);
   return <>
     {groups.map((group, i) => <TreeBatch key={i} trees={group} variant={i} materials={materials} />)}
     <TreeBatch trees={farTrees} variant={0} materials={materials} far />
-    <instancedMesh ref={soil} args={[undefined, undefined, 1024]} receiveShadow><circleGeometry args={[1.15, 24]} /><meshStandardMaterial map={dirt} roughness={1} /></instancedMesh>
+    <instancedMesh ref={soil} args={[undefined, undefined, 1024]} receiveShadow><circleGeometry args={[BED_IN + 0.005, 24]} /><meshStandardMaterial map={dirt} roughness={1} /></instancedMesh>
   </>;
 }

@@ -1298,3 +1298,19 @@
 1350|Einkaufstüte
 1351|Tragetasche
 1352|Essen zum Mitnehmen
+1353|Autos
+1354|Motorräder
+1355|Bar bezahlen oder finanzieren: eine feste Rate alle 30 Tage von deinem Konto, bis es abbezahlt ist (die erste heute).
+1356|Du hast eins
+1357|Bald verfügbar
+1358|Kaufen
+1359|Die erste Rate beträgt {0}.
+1360|Du brauchst {0} in bar und auf der Bank.
+1361|Viel Spaß mit deinem neuen Auto!
+1362|Der Schlüssel ist in deinem Inventar. Dein Auto wartet an der Ausfahrt.
+1363|Autos und Motorräder: kaufen oder finanzieren
+1364|Dein Auto
+1365|oder {0} / 30 Tage
+1366|Autorate
+1367|{0} alle {1} Tage · noch {2}
+1368|{0} ist abbezahlt!

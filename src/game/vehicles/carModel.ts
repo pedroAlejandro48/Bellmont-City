@@ -145,6 +145,9 @@ export function wheelOf(c: CarSpec) {
 // Materials, shared by every car (the paint is per colour).
 
 let mats: ReturnType<typeof makeMats> | null = null;
+/** The shared vehicle materials (cars and bikes). */
+export const vehicleMats = () => (mats ??= makeMats());
+export const paintOf = (c: string) => paint(c);
 function makeMats() {
   const glowTex = (() => {
     const cv = document.createElement("canvas"); cv.width = cv.height = 64;

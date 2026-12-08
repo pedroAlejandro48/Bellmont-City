@@ -318,18 +318,109 @@ export type Building = { x: number; z: number; w: number; d: number; h: number; 
 
 /** Places with a room you walk into on the ground floor besides the restaurants: the shops, the police and the
  * hospital. Each is in a fixed block by the park, in its building nearest the park. */
-export type VenueKind = "grocery" | "clothing" | "bikes" | "gym" | "hospital" | "police" | "salon" | "apartments";
+export type VenueKind = "grocery" | "clothing" | "bikes" | "gym" | "hospital" | "police" | "salon" | "dealer" | "apartments";
 export const VENUE_BLOCKS: Record<Exclude<VenueKind, "apartments">, [number, number]> = {
-  grocery: [0, -1], clothing: [1, 0], bikes: [-1, 0], gym: [0, 1], hospital: [1, 1], police: [-1, -1], salon: [1, -1],
+  grocery: [0, -1], clothing: [1, 0], bikes: [-1, 0], gym: [0, 1], hospital: [1, 1], police: [-1, -1], salon: [1, -1], dealer: [-1, 1],
 };
 const VENUE_AT = new Map(Object.entries(VENUE_BLOCKS).map(([k, [i, j]]) => [`${i},${j}`, k as VenueKind]));
 /** The six apartment buildings' blocks (one building in each: 15 floors, the lobby on the ground floor). */
 export const APARTMENT_BLOCKS: [number, number][] = [[2, -2], [-2, 2], [3, 1], [-3, -1], [1, 3], [-1, -3]];
 const APARTMENT_AT = new Set(APARTMENT_BLOCKS.map(([i, j]) => `${i},${j}`));
+/**
+ * The six free parking lots: each takes the place of its block's outer-corner building (the one farthest from the
+ * park). A driveway crosses the sidewalk on the block's x side (away from the park) to a ramp in the road's gutter;
+ * an aisle runs in from it with a row of six spots on each side, lit by four tall light poles.
+ */
+export const PARKING_BLOCKS: [number, number][] = [[2, 0], [-2, 0], [0, 2], [0, -2], [3, -3], [-3, 3]];
+export type ParkingSpot = { x: number; z: number; yaw: number };
+export type ParkingLot = {
+  i: number; j: number; qx: number; qz: number;
+  /** The paved lot (world rect, on the block at sidewalk height). */
+  x0: number; x1: number; z0: number; z1: number;
+  /** The driveway across the sidewalk and the ramp down into the road (world rects). */
+  drive: { x0: number; x1: number; z0: number; z1: number };
+  ramp: CurbRamp;
+  spots: ParkingSpot[];
+  poles: { x: number; z: number; face: number }[];
+  /** The entrance's middle at the kerb, and the P sign beside the driveway. */
+  gate: { x: number; z: number }; sign: { x: number; z: number; yaw: number };
+};
+/** A ramp in the sidewalk from its top down to the road at the kerb line: `top`/`foot` along `axis` (x or z). */
+export type CurbRamp = { x0: number; x1: number; z0: number; z1: number; top: number; foot: number; axis?: "x" | "z" };
+/** How far into the sidewalk a driveway's ramp starts (it ends at the kerb line, level with the road). */
+export const CURB_RAMP = 1.5;
+/** Lot measurements from the block's middle (block-local, toward the lot's corner): paved 0.5..16 both ways. */
+export const LOT = { inner: 0.5, outer: 16, row: 5, aisle0: 5.5, aisle1: 11, spots: 6, pole: 9 };
+export function parkingLot(i: number, j: number): ParkingLot {
+  const cx = blockCenter(i), cz = blockCenter(j), qx = Math.sign(i) || 1, qz = Math.sign(j) || 1;
+  const X = (u: number) => cx + qx * u, Z = (v: number) => cz + qz * v;
+  const rect = (u0: number, u1: number, v0: number, v1: number) => ({ x0: Math.min(X(u0), X(u1)), x1: Math.max(X(u0), X(u1)), z0: Math.min(Z(v0), Z(v1)), z1: Math.max(Z(v0), Z(v1)) });
+  const lot = rect(LOT.inner, LOT.outer, LOT.inner, LOT.outer);
+  const drive = rect(LOT.outer, BLOCK / 2 - CURB_RAMP, LOT.aisle0, LOT.aisle1);
+  const ramp = { ...rect(BLOCK / 2 - CURB_RAMP, BLOCK / 2, LOT.aisle0, LOT.aisle1), top: X(BLOCK / 2 - CURB_RAMP), foot: X(BLOCK / 2) };
+  const w = (LOT.outer - LOT.inner) / LOT.spots, spots: ParkingSpot[] = [];
+  for (let k = 0; k < LOT.spots; k++) {
+    const u = LOT.inner + w * (k + 0.5);
+    // Nose in, toward the row's back edge.
+    spots.push({ x: X(u), z: Z(LOT.inner + LOT.row / 2), yaw: qz > 0 ? Math.PI : 0 });
+    spots.push({ x: X(u), z: Z(LOT.outer - LOT.row / 2), yaw: qz > 0 ? 0 : Math.PI });
+  }
+  const poles = [LOT.inner + w, LOT.outer - w].flatMap((u) => [
+    { x: X(u), z: Z(LOT.inner - 0.25), face: qz > 0 ? 0 : Math.PI },
+    { x: X(u), z: Z(LOT.outer + 0.25), face: qz > 0 ? Math.PI : 0 },
+  ]);
+  const mid = (LOT.aisle0 + LOT.aisle1) / 2;
+  return { i, j, qx, qz, ...lot, drive, ramp, spots, poles, gate: { x: X(BLOCK / 2), z: Z(mid) }, sign: { x: X(BLOCK / 2 - 0.8), z: Z(LOT.aisle1 + 0.6), yaw: 0 } };
+}
+export const PARKING_LOTS = PARKING_BLOCKS.map(([i, j]) => parkingLot(i, j));
+const LOT_AT = new Map(PARKING_LOTS.map((l) => [`${l.i},${l.j}`, l]));
+export const parkingLotAt = (i: number, j: number) => LOT_AT.get(`${i},${j}`);
+/** Kerb ramps in the road (driveways into lots): their height at (x, z), or null when not on one. */
+const CURB_RAMPS: CurbRamp[] = [];
+export function addCurbRamp(r: CurbRamp) { CURB_RAMPS.push(r); }
+export const curbRamps = (): readonly CurbRamp[] => CURB_RAMPS;
+for (const l of PARKING_LOTS) addCurbRamp(l.ramp);
+/** A ramp's height share 0..1 from its foot (0) to its top (1): eased at both ends, so it rolls smoothly on and off. */
+export function rampProfile(k: number) { const c = Math.max(0, Math.min(1, k)); return c * c * (3 - 2 * c); }
+export function curbRampHeight(x: number, z: number) {
+  for (const r of CURB_RAMPS) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return SIDEWALK_H * rampProfile(((r.axis === "z" ? z : x) - r.foot) / (r.top - r.foot));
+  return null;
+}
+/**
+ * Bellmont Motors, the dealership: the street half of block DEALER_BLOCK (away from the park) — the office (a venue
+ * room with the salesperson's desk) in its street corner, a row of ten car bays along the back (one per model,
+ * noses to the street), four bike bays by the office, the spot where a bought car is waiting, and a driveway out
+ * across the sidewalk with a ramp into the road. Lit by four tall poles like the parking lots.
+ */
+export const DEALER_BLOCK: [number, number] = [-1, 1];
+export type DealerLot = {
+  office: { x: number; z: number; w: number; d: number };
+  paved: { x0: number; x1: number; z0: number; z1: number }[];
+  cars: ParkingSpot[]; bikes: ParkingSpot[]; spawn: ParkingSpot;
+  drive: { x0: number; x1: number; z0: number; z1: number }; ramp: CurbRamp;
+  poles: { x: number; z: number; face: number }[];
+};
+export const DEALER: DealerLot = (() => {
+  const cx = blockCenter(DEALER_BLOCK[0]), cz = blockCenter(DEALER_BLOCK[1]), q = Math.sign(DEALER_BLOCK[1]) || 1;
+  const X = (u: number) => cx + u, Z = (v: number) => cz + q * v, face = q > 0 ? 0 : Math.PI;
+  const rect = (u0: number, u1: number, v0: number, v1: number) => ({ x0: Math.min(X(u0), X(u1)), x1: Math.max(X(u0), X(u1)), z0: Math.min(Z(v0), Z(v1)), z1: Math.max(Z(v0), Z(v1)) });
+  const officeV = [10.8, 15.9] as const, officeU = [5, 15.6] as const;
+  return {
+    office: { x: X((officeU[0] + officeU[1]) / 2), z: Z((officeV[0] + officeV[1]) / 2), w: officeU[1] - officeU[0], d: officeV[1] - officeV[0] },
+    paved: [rect(-16, officeU[0], 0.5, 16), rect(officeU[0], 16, 0.5, officeV[0])],
+    cars: Array.from({ length: 10 }, (_, k) => ({ x: X(-14.175 + k * 3.15), z: Z(3.5), yaw: face })),
+    bikes: Array.from({ length: 4 }, (_, k) => ({ x: X(-6.4 + k * 1.9), z: Z(13.4), yaw: face })),
+    spawn: { x: X(-12.5), z: Z(10.4), yaw: face },
+    drive: rect(-15.6, -9.4, 16, BLOCK / 2 - CURB_RAMP),
+    ramp: { ...rect(-15.6, -9.4, BLOCK / 2 - CURB_RAMP, BLOCK / 2), top: Z(BLOCK / 2 - CURB_RAMP), foot: Z(BLOCK / 2), axis: "z" },
+    poles: [{ x: X(-10.5), z: Z(0.25), face }, { x: X(0), z: Z(0.25), face }, { x: X(10.5), z: Z(0.25), face }, { x: X(2.6), z: Z(11.2), face: face + Math.PI }],
+  };
+})();
+addCurbRamp(DEALER.ramp);
 /** An apartment building is 15 floors: the 5 m lobby, then fourteen 3 m floors. */
 export const APT_HEIGHT = BUILDING_ENTRANCE.floorHeight + 14 * 3;
 /** Blocks that are never parks (they hold places people go into, now or soon). */
-const BUILT_BLOCKS = new Set([...VENUE_AT.keys(), ...APARTMENT_AT, "1,-1", "-1,1"]);
+const BUILT_BLOCKS = new Set([...VENUE_AT.keys(), ...APARTMENT_AT, ...PARKING_BLOCKS.map(([i, j]) => `${i},${j}`), "1,-1"]);
 /** A ground floor that is a room people walk into (drawn and made solid as such). */
 export const openGroundFloor = (b: Building) => !!(b.restaurant || b.venue);
 
@@ -450,7 +541,12 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
           }
         // A venue in this block: its building nearest the park (never the restaurant), the door toward the park.
         const venue = VENUE_AT.get(`${i},${j}`);
-        if (venue === "clothing") {
+        if (venue === "dealer") {
+          // The dealership takes the block's street half: its two buildings there give way to the lot and its office.
+          const q = Math.sign(j) || 1;
+          for (const b of city.buildings.slice(first).filter((b) => Math.sign(b.z - cz) === q)) city.buildings.splice(city.buildings.indexOf(b), 1);
+          city.buildings.push({ x: DEALER.office.x, z: DEALER.office.z, w: DEALER.office.w, d: DEALER.office.d, h: BUILDING_ENTRANCE.floorHeight + 0.2, variant: 1, venue: "dealer", door: "z" });
+        } else if (venue === "clothing") {
           // Threads takes the block's whole back side (away from the park): its two buildings there become one wide
           // building with the door in the middle of its long front, facing the street behind the block.
           const alongX = i !== 0, sign = alongX ? Math.sign(i) : Math.sign(j);
@@ -466,6 +562,12 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
         } else if (venue) {
           const own = city.buildings.slice(first).filter((b) => !b.restaurant).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
           if (own) { own.venue = venue; own.door = i !== 0 ? "x" : "z"; }
+        }
+        // A parking lot: the block's outer-corner building gives way to it (and the sidewalk props on its driveway).
+        const lot = parkingLotAt(i, j);
+        if (lot) {
+          const gone = city.buildings.slice(first).find((b) => Math.sign(b.x - cx) === lot.qx && Math.sign(b.z - cz) === lot.qz);
+          if (gone) city.buildings.splice(city.buildings.indexOf(gone), 1);
         }
         // An apartment building: the block's building nearest the park, 15 floors tall.
         if (APARTMENT_AT.has(`${i},${j}`)) {
@@ -514,6 +616,11 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
       city.trees.push({ x, z, rot: r() * Math.PI * 2, s: 0.98 + r() * 0.04 });
     }
   }
+  // Nothing stands on a parking lot's (or the dealership's) driveway (it crosses the sidewalk).
+  for (const l of [...PARKING_LOTS, DEALER]) {
+    const d = l.drive, clear = (p: { x: number; z: number }) => !(p.x > d.x0 - 2 && p.x < d.x1 + 2 && p.z > d.z0 - 1.7 && p.z < d.z1 + 1.7);
+    city.trees = city.trees.filter(clear); city.lamps = city.lamps.filter(clear);
+  }
   // No sidewalk tree hides a restaurant's (or a venue's) sign.
   for (const b of city.buildings) {
     if (!openGroundFloor(b)) continue;
@@ -552,6 +659,8 @@ export function floorHeight(x: number, z: number) {
   const j = blockIndex(z);
   if (Math.abs(i) > HALF || Math.abs(j) > HALF) return 0;
   const [x0, x1] = blockSpan(i), [z0, z1] = blockSpan(j);
+  const ramp = curbRampHeight(x, z);
+  if (ramp !== null) return ramp;
   return x >= x0 && x <= x1 && z >= z0 && z <= z1 ? SIDEWALK_H : 0;
 }
 

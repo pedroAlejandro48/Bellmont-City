@@ -1351,5 +1351,21 @@
   "Truck bed ·",
   "Grocery bag",
   "Shopping bag",
-  "Food to go"
+  "Food to go",
+  "Cars",
+  "Motorcycles",
+  "Pay in full, or finance it: a fixed payment every 30 days from your bank until it's paid off (the first one today).",
+  "You own one",
+  "Coming soon",
+  "Buy",
+  "The first payment is {0}.",
+  "You need {0} in cash and in the bank.",
+  "Enjoy your new car!",
+  "The key is in your inventory. Your car is waiting by the driveway.",
+  "Cars and motorcycles: buy or finance",
+  "Your car",
+  "or {0} / 30 days",
+  "Car payment",
+  "{0} every {1} days · {2} left",
+  "{0} is paid off!"
 ]

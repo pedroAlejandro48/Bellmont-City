@@ -1298,3 +1298,19 @@
 1350|Sac de courses
 1351|Sac de boutique
 1352|Repas à emporter
+1353|Voitures
+1354|Motos
+1355|Payez comptant ou financez : un montant fixe tous les 30 jours depuis votre banque jusqu'au solde (le premier aujourd'hui).
+1356|Vous en avez une
+1357|Bientôt
+1358|Acheter
+1359|Le premier paiement est de {0}.
+1360|Il vous faut {0} en espèces et en banque.
+1361|Profitez de votre nouvelle voiture !
+1362|La clé est dans votre inventaire. Votre voiture vous attend près de la sortie.
+1363|Voitures et motos : achat ou financement
+1364|Votre voiture
+1365|ou {0} / 30 jours
+1366|Mensualité auto
+1367|{0} tous les {1} jours · encore {2}
+1368|{0} est payé !

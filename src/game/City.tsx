@@ -10,6 +10,8 @@ import type { GameState } from "./state";
 import { Trees } from "./Trees";
 import { Park } from "./Park";
 import { Restaurants } from "./Restaurants";
+import { Lots, RampedBlocks, lotLightHeads, rampedBlock } from "./Lots";
+import { DEALER, PARKING_LOTS } from "./config";
 
 function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, mats: THREE.Matrix4[]) {
   useLayoutEffect(() => {
@@ -96,7 +98,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   }, [groundMatrices]);
   useInstances(backDoorRef, backDoors);
   // Blocks beside a main road are narrower than BLOCK; their lawns keep the same pavement margin.
-  const blockMatrices = useMemo(() => city.blocks.map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H / 2 - 0.016 : SIDEWALK_H / 2, b.z, 0, b.w / BLOCK, 1, b.d / BLOCK)), [city]);
+  const blockMatrices = useMemo(() => city.blocks.filter((b) => !rampedBlock(b)).map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H / 2 - 0.016 : SIDEWALK_H / 2, b.z, 0, b.w / BLOCK, 1, b.d / BLOCK)), [city]);
   const grassMatrices = useMemo(() => city.blocks.filter((b) => b.park).map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H - 0.0075 : SIDEWALK_H + 0.01, b.z, 0, (b.w - 7) / 33, 1, (b.d - 7) / 33)), [city]);
   useInstances(blockRef, blockMatrices);
   useInstances(grassRef, grassMatrices);
@@ -209,6 +211,8 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
       <instancedMesh ref={laneDashRef} args={[undefined, undefined, 2048]} receiveShadow><boxGeometry args={[2.5, 0.02, 0.12]} /><meshStandardMaterial color="#d8dcd7" roughness={0.8} /></instancedMesh>
       {/* blocks */}
       <instancedMesh ref={blockRef} args={[undefined, undefined, 64]} receiveShadow><boxGeometry args={[BLOCK, SIDEWALK_H, BLOCK]} /><meshStandardMaterial map={concrete} roughness={0.9} /></instancedMesh>
+      {/* (Blocks with a driveway's ramp cut into their sidewalk.) */}
+      <RampedBlocks city={city} map={concrete} />
       <instancedMesh ref={grassRef} args={[undefined, undefined, 64]} receiveShadow><boxGeometry args={[33, 0.015, 33]} /><meshStandardMaterial map={grass} roughness={1} /></instancedMesh>
 
       {/* Instanced downtown facades keep streamed blocks affordable. */}
@@ -217,6 +221,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
       {groundMats.map((mat, i) => <instancedMesh key={`g${i}`} ref={(mesh) => { groundRefs.current[i] = mesh; }} args={[unitPlane, mat, 1024]} receiveShadow />)}
       <instancedMesh ref={backDoorRef} args={[unitPlane, backDoorMat, 128]} receiveShadow />
       <group name="perf:restaurants"><Restaurants city={city} state={state} /></group>
+      <Lots city={city} state={state} />
       <group name="perf:trees"><Trees trees={city.trees} state={state} buildings={city.buildings} /></group>
       {city.blocks.some((b) => b.x === 0 && b.z === 0) && <group name="perf:parkprops"><Park /></group>}
 
@@ -239,6 +244,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   );
 }
 
+const LOT_HEADS = lotLightHeads([...PARKING_LOTS, DEALER]), LOT_HEAD_SET = new Set(LOT_HEADS);
 /** How many real lamp lights there are (a fixed number, so turning them on and off never rebuilds shaders). */
 /**
  * Real point lights on the lamps (street lamps and the park's lamp posts) nearest the player, so their light
@@ -255,9 +261,12 @@ export function LampLights({ city, state }: { city: CityT; state: GameState }) {
       ...city.lamps.map((l) => new THREE.Vector3(l.x + Math.sin(l.rot) * 1.35, 5.5, l.z + Math.cos(l.rot) * 1.35)),
       ...PARK_LAMPS.map((l) => new THREE.Vector3(l.x, SIDEWALK_H + PARK_LAMP_HEIGHT - 0.35, l.z)),
       ...SIGNAL_POLES.map((s) => new THREE.Vector3(s.tipX - s.rx * 0.4, SIGNAL_POLE.height - 0.5, s.tipZ - s.rz * 0.4)),
+      ...LOT_HEADS,
     ],
     [city],
   );
+  // The parking lots' LED heads light cool white, the street lamps warm.
+  const warm = useMemo(() => new THREE.Color("#ffc27a"), []), cool = useMemo(() => new THREE.Color("#e4ecff"), []);
   useFrame((_, dt) => {
     timer.current -= dt;
     if (timer.current <= 0) {
@@ -267,7 +276,7 @@ export function LampLights({ city, state }: { city: CityT; state: GameState }) {
         .map((h) => [h, h.distanceToSquared(p)] as const)
         .sort((a, b) => a[1] - b[1])
         .slice(0, LAMP_LIGHTS);
-      sorted.forEach(([h], i) => lights.current[i]?.position.copy(h));
+      sorted.forEach(([h], i) => { const l = lights.current[i]; if (!l) return; l.position.copy(h); l.color.copy(LOT_HEAD_SET.has(h) ? cool : warm); });
     }
     // By day they are switched off altogether (a light at zero still costs every lit pixel its sums).
     // (Up on an apartment floor they'd shine through its walls — they cast no shadows — so they're off there; their

@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { handWorld } from "./arms";
 import { canInteractScooter, floorHeight, nearestBenchSeat } from "./config";
 import { InteractionPrompt } from "./InteractionPrompt";
-import { ITEMS, emptyBase, isEmptyKind, isTrashKind, itemInfo, trashShape, type ItemKind } from "./inventory";
+import { ITEMS, isCarKey, emptyBase, isEmptyKind, isTrashKind, itemInfo, trashShape, type ItemKind } from "./inventory";
 import { INV_TIME, USE_SECONDS, dropHeld, groundAimBox, groundTarget, heldKind, pickUpNear, stepInventory, consumeHeld, inHandUse } from "./invRuntime";
 import type { GameState } from "./state";
 
@@ -307,12 +307,12 @@ export function InventoryWorld({ state }: { state: GameState }) {
         // The phone's screen faces the character (turned round); the key points forward, out of the hand.
         let turn = 0;
         if (kind === "phone") turn = Math.PI;
-        if (kind === "key" || kind === "carKey") tipX = Math.PI / 2;
+        if (kind === "key" || isCarKey(kind)) tipX = Math.PI / 2;
         tmp.e.set(tipX, state.rotY + turn, 0, "YXZ");
         g.quaternion.setFromEuler(tmp.e);
-        g.scale.setScalar(kind === "key" || kind === "carKey" ? 1.7 : 1);
+        g.scale.setScalar(kind === "key" || isCarKey(kind) ? 1.7 : 1);
         // The key's ring between the fingers, its blade out in front of the hand (not floating away from it).
-        if (kind === "key" || kind === "carKey") { g.position.x += Math.sin(state.rotY) * 0.035; g.position.z += Math.cos(state.rotY) * 0.035; g.position.y -= 0.01; }
+        if (kind === "key" || isCarKey(kind)) { g.position.x += Math.sin(state.rotY) * 0.035; g.position.z += Math.cos(state.rotY) * 0.035; g.position.y -= 0.01; }
         // A bottle is held round its middle; fruit and keys sit in the palm.
         if (bottleLike(kind)) g.position.y -= 0.07;
         if (canLike(kind)) g.position.y -= 0.05;
