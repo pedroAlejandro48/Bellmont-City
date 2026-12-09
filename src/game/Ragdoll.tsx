@@ -17,6 +17,7 @@ import type { Accident, GameState } from "./state";
 import { toLocal, toWorld, type Box, type Room } from "./restaurantRoom";
 import { roomItems, roomProps } from "./props";
 import { groundAt } from "./state";
+import { garageGround } from "./garage";
 
 /** The room the player is in (furniture, counters, walls; tables and chairs where they are now) as solid blocks,
  * leaving out anything they stand in (the chair they sit on). */
@@ -146,7 +147,8 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
 
   const slab = useRef<ReturnType<typeof world.createRigidBody> | null>(null), edges = useRef<ReturnType<typeof world.createRigidBody>[]>([]);
   const blocks = useRef<ReturnType<typeof world.createRigidBody>[]>([]);
-  const ground = (x: number, z: number) => subject.floorY?.() ?? floorHeight(x, z);
+  // (Where the body actually lies: a garage's ramp or hall under the street counts — by the pelvis's height.)
+  const ground = (x: number, z: number, y = bodies.current[0]?.translation().y ?? 0) => subject.floorY?.() ?? garageGround(x, z, y + 0.4) ?? floorHeight(x, z);
   const dispose = () => {
     for (const e of edges.current) { try { if (e.isValid()) world.removeRigidBody(e); } catch { /* Parent world already disposed. */ } }
     edges.current = [];

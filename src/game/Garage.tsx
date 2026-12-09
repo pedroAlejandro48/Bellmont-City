@@ -305,6 +305,14 @@ export function Garages({ state }: { state: GameState }) {
         for (const k of ["in", "out"] as const) if (wantsGate(k, lx, lz, run.speed, resident, state.gateReq === `${g.key}|${k}`)) req = `${g.key}|${k}`;
       }
     }
+    // My bike the same way (riding it): the way in for a resident stopped in front, the way out for anyone stopped behind.
+    const bike = state.scooter;
+    if (bike.riding && !bike.fallen && bike.pos.y < 1 && bike.pos.y > G - 1) for (const g of garages()) {
+      const [lx, lz] = toLocal(g.frame, bike.pos.x, bike.pos.z);
+      if (lz > gateZ + 9 || lz < gateZ - 9 || lx < laneX0 - 2 || lx > laneX1 + 2) continue;
+      const home = state.life.home, resident = home?.kind === "apartment" && home.building === g.key;
+      for (const k of ["in", "out"] as const) if (wantsGate(k, lx, lz, bike.speed, resident, state.gateReq === `${g.key}|${k}`)) req = `${g.key}|${k}`;
+    }
     state.gateReq = req;
     const boxes: GameState["gateBoxes"] = [];
     for (const g of garages()) for (const k of ["in", "out"] as const) {

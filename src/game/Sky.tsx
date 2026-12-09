@@ -228,7 +228,9 @@ export function SkyAndLights({ state }: { state: GameState }) {
     sky.u.sunDir.value.copy(sunDir);
     skyColors(sunDir.y, sky.c); sky.u.glowK.value = sky.c.glowK;
     // Weather: clouds grey the sky (less so at night), fog and rain pull the haze in.
-    const w = weatherAt(state.elapsed, state.worldSeed);
+    let w = weatherAt(state.elapsed, state.worldSeed);
+    // (Test builds: window.__weather forces it, to look at rain.)
+    if (import.meta.env['VITE_TRAFFIC_AUDIT']) { const o = (window as unknown as { __weather?: Partial<typeof w> }).__weather; if (o) w = { ...w, ...o }; }
     state.weather = w;
     const grey = Math.max(w.clouds * 0.75 + w.rain * 0.15, w.fog * 0.85);
     if (grey > 0) {
