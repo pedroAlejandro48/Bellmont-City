@@ -4,6 +4,7 @@
 // passenger's seat and pegs, for when they're ridden.
 
 import * as THREE from "three";
+import { bakeStatic } from "../bake";
 import { paintOf, vehicleMats } from "./carModel";
 import { SCOOTER_SEATS, type BikeSeats } from "./bikeMount";
 
@@ -35,7 +36,12 @@ const geoCache = new Map<string, BuiltBike>();
 export function bikeModel(id: string, color: string): BuiltBike {
   const key = `${id}:${color}`;
   let t = geoCache.get(key);
-  if (!t) { t = buildBike(id, color); geoCache.set(key, t); }
+  if (!t) {
+    t = buildBike(id, color);
+    // Everything but the wheels and the steered front fused into one mesh per material (clones share it).
+    bakeStatic(t.group, { skip: (o) => !!o.userData["wheel"] || !!o.userData["steer"], remove: true });
+    geoCache.set(key, t);
+  }
   const group = t.group.clone(true);
   const wheels: BuiltBike["wheels"] = [];
   group.traverse((o) => { if (o.userData["wheel"]) wheels.push({ spin: o as THREE.Group, front: o.userData["wheel"] === "front" }); });
