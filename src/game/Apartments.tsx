@@ -1312,7 +1312,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
           if (state.interior) state.interior.key = cf <= 1 ? bHere : floorOf(bOb, cf).key;
         }
         const a = Math.floor(lift().shownY(bHere)), c2 = Math.ceil(lift().shownY(bHere));
-        state.liftShown = { b: bHere, floors: [...new Set([a, c2, state.level.floor])] };
+        state.liftShown = { b: bHere, floors: [...new Set([a, c2, state.level.floor])], screen: cf };
       } else {
         state.liftShown = null;
         // (Out of it at P: in the garage — its walls, its floor; in the lobby: on the ground again.)

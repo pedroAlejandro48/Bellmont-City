@@ -208,7 +208,7 @@ export type GameState = {
   /** Floors pressed on those buttons, for the elevator to take. */
   liftPress: number[];
   /** While riding: the building and the floors to draw (those the car is passing). */
-  liftShown: { b: string; floors: number[] } | null;
+  liftShown: { b: string; floors: number[]; screen?: number } | null;
   /** The elevator's doorway where you are while its doors are shut (in the room's frame): the camera treats it as
    *  wall, from inside the car and from the hallway or lobby. */
   liftShut: { x: number; z: number; hx: number } | null;
@@ -671,12 +671,13 @@ export type CarRun = {
   grade?: number;
 };
 export function toSave(s: GameState): SaveData {
+  const atP = elevatorP(s);
   return {
     health: s.health,
     elapsed: s.elapsed,
     // Saved inside a restaurant, the game comes back just outside its door.
-    pos: s.carOut && s.inAuto !== null ? s.carOut : s.home ? [s.home.returnTo[0], 0.15, s.home.returnTo[1]] : s.interior ? [s.interior.outside[0], s.pos.y, s.interior.outside[1]] : [s.pos.x, s.pos.y, s.pos.z],
-    rotY: s.interior ? s.interior.outsideYaw : s.rotY,
+    pos: atP ? atP.pos : s.carOut && s.inAuto !== null ? s.carOut : s.home ? [s.home.returnTo[0], 0.15, s.home.returnTo[1]] : s.interior ? [s.interior.outside[0], s.pos.y, s.interior.outside[1]] : [s.pos.x, s.pos.y, s.pos.z],
+    rotY: atP ? atP.yaw : s.interior ? s.interior.outsideYaw : s.rotY,
     cash: s.cash,
     // (In a fitting room the save keeps what you came in wearing, not what you're trying on.)
     life: s.thr.fit ? { ...s.life, wearing: s.thr.fit.saved } : s.life,
@@ -687,7 +688,7 @@ export function toSave(s: GameState): SaveData {
     camPitch: s.camPitch,
     worldSeed: s.worldSeed,
     benchSeat: s.bench?.phase === "stand" ? null : s.bench?.seat ?? null,
-    apt: aptSave(s),
+    apt: atP ? null : aptSave(s),
     ground: s.groundItems.map((g) => ({ kind: g.kind, x: r3(g.x), z: r3(g.z), ...(g.y !== undefined ? { y: r3(g.y) } : {}), yaw: r3(g.yaw), ...(g.contents ? { contents: g.contents } : {}) })),
     held: { slot: s.heldSlot, trash: s.heldTrash, trashL: s.heldTrashL, bag: s.groceryBag, left: s.storeHands.left?.paid ? s.storeHands.left.kind : null, right: s.storeHands.right?.paid ? s.storeHands.right.kind : null },
     food: foodSave(s),
@@ -721,12 +722,15 @@ function aptSave(s: GameState): import("./config").SavedApt | null {
   if (!building) return null;
   const outside = s.interior.outside, outsideYaw = s.interior.outsideYaw;
   if (s.inCar) {
-    // In the elevator (going up, down, or waiting in it): back on the ground floor, in the lobby in front of its
-    // doors — never somewhere up a shaft.
+    // In the elevator (going up, down, or waiting in it): back on the floor its screen showed, out in front of its
+    // doors (the hallway; floor 1 the lobby) — never somewhere up a shaft, where the car may not be.
     const lobby = s.rooms.get(building);
     if (!lobby) return null;
+    const screen = s.liftShown?.b === building && typeof s.liftShown.screen === "number" ? s.liftShown.screen : lvl?.floor ?? 1;
+    const floor = Math.max(1, Math.min(15, Math.round(screen)));
+    // (At P the car's way out is its back door, onto the garage: toSave puts you there — see elevatorP.)
     const f = lobby.frame, at: [number, number] = [lobby.bounds.minX + LOBBY_SHAFT / 2, lobby.bounds.minZ + LOBBY_SHAFT + 0.9];
-    return { building, floor: 1, x: f.ox + at[0] * f.c + at[1] * f.s, z: f.oz - at[0] * f.s + at[1] * f.c, yaw: f.rot, outside, outsideYaw, v: 3 };
+    return { building, floor, x: f.ox + at[0] * f.c + at[1] * f.s, z: f.oz - at[0] * f.s + at[1] * f.c, yaw: f.rot, outside, outsideYaw, v: 3 };
   }
   let floor = lvl?.floor;
   if (!floor || floor < 2) return null;
@@ -747,7 +751,25 @@ function aptSave(s: GameState): import("./config").SavedApt | null {
     x = f.ox + at[0] * f.c + at[1] * f.s; z = f.oz - at[0] * f.s + at[1] * f.c;
     yaw = f.rot + s.seat.plan.startYaw;
   }
+  // (Never a place in the shaft — the car may be elsewhere when the game comes back: out in front of its doors.)
+  const lobby = s.rooms.get(building);
+  if (lobby) {
+    const f = lobby.frame, dx = x - f.ox, dz = z - f.oz, lx = dx * f.c - dz * f.s, lz = dx * f.s + dz * f.c;
+    if (lx < lobby.bounds.minX + LOBBY_SHAFT + 0.05 && lz < lobby.bounds.minZ + LOBBY_SHAFT + 0.3) {
+      const at: [number, number] = [lobby.bounds.minX + LOBBY_SHAFT / 2, lobby.bounds.minZ + LOBBY_SHAFT + 0.9];
+      x = f.ox + at[0] * f.c + at[1] * f.s; z = f.oz - at[0] * f.s + at[1] * f.c; yaw = f.rot;
+    }
+  }
   return { building, floor, x, z, yaw, outside, outsideYaw, v: 3 };
+}
+/** In the elevator with its screen showing P: the garage's hall just out of its back door (a place on the ground,
+ * not an apartment place), or null. */
+function elevatorP(s: GameState): { pos: [number, number, number]; yaw: number } | null {
+  if (!s.inCar || !s.liftShown || Math.round(s.liftShown.screen ?? 1) !== 0) return null;
+  const lobby = s.rooms.get(s.liftShown.b);
+  if (!lobby) return null;
+  const f = lobby.frame, at: [number, number] = [lobby.bounds.minX + LOBBY_SHAFT / 2, lobby.bounds.minZ - 0.9];
+  return { pos: [f.ox + at[0] * f.c + at[1] * f.s, floorY(0), f.oz - at[0] * f.s + at[1] * f.c], yaw: f.rot + Math.PI };
 }
 /** The elevator shaft's size (venueRoom SHAFT), for the lobby spot in front of it. */
 const LOBBY_SHAFT = 2.6;
