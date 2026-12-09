@@ -20,7 +20,7 @@ import { POLES, carryElbow, reachArm } from "./arms";
 import { poseRig, partAt } from "./vehicles/rigIK";
 import { bikeSeats } from "./vehicles/bikeModel";
 import { bikeFrame, bikeWorld, grips, mountPose, passengerSeated, riderSeated, standing, walkUp, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS, PILLION_MOVE } from "./vehicles/bikeMount";
-const IK_M1 = new THREE.Matrix4(), IK_M2 = new THREE.Matrix4(), IK_M3 = new THREE.Matrix4(), PL_E = new THREE.Euler(), PL_Q = new THREE.Quaternion();
+const IK_M1 = new THREE.Matrix4(), IK_M2 = new THREE.Matrix4(), IK_M3 = new THREE.Matrix4(), IK_M4 = new THREE.Matrix4(), PL_E = new THREE.Euler(), PL_Q = new THREE.Quaternion();
 import { DROP_TIME, EAT_SECONDS, GRAB_TIME, PACK_SIZE, dropReach, grabReach } from "./food";
 import { FOOD_SCALE, biteCount } from "./dishes";
 import { useEffect, useMemo, useRef } from "react";
@@ -108,6 +108,9 @@ function stepYaw(k: number, fromYaw: number, from: THREE.Vector3, to: THREE.Vect
   const heading = Math.atan2(dx, dz);
   return k < 0.25 ? turnTo(fromYaw, heading, smoothstep(k / 0.25)) : k > 0.72 ? turnTo(heading, endYaw, smoothstep((k - 0.72) / 0.28)) : heading;
 }
+
+/** The highest step walked up without a jump (a kerb is 0.15 m). */
+const MAX_STEP = 0.26;
 
 export function Player({ state, city }: { state: GameState; city: City }) {
   const color = useCharacterColor(state);
@@ -394,6 +397,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     state.bodyVel = { x: s.vel.x, z: s.vel.z };
     // airborne: horizontal velocity frozen (no steering, same speed)
 
+    const stepFromX = p.x, stepFromZ = p.z, stepFromY = p.y;
     p.x += s.vel.x * dt;
     p.z += s.vel.z * dt;
     const room = state.interior?.phase === "inside" ? state.rooms.get(state.interior.key) : undefined;
@@ -488,6 +492,23 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       }
     }
 
+    // Walking up onto something more than a kerb's height above the feet (out of a garage's ramp cut onto the
+    // sidewalk beside it, say) takes a jump: on foot you only step up so far; otherwise you slide along its edge.
+    // (In the air, the feet have to be over its top, or you meet its side.)
+    if (!sitting && !onBike && !incapacitated && !script && !room && !state.level && !state.stairGround) {
+      const rise = s.grounded ? MAX_STEP : 0.04;
+      // (Measured at the body's front edge, the way it moves.)
+      const tooHigh = (x: number, z: number) => {
+        const dx = x - stepFromX, dz = z - stepFromZ, d = Math.hypot(dx, dz);
+        const ex = d > 1e-6 ? x + dx / d * RADIUS : x, ez = d > 1e-6 ? z + dz / d * RADIUS : z;
+        return d > 1e-6 && groundAt(state, ex, ez) - Math.min(stepFromY, p.y) > rise;
+      };
+      if (tooHigh(p.x, p.z)) {
+        if (!tooHigh(p.x, stepFromZ)) p.z = stepFromZ;
+        else if (!tooHigh(stepFromX, p.z)) p.x = stepFromX;
+        else { p.x = stepFromX; p.z = stepFromZ; }
+      }
+    }
     const ground = groundAt(state, p.x, p.z);
     // Benches and fallen bikes can be stood on (jumped up onto, walked along).
     let standOn = benchStandHeight(p.x, p.z, p.y - ground);
@@ -905,7 +926,13 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // vehicles/bikeMount.ts) — beside the seat facing the bike, a step up onto the peg, the straight leg swung over the
     // tail while the body turns to face forward, then the seat. Off is the same backward, on the right.
     if (usingBike && !incapacitated && bike.action !== "pickup" && root.current) {
-      const frame = bikeFrame(bikeWorld(bike.pos, bike.yaw, bike.lean, IK_M1, bike.pitch ?? 0), IK_M2);
+      // (On a slope the body stays upright while it gets on or off — only where it goes follows the tilted bike —
+      // and takes the bike's tilt as it settles onto the seat; seated it leans with the bike.)
+      const tAct = state.simulationTime - bike.actionAt;
+      const uSeat = bike.action === "mount" ? (tAct < MOUNT_WALK ? 0 : (tAct - MOUNT_WALK) / MOUNT_MOVE) : bike.action === "dismount" ? 1 - tAct / DISMOUNT_SECONDS : 1;
+      const kSeat = Math.max(0, Math.min(1, (uSeat - 0.78) / 0.22)), kTilt = kSeat * kSeat * (3 - 2 * kSeat);
+      const tilted = bikeFrame(bikeWorld(bike.pos, bike.yaw, bike.lean, IK_M1, bike.pitch ?? 0), IK_M4);
+      const frame = bikeFrame(bikeWorld(bike.pos, bike.yaw, bike.lean, IK_M1, (bike.pitch ?? 0) * kTilt), IK_M2);
       const R = bikeSeats(state.life.bike), hipX = color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
       const steer = state.avatar.scooter[1]?.rotation.y ?? bike.steering;
       const seated = riderSeated(R, steer, s.reverseBlend), t = state.simulationTime - bike.actionAt;
@@ -919,6 +946,11 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           pose = walkUp(from, mountPose(R, seated, R.feet, grips(R, steer), 0, side, hipX), t / MOUNT_WALK);
         } else pose = mountPose(R, seated, R.feet, grips(R, steer), (t - MOUNT_WALK) / MOUNT_MOVE, side, hipX);
       } else if (bike.action === "dismount") pose = mountPose(R, seated, R.feet, grips(R, steer), 1 - t / DISMOUNT_SECONDS, -1, hipX);
+      if (kTilt < 1) {
+        // Upright, but the hips where they'd be on the tilted bike.
+        const at = pose.hip.clone().applyMatrix4(tilted).sub(pose.hip.clone().applyMatrix4(frame));
+        frame.premultiply(IK_M3.makeTranslation(at.x, at.y, at.z));
+      }
       poseRig(rig, frame, pose);
       // (Where the body stands, for the camera and everyone else: under its hips.)
       if (bike.action) {

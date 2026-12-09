@@ -4,8 +4,12 @@ import * as THREE from "three";
 import { quality } from "./quality";
 import { SIDEWALK_H, blockIndex, generateCity } from "./config";
 import type { GameState } from "./state";
+import { garages, GARAGE } from "./garage";
+import { toWorld } from "./restaurantRoom";
 
 const BOX = 36, HEIGHT = 18;
+/** How many garages' open cuts it rains into (below the street). */
+const CUTS = 3;
 /** How many nearby buildings the rain knows to stay out of. */
 const ROOFS = 40;
 
@@ -30,9 +34,9 @@ export function Rain({ state }: { state: GameState }) {
   }, [count]);
   const mat = useMemo(() => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
-    uniforms: { time: { value: 0 }, center: { value: new THREE.Vector3() }, amount: { value: 0 }, light: { value: 1 }, roofs: { value: Array.from({ length: ROOFS }, () => new THREE.Vector4(0, 0, -1, -1)) }, tops: { value: new Array(ROOFS).fill(0) } },
+    uniforms: { time: { value: 0 }, center: { value: new THREE.Vector3() }, amount: { value: 0 }, light: { value: 1 }, roofs: { value: Array.from({ length: ROOFS }, () => new THREE.Vector4(0, 0, -1, -1)) }, cuts: { value: Array.from({ length: CUTS }, () => new THREE.Vector4(0, 0, -1, -1)) }, tops: { value: new Array(ROOFS).fill(0) } },
     vertexShader: /* glsl */`
-      attribute vec4 seed; uniform float time; uniform vec3 center; uniform float amount; uniform vec4 roofs[${ROOFS}]; uniform float tops[${ROOFS}];
+      attribute vec4 seed; uniform float time; uniform vec3 center; uniform float amount; uniform vec4 roofs[${ROOFS}]; uniform float tops[${ROOFS}]; uniform vec4 cuts[${CUTS}];
       varying float vA;
       void main() {
         float fall = mod(seed.y - time * 18.0 * seed.w, ${HEIGHT.toFixed(1)});
@@ -47,6 +51,13 @@ export function Rain({ state }: { state: GameState }) {
         for (int i = 0; i < ${ROOFS}; i++) {
           vec4 r = roofs[i];
           if (p.x > r.x && p.x < r.z && p.z > r.y && p.z < r.w && p.y < tops[i]) vA = 0.0;
+        }
+        // Nor under the street (a garage's hall and ramp), except over the open cut down to a garage's portal:
+        // it rains into that, and you see it from down there.
+        if (p.y < -0.05) {
+          bool open = false;
+          for (int i = 0; i < ${CUTS}; i++) { vec4 c = cuts[i]; if (p.x > c.x && p.x < c.z && p.z > c.y && p.z < c.w) open = true; }
+          if (!open) vA = 0.0;
         }
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
@@ -70,9 +81,18 @@ export function Rain({ state }: { state: GameState }) {
         else { roofs[i]!.set(0, 0, -1, -1); tops[i] = 0; }
       }
     }
+    // The garages' open cuts nearest the camera (the sidewalk between the kerb and the portal, over both lanes).
+    const cuts = mat.uniforms["cuts"]!.value as THREE.Vector4[];
+    const near = garages().map((g) => ({ g, d: Math.hypot(g.frame.ox - camera.position.x, g.frame.oz - camera.position.z) })).sort((a, b) => a.d - b.d).slice(0, CUTS);
+    for (let i = 0; i < CUTS; i++) {
+      const g = near[i]?.g;
+      if (!g) { cuts[i]!.set(0, 0, -1, -1); continue; }
+      const pts = [toWorld(g.frame, GARAGE.laneX0, 0), toWorld(g.frame, GARAGE.laneX1, 0), toWorld(g.frame, GARAGE.laneX0, g.kerb), toWorld(g.frame, GARAGE.laneX1, g.kerb)];
+      cuts[i]!.set(Math.min(...pts.map((q) => q[0])), Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[1])));
+    }
     const r = state.weather.rain, l = lines.current;
     if (!l) return;
-    l.visible = r > 0.01 && !state.home && !state.garage?.under;
+    l.visible = r > 0.01 && !state.home;
     if (!l.visible) return;
     mat.uniforms["time"]!.value += Math.min(dt, 0.1);
     (mat.uniforms["center"]!.value as THREE.Vector3).copy(camera.position);

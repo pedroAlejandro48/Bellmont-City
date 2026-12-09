@@ -12,7 +12,7 @@ import { MOUNT_SECONDS, DISMOUNT_SECONDS } from "./vehicles/bikeMount";
 import { bikeModel, bikeSeats, type BuiltBike } from "./vehicles/bikeModel";
 import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
 import { BIKE_SHOVE_SPEED } from "./config";
-import { garageGround } from "./garage";
+import { garageGround, GATE_Y, GARAGE, garages, garageWalls } from "./garage";
 import { wheelGround, spring, GRAVITY, CLIMB, SLOPE_ROLLS } from "./vehicles/carDrive";
 import { bikeWheels } from "./vehicles/bikeModel";
 
@@ -42,6 +42,52 @@ function settleBike(bike: BikeState, model: string | null | undefined, dt: numbe
   }
   const ps = spring(s.p, s.pv, s.air ? s.p : pT, dt, 200, 16); s.p = ps.x; s.pv = ps.v;
   bike.pos.y = s.h; bike.pitch = s.p;
+}
+
+/**
+ * A bike lying on its side rests on the ground under its whole lying shape (it reaches from its wheels' line out
+ * toward the side it fell to): tipped along with a ramp or a kerb under it, propped on a step's edge — never sunk into
+ * the higher ground. Against something much higher than where it lies (a wall, the cut's side) it's moved away from it
+ * instead, so it lies beside the wall, not in it. Sets pos.y, pitch (+ nose up) and roll (+ its right up).
+ */
+function settleFallen(bike: BikeState, dt: number) {
+  const side = bike.fallSide, g = bikeGround(bike.pos.y + 0.6);
+  const ALONG = [-0.75, 0, 0.75], ACROSS = [0.05, 0.6, 1.15];
+  let pitch = 0, roll = 0, y = 0;
+  for (let tries = 0; tries < 14; tries++) {
+    const fx = Math.sin(bike.yaw), fz = Math.cos(bike.yaw), rx = Math.cos(bike.yaw), rz = -Math.sin(bike.yaw);
+    const h = ALONG.map((a) => ACROSS.map((c) => g(bike.pos.x + fx * a + rx * c * side, bike.pos.z + fz * a + rz * c * side)));
+    const colMax = (j: number) => Math.max(...h.map((r) => r[j]!)), rowMax = (i: number) => Math.max(...h[i]!);
+    const near = colMax(0), far = colMax(2), back = rowMax(0), front = rowMax(2);
+    // Something much higher on one side is a wall: lie away from it.
+    if (far - near > 0.55) { bike.pos.x -= rx * side * 0.1; bike.pos.z -= rz * side * 0.1; continue; }
+    if (near - far > 0.55) { bike.pos.x += rx * side * 0.1; bike.pos.z += rz * side * 0.1; continue; }
+    if (front - back > 0.6) { bike.pos.x -= fx * 0.1; bike.pos.z -= fz * 0.1; continue; }
+    if (back - front > 0.6) { bike.pos.x += fx * 0.1; bike.pos.z += fz * 0.1; continue; }
+    pitch = Math.atan2(front - back, ALONG[2]! - ALONG[0]!);
+    const across = Math.atan2(far - near, ACROSS[2]! - ACROSS[0]!);
+    roll = across * side;
+    // High enough that no point of it is under the ground.
+    y = -Infinity;
+    ALONG.forEach((a, i) => ACROSS.forEach((c, j) => { y = Math.max(y, h[i]![j]! - a * Math.tan(pitch) - (c - ACROSS[0]!) * Math.tan(across)); }));
+    break;
+  }
+  if (!Number.isFinite(y)) y = g(bike.pos.x, bike.pos.z);
+  const k = 1 - Math.exp(-14 * dt);
+  bike.pitch = (bike.pitch ?? pitch) + (pitch - (bike.pitch ?? pitch)) * k;
+  bike.roll = (bike.roll ?? roll) + (roll - (bike.roll ?? roll)) * k;
+  bike.pos.y = y;
+}
+
+/** A lying bike never lies inside a garage's walls (the divider, the lanes' sides, the portal's posts): pushed out. */
+function fallenOutOfGarageWalls(bike: BikeState) {
+  for (const g of garages()) {
+    if (Math.abs((g.allW.x0 + g.allW.x1) / 2 - bike.pos.x) > 60 || Math.abs((g.allW.z0 + g.allW.z1) / 2 - bike.pos.z) > 60) continue;
+    const walls = garageWalls(g, bike.pos.y, 0.6);
+    if (!walls.length) continue;
+    const out = fallenBikeOutOfBoxes(bike.pos.x, bike.pos.z, bike.yaw, bike.fallSide, walls);
+    if (out.dx || out.dz) { bike.pos.x += out.dx; bike.pos.z += out.dz; }
+  }
 }
 
 /** What the model reads to draw lights and steering; a remote player's scooter passes its own copy. */
@@ -271,6 +317,10 @@ export function Scooter({ state }: { state: GameState }) {
           state.vehiclePushes.set(touched.index, [hx * bike.speed, hz * bike.speed]);
         } else bike.speed = 0;
       }
+      // A garage's boom gate while it's down: the bike stops at the arm (crashes into it above 20 mph) — wait for it.
+      if (bike.speed !== 0 && bike.pos.y < GATE_Y + GARAGE.armY + 0.3 && state.gateBoxes.length && bikeOutOfBoxes(bike.pos.x + hx * bike.speed * dt + hx * Math.sign(bike.speed) * 0.05, bike.pos.z + hz * bike.speed * dt + hz * Math.sign(bike.speed) * 0.05, bike.yaw, state.gateBoxes).hit >= 0 && bikeOutOfBoxes(bike.pos.x, bike.pos.z, bike.yaw, state.gateBoxes).hit < 0) {
+        if (fast && bike.riding) crash(); else bike.speed = 0;
+      }
       const [vx, vz] = headingVelocity(bike.yaw, bike.speed);
       const next = bike.pos.clone().add(new THREE.Vector3(vx * dt, 0, vz * dt));
       const blocked = world.intersectionWithShape({ x: next.x, y: next.y + 0.55, z: next.z }, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bike.yaw), new rapier.Cuboid(0.26, 0.35, 0.8), undefined, undefined, undefined, bodyRef.current ?? undefined,
@@ -303,7 +353,7 @@ export function Scooter({ state }: { state: GameState }) {
         (c) => c.parent()?.userData !== "ragdoll" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2))
         || footprintBlocked(box, state.others, [...state.vehicles.map((v) => v.box), ...state.otherBikes.map((b) => b.box), ...state.parkedBikes.map((b) => b.box)]));
       if (!blocked) bike.pos.copy(next); else bike.pushVelocity.set(0, 0, 0);
-      if (bike.fallen) { bike.pos.y = bikeGround(bike.pos.y + 0.6)(bike.pos.x, bike.pos.z); bike.pitch = 0; delete bike.susp; }
+      if (bike.fallen) { if (bike.throwRemaining <= 0) settleFallen(bike, dt); delete bike.susp; }
       else settleBike(bike, state.life.bike, dt, false);
       bike.pushVelocity.multiplyScalar(Math.exp(-7 * dt));
     }
@@ -329,17 +379,19 @@ export function Scooter({ state }: { state: GameState }) {
         bike.pushVelocity.set(0, 0, 0);
       }
     }
+    if (bike.fallen && bike.action !== "pickup") fallenOutOfGarageWalls(bike);
+    if (!bike.fallen) bike.roll = 0;
     const actionProgress = bike.action === "pickup" ? Math.min(1, (now - bike.actionAt) / SCOOTER_PICKUP_SECONDS) : 0;
     const lift = Math.max(0, Math.min(1, (actionProgress - 0.3) / 0.5));
     // Bike stays down while he bends to it, then rises as he straightens.
     const desiredLean = bike.fallen ? (1 - lift * lift * (3 - 2 * lift)) * -Math.PI / 2 * bike.fallSide : bike.riding ? -turnRate.current * bike.speed * 0.014 : -0.08 - bike.tip;
     lean.current += (desiredLean - lean.current) * (1 - Math.exp(-9 * dt));
     bike.lean = lean.current;
-    if (root.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += 0.3 * Math.abs(lean.current) / (Math.PI / 2); root.current.rotation.set(-(bike.fallen ? 0 : bike.pitch ?? 0), bike.yaw, lean.current, "YXZ"); }
+    if (root.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += 0.3 * Math.abs(lean.current) / (Math.PI / 2); root.current.rotation.set(-(bike.pitch ?? 0) * (bike.fallen ? 1 - lift : 1), bike.yaw, lean.current + (bike.roll ?? 0) * (1 - lift), "YXZ"); }
     const body = bodyRef.current;
     if (body) {
       body.setNextKinematicTranslation({ x: bike.pos.x, y: bike.pos.y + 0.3 * Math.abs(lean.current) / (Math.PI / 2), z: bike.pos.z });
-      body.setNextKinematicRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(-(bike.fallen ? 0 : bike.pitch ?? 0), bike.yaw, lean.current, "YXZ")));
+      body.setNextKinematicRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(-(bike.pitch ?? 0) * (bike.fallen ? 1 - lift : 1), bike.yaw, lean.current + (bike.roll ?? 0) * (1 - lift), "YXZ")));
     }
   });
   return <>
