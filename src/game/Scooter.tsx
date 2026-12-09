@@ -133,20 +133,22 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     seat: new THREE.MeshStandardMaterial({ color: "#353d39", roughness: 0.85 }),
     light: new THREE.MeshStandardMaterial({ color: "#fff0cb", emissive: "#fff0cb", emissiveIntensity: 0.65 }),
   }), []);
-  return <group>
+  // (Bikes cast no shadows at all; noShadow keeps the shadow passes from turning it back on.)
+  const noShadow = (g: THREE.Group | null) => { g?.traverse((o) => { o.castShadow = false; o.userData["noShadow"] = true; }); };
+  return <group ref={noShadow}>
     {built && <group rotation-y={-Math.PI / 2}><primitive object={built.group} /></group>}
     <group visible={!built}>
     {[-0.65].map((z) => <group key={z} position={[0, 0.28, z]} rotation-y={Math.PI / 2}>
-      <mesh material={materials.rubber} castShadow><torusGeometry args={[0.21, 0.065, 10, 24]} /></mesh>
+      <mesh material={materials.rubber}><torusGeometry args={[0.21, 0.065, 10, 24]} /></mesh>
       <mesh material={materials.chrome} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.16, 0.16, 0.12, 20]} /></mesh>
     </group>)}
-    <group ref={(el) => { front.current = el; frontRef?.(el); }} position={[0, 0.28, 0.65]}><group rotation-y={Math.PI / 2}><mesh material={materials.rubber} castShadow><torusGeometry args={[0.21, 0.065, 10, 24]} /></mesh><mesh material={materials.chrome} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.16, 0.16, 0.12, 20]} /></mesh></group></group>
-    <mesh material={materials.paint} position={[0, 0.47, -0.42]} scale={[0.3, 0.26, 0.5]} castShadow><sphereGeometry args={[1, 20, 12]} /></mesh>
-    <mesh material={materials.paint} position={[0, 0.36, 0]} castShadow><boxGeometry args={[0.48, 0.1, 0.95]} /></mesh>
-    <mesh material={materials.seat} position={[0, 0.78, -0.27]} scale={[0.29, 0.09, 0.46]} castShadow><sphereGeometry args={[1, 20, 12]} /></mesh>
-    <mesh material={materials.paint} position={[0, 0.73, 0.42]} rotation-x={-0.18} scale={[0.29, 0.48, 0.1]} castShadow><sphereGeometry args={[1, 20, 12]} /></mesh>
-    {[-0.1, 0.1].map((x) => <mesh key={x} material={materials.chrome} position={[x, 0.59, 0.64]} rotation-x={-0.18} castShadow><cylinderGeometry args={[0.025, 0.025, 0.67, 10]} /></mesh>)}
-    <mesh material={materials.paint} position={[0, 1.1, 0.51]} scale={[0.19, 0.11, 0.15]} castShadow><sphereGeometry args={[1, 16, 12]} /></mesh>
+    <group ref={(el) => { front.current = el; frontRef?.(el); }} position={[0, 0.28, 0.65]}><group rotation-y={Math.PI / 2}><mesh material={materials.rubber}><torusGeometry args={[0.21, 0.065, 10, 24]} /></mesh><mesh material={materials.chrome} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.16, 0.16, 0.12, 20]} /></mesh></group></group>
+    <mesh material={materials.paint} position={[0, 0.47, -0.42]} scale={[0.3, 0.26, 0.5]}><sphereGeometry args={[1, 20, 12]} /></mesh>
+    <mesh material={materials.paint} position={[0, 0.36, 0]}><boxGeometry args={[0.48, 0.1, 0.95]} /></mesh>
+    <mesh material={materials.seat} position={[0, 0.78, -0.27]} scale={[0.29, 0.09, 0.46]}><sphereGeometry args={[1, 20, 12]} /></mesh>
+    <mesh material={materials.paint} position={[0, 0.73, 0.42]} rotation-x={-0.18} scale={[0.29, 0.48, 0.1]}><sphereGeometry args={[1, 20, 12]} /></mesh>
+    {[-0.1, 0.1].map((x) => <mesh key={x} material={materials.chrome} position={[x, 0.59, 0.64]} rotation-x={-0.18}><cylinderGeometry args={[0.025, 0.025, 0.67, 10]} /></mesh>)}
+    <mesh material={materials.paint} position={[0, 1.1, 0.51]} scale={[0.19, 0.11, 0.15]}><sphereGeometry args={[1, 16, 12]} /></mesh>
     <mesh material={materials.light} position={[0, 1.1, 0.66]} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.095, 0.095, 0.03, 18]} /></mesh>
     <mesh material={materials.chrome} position={[0, 1.1, 0.46]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.025, 0.025, 0.8, 12]} /></mesh>
     {[-0.35, 0.35].map((x) => <group key={x}>

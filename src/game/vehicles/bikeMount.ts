@@ -50,7 +50,7 @@ export function riderSeated(R: BikeSeats, steer = 0, back = 0): Pose {
   return {
     hip: V(R.seat[0] - 0.02, R.seat[1] + 0.09, 0), lean: R.lean, twist: back * 0.65, headYaw: back * 1.05,
     ank: [V(R.feet[0], R.feet[1], -R.feet[2]), V(R.feet[0], R.feet[1], R.feet[2])], hand: g,
-    knee: V(1, 0.5, 0), kneeOut: 0.5, elb: [V(-0.2, -1, -1.2), V(-0.2, -1, 1.2)],
+    knee: V(1, 0.5, 0), kneeOut: 0.5, elb: [V(-0.2, -1, -1.2), V(-0.2, -1, 1.2)], reach: back <= 0,
   };
 }
 
@@ -61,7 +61,7 @@ export function passengerSeated(R: BikeSeats, shoulders: [THREE.Vector3, THREE.V
     : [hip.clone().add(V(0.3, 0.05, -0.15)), hip.clone().add(V(0.3, 0.05, 0.15))];
   return {
     hip, lean: R.plean, ank: [V(R.pfeet[0], R.pfeet[1], -R.pfeet[2]), V(R.pfeet[0], R.pfeet[1], R.pfeet[2])], hand,
-    knee: V(1, 0.4, 0), kneeOut: 0.9, elb: [V(0, -1, -1.4), V(0, -1, 1.4)],
+    knee: V(1, 0.4, 0), kneeOut: 0.9, elb: [V(0, -1, -1.4), V(0, -1, 1.4)], reach: !!shoulders,
   };
 }
 
@@ -76,6 +76,7 @@ export function blendPose(A: Pose, B: Pose, f: number): Pose {
     headYaw: (A.headYaw ?? -n(A.twist) * 0.7) + ((B.headYaw ?? -n(B.twist) * 0.7) - (A.headYaw ?? -n(A.twist) * 0.7)) * f,
     ank: two(A.ank, B.ank, [A.hip, A.hip]), hand: two(A.hand, B.hand, [A.hip, A.hip]),
     knee: lerp(A.knee ?? V(0.3, 1, 0), B.knee ?? V(0.3, 1, 0), f), kneeOut: n(A.kneeOut) + (n(B.kneeOut) - n(A.kneeOut)) * f,
+    reach: !!((A.reach && f < 0.999) || (B.reach && f > 0.001)),
     elb: two(A.elb, B.elb, [V(-0.3, -1, -0.7), V(-0.3, -1, 0.7)]),
   };
 }

@@ -18,6 +18,8 @@ export type Pose = {
   hand?: [THREE.Vector3 | null, THREE.Vector3 | null];
   knee?: THREE.Vector3; kneeOut?: number;
   elb?: [THREE.Vector3, THREE.Vector3];
+  /** The hands must get there (grips, a rider's shoulders): the torso leans further forward until both reach. */
+  reach?: boolean;
 };
 
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
@@ -77,6 +79,21 @@ export function poseRig(rig: BodyRig, frame: THREE.Matrix4, o: Pose) {
   torso.rotation.set(o.lean ?? 0, o.twist ?? 0, 0);
   head.rotation.set(-(o.lean ?? 0) * 0.5 + (o.head ?? 0), o.headYaw != null ? o.headYaw : -(o.twist ?? 0) * 0.7, 0);
   root.updateMatrixWorld(true);
+  // (Hands that must hold on: lean on until both shoulders are within an arm's length — 0.3 + 0.28 less a little —
+  // of their hands, whatever the bike, the rider's height or the steering.)
+  if (o.reach && o.hand) {
+    const reach = 0.565 * sc;
+    for (let n = 0, lean = o.lean ?? 0; n < 30; n++) {
+      let short = 0;
+      for (let i = 0; i < 2; i++) { const up = arm[i], h = o.hand[i]; if (up && h) short = Math.max(short, toFrame(up).distanceTo(h) - reach); }
+      if (short <= 0) break;
+      lean += Math.min(0.08, Math.max(0.015, short * 1.6));
+      if (lean > 1.25) break;
+      torso.rotation.x = lean;
+      head.rotation.x = -lean * 0.5 + (o.head ?? 0);
+      torso.updateMatrixWorld(true);
+    }
+  }
   const kneeHint = o.knee ?? new THREE.Vector3(0.3, 1, 0);
   for (let i = 0; i < 2; i++) {
     const s = i ? 1 : -1, th = thigh[i], sh = shin[i];
