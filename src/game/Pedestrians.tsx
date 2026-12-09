@@ -16,6 +16,7 @@ import { LOBBY_IN } from "./liftRiders";
 import { toWorld } from "./restaurantRoom";
 import { venueLayout } from "./venueRoom";
 import { ringPoint, ringRoute } from "./pedestrians";
+import { fenceBoxes } from "./garage";
 import { CROSS_SPEED, NPC_APPEAR_DISTANCE, boxObstacles, cornerPoint, detour, parkVisit, NPC_MAX, NPC_RADIUS, WALK_SPEED, npcTarget, legEnd, legFromPosition, type NpcLink, type NpcSnapshot, mayCross, nextLeg, npcGender, spawnBlock, spawnOnRing, steer, type Leg, type Obstacle } from "./pedestrians";
 
 /** Further than this from the player, someone is moved to walk somewhere nearer. */
@@ -297,7 +298,7 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
     const frameBikes = [...state.otherBikes, ...state.parkedBikes];
     const frameBikeBoxes = [bikeBox, ...frameBikes.map((o) => o.box)];
     // (Players' cars, ours and others', are walked round like any vehicle.)
-    const frameBoxes = [...frameBikeBoxes, ...state.vehicles.map((v) => v.box), ...state.carBoxes];
+    const frameBoxes = [...frameBikeBoxes, ...state.vehicles.map((v) => v.box), ...state.carBoxes, ...fenceBoxes()];
     const framePeople = [...(playerOnFoot ? [{ x: p.x, z: p.z, r: 0.35 }] : []), ...state.others];
     for (const npc of npcs) {
       const b = npc.body;
@@ -469,6 +470,7 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
       for (const other of npcs) if (other !== npc && other.active && !other.accident && Math.abs(other.pos.x - x) < 3 && Math.abs(other.pos.z - z) < 3) near.push({ x: other.pos.x, z: other.pos.z, r: NPC_RADIUS });
       for (const v of state.vehicles) if (Math.abs(v.box.x - x) < 10 && Math.abs(v.box.z - z) < 10) near.push(...boxObstacles(v.box));
       for (const cb of state.carBoxes) if (Math.abs(cb.x - x) < 10 && Math.abs(cb.z - z) < 10) near.push(...boxObstacles(cb));
+      for (const fb of fenceBoxes()) if (Math.abs(fb.x - x) < 6 && Math.abs(fb.z - z) < 6) near.push(...boxObstacles(fb));
 
       const walking = npc.mode === "walk";
       const pace = walking ? (npc.crossing && npc.leg.kind === "cross" && npc.leg.avenue ? CROSS_SPEED : WALK_SPEED) : 0;
@@ -494,6 +496,8 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
       }
       for (const v of state.vehicles) { const [vx, vz] = circleBoxPush(npc.pos.x, npc.pos.z, NPC_RADIUS, v.box); npc.pos.x += vx; npc.pos.z += vz; }
       for (const cb of state.carBoxes) { const [vx, vz] = circleBoxPush(npc.pos.x, npc.pos.z, NPC_RADIUS, cb); npc.pos.x += vx; npc.pos.z += vz; }
+      // (The garages' sidewalk fences: walked round, never through.)
+      for (const fb of fenceBoxes()) if (Math.abs(fb.x - npc.pos.x) < 3 && Math.abs(fb.z - npc.pos.z) < 3) { const [fx, fz] = circleBoxPush(npc.pos.x, npc.pos.z, NPC_RADIUS, fb); npc.pos.x += fx; npc.pos.z += fz; }
       for (const box of frameBikeBoxes) { const [bx, bz] = circleBoxPush(npc.pos.x, npc.pos.z, NPC_RADIUS, box); npc.pos.x += bx; npc.pos.z += bz; }
       for (const q of people) {
         // Players are solid to them (each keeps out of NPCs); someone leaned into gives way slowly.

@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { quality } from "./quality";
 import { SIDEWALK_H, blockIndex, generateCity } from "./config";
 import type { GameState } from "./state";
-import { garages, GARAGE } from "./garage";
+import { garageAt, garages, GARAGE } from "./garage";
 import { toWorld } from "./restaurantRoom";
 
 const BOX = 36, HEIGHT = 18;
@@ -34,9 +34,9 @@ export function Rain({ state }: { state: GameState }) {
   }, [count]);
   const mat = useMemo(() => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
-    uniforms: { time: { value: 0 }, center: { value: new THREE.Vector3() }, amount: { value: 0 }, light: { value: 1 }, roofs: { value: Array.from({ length: ROOFS }, () => new THREE.Vector4(0, 0, -1, -1)) }, cuts: { value: Array.from({ length: CUTS }, () => new THREE.Vector4(0, 0, -1, -1)) }, tops: { value: new Array(ROOFS).fill(0) } },
+    uniforms: { time: { value: 0 }, center: { value: new THREE.Vector3() }, amount: { value: 0 }, light: { value: 1 }, roofs: { value: Array.from({ length: ROOFS }, () => new THREE.Vector4(0, 0, -1, -1)) }, cuts: { value: Array.from({ length: CUTS }, () => new THREE.Vector4(0, 0, -1, -1)) }, covered: { value: Array.from({ length: CUTS * 3 }, () => new THREE.Vector4(0, 0, -1, -1)) }, under: { value: 0 }, tops: { value: new Array(ROOFS).fill(0) } },
     vertexShader: /* glsl */`
-      attribute vec4 seed; uniform float time; uniform vec3 center; uniform float amount; uniform vec4 roofs[${ROOFS}]; uniform float tops[${ROOFS}]; uniform vec4 cuts[${CUTS}];
+      attribute vec4 seed; uniform float time; uniform vec3 center; uniform float amount; uniform vec4 roofs[${ROOFS}]; uniform float tops[${ROOFS}]; uniform vec4 cuts[${CUTS}]; uniform vec4 covered[${CUTS * 3}]; uniform float under;
       varying float vA;
       void main() {
         float fall = mod(seed.y - time * 18.0 * seed.w, ${HEIGHT.toFixed(1)});
@@ -59,6 +59,9 @@ export function Rain({ state }: { state: GameState }) {
           for (int i = 0; i < ${CUTS}; i++) { vec4 c = cuts[i]; if (p.x > c.x && p.x < c.z && p.z > c.y && p.z < c.w) open = true; }
           if (!open) vA = 0.0;
         }
+        // From inside a garage (under its roof: the lobby's floor, the street over the hall), none over its roofed
+        // parts at any height — its ceiling is only drawn from inside, so they'd show through it.
+        if (under > 0.5) for (int i = 0; i < ${CUTS * 3}; i++) { vec4 c = covered[i]; if (p.x > c.x && p.x < c.z && p.z > c.y && p.z < c.w) vA = 0.0; }
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */`
@@ -82,14 +85,21 @@ export function Rain({ state }: { state: GameState }) {
       }
     }
     // The garages' open cuts nearest the camera (the sidewalk between the kerb and the portal, over both lanes).
-    const cuts = mat.uniforms["cuts"]!.value as THREE.Vector4[];
+    const cuts = mat.uniforms["cuts"]!.value as THREE.Vector4[], cov = mat.uniforms["covered"]!.value as THREE.Vector4[];
     const near = garages().map((g) => ({ g, d: Math.hypot(g.frame.ox - camera.position.x, g.frame.oz - camera.position.z) })).sort((a, b) => a.d - b.d).slice(0, CUTS);
     for (let i = 0; i < CUTS; i++) {
       const g = near[i]?.g;
-      if (!g) { cuts[i]!.set(0, 0, -1, -1); continue; }
+      if (!g) { cuts[i]!.set(0, 0, -1, -1); for (let k = 0; k < 3; k++) cov[i * 3 + k]!.set(0, 0, -1, -1); continue; }
       const pts = [toWorld(g.frame, GARAGE.laneX0, 0), toWorld(g.frame, GARAGE.laneX1, 0), toWorld(g.frame, GARAGE.laneX0, g.kerb), toWorld(g.frame, GARAGE.laneX1, g.kerb)];
       cuts[i]!.set(Math.min(...pts.map((q) => q[0])), Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[1])));
+      // Its roofed parts: the strip inside the building (to the face), the tunnel and the hall.
+      const sp = [toWorld(g.frame, GARAGE.laneX0 - 0.4, -0.05), toWorld(g.frame, GARAGE.laneX1 + 0.4, -0.05), toWorld(g.frame, GARAGE.laneX0 - 0.4, GARAGE.wellZ), toWorld(g.frame, GARAGE.laneX1 + 0.4, GARAGE.wellZ)];
+      const rects = [{ x0: Math.min(...sp.map((q) => q[0])), z0: Math.min(...sp.map((q) => q[1])), x1: Math.max(...sp.map((q) => q[0])), z1: Math.max(...sp.map((q) => q[1])) }, g.tunnelW, g.hallW];
+      rects.forEach((r, k) => (cov[i * 3 + k]!).set(r.x0 - 0.3, r.z0 - 0.3, r.x1 + 0.3, r.z1 + 0.3));
     }
+    // (Only while the camera is under that roof: in the hall, or on the ramp past the portal.)
+    const cw = camera.position.y < 0.5 ? garageAt(camera.position.x, camera.position.z, camera.position.y) : null;
+    mat.uniforms["under"]!.value = cw && (cw.part === "hall" || cw.lz < 0.3) ? 1 : 0;
     const r = state.weather.rain, l = lines.current;
     if (!l) return;
     l.visible = r > 0.01 && !state.home;
