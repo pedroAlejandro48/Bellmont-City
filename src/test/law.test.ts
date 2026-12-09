@@ -41,12 +41,12 @@ describe("fines and spending", () => {
     expect(life.loan).toBeGreaterThanOrEqual(85 * 1.25);
     expect(loanLimit(life)).toBeLessThan(limit);
     const l2 = newLife(1); addFine(l2, 1, "Speeding", 35);
-    expect(payFines(l2, 1)).toBe(true); expect(l2.bank).toBe(265);
+    expect(payFines(l2, 1)).toBe(true); expect(l2.bank).toBe(965);
   });
   it("spends cash first, then the card", () => {
     const life = newLife(1);
     expect(spend(life, 10, 25, 1, "Shop")).toEqual({ ok: true, cash: 0 });
-    expect(life.bank).toBe(285);
+    expect(life.bank).toBe(985);
     expect(spend(life, 0, 1000, 1, "Shop").ok).toBe(false);
   });
 });

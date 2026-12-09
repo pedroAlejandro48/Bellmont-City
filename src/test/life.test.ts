@@ -4,9 +4,9 @@ import { GUIDE, borrow, rentApartment, moveOut, dailyBills, deliveryPay, deposit
 describe("life: money", () => {
   it("moves cash in and out of the bank, never more than there is", () => {
     const life = newLife();
-    let r = deposit(life, 50, 80, 1); expect(r.ok).toBe(true); expect(r.cash).toBe(0); expect(life.bank).toBe(350);
-    r = withdraw(life, 0, 1000, 1); expect(r.cash).toBe(350); expect(life.bank).toBe(0);
-    expect(life.ledger[0]!.amount).toBe(-350);
+    let r = deposit(life, 50, 80, 1); expect(r.ok).toBe(true); expect(r.cash).toBe(0); expect(life.bank).toBe(1050);
+    r = withdraw(life, 0, 2000, 1); expect(r.cash).toBe(1050); expect(life.bank).toBe(0);
+    expect(life.ledger[0]!.amount).toBe(-1050);
   });
   it("taxes pay at 10% and rewards work skill", () => {
     expect(payslip(100, 0)).toEqual({ gross: 100, tax: 10, net: 90 });
@@ -73,7 +73,7 @@ describe("life: progress", () => {
     expect(slow.tip).toBe(0); expect(fast.tip).toBeGreaterThan(0); expect(fast.base).toBe(slow.base);
   });
   it("reads a broken save as a fresh life", () => {
-    expect(readLife(null).bank).toBe(300);
+    expect(readLife(null).bank).toBe(1000);
     expect(readLife({ bank: "lots", credit: 9999 }).credit).toBe(850);
   });
 });
@@ -88,5 +88,13 @@ describe("job applications", () => {
     expect(settleApplications(life, 1000 + 59_000, 60_000)).toEqual([]);
     expect(settleApplications(life, 1000 + 60_000, 60_000)).toEqual(["courier"]);
     expect(jobStatus(life, "courier")).toBe("hired");
+  });
+});
+
+describe("life: gifts", () => {
+  it("gives an old save the 1000 gift once", () => {
+    const once = readLife({ bank: 50 }, 3);
+    expect(once.bank).toBe(1050); expect(once.gifts).toBe(1); expect(once.ledger[0]!.amount).toBe(1000);
+    expect(readLife(JSON.parse(JSON.stringify(once)), 4).bank).toBe(1050);
   });
 });

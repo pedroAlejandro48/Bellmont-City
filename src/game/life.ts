@@ -77,6 +77,8 @@ export type Life = {
   bikeLoan: CarLoan | null;
   /** The bike's key was left in it (got off with the engine running): whoever gets on takes it. */
   bikeKeyIn: boolean;
+  /** Bank gifts already given (GIFTS): a save that has fewer gets the missing ones once when it loads. */
+  gifts: number;
   /** The haircut from the salon (null: none yet). */
   hair: Hair | null;
   /** The last game day of a gym workout (one a day). */
@@ -124,9 +126,11 @@ export const CLOSET_MAX = 10;
 export type Fine = { day: number; reason: string; amount: number };
 
 const withCarKey = (inv: Inventory) => { inv[1] = "carKey"; inv[2] = "bikeKey"; return inv; };
+/** One-off bank gifts to every player (new lives start with them already counted in). */
+const GIFTS = [{ label: "Gift from Bellmont City", amount: 1000 }];
 export function newLife(day = 1): Life {
   return {
-    bank: 300, loan: 0, credit: 650, xp: 0,
+    bank: 1000, loan: 0, credit: 650, xp: 0, gifts: GIFTS.length,
     skills: { fitness: 0, riding: 0, work: 0, charm: 0 },
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
     earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], cars: [{ ...FIRST_CAR }],
@@ -180,7 +184,10 @@ export function readLife(value: unknown, day = 1): Life {
     applied: v["applied"] && typeof v["applied"] === "object" ? Object.fromEntries(Object.entries(v["applied"] as Record<string, unknown>).filter(([k, t]) => k in JOBS && typeof t === "number")) as Partial<Record<JobId, number>> : {},
     hired: Array.isArray(v["hired"]) ? (v["hired"] as unknown[]).filter((j): j is JobId => typeof j === "string" && j in JOBS) : [],
     cars: readCars(v["cars"]) ?? [{ ...FIRST_CAR }],
+    gifts: num("gifts", 0, GIFTS.length, 0),
   };
+  // (Gifts this save hasn't had yet go into the bank, once.)
+  for (; life.gifts < GIFTS.length; life.gifts++) { const g = GIFTS[life.gifts]!; life.bank += g.amount; record(life, day, g.label, g.amount); }
   // (A save from before cars: the Metro is waiting by the park, and its key goes in the second slot if it's free.)
   if (!Array.isArray(v["cars"]) && !life.inventory.includes("carKey")) addItem(life.inventory, "carKey", 1);
   // (A save from before bike keys: the key goes in a free slot.)
