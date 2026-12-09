@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { APT_FLOORS } from "@/game/apartments";
+import { APT_FLOORS, floorName } from "@/game/apartments";
 import type { GameState } from "@/game/state";
 import { fridgeOf, kitchenOf } from "@/game/aptShare";
 import { FridgePanel } from "./FridgePanel";
@@ -27,10 +27,10 @@ export function AptPanels({ state }: { state: GameState }) {
   return <>
     <div className={`elevator-panel ${lock === "elevator" && v ? "open" : ""}`} role="dialog" aria-label="Elevator" aria-hidden={lock !== "elevator"}>
       <button type="button" className="phone-close" aria-label="Close" onClick={() => { state.uiLock = null; tick((n) => n + 1); }}><X size={18} /></button>
-      <div className="elevator-display"><span>{v ? (v.floor === 1 ? "L" : v.floor) : ""}</span><small>{v?.dir ? (v.dir > 0 ? "▲" : "▼") : ""}</small></div>
+      <div className="elevator-display"><span>{v ? floorName(v.floor) : ""}</span><small>{v?.dir ? (v.dir > 0 ? "▲" : "▼") : ""}</small></div>
       <div className="elevator-buttons">
-        {Array.from({ length: APT_FLOORS }, (_, k) => APT_FLOORS - k).map((f) => <button key={f} type="button" className={`elevator-button ${v?.floor === f ? "here" : ""} ${v?.stops.includes(f) ? "lit" : ""}`} onClick={() => press(f)} aria-label={f === 1 ? "Lobby" : `Floor ${f}`}>
-          <span>{f === 1 ? "L" : f}</span>
+        {Array.from({ length: APT_FLOORS + 1 }, (_, k) => APT_FLOORS - k).map((f) => <button key={f} type="button" className={`elevator-button ${v?.floor === f ? "here" : ""} ${v?.stops.includes(f) ? "lit" : ""}`} onClick={() => press(f)} aria-label={f === 1 ? "Lobby" : f === 0 ? "Parking" : `Floor ${f}`}>
+          <span>{floorName(f)}</span>
         </button>)}
       </div>
       

@@ -49,7 +49,7 @@ export function rampGeo(r: CurbRamp) {
   return g;
 }
 // (The apartment garages' ramp strips are cut out of their blocks' sidewalks too.)
-const rampsOn = (b: { x: number; z: number; w: number; d: number }) => [...curbRamps(), ...garages().map((g) => g.stripW)].filter((r) => r.x1 > b.x - b.w / 2 && r.x0 < b.x + b.w / 2 && r.z1 > b.z - b.d / 2 && r.z0 < b.z + b.d / 2);
+const rampsOn = (b: { x: number; z: number; w: number; d: number }) => [...curbRamps(), ...garages().flatMap((g) => [g.stripW, g.stairHoleW])].filter((r) => r.x1 > b.x - b.w / 2 && r.x0 < b.x + b.w / 2 && r.z1 > b.z - b.d / 2 && r.z0 < b.z + b.d / 2);
 /** Whether a block has a driveway's ramp cut into its sidewalk (drawn by RampedBlocks instead of the plain slab). */
 export const rampedBlock = (b: { x: number; z: number; w: number; d: number }) => rampsOn(b).length > 0;
 /** Those blocks' sidewalk slabs: the block cut into boxes round each ramp (the ramps' sides are their faces), with the

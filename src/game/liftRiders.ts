@@ -86,7 +86,8 @@ export class LiftSystem {
   /** Floors players have pressed or called the car to (per building), until it stops there. */
   private asked = new Map<string, Set<number>>();
   rented: (b: string) => number[] = () => [];
-  constructor(private byKey: Map<string, Building>) {}
+  /** (Kept up to date by the caller: the city grows ring by ring while it loads, so its buildings change.) */
+  constructor(public byKey: Map<string, Building>) {}
 
   bridge: LiftBridge = {
     arrive: (id, b, direct) => { this.queueIn.push({ id, b, direct: !!direct }); },

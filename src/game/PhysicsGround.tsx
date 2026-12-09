@@ -1,7 +1,7 @@
 import { BallCollider, CuboidCollider, RigidBody } from "@react-three/rapier";
 import { roomShell } from "./restaurantRoom";
 import { garages, groundHoles, rectMinus } from "./garage";
-import { GaragePhysics } from "./Garage";
+import { GaragePhysics, PStairsPhysics } from "./Garage";
 import { isSolidNear, useSolidBlock } from "./nearPhysics";
 import type { GameState } from "./state";
 import { BUILDING_ENTRANCE, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, PARK_OBELISK_HEIGHT, PARK_BENCHES, PARK_ARCH, type City, openGroundFloor, PARKING_LOTS, LOT } from "./config";
@@ -21,7 +21,7 @@ export function PhysicsGround({ city, x, z, state }: { city: City; x: number; z:
     {ground.map((r) => <CuboidCollider key={`g${r.x0}:${r.z0}`} args={[(r.x1 - r.x0) / 2, 0.5, (r.z1 - r.z0) / 2]} position={[(r.x0 + r.x1) / 2, -0.5, (r.z0 + r.z1) / 2]} friction={1.2} />)}
   </RigidBody>
   <RigidBody type="fixed" colliders={false}>
-    {city.blocks.filter((b) => near(b.x, b.z)).flatMap((b) => rectMinus({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 }, gs.map((g) => g.stripW)).map((r) =>
+    {city.blocks.filter((b) => near(b.x, b.z)).flatMap((b) => rectMinus({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2 }, gs.flatMap((g) => [g.stripW, g.stairHoleW])).map((r) =>
       <CuboidCollider key={`p${r.x0}:${r.z0}`} args={[(r.x1 - r.x0) / 2, SIDEWALK_H / 2, (r.z1 - r.z0) / 2]} position={[(r.x0 + r.x1) / 2, SIDEWALK_H / 2, (r.z0 + r.z1) / 2]} />))}
     {city.buildings.filter((b) => near(b.x, b.z)).map((b) => {
       // A restaurant's ground floor is a room (its walls are below); the building is solid above it.
@@ -53,6 +53,7 @@ export function PhysicsGround({ city, x, z, state }: { city: City; x: number; z:
     {parkNear && city.blocks.some((b) => b.x === 0 && b.z === 0) && <CuboidCollider args={[0.65, PARK_OBELISK_HEIGHT / 2, 0.65]} position={[0, PARK_OBELISK_HEIGHT / 2, 0]} />}
   </RigidBody>
   {gs.map((g) => <GaragePhysics key={g.key} g={g} />)}
+  {gs.map((g) => <PStairsPhysics key={`ps${g.key}`} g={g} />)}
   </>;
 }
 

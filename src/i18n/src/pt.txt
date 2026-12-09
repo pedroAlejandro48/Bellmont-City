@@ -1332,3 +1332,4 @@
 1384|Freio
 1385|Acelerador
 1386|Marcha
+1387|Estacionamento

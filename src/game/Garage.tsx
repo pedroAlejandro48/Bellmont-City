@@ -4,7 +4,9 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CITY_GROUND_SIZE, SIDEWALK_H } from "./config";
-import { BUMPER_H, GARAGE, GATE, GATE_Y, garageAt, garages, gateAngle, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
+import { BUMPER_H, GARAGE, GATE, GATE_Y, PS, P_STAIRS, garageAt, garages, gateAngle, pStairFrame, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
+import { TREAD } from "./stairs";
+import { LIFT_DOOR } from "./venueRoom";
 import { toLocal, toWorld } from "./restaurantRoom";
 import { floorY } from "./apartments";
 import { Panel, SKIN } from "./Restaurants";
@@ -31,8 +33,8 @@ function worldUv(f: Garage["frame"], x: number, z: number, out: number[]) {
 export function cityGroundGeo() {
   const S = CITY_GROUND_SIZE / 2, shape = new THREE.Shape();
   shape.moveTo(-S, -S); shape.lineTo(S, -S); shape.lineTo(S, S); shape.lineTo(-S, S); shape.closePath();
-  for (const g of garages()) {
-    const r = g.stripW, h = new THREE.Path();
+  for (const g of garages()) for (const r of [g.stripW, g.stairHoleW]) {
+    const h = new THREE.Path();
     // (The plane is turned flat: its y is the world's −z.)
     h.moveTo(r.x0, -r.z1); h.lineTo(r.x0, -r.z0); h.lineTo(r.x1, -r.z0); h.lineTo(r.x1, -r.z1); h.closePath();
     shape.holes.push(h);
@@ -227,7 +229,11 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     {/* The lane walls: the lobby's side (its face just in front of the lobby's outside panel), the building's outer wall;
         under the block behind only up to the tunnel's ceiling. */}
     {box("lw", lane0 + 0.02, LEFT_FACE, G, tunnel, wellZ, 0, mats.wall)}
-    {box("lw2", lane0 + 0.02, LEFT_FACE, G, CEIL, hallZ0, wellZ, mats.wall)}
+    {box("lw2", lane0 + 0.02, LEFT_FACE, G, CEIL, hallZ0, PS.door0, mats.wall)}
+    {box("lw3", lane0 + 0.02, LEFT_FACE, G, CEIL, PS.door1, wellZ, mats.wall)}
+    {box("lw4", lane0 + 0.02, LEFT_FACE, G + PS.doorH, CEIL, PS.door0, PS.door1, mats.wall)}
+    {/* (The doorway's floor, from the stairs' landing to the lane.) */}
+    {box("lwf", lane0 - 0.01, LEFT_FACE + 0.01, G - 0.1, G + 0.002, PS.door0, PS.door1, mats.concrete, false)}
     {box("rw", laneX1, lane1, G, tunnel, wellZ, 0, mats.wall)}
     {box("rw2", laneX1, lane1, G, CEIL, hallZ0, wellZ, mats.wall)}
     {/* The divider, a yellow nose at its front */}
@@ -290,7 +296,104 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
       </group>;
     })}
   </group>
+  <PStairsView g={g} mats={mats} />
   </>;
+}
+
+/** The stairs down from the lobby to P (in the stairs' own frame: x from the elevator toward the street, z the
+ * building's −x), the landing at P with the elevator's front and the doorway onto the lane. */
+function pStairsGeo() {
+  const p = P_STAIRS, G0 = G, steps: THREE.BufferGeometry[] = [], walls: THREE.BufferGeometry[] = [], rails: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = [];
+  const box = (into: THREE.BufferGeometry[], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => {
+    if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return;
+    const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); into.push(g);
+  };
+  // (z: the tunnel's side is z0, the building's outer wall z = −PS.x0.)
+  const zOut = -PS.x0, zA: [number, number] = [p.zm + 0.06, zOut], zB: [number, number] = [p.z0, p.zm - 0.06], top = SIDEWALK_H + PS.rail;
+  for (const f of p.flights) {
+    const riser = f.rise / f.n, [z0, z1] = f.dir === 1 ? zA : zB;
+    for (let i = 0; i < f.n - 1; i++) {
+      const xa = f.dir === 1 ? p.xa + i * TREAD : p.xa + f.run - (i + 1) * TREAD, y = f.y + (i + 1) * riser;
+      box(steps, xa, xa + TREAD, y - riser - 0.2, y, z0, z1);
+      const nose = f.dir === 1 ? xa : xa + TREAD - 0.03;
+      box(rails, nose, nose + 0.03, y + 0.001, y + 0.006, z0 + 0.02, z1 - 0.02);
+    }
+    // A handrail on the flight's outer wall (the building's wall; the tunnel's), 0.9 over the steps' edges.
+    const len = Math.hypot(f.run + TREAD, f.rise), ang = Math.atan2(f.rise, f.run + TREAD) * f.dir, z = f.dir === 1 ? zOut - 0.07 : p.z0 + 0.07;
+    const g = new THREE.BoxGeometry(len, 0.045, 0.045); g.rotateZ(ang); g.translate(p.xa + f.run / 2, f.y + f.rise / 2 + 0.9, z); rails.push(g);
+    for (const k of [0.15, 0.5, 0.85]) { const x = p.xa + f.run * k, y = f.y + f.rise * (f.dir === 1 ? k : 1 - k) + 0.9, [w0, w1] = f.dir === 1 ? [zOut - 0.05, zOut] : [p.z0, p.z0 + 0.05]; box(rails, x - 0.015, x + 0.015, y - 0.06, y - 0.02, w0, w1); }
+  }
+  // The landing at P (in front of the elevator) and the half-way landing at the front.
+  box(steps, p.x0 - 0.02, p.xa, G0 - 0.2, G0, p.z0, zOut);
+  const e = p.east[0]!;
+  box(steps, e.x, p.xe, e.y - 0.2, e.y, p.z0, zOut);
+  // The ceiling over the landing at P (the lobby's floor in front of the elevator), its edge a centimetre back from the
+  // opening's (the sidewalk's slab is cut there).
+  box(walls, p.x0, p.xa - 0.01, GARAGE.CEIL, -0.005, p.z0, zOut);
+  // The walls: the building's outer wall, the tunnel's side under the lobby's flight (the tunnel draws its own wall),
+  // the front, the wall between the flights (a parapet over the floor), the wall under the lobby's flight's top.
+  box(walls, p.x0, p.xe + 0.1, G0, -0.005, zOut, zOut + 0.1);
+  box(walls, p.xe + 0.01, p.xe + 0.1, G0, top, p.z0 - 0.21, zOut + 0.1);
+  box(walls, p.xa, p.xb, G0, top, p.zm - 0.06, p.zm + 0.06);
+  box(walls, p.xa - 0.12, p.xa, G0, GARAGE.CEIL, p.z0, p.zm - 0.06);
+  // Over the lobby's floor: the parapet along the well's side, the rail over the drop by the elevator (steel caps).
+  box(walls, p.xa, p.xe + 0.01, GARAGE.CEIL, top, p.z0 - 0.21, p.z0 - 0.01);
+  box(walls, p.xa - 0.05, p.xa, SIDEWALK_H + 0.001, top, p.zm + 0.06, zOut);
+  box(caps, p.xa - 0.02, p.xb + 0.02, top, top + 0.04, p.zm - 0.08, p.zm + 0.08);
+  box(caps, p.xa - 0.02, p.xe + 0.12, top, top + 0.04, p.z0 - 0.23, p.z0 + 0.01);
+  box(caps, p.xe - 0.01, p.xe + 0.12, top, top + 0.04, p.z0 - 0.23, zOut + 0.12);
+  box(caps, p.xa - 0.07, p.xa + 0.02, top, top + 0.04, p.zm + 0.06, zOut);
+  // The elevator's shaft at P: its front either side of the doors and over them, facing the landing.
+  const sx0 = -(PS.x0 + 2.6), half = LIFT_DOOR / 2, lz = -PS.liftX;
+  box(walls, p.x0 - 0.15, p.x0, G0, -0.005, sx0, lz - half);
+  box(walls, p.x0 - 0.15, p.x0, G0, -0.005, lz + half, zOut);
+  box(walls, p.x0 - 0.15, p.x0, G0 + 2.32, -0.005, lz - half, lz + half);
+  const merge = (gs: THREE.BufferGeometry[]) => { const g = mergeGeometries(gs.map((x) => x.toNonIndexed()))!; gs.forEach((x) => x.dispose()); return g; };
+  return { steps: merge(steps), walls: merge(walls), rails: merge(rails), caps: merge(caps) };
+}
+let P_GEO: ReturnType<typeof pStairsGeo> | null = null;
+/** A "P" plate (the garage's level) and an arrow down to it. */
+function pSign(down: boolean) {
+  const c = document.createElement("canvas"); c.width = 256; c.height = 128;
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#1e5bc6"; x.beginPath(); x.roundRect(4, 4, 248, 120, 18); x.fill();
+  x.fillStyle = "#ffffff"; x.font = "900 96px Arial Black, Arial, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("P", 78, 70);
+  x.beginPath();
+  if (down) { x.moveTo(160, 30); x.lineTo(196, 30); x.lineTo(196, 66); x.lineTo(222, 66); x.lineTo(178, 108); x.lineTo(134, 66); x.lineTo(160, 66); }
+  else { x.moveTo(160, 98); x.lineTo(196, 98); x.lineTo(196, 62); x.lineTo(222, 62); x.lineTo(178, 20); x.lineTo(134, 62); x.lineTo(160, 62); }
+  x.closePath(); x.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+}
+const P_SIGNS: { down?: THREE.MeshBasicMaterial; up?: THREE.MeshBasicMaterial } = {};
+function PStairsView({ g, mats }: { g: Garage; mats: Mats }) {
+  const geo = P_GEO ??= pStairsGeo();
+  const f = pStairFrame(g), p = P_STAIRS;
+  const down = P_SIGNS.down ??= pSign(true), up = P_SIGNS.up ??= pSign(false);
+  return <group position={[f.ox, 0, f.oz]} rotation-y={f.rot}>
+    <mesh geometry={geo.steps} material={mats.concrete} castShadow receiveShadow />
+    <mesh geometry={geo.walls} material={mats.wall} castShadow receiveShadow />
+    <mesh geometry={geo.rails} material={mats.steel} />
+    <mesh geometry={geo.caps} material={mats.steel} castShadow />
+    {/* The way down: on the building's wall over the top of the stairs (from the lobby); at P, the way up beside the doorway. */}
+    <mesh position={[p.xa + 0.9, SIDEWALK_H + 2.1, -PS.x0 - 0.012]} rotation-y={Math.PI} material={down}><planeGeometry args={[0.6, 0.3]} /></mesh>
+    <mesh position={[p.xa + 0.3, G + 2.0, p.z0 + 0.012]} material={up}><planeGeometry args={[0.5, 0.25]} /></mesh>
+    {/* A light panel under the lobby's floor over the landing at P. */}
+    <mesh position={[(p.x0 + p.xa) / 2, GARAGE.CEIL - 0.02, (p.z0 - PS.x0) / 2]} rotation-x={Math.PI / 2} material={mats.led}><planeGeometry args={[0.6, 0.6]} /></mesh>
+  </group>;
+}
+
+/** The stairs' solids for the physics (ragdolls, the camera): the landings, the flights as slopes, the ceiling at P. */
+export function PStairsPhysics({ g }: { g: Garage }) {
+  const f = pStairFrame(g), p = P_STAIRS, zOut = -PS.x0;
+  return <RigidBody type="fixed" colliders={false} position={[f.ox, 0, f.oz]} rotation={[0, f.rot, 0]}>
+    <CuboidCollider args={[(p.xa - p.x0) / 2, 0.1, (zOut - p.z0) / 2]} position={[(p.x0 + p.xa) / 2, G - 0.1, (p.z0 + zOut) / 2]} />
+    <CuboidCollider args={[(p.xe - p.xb) / 2, 0.1, (zOut - p.z0) / 2]} position={[(p.xb + p.xe) / 2, p.east[0]!.y - 0.1, (p.z0 + zOut) / 2]} />
+    <CuboidCollider args={[(p.xa - p.x0) / 2, 0.15, (zOut - p.z0) / 2]} position={[(p.x0 + p.xa) / 2, GARAGE.CEIL + 0.15, (p.z0 + zOut) / 2]} />
+    {p.flights.map((fl, i) => {
+      const [z0, z1] = fl.dir === 1 ? [p.zm, zOut] : [p.z0, p.zm], len = Math.hypot(fl.run + TREAD, fl.rise), ang = Math.atan2(fl.rise, fl.run + TREAD) * fl.dir;
+      return <CuboidCollider key={i} args={[len / 2, 0.1, (z1 - z0) / 2]} position={[p.xa + fl.run / 2, fl.y + fl.rise / 2 - 0.1, (z0 + z1) / 2]} rotation={[0, 0, ang]} />;
+    })}
+  </RigidBody>;
 }
 
 /**
@@ -342,11 +445,14 @@ export function Garages({ state }: { state: GameState }) {
       // smallest size, so the pool never has to choose and switch them by nearness) — three along the hall's middle,
       // one over the ramp's way down under the lobby. The LED strips themselves are always lit.
       const mx = (g.hall.x0 + g.hall.x1) / 2, mz = (hallZ0 + GARAGE.hallZ1) / 2, step = (g.hall.x1 - g.hall.x0) / 3;
-      const lights: [number, number, number, number][] = [[mx - step, mz, 17, 2.6], [mx, mz, 17, 2.6], [mx + step, mz, 17, 2.6], [(laneX0 + laneX1) / 2, (wellZ + hallZ0) / 2 + 2, 18, 2.2]];
-      lights.forEach(([lx, lz, distance, k], i) => {
+      const lights: [number, number, number, number, number?][] = w?.part === "stairs"
+        // (On the stairs down from the lobby: the landing at P, the half-way landing, the lane past the doorway.)
+        ? [[(PS.x0 + PS.x1) / 2, (PS.shaftZ1 + PS.hole0) / 2, 9, 1.2], [(PS.x0 + PS.x1) / 2, PS.hole1 - 0.5, 9, 1.0, P_STAIRS.east[0]!.y + 2.4], [(laneX0 + divX0) / 2, PS.hole0, 14, 1.6]]
+        : [[mx - step, mz, 17, 2.6], [mx, mz, 17, 2.6], [mx + step, mz, 17, 2.6], [(laneX0 + laneX1) / 2, (wellZ + hallZ0) / 2 + 2, 18, 2.2]];
+      lights.forEach(([lx, lz, distance, k, hy], i) => {
         // (Hung a little under the ceiling, so it's lit too.)
-        const [x, z] = toWorld(g.frame, lx, lz), y = lz > wellZ ? tunnel - 0.3 : CEIL - 0.4;
-        lightFixture({ id: `${g.key}:garage${i}`, x, y, z, power: LAMP.power * k, distance, decay: LAMP.decay, color: "#eef4ff", room: "garage", must: true });
+        const [x, z] = toWorld(g.frame, lx, lz), y = hy ?? (lz > wellZ ? tunnel - 0.3 : CEIL - 0.4);
+        lightFixture({ id: `${g.key}:${w?.part === "stairs" ? "pst" : "garage"}${i}`, x, y, z, power: LAMP.power * k, distance, decay: LAMP.decay, color: "#eef4ff", room: "garage", must: true });
       });
     }
   });
