@@ -156,6 +156,8 @@ const wallScale = new THREE.Vector3(), wallAxis = new THREE.Vector3();
 export function wallLike(mesh: THREE.Mesh): boolean {
   const g = mesh.geometry;
   if (!g || (mesh as THREE.InstancedMesh).isInstancedMesh || (mesh as THREE.SkinnedMesh).isSkinnedMesh) return false;
+  // (Baked walls — many wall pieces fused into one mesh, bake.ts — keep the answer their pieces had.)
+  if (typeof mesh.userData["bakedWall"] === "boolean") return mesh.userData["bakedWall"] as boolean;
   const e = mesh.matrixWorld.elements;
   wallScale.set(Math.hypot(e[0]!, e[1]!, e[2]!), Math.hypot(e[4]!, e[5]!, e[6]!), Math.hypot(e[8]!, e[9]!, e[10]!));
   const key = `${g.uuid}|${wallScale.x.toFixed(3)},${wallScale.y.toFixed(3)},${wallScale.z.toFixed(3)}|${e[1]!.toFixed(2)},${e[5]!.toFixed(2)},${e[9]!.toFixed(2)}`;

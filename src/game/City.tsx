@@ -34,8 +34,8 @@ function mat4(x: number, y: number, z: number, ry = 0, sx = 1, sy = 1, sz = 1) {
   return tmp.matrix.clone();
 }
 
-/** The rest of the city beyond the streamed neighbourhood: buildings and lamps only, so it can be seen from afar. */
-export type FarScenery = { buildings: Building[]; lamps: Prop[] };
+/** The rest of the city beyond the streamed neighbourhood: buildings, lamps and trees, so it can be seen from afar. */
+export type FarScenery = { buildings: Building[]; lamps: Prop[]; trees: Prop[] };
 
 export function City({ city, far: allFar, state }: { city: CityT; far: FarScenery; state: GameState }) {
   // Only what the fog lets anyone see is drawn: by day it hides everything past ~320 m, at night (lit windows and
@@ -47,7 +47,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   useFrame(() => { const r = fogReach(); if (r !== reach) setReach(r); });
   const far = useMemo(() => {
     const cx = blockCenter(block[0]), cz = blockCenter(block[1]), inReach = (x: number, z: number) => Math.max(Math.abs(x - cx), Math.abs(z - cz)) < reach;
-    return { buildings: allFar.buildings.filter((b) => inReach(b.x, b.z)), lamps: allFar.lamps.filter((l) => inReach(l.x, l.z)) };
+    return { buildings: allFar.buildings.filter((b) => inReach(b.x, b.z)), lamps: allFar.lamps.filter((l) => inReach(l.x, l.z)), trees: allFar.trees.filter((t) => inReach(t.x, t.z)) };
   }, [allFar, block, reach]);
   // Far away, a restaurant is just a building with a lit ground floor (its own storefront is only drawn nearby).
   const farBuildings = useMemo(() => far.buildings.map(({ restaurant: _r, venue: _v, ...b }): Building => b), [far]);
@@ -225,7 +225,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
       <group name="perf:restaurants"><Restaurants city={city} state={state} /></group>
       <Lots city={city} state={state} />
       <Garages state={state} />
-      <group name="perf:trees"><Trees trees={city.trees} state={state} buildings={city.buildings} /></group>
+      <group name="perf:trees"><Trees trees={city.trees} horizon={far.trees} state={state} buildings={city.buildings} /></group>
       {city.blocks.some((b) => b.x === 0 && b.z === 0) && <group name="perf:parkprops"><Park /></group>}
 
       {/* street lights */}

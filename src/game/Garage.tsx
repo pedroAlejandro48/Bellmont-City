@@ -2,6 +2,7 @@ import { useMemo, useReducer, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import * as THREE from "three";
+import { Baked } from "./Baked";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CITY_GROUND_SIZE, SIDEWALK_H } from "./config";
 import { BUMPER_H, GARAGE, GATE, GATE_Y, PS, P_STAIRS, garageAt, garages, gateAngle, pStairFrame, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
@@ -220,8 +221,10 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
   for (let x = g.hall.x0 + 2.5; x < g.hall.x1 - 2; x += 5) { leds.push([x, hallZ0 - 3.2, 0]); leds.push([x, GARAGE.hallZ1 + 3.2, 0]); }
   for (let z = -2.2; z > hallZ0 + 1; z -= 5) { leds.push([outC, z, Math.PI / 2]); leds.push([inC, z, Math.PI / 2]); }
   const ledY = (z: number) => (z > wellZ ? tunnel : CEIL) - 0.04;
+  // (Baked: one mesh per material; only the gates' arms move.)
+  const still = (o: THREE.Object3D) => o === arms.current.in || o === arms.current.out;
   return <>
-  <group position={[f.ox, 0, f.oz]} rotation-y={f.rot}>
+  <group position={[f.ox, 0, f.oz]} rotation-y={f.rot}><Baked deps={[g, mats, floorMat, ramp, cut, divider, signs]} skip={still}>
     <mesh geometry={ramp} material={mats.ramp} receiveShadow />
     {/* The cut through the sidewalk: the ramp's top part and its sides. */}
     <mesh geometry={cut.top} material={mats.ramp} receiveShadow />
@@ -295,7 +298,7 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
         <mesh position={[0, 0.7, 0.161]} material={mats.sign}><planeGeometry args={[0.28, 0.14]} /></mesh>
       </group>;
     })}
-  </group>
+  </Baked></group>
   <PStairsView g={g} mats={mats} />
   </>;
 }
@@ -457,6 +460,7 @@ export function Garages({ state }: { state: GameState }) {
     }
   });
   const gate = (key: string) => gates.current.get(key) ?? 0;
+  if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __garages?: unknown }).__garages = near.map((g) => ({ key: g.key, frame: g.frame, hall: g.hall }));
   return <group name="perf:garages">{near.map((g) => <GarageView key={g.key} g={g} mats={mats} gate={gate} />)}</group>;
 }
 

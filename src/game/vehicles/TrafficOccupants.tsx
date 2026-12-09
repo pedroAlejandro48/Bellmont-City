@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { bodyColor } from "@/platform/account";
@@ -10,6 +10,7 @@ import type { GameState } from "../state";
 import { buildCar, carSpec } from "./carModel";
 import { seatedPose } from "./carMoves";
 import { poseRig, type Pose } from "./rigIK";
+import { bakeStatic } from "../bake";
 
 /**
  * The people in traffic cars: every car and taxi has a driver (taxis carry nobody else yet), and some carry passengers — the
@@ -86,6 +87,8 @@ const Occupant = memo(function Occupant({ state, at, vehicles, models, shown }: 
   const rig = useBodyRig();
   const holder = useRef<THREE.Group>(null);
   const posed = useRef<string | null>(null);
+  const inner = useRef<THREE.Group>(null), tick = useRef(0), baked = useRef<{ sig: string; undo: () => void } | null>(null);
+  useEffect(() => () => { baked.current?.undo(); baked.current = null; }, []);
   const person = useMemo(() => (at ? personOf(state.worldSeed, at.veh, at.seat) : null), [state.worldSeed, at]);
   useFrame(() => {
     const h = holder.current;
@@ -99,14 +102,21 @@ const Occupant = memo(function Occupant({ state, at, vehicles, models, shown }: 
     h.updateMatrixWorld(true);
     const k = `${at.veh}:${at.seat}:${v.spec}`;
     if (posed.current !== k) { poseRig(rig, h.matrixWorld, seatPoses(v.kind === "taxi" ? "metro" : v.spec)[at.seat]!); posed.current = k; }
+    // Seated and still, so the body and clothes are baked into one mesh per material (hair left out: it sways).
+    // Checked every few frames: a new seat, person or outfit (clothes are rebuilt near/far) bakes again.
+    if (inner.current && ++tick.current % 12 === 0) {
+      let sig = k;
+      inner.current.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.name !== "baked") sig += `|${m.id}:${(m.material as THREE.Material).uuid}`; });
+      if (sig !== baked.current?.sig) { baked.current?.undo(); baked.current = { sig, undo: bakeStatic(inner.current, { skip: (o) => o.name === "hair" }) }; }
+    }
   // After Traffic has moved the cars this frame (children's frame callbacks would otherwise run first, a frame
   // behind: the people slid back as the car sped up), before the frame is drawn (RenderGate, priority 1).
   }, 0.55);
-  return <group ref={holder} matrixAutoUpdate={false} visible={false}>
+  return <group ref={holder} matrixAutoUpdate={false} visible={false}><group ref={inner}>
     {person && <>
       <CharacterBody rig={rig} color={person.color} />
       <NpcOutfit key={person.id} rig={rig} color={person.color} id={person.id} />
     </>}
-  </group>;
+  </group></group>;
 });
 

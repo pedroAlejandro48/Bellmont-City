@@ -54,6 +54,8 @@ function treeGeometry(seed: number, far = false) {
   const merge = (g: THREE.BufferGeometry[]) => { const result = mergeGeometries(g); g.forEach((v) => v.dispose()); return result; };
   return { wood: merge(wood), leaves: merge(leaves), stones: merge(stones) };
 }
+/** Room for every tree in the city (~5,200) in the far batch. */
+const FAR_TREES = 8192;
 function TreeBatch({ trees, variant, materials, far = false }: { trees: Prop[]; variant: number; materials: THREE.Material[]; far?: boolean }) {
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
   const geos = useMemo(() => treeGeometry(variant * 173 + 22, far), [variant, far]);
@@ -62,17 +64,18 @@ function TreeBatch({ trees, variant, materials, far = false }: { trees: Prop[]; 
   useLayoutEffect(() => {
     const o = new THREE.Object3D();
     trees.forEach((t, i) => {
+      if (i >= (far ? FAR_TREES : 256)) return;
       o.position.set(t.x, floorHeight(t.x, t.z), t.z); o.rotation.set(0, t.rot, 0); o.scale.setScalar(t.s); o.updateMatrix();
       refs.current[0]?.setMatrixAt(i, o.matrix);
       o.scale.set(t.s * (0.96 + (Math.sin(t.x + t.z) + 1) * 0.04), t.s, t.s); o.updateMatrix();
       refs.current[1]?.setMatrixAt(i, o.matrix);
     });
-    refs.current.forEach((m) => { if (m) { m.count = trees.length; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); } });
+    refs.current.forEach((m) => { if (m) { m.count = Math.min(trees.length, far ? FAR_TREES : 256); m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); } });
     beds.forEach((t, i) => { o.position.set(t.x, 0.15, t.z); o.rotation.set(0, t.rot, 0); o.scale.setScalar(t.s); o.updateMatrix(); stoneRef.current?.setMatrixAt(i, o.matrix); });
     if (stoneRef.current) { stoneRef.current.count = beds.length; stoneRef.current.instanceMatrix.needsUpdate = true; stoneRef.current.computeBoundingSphere(); }
-  }, [trees, beds]);
+  }, [trees, beds, far]);
   // Far trees cast no shadow (the sun's shadows only reach ~50 m round the character anyway).
-  return <group>{[geos.wood, geos.leaves].map((geo, i) => geo && <instancedMesh key={i} ref={(m) => { refs.current[i] = m; }} args={[geo, materials[i], far ? 2048 : 256]} castShadow={!far} receiveShadow={!far} />)}
+  return <group>{[geos.wood, geos.leaves].map((geo, i) => geo && <instancedMesh key={i} ref={(m) => { refs.current[i] = m; }} args={[geo, materials[i], far ? FAR_TREES : 256]} castShadow={!far} receiveShadow={!far} />)}
     {geos.stones && <instancedMesh ref={stoneRef} args={[geos.stones, materials[2], 256]} receiveShadow />}
   </group>;
 }
@@ -80,10 +83,12 @@ function TreeBatch({ trees, variant, materials, far = false }: { trees: Prop[]; 
  * The streamed neighbourhood's trees: those within a block of the character in full (seven leaf clusters, stone
  * beds, shadows), the rest as simple far trees, swapped over as the character moves from block to block.
  */
-export function Trees({ trees, state, buildings = [] }: { trees: Prop[]; state: GameState; buildings?: readonly Building[] }) {
+const NO_TREES: Prop[] = [];
+export function Trees({ trees, horizon = NO_TREES, state, buildings = [] }: { trees: Prop[]; horizon?: Prop[]; state: GameState; buildings?: readonly Building[] }) {
   const block = useSolidBlock(state);
   const nearTrees = useMemo(() => trees.filter((t) => isSolidNear(block, t.x, t.z)), [trees, block]);
-  const farTrees = useMemo(() => trees.filter((t) => !isSolidNear(block, t.x, t.z)), [trees, block]);
+  // (Beyond the streamed blocks, the rest of the city's trees — `horizon` — in the same light 3-blob model.)
+  const farTrees = useMemo(() => [...trees.filter((t) => !isSolidNear(block, t.x, t.z)), ...horizon], [trees, horizon, block]);
   const materials = useMemo(() => [
     new THREE.MeshStandardMaterial({ map: makeNoise("#574b3a", "#272a20", 1), roughness: 1 }),
     new THREE.MeshStandardMaterial({ map: makeNoise("#417b42", "#a0b65a", 1), roughness: 0.95 }),

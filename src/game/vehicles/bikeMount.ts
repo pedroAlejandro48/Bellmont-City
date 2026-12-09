@@ -50,7 +50,7 @@ export function riderSeated(R: BikeSeats, steer = 0, back = 0): Pose {
   return {
     hip: V(R.seat[0] - 0.02, R.seat[1] + 0.09, 0), lean: R.lean, twist: back * 0.65, headYaw: back * 1.05,
     ank: [V(R.feet[0], R.feet[1], -R.feet[2]), V(R.feet[0], R.feet[1], R.feet[2])], hand: g,
-    knee: V(1, 0.5, 0), kneeOut: 0.5, elb: [V(-0.2, -1, -1.2), V(-0.2, -1, 1.2)], reach: back <= 0,
+    knee: V(1, 0.5, 0), kneeOut: 0.5, elb: [V(-0.2, -1, -1.2), V(-0.2, -1, 1.2)], reach: back < 0.5,
   };
 }
 

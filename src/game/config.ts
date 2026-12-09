@@ -669,25 +669,27 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
 }
 
 /**
- * The whole city's buildings and street lamps (no trees), for drawing the parts beyond the streamed
- * neighbourhood: lit windows and lamps on the horizon. The same buildings generateCity makes, block by block.
+ * The whole city's buildings, street lamps and trees, for drawing the parts beyond the streamed neighbourhood:
+ * lit windows and lamps on the horizon, the parks' and streets' trees. The same ones generateCity makes, block by
+ * block (~30 ms for the whole city: it's made on the device from the seed, never downloaded).
  */
 export function wholeCity(seed: number) {
-  const buildings: Building[] = [], lamps: Prop[] = [], seen = new Set<string>();
+  const buildings: Building[] = [], lamps: Prop[] = [], trees: Prop[] = [], seen = new Set<string>();
   // Each call covers 7 × 7 blocks around its focus; these foci cover every block.
   const foci = [-7, 0, 7, HALF - 3];
   for (const fi of foci) for (const fj of foci) {
     const part = generateCity(seed, blockCenter(fi), blockCenter(fj));
     for (const b of part.buildings) { const key = `b${b.x}:${b.z}`; if (!seen.has(key)) { seen.add(key); buildings.push(b); } }
     for (const l of part.lamps) { const key = `l${l.x}:${l.z}`; if (!seen.has(key)) { seen.add(key); lamps.push(l); } }
+    for (const t of part.trees) { const key = `t${t.x}:${t.z}`; if (!seen.has(key)) { seen.add(key); trees.push(t); } }
   }
-  return { buildings, lamps };
+  return { buildings, lamps, trees };
 }
 /** The part of the whole city outside the neighbourhood streamed around (x, z) (which is drawn in full). */
-export function farCity(all: { buildings: Building[]; lamps: Prop[] }, x: number, z: number) {
+export function farCity(all: { buildings: Building[]; lamps: Prop[]; trees: Prop[] }, x: number, z: number) {
   const fi = blockIndex(x), fj = blockIndex(z);
   const near = (px: number, pz: number) => Math.abs(blockIndex(px) - fi) <= 3 && Math.abs(blockIndex(pz) - fj) <= 3;
-  return { buildings: all.buildings.filter((b) => !near(b.x, b.z)), lamps: all.lamps.filter((l) => !near(l.x, l.z)) };
+  return { buildings: all.buildings.filter((b) => !near(b.x, b.z)), lamps: all.lamps.filter((l) => !near(l.x, l.z)), trees: all.trees.filter((t) => !near(t.x, t.z)) };
 }
 
 /** Places where the floor dips below the sidewalk (the apartment garages' ramps through it; garage.ts adds them). */
