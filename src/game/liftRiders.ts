@@ -13,6 +13,7 @@ import { atFloor, followCar, CAPACITY, carFloor, doorsOf, newCar, request, stepC
 import { ENTER, LEAVE, enterLead, enterPose, leaveLead, leavePose, toWorld } from "./restaurantRoom";
 import type { LiftLink, LiftPeer, LiftRiderWire } from "./state";
 import { SHAFT, venueLayout } from "./venueRoom";
+import { LOBBY_DOOR_X } from "./config";
 
 type P2 = [number, number];
 const SPEED = 1.25;
@@ -105,9 +106,10 @@ export class LiftSystem {
   }
   /** On a floor: in front of the apartment's door (hallway side), and the way between it and the elevator. */
   private hall(b: Building, floor: number) {
-    const s = shaftOf(b), f = this.floorOf(b, Math.max(2, Math.min(APT_FLOORS, floor))), hz = f.hallZ[0] + 0.8, dx = f.door.x;
+    // (Riders are kept in the lobby's frame; a floor's layout is in the whole building's: x moved by -LOBBY_DOOR_X.)
+    const s = shaftOf(b), f = this.floorOf(b, Math.max(2, Math.min(APT_FLOORS, floor))), hz = f.hallZ[0] + 0.8, dx = f.door.x - LOBBY_DOOR_X;
     const stand: P2 = [dx - 0.45, f.wallZ + INNER_WALL - 0.72];
-    return { f, stand, toLift: [stand, [stand[0], hz], [s.cx + 0.6, hz], s.out] as P2[] };
+    return { f, dx, stand, toLift: [stand, [stand[0], hz], [s.cx + 0.6, hz], s.out] as P2[] };
   }
   private lobbyPath(b: Building): P2[] { const s = shaftOf(b); return [[0.5, -2.7], [0, s.front + 1.1], s.out]; }
   occupancy(b: string, peers: LiftPeer[]) {
@@ -297,7 +299,7 @@ export class LiftSystem {
       } else if (r.st === "key") {
         // At their door: the key into the lock (in hand), a turn, back in the pocket.
         settle();
-        const h = this.hall(bb, r.to), lock: [number, number, number] = [h.f.door.x - 0.13, 1.05, h.f.wallZ - 0.05];
+        const h = this.hall(bb, r.to), lock: [number, number, number] = [h.dx - 0.13, 1.05, h.f.wallZ - 0.05];
         r.x = h.stand[0]; r.z = h.stand[1]; r.yaw = 0; r.walking = false; r.key = t < KEY_T - 0.2;
         const reach = smooth(t / KEY.reach), turn = smooth((t - KEY.reach) / KEY.turn), back = smooth((t - KEY.reach - KEY.turn) / KEY.back);
         r.reach = [lock[0] + 0.03 * Math.sin(turn * Math.PI), lock[1] + 0.02 * turn, lock[2], reach * (1 - back)];
@@ -305,7 +307,7 @@ export class LiftSystem {
       } else if (r.st === "inApt") {
         // Pushing the door open into their apartment, through, and it swings shut behind them: home.
         const h = this.hall(bb, r.to), from: P2 = [-0.45, -0.72], total = LEAVE.done + leaveLead(from), pose = leavePose(Math.min(t, total), from, 0);
-        const dx = h.f.door.x, oz = h.f.wallZ + INNER_WALL, squeeze = (v: number) => (v > 0.35 ? 0.35 + (v - 0.35) * 0.35 : v);
+        const dx = h.dx, oz = h.f.wallZ + INNER_WALL, squeeze = (v: number) => (v > 0.35 ? 0.35 + (v - 0.35) * 0.35 : v);
         r.x = dx + pose.x; r.z = oz + squeeze(pose.z); r.yaw = pose.yaw; r.lean = pose.lean; r.walking = true;
         if (r.slot !== -2) this.aptDoors.set(h.f.key, pose.door.left);
         if (pose.right) r.reach = [dx + pose.right.at[0], pose.right.at[1], oz + pose.right.at[2], pose.right.blend];
@@ -314,7 +316,7 @@ export class LiftSystem {
         if (t >= total) { this.homes.set(r.id, { b: r.b, floor: r.to }); r.d = -1; }
       } else if (r.st === "aptOut") {
         // Out of their door (pulled open from inside), into the hallway.
-        const h = this.hall(bb, r.from), dx = h.f.door.x, oz = h.f.wallZ + INNER_WALL, from: P2 = [0.5, 0.9], free = ENTER.free + enterLead(from), done = ENTER.done + enterLead(from);
+        const h = this.hall(bb, r.from), dx = h.dx, oz = h.f.wallZ + INNER_WALL, from: P2 = [0.5, 0.9], free = ENTER.free + enterLead(from), done = ENTER.done + enterLead(from);
         const pose = enterPose(Math.min(t, done), from, -Math.PI);
         const squeeze = (v: number) => (v < -0.35 ? -0.35 + (v + 0.35) * 0.35 : v);
         r.x = dx - pose.x; r.z = oz + squeeze(pose.z); r.yaw = -pose.yaw; r.lean = pose.lean; r.walking = true;

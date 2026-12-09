@@ -257,6 +257,8 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     {box("shB0", CORE.x0 - 0.2, CORE.liftX - LIFT_DOOR / 2, G, CEIL, CORE.z0, CORE.inZ, mats.wall)}
     {box("shB1", CORE.liftX + LIFT_DOOR / 2, CORE.shaftX1 - 0.002, G, CEIL, CORE.z0, CORE.inZ, mats.wall)}
     {box("shB2", CORE.liftX - LIFT_DOOR / 2, CORE.liftX + LIFT_DOOR / 2, G + 2.32, CEIL, CORE.z0, CORE.inZ, mats.wall)}
+    {/* (A steel threshold under its doors, from the hall's floor through the wall to the car's floor: no gap.) */}
+    {box("shSill", CORE.liftX - LIFT_DOOR / 2 - 0.02, CORE.liftX + LIFT_DOOR / 2 + 0.02, G - 0.2, G + 0.004, CORE.z0 - 0.04, CORE.inZ + 0.1, mats.steel, false)}
     {/* Yellow-and-black edges at the portal, a P over it, the lanes' signs (way in on the right, no entry on the left). */}
     {box("edgeL", LEFT_FACE, LEFT_FACE + 0.06, rampY(0) - 0.05, portal, -0.25, -0.02, mats.yellow, false)}
     {box("edgeR", laneX1 - 0.06, laneX1, rampY(0) - 0.05, portal, -0.25, -0.02, mats.yellow, false)}

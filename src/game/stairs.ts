@@ -74,6 +74,8 @@ export function stairGround(p: StairPlan, x: number, z: number, y: number, tread
   // (For the body the flights reach half a tread onto each landing: the slope meets the landing smoothly.)
   const ext = tread ? 0 : TREAD / 2;
   if (x <= p.xa - ext) cand.push(...p.west);
+  // (The stairwell's bottom floor runs under every flight: at the bottom you can walk in under the one above.)
+  else cand.push(Math.min(...p.west));
   const s = sideOf(p, z);
   for (const f of p.flights) if (f.dir === s && x > p.xa - ext && x < p.xa + f.run + ext) cand.push(flightAt(p, f, x, tread));
   for (const e of p.east) if (x >= e.x + ext) cand.push(e.y);
