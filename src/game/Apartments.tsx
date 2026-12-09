@@ -1154,7 +1154,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
   const [shown, setShown] = useState<AptFloor[]>([]);
   const shownKeys = useRef("");
   const cache = useRef(new Map<string, AptFloor>());
-  const prompt = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string | undefined; box?: AimBox | null }>({ visible: false, x: 0, y: 0, z: 0 });
+  const prompt = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string | undefined; box?: AimBox | null; always?: boolean }>({ visible: false, x: 0, y: 0, z: 0 });
   const ownScript = useRef(false);
   const sleeping = useRef(0);
   /** Every building's elevator (shared in a room), and the floors this player called/pressed this frame. */
@@ -1258,10 +1258,12 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     const bHere = lobby ? aptKey(lobby.b) : lvl?.building ?? (pLobby ? aptKey(pLobby.b) : undefined);
     const bOb = bHere ? byKey.get(bHere) : undefined, sh = bOb ? shaftOf(bOb) : null;
     const meLocal = L0 ? toLocal(L0.frame, p.x, p.z) : null;
-    const insideCar = !!sh && !!meLocal && inCarAt(sh, meLocal[0], meLocal[1]);
+    // (The shaft's own place is in the lobby's frame — floors use the whole building's, offset from it.)
+    const meShaft = sh ? toLocal(sh.L.frame, p.x, p.z) : null;
+    const insideCar = !!sh && !!meShaft && inCarAt(sh, meShaft[0], meShaft[1]);
     // (At P the car's way in and out is its back doorway, onto the garage's hall.)
     const atPNow = !!pLobby || state.level?.floor === 0;
-    const inDoor = !!sh && !!meLocal && (atPNow ? Math.abs(meLocal[0] - sh.cx) < 0.75 && Math.abs(meLocal[1] - sh.L.bounds.minZ) < 0.4 : inDoorAt(sh, meLocal[0], meLocal[1]));
+    const inDoor = !!sh && !!meShaft && (atPNow ? Math.abs(meShaft[0] - sh.cx) < 0.75 && Math.abs(meShaft[1] - sh.L.bounds.minZ) < 0.4 : inDoorAt(sh, meShaft[0], meShaft[1]));
     state.noJump = !!meLocal && !!L0 && Math.abs(meLocal[0] - (L0.bounds.minX + SHAFT / 2)) < SHAFT / 2 && meLocal[1] < L0.bounds.minZ + SHAFT + 0.1;
     state.inCar = insideCar;
     state.carRide = insideCar && bHere ? { b: bHere, y: carY(bHere) } : null;
@@ -1280,11 +1282,11 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       state.liftBridge = ls0.bridge;
       // Your apartment (and whether it's locked), so nobody else in the room rents it, and they can come in when open.
       state.liftLink?.setHome(home ? { b: home.building, floor: home.floor, locked: !home.unlocked } : null);
-      ls0.update(dt, now, state.liftLink, { b: near ?? null, floor: myFloor, inCar: insideCar, inDoor, ...(meLocal && bHere ? { x: meLocal[0], z: meLocal[1] } : {}) }, myCalls.current);
+      ls0.update(dt, now, state.liftLink, { b: near ?? null, floor: myFloor, inCar: insideCar, inDoor, ...(meShaft && bHere ? { x: meShaft[0], z: meShaft[1] } : {}) }, myCalls.current);
       myCalls.current = [];
       // The residents about the elevator (in it, waiting, walking by) are solid: nobody walks through them.
-      state.liftBodies = bHere && L0 ? ls0.riders.filter((r) => r.b === bHere && (r.floor === myFloor || (r.inCar && insideCar))).map((r) => {
-        const [x, z] = toWorld(L0.frame, r.x, r.z);
+      state.liftBodies = bHere && sh ? ls0.riders.filter((r) => r.b === bHere && (r.floor === myFloor || (r.inCar && insideCar))).map((r) => {
+        const [x, z] = toWorld(sh.L.frame, r.x, r.z);
         return { x, z, r: 0.24 };
       }) : [];
       // Residents through a lobby's street door: it swings for them (as for anyone).
@@ -1323,7 +1325,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       // (Shut doors are a wall for the camera — inside the car and out: a closed elevator is part of the wall.)
       const shutNow = !atFloor(car, myFloor) || doorsOf(car) < 0.12;
       const dz = myFloor === 0 ? shaftOf(bOb).L.bounds.minZ : shaftOf(bOb).front, out = myFloor === 0 ? -1 : 1;
-      if (shutNow) { const sh = shaftOf(bOb); state.liftShut = { x: sh.cx, z: dz, hx: LIFT_DOOR / 2 + 0.1 }; } else state.liftShut = null;
+      // (In the room's own frame: a floor's is the whole building's, offset from the lobby's the shaft is measured in.)
+      if (shutNow && L0) { const sh = shaftOf(bOb), [wx, wz] = toWorld(sh.L.frame, sh.cx, dz), [rx, rz] = toLocal(L0.frame, wx, wz); state.liftShut = { x: rx, z: rz, hx: LIFT_DOOR / 2 + 0.1 }; } else state.liftShut = null;
       // Its doors open here: the car's light seen from outside, the hallway's from inside (kept each to its own side
       // of the doorway). The normal points out of the car.
       if (!shutNow) {
@@ -1905,7 +1908,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     else if (ownScript.current) { state.foodScript = null; ownScript.current = false; }
 
     // ---------- E: what can be done here ----------
-    const pr = prompt.current; pr.visible = false; pr.label = undefined; pr.box = null;
+    const pr = prompt.current; pr.visible = false; pr.label = undefined; pr.box = null; pr.always = false;
     if (bedPrompt && floor) { const [bx, bz] = toW(floor.bed.x, floor.bed.z); Object.assign(pr, { visible: true, x: bx, y: yNow + 0.6, z: bz, label: bedPrompt }); }
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __aptPrompt?: () => string | undefined }).__aptPrompt = () => (pr.visible ? pr.label : undefined);
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __aptLights?: typeof lightsOf }).__aptLights = lightsOf;
@@ -1943,6 +1946,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     // In the elevator (doors open or not): E for the floor buttons.
     if (insideCar && L0 && bHere && state.uiLock !== "elevator") {
       show(L0.bounds.minX + SHAFT_WALL + 0.12, L0.bounds.minZ + SHAFT - 0.35, 1.2, "E  FLOORS", [L0.bounds.minX + SHAFT_WALL + 0.06, L0.bounds.minZ + SHAFT - 0.35, 0.16, 0.7, 0.4, 0, 0.85]);
+      // (Always there while you're in the car: never hidden by a wall or the first-person dot.)
+      pr.always = true;
       if (state.interactQueued) { state.interactQueued = false; state.uiLock = "elevator"; const c = lift().car(bHere); state.liftView = { b: bHere, floor: carFloor(c), dir: carDir(c), stops: [...c.stops] }; state.keys.clear(); }
       return;
     }

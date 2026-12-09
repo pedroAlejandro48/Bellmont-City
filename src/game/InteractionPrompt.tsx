@@ -87,13 +87,13 @@ export function signText(label: string | undefined): string | null {
 /** In first person a sign only shows while the dot is on its thing (`state` given; every E sign passes it): anywhere
  * on the thing's whole shape, `box` (each sign gives its thing's). */
 const camPos = new THREE.Vector3();
-export function InteractionPrompt({ sample, state }: { sample: () => { visible: boolean; x: number; y: number; z: number; time: number; label?: string | undefined; box?: AimBox | readonly AimBox[] | null | undefined }; state?: GameState }) {
+export function InteractionPrompt({ sample, state }: { sample: () => { visible: boolean; x: number; y: number; z: number; time: number; label?: string | undefined; box?: AimBox | readonly AimBox[] | null | undefined; always?: boolean | undefined }; state?: GameState }) {
   const group = useRef<THREE.Group>(null), label = useRef<HTMLDivElement>(null), alpha = useRef(0);
   useFrame(({ camera }, dt) => {
     const p0 = sample();
-    const hidden = p0.visible && !!state && signHidden(state, camera.getWorldPosition(camPos), p0.x, p0.y, p0.z);
+    const hidden = p0.visible && !!state && !p0.always && signHidden(state, camera.getWorldPosition(camPos), p0.x, p0.y, p0.z);
     const shown = p0.visible && !hidden ? signText(p0.label) : null;
-    const aimed = !state || shown === null || aimedAt(state, p0.x, p0.y, p0.z, p0.box);
+    const aimed = !state || shown === null || !!p0.always || aimedAt(state, p0.x, p0.y, p0.z, p0.box);
     if (shown !== null) { aimCount.shown++; if (aimed) aimCount.aimed++; }
     const p = { ...p0, visible: p0.visible && shown !== null && aimed, label: shown ?? undefined }, target = Number(p.visible);
     alpha.current += Math.sign(target - alpha.current) * Math.min(Math.abs(target - alpha.current), dt / SCOOTER_PROMPT_FADE_SECONDS);

@@ -71,6 +71,8 @@ function stairGeometry(p: StairPlan) {
   for (const y of p.west) if (y > bottom + 1e-3) box(steps, p.x0, p.xa, y - 0.2, y, p.z0, p.z1 + SW + 0.02);
   // (P's landing reaches through the doorway in the back wall to the hall's floor.)
   box(steps, p.x0, p.xa, bottom - 0.2, bottom, p.z0 - 0.2, p.z1);
+  // (And the rest of the stairwell's floor at P, under the flights — nothing under them before, so the sky showed.)
+  box(steps, p.xa, p.xe + 0.15, bottom - 0.2, bottom - 0.002, p.z0, p.z1);
   for (const e of p.east) box(steps, e.x, p.xe, e.y - 0.2, e.y, p.z0, p.z1);
   // The walls: the back and the shaft's side, the far end, the wall between the flights, the hallway's wall with
   // each floor's doorway; on the top floor, a wall where the next flight up would be.
@@ -85,6 +87,9 @@ function stairGeometry(p: StairPlan) {
   box(walls, p.xe, p.xe + 0.15, bottom, top, p.z0 + 0.01, p.z1 + SW);
   box(walls, p.xa, p.xb, bottom, top, p.zm - SW / 2, p.zm + SW / 2);
   box(walls, p.xa, p.xa + SW, topFloor, top, p.zm + SW / 2, p.z1);
+  // (At P, the bottom: a wall across where a flight further down would start, under the flight coming down — the
+  // same as the top floor's, so nothing is open under the stairs.)
+  box(walls, p.xa, p.xa + SW, bottom, lobby - 0.25, p.z0 + 0.01, p.zm - SW / 2);
   const o0 = p.x0 + 0.05, o1 = p.x0 + LAND_W - 0.05;
   // (From the elevator's own wall to the hallway on: no gap at the corner.)
   box(walls, p.x0, o0, bottom, top, p.z1, p.z1 + SW);

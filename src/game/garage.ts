@@ -120,6 +120,8 @@ function coreWalls(): GWall[] {
     { x0: o0, x1: o1, z0, z1: inZ, y0: G + P_DOOR_H, y1: TOPW },
     { x0: p.xe, x1, z0, z1, y0: G, y1: TOPW },
     { x0: p.xa, x1: p.xb, z0: p.zm - SW / 2, z1: p.zm + SW / 2, y0: G, y1: TOPW },
+    // (At P, a wall across under the flight coming down, like the top floor's across the one going up.)
+    { x0: p.xa, x1: p.xa + SW, z0, z1: p.zm - SW / 2, y0: G, y1: SIDEWALK_H - 0.25 },
     { x0: p.x0, x1, z0: p.z1, z1, y0: G, y1: SIDEWALK_H },
     { x0: p.x0, x1: lo0, z0: p.z1, z1, y0: SIDEWALK_H, y1: TOPW }, { x0: lo1, x1, z0: p.z1, z1, y0: SIDEWALK_H, y1: TOPW },
     { x0: shaftX1 - 0.15, x1: p.x0, z0, z1, y0: G, y1: TOPW },
