@@ -67,7 +67,7 @@ function buildBike(id: string, color: string): BuiltBike {
   const g = new THREE.Group(), inner = new THREE.Group(); inner.rotation.y = Math.PI / 2; g.add(inner);
   const fork = new THREE.Group(); inner.add(fork); fork.userData["steer"] = true;
   const mesh = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, par: THREE.Object3D = inner) => {
-    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = !(m as THREE.MeshStandardMaterial).transparent; o.receiveShadow = true; par.add(o); return o;
+    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = false; o.receiveShadow = true; par.add(o); return o;
   };
   const rod = (a: THREE.Vector3, c: THREE.Vector3, r: number, m: THREE.Material, par: THREE.Object3D = inner) => {
     const d = c.clone().sub(a), o = mesh(new THREE.CylinderGeometry(r, r, d.length(), 12), m, 0, 0, 0, par);
@@ -156,6 +156,8 @@ function buildBike(id: string, color: string): BuiltBike {
   if (front) fork.add(front);
   fork.position.set(0, 0, P.hz);
   for (const o of fork.children) o.position.z -= P.hz;
+  // (Bikes cast no shadows at all; noShadow keeps the shadow passes from turning it back on.)
+  g.traverse((o) => { o.castShadow = false; o.userData["noShadow"] = true; });
   const box3 = new THREE.Box3().setFromObject(g);
   const size = box3.getSize(new THREE.Vector3());
   return { group: g, wheels: [], steer: null, tail, head, rider: bikeRider(id), length: size.x, width: size.z, height: size.y };
