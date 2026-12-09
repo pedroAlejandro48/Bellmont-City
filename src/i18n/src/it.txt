@@ -1332,3 +1332,4 @@
 1384|Freno
 1385|Gas
 1386|Marcia
+1387|Parcheggio

@@ -20,7 +20,7 @@ import type { GameState } from "./state";
 /** The apartment lobbies (room keys): the light pool's "lobby" room. */
 export const LOBBY_KEYS = new Set<string>();
 import { canvas, groundY, makeBlankWall, tex } from "./textures";
-import { LIFT_DOOR, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
+import { LIFT_DOOR, pHole, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
 import { DRINK_SHELF, drinkSection } from "./groceryRun";
 import type { ItemKind } from "./inventory";
 import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND, GLASSES_WALL, RAIL2_BARS, SOCK_TABLE, SHOE_SHELVES, SHOE_WALL_H } from "./threads";
@@ -28,6 +28,20 @@ import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND, GLASSES_WALL, RAIL2_BARS, SOCK_TA
 const FH = BUILDING_ENTRANCE.floorHeight;
 
 /** Each venue's colours, inside and out. */
+/** A flat piece of a room's floor (w × d, its middle at (cx, cz) from the room's corner) with UVs as the whole floor's,
+ * so its tiles line up with the pieces beside it. */
+const roomPlanes = new Map<string, THREE.PlaneGeometry>();
+function roomPlane(w: number, d: number, cx: number, cz: number, W: number, Dp: number) {
+  const k = [w, d, cx, cz, W, Dp].map((v) => v.toFixed(3)).join();
+  let g = roomPlanes.get(k);
+  if (g) return g;
+  g = new THREE.PlaneGeometry(w, d);
+  const pos = g.attributes["position"] as THREE.BufferAttribute, uv = g.attributes["uv"] as THREE.BufferAttribute;
+  // (Flat on the floor its y is the room's −z.)
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (cx + pos.getX(i)) / W, (cz - pos.getY(i)) / Dp);
+  roomPlanes.set(k, g);
+  return g;
+}
 const LOOK: Record<VenueKind, { front: string; frame: string; wall: string; trim: string; floor: [string, string]; ceiling: string; accent: string; staff: string }> = {
   grocery: { front: "#e9e1cf", frame: "#2e7d4f", wall: "#f3efe4", trim: "#2e9d5b", floor: ["#e7e2d6", "#cfc8b8"], ceiling: "#fbfaf6", accent: "#2e9d5b", staff: "#2e9d5b" },
   clothing: { front: "#2b2d33", frame: "#d6455d", wall: "#f6efe9", trim: "#cdb9ad", floor: ["#c9a27e", "#b38b66"], ceiling: "#ffffff", accent: "#d6455d", staff: "#1f1f24" },
@@ -956,7 +970,9 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
       {well ? <>
         {/* (No floor over the garage's well: the lobby's floor is the strip by the door and everything behind the well.) */}
         <mesh position={[(ex0 + well.x0) / 2, 0.004, well.z0 / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[well.x0 - ex0, -well.z0]} /></mesh>
-        <mesh position={[ecx, 0.004, (-depth + well.z0) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[width, depth + well.z0]} /></mesh>
+        {/* (Behind it, round the stairs' opening down to the garage.) */}
+        {(() => { const h = pHole(bounds, well.x0); return ([[ex0, ex1, -depth, h.z0], [ex0, ex1, h.z1, well.z0], [ex0, h.x0, h.z0, h.z1], [h.x1, ex1, h.z0, h.z1]] as const).map(([a0, a1, b0, b1], i) =>
+          <mesh key={`fl${i}`} position={[(a0 + a1) / 2, 0.004, (b0 + b1) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow geometry={roomPlane(a1 - a0, b1 - b0, (a0 + a1) / 2 - ex0, (b0 + b1) / 2 + depth, width, depth)} />); })()}
       </> : <mesh position={[0, 0.004, -depth / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[width, depth]} /></mesh>}
       {(() => {
         // (An apartment lobby's ceiling is open over the elevator's shaft: the car goes up through it.)

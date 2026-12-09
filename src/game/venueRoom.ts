@@ -60,6 +60,15 @@ export function fixtureBox(f: Fixture): Box {
 export const SHAFT = 2.6;
 /** The elevator doorway's width (two doors, each folding into its side of the frame). */
 export const LIFT_DOOR = 1.2;
+/** The stairs down to the garage (P) in an apartment lobby's left strip: the landing in front of the elevator (P_LAND
+ * deep, at the lobby's floor and again at P), the flights' risers and the half-way landing at the front. */
+export const P_LAND = 1.4, P_RISERS = 13, P_HALF = 1.0;
+/** The hole in an apartment lobby's floor for those stairs (the lobby's frame): x from the outer wall to the garage's
+ * well's side, z from in front of the elevator to the half-way landing's front. */
+export function pHole(bounds: { minX: number; minZ: number }, wellX: number) {
+  const z0 = bounds.minZ + SHAFT + P_LAND, run = (P_RISERS - 1) * 0.28;
+  return { x0: bounds.minX, x1: wellX, mid: (bounds.minX + wellX) / 2, z0, z1: z0 + run + P_HALF, run };
+}
 /** The shaft's wall thickness: inside it is a car SHAFT − 2 × this across. */
 export const SHAFT_WALL = 0.15;
 /**
@@ -274,12 +283,19 @@ export function venueLayout(b: Building, full = false): VenueLayout {
     stairGate = { x: 1e6, z: 1e6, hx: (c - a) / 2, hz: SW / 2, home: [(a + c) / 2, st.z1 + SW / 2] } as Box;
     solids.push(stairGate);
     walls = [...sh.walls, ...sw].map((w) => ({ ...w }));
+    // The stairs down to the garage beside the well: a rail over the drop in front of the elevator (left of the way
+    // down), the wall between the flights, a parapet along the well's side and across the front.
+    if (well) {
+      const h = pHole(bounds, well.x0), t = SW / 2;
+      solids.push({ x: (h.x0 + h.mid - t) / 2, z: h.z0 - 0.02, hx: (h.mid - t - h.x0) / 2, hz: 0.02 }, { x: h.mid, z: h.z0 + h.run / 2, hx: t, hz: h.run / 2 },
+        { x: well.x0 + 0.1, z: (h.z0 + h.z1) / 2, hx: 0.1, hz: (h.z1 - h.z0) / 2 }, { x: (h.x0 + well.x0 + 0.2) / 2, z: h.z1 + 0.05, hx: (well.x0 + 0.2 - h.x0) / 2, hz: 0.05 });
+    }
     // (The camera stays out of the garage's well too.)
     if (well) walls.push({ x: (well.x0 + maxX + WALL) / 2, z: well.z0 / 2, hx: (maxX + WALL - well.x0) / 2, hz: -well.z0 / 2 });
   }
   // (The garage's well is a block in the lobby: its walls are the room's there.)
   if (well) solids.push({ x: (well.x0 + maxX + WALL) / 2, z: well.z0 / 2, hx: (maxX + WALL - well.x0) / 2, hz: -well.z0 / 2 });
-  const plants: [number, number][] = well ? [[well.x0 + 0.4, well.z0 - 0.45], [maxX - 0.4, well.z0 - 0.45]] : venue === "grocery" ? [[windowSide * (maxX - 0.4), -0.65]] : venue === "gym" ? [[windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.45), minZ + 0.45]] : [[maxX - 0.4, -0.65], [minX + 0.4, -0.65]];
+  const plants: [number, number][] = well ? [[maxX - 0.4, well.z0 - 0.45]] : venue === "grocery" ? [[windowSide * (maxX - 0.4), -0.65]] : venue === "gym" ? [[windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.45), minZ + 0.45]] : [[maxX - 0.4, -0.65], [minX + 0.4, -0.65]];
   // (The hospital's reception has another, in its corner by the wall and the door.)
   if (ward) plants.push([-windowSide * (maxX - 0.45), ward.z + 0.5]);
   for (const [x, z] of plants) solids.push({ x, z, hx: 0.28, hz: 0.28 });

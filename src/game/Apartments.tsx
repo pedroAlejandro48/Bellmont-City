@@ -14,7 +14,8 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { APT_FLOORS, STOREY, aptKey, floorKey, floorY, freeFloors } from "./apartments";
+import { APT_FLOORS, P_Y, STOREY, aptKey, floorKey, floorName, floorY, freeFloors } from "./apartments";
+import { pAt, pDoorOpen } from "./garage";
 import { aptFloor, aptFloorOf, FLOOR_CLEAR, INNER_WALL, WIN, type AptFloor, type AptFurniture } from "./aptRoom";
 import { setWindowFloor } from "./lightCut";
 import { CharacterBody, useBodyRig } from "./CharacterBody";
@@ -23,7 +24,7 @@ import { plan as makePlan, planAt, walkSeg, type GPose, type Plan } from "./groc
 import { InteractionPrompt } from "./InteractionPrompt";
 import { heldKind } from "./invRuntime";
 import { FRIDGE_DRINKS, FRIDGE_FOOD, fridgeSplit } from "@/components/FridgePanel";
-import { CEILING, CHAIR, ENTER, LEAVE, TABLE, enterLead, enterPose, leaveLead, leavePose, planSit, toLocal, toWorld, worldYaw, type Reach } from "./restaurantRoom";
+import { CEILING, CHAIR, ENTER, LEAVE, OUTSIDE, TABLE, enterLead, enterPose, leaveLead, leavePose, planSit, toLocal, toWorld, worldYaw, type Reach } from "./restaurantRoom";
 import { toast, type GameState, type LiftRiderWire, type Script, type WorldReach } from "./state";
 import { handWorld } from "./arms";
 import { makeCarpet, makePlanks, scaledPlane } from "./floorTextures";
@@ -562,7 +563,7 @@ function LiftDisplay({ shown }: { shown: () => { floor: number; dir: number } })
   const scr = useMemo(() => { const [c, g] = canvas(128, 64); const t = tex(c); return { g, t, mat: new THREE.MeshBasicMaterial({ map: t, toneMapped: false }), label: "" }; }, []);
   useEffect(() => () => { scr.t.dispose(); scr.mat.dispose(); }, [scr]);
   useFrame(() => {
-    const { floor, dir } = shown(), label = `${floor === 1 ? "L" : floor}${dir > 0 ? " ▲" : dir < 0 ? " ▼" : ""}`;
+    const { floor, dir } = shown(), label = `${floorName(floor)}${dir > 0 ? " ▲" : dir < 0 ? " ▼" : ""}`;
     if (label === scr.label) return;
     scr.label = label;
     const g = scr.g;
@@ -587,7 +588,7 @@ function ElevatorCar({ m, state, open, shown }: { m: FMats; state: GameState; op
     if (!sw) return;
     void state;
     const f = sw.floor, dir = sw.dir;
-    const label = `${f === 1 ? "L" : f}${dir > 0 ? " ▲" : dir < 0 ? " ▼" : ""}`;
+    const label = `${floorName(f)}${dir > 0 ? " ▲" : dir < 0 ? " ▼" : ""}`;
     if (label === screen.shown) return;
     screen.shown = label;
     const g = screen.g;
@@ -648,7 +649,7 @@ function CarAt({ state, buildings, m, carY, light, doors, shown }: { state: Game
   const g = useRef<THREE.Group>(null), shownKey = useRef<string | null>(null), shadowed = useRef(false);
   useFrame(() => {
     // The car of the building you're in (the lobby or up on a floor), where it really is: resting, coming, going.
-    const inside = state.level?.building ?? (state.interior?.phase === "inside" ? state.interior.key.split("#")[0] : undefined);
+    const inside = state.level?.building ?? (state.interior?.phase === "inside" ? state.interior.key.split("#")[0] : undefined) ?? pAt(state.pos.x, state.pos.z, state.pos.y)?.key;
     // (Outside: the nearest building's, seen through its glass slot.)
     let bkey = inside;
     if (!bkey) { let best = 90; for (const [k, bb] of buildings) { const d = Math.hypot(bb.x - state.pos.x, bb.z - state.pos.z); if (d < best) { best = d; bkey = k; } } }
@@ -1164,7 +1165,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
   const [carryName, setCarryName] = useState<string | null>(null);
 
   const byKey = useMemo(() => new Map(buildings.map((b) => [aptKey(b), b])), [buildings]);
-  const lift = () => (liftSys.current ??= new LiftSystem(byKey));
+  const lift = () => { const l = (liftSys.current ??= new LiftSystem(byKey)); l.byKey = byKey; return l; };
   /** The floor a building's car shows, and which way it's going. */
   const carShown = (bkey: string): { floor: number; dir: number } => { const c = lift().car(bkey); return { floor: carFloor(c), dir: carDir(c) }; };
   const lobbyOf = (key: string) => { const b = byKey.get(key); return b ? venueLayout(b) : null; };
@@ -1195,6 +1196,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       return f;
     };
     const floor = lvl && fb && lvl.floor >= 2 && lvl.floor <= APT_FLOORS ? floorOf(fb, lvl.floor) : null;
+    // At P (the garage's level: the landing in front of the elevator, out of the car): the lobby's frame, P's height.
+    const pg = !lobby && !lvl ? pAt(p.x, p.z, p.y) : null, pLobby = pg ? (() => { const b = byKey.get(pg.key); return b ? { b, layout: venueLayout(b) } : null; })() : null;
     // The floors drawn: the player's, and while the elevator runs the floor it's at and the one it goes to — so the
     // floor it arrives at is already there (nothing pops in, nothing outside shows).
     const want: AptFloor[] = floor ? [floor] : [];
@@ -1209,8 +1212,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     const keys = want.map((f) => f.key).sort().join();
     if (keys !== shownKeys.current) { shownKeys.current = keys; setShown(want); }
 
-    const frameNow = lobby ? lobby.layout.frame : floor?.frame;
-    const yNow = lvl ? lvl.y : SIDEWALK_H;
+    const frameNow = lobby ? lobby.layout.frame : floor?.frame ?? pLobby?.layout.frame;
+    const yNow = lvl ? lvl.y : pLobby ? P_Y : SIDEWALK_H;
     const toW = (x: number, z: number) => (frameNow ? toWorld(frameNow, x, z) : [x, z] as [number, number]);
     const reachW = (r: Reach | null) => { if (!r || !frameNow) return null; const [x, z] = toWorld(frameNow, r.at[0], r.at[2]); return { at: new THREE.Vector3(x, yNow + r.at[1], z), blend: r.blend, pole: r.pole }; };
     const scriptFrom = (pose: GPose | BathPose | { x: number; z: number; yaw: number; lean: number; left: Reach | null; right: Reach | null; crouch?: number; sit?: number; bed?: NonNullable<BedStep["bed"]> }): Script => {
@@ -1231,8 +1234,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     // You walk in and out yourself; inside, E for the buttons. The car goes where it's asked (by anyone, residents
     // too), stopping 8 s at each floor; you ride it if you're in it. Three people at most.
     let script: Script | null = null;
-    const L0 = lobby?.layout ?? floor;
-    const bHere = lobby ? aptKey(lobby.b) : lvl?.building;
+    const L0 = lobby?.layout ?? floor ?? pLobby?.layout;
+    const bHere = lobby ? aptKey(lobby.b) : lvl?.building ?? (pLobby ? aptKey(pLobby.b) : undefined);
     const bOb = bHere ? byKey.get(bHere) : undefined, sh = bOb ? shaftOf(bOb) : null;
     const meLocal = L0 ? toLocal(L0.frame, p.x, p.z) : null;
     const insideCar = !!sh && !!meLocal && inCarAt(sh, meLocal[0], meLocal[1]);
@@ -1244,7 +1247,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     {
       let near = bHere;
       if (!near) { let best = 90; for (const [k, bb] of byKey) { const d = Math.hypot(bb.x - p.x, bb.z - p.z); if (d < best) { best = d; near = k; } } }
-      const myFloor = lvl && lvl.floor <= APT_FLOORS ? lvl.floor : 1;
+      const myFloor = lvl && lvl.floor <= APT_FLOORS ? lvl.floor : pLobby ? 0 : 1;
       for (const f of state.liftPress) if (bHere) myCalls.current.push({ b: bHere, floor: f });
       state.liftPress = [];
       const home = state.life.home, ls0 = lift();
@@ -1276,7 +1279,9 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       const cf = carFloor(car), stopped = car.phase !== "moving" && car.phase !== "idle";
       if (insideCar) {
         // In it: its floor under your feet (from the lobby too); stopped at a floor, that floor's yours.
-        if (!state.level) state.level = { building: bHere, floor: 1, y: floorY(1) };
+        if (!state.level) state.level = { building: bHere, floor: pLobby ? 0 : 1, y: floorY(pLobby ? 0 : 1) };
+        // (In the car at P you're in the lobby's room — the car's walls and doors are its: it's the same shaft.)
+        if (!state.interior && pLobby && state.rooms.has(bHere)) state.interior = { key: bHere, phase: "inside", startedAt: 0, from: [0, 0], fromYaw: 0, outside: toWorld(pLobby.layout.frame, OUTSIDE[0], OUTSIDE[1]), outsideYaw: worldYaw(pLobby.layout.frame, 0), cameraSet: true };
         state.level.y = carY(bHere);
         if (stopped && state.level.floor !== cf && Math.abs(car.y - cf) < 1e-3) {
           state.level.floor = cf;
@@ -1286,11 +1291,12 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         state.liftShown = { b: bHere, floors: [...new Set([a, c2, state.level.floor])] };
       } else {
         state.liftShown = null;
-        // (Out of it in the lobby: on the ground again.)
-        if (state.level && state.level.floor <= 1 && lobby) state.level = null;
+        // (Out of it at P: in the garage — its walls, its floor; in the lobby: on the ground again.)
+        if (state.level?.floor === 0 && lobby) { state.level = null; state.interior = null; }
+        else if (state.level && state.level.floor <= 1 && lobby) state.level = null;
       }
       // The doorway: open while its doors are open at this floor and there's room in it (or you're in it).
-      const myFloor = state.level?.floor ?? 1, full = lift().occupancy(bHere, [{ b: bHere, floor: myFloor, inCar: insideCar, inDoor }, ...(state.liftLink?.others() ?? [])]) - (insideCar ? 1 : 0) >= CAPACITY;
+      const myFloor = state.level?.floor ?? (pLobby ? 0 : 1), full = lift().occupancy(bHere, [{ b: bHere, floor: myFloor, inCar: insideCar, inDoor }, ...(state.liftLink?.others() ?? [])]) - (insideCar ? 1 : 0) >= CAPACITY;
       const doorOpen = atFloor(car, myFloor) && doorsOf(car) > 0.5 && (insideCar || inDoor || !full);
       // (Shut doors are a wall for the camera — inside the car and out: a closed elevator is part of the wall.)
       const shutNow = !atFloor(car, myFloor) || doorsOf(car) < 0.12;
@@ -1304,6 +1310,8 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       if (floor) setLiftDoor(floor.liftDoor, !doorOpen);
       const lr = lobby ? state.rooms.get(aptKey(lobby.b)) as (VenueLayout | undefined) : undefined;
       if (lr?.liftDoor) setLiftDoor(lr.liftDoor, !doorOpen);
+      // (At P, out of the car, the doors are the garage's wall while shut.)
+      pDoorOpen.set(bHere, atFloor(car, 0) && doorsOf(car) > 0.5 && (insideCar || inDoor || !full || myFloor !== 0));
       // The buttons' view of it.
       if (state.uiLock === "elevator") state.liftView = { b: bHere, floor: cf, dir: carDir(car), stops: [...car.stops] };
     } else { state.liftShown = null; state.inCar = false; state.liftShut = null; state.liftLook = null; }
@@ -1888,7 +1896,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       press.current = { t0: now, walk, from: [p.x, p.z], stand, yaw: d > 0.62 ? Math.atan2(fx, fz) : state.rotY, at: new THREE.Vector3(...button), hand: "right", done: false, call: () => myCalls.current.push({ b: bkey, floor: here }) };
     };
     const liftLabel = (bkey: string, here: number) => {
-      const c = lift().car(bkey), at = carFloor(c), name = at === 1 ? "L" : String(at);
+      const c = lift().car(bkey), at = carFloor(c), name = floorName(at);
       if (atFloor(c, here) && doorsOf(c) > 0.5) return lift().occupancy(bkey, [...(state.liftLink?.others() ?? [])]) >= CAPACITY ? "ELEVATOR FULL" : "ELEVATOR HERE";
       // (Which floor it's at shows on the screen by the doors, not on the sign.)
       void name;
@@ -1913,11 +1921,12 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       if (state.interactQueued) { state.interactQueued = false; state.uiLock = "elevator"; const c = lift().car(bHere); state.liftView = { b: bHere, floor: carFloor(c), dir: carDir(c), stops: [...c.stops] }; state.keys.clear(); }
       return;
     }
-    if (lobby) {
-      const L = lobby.layout, [lx, lz] = toLocal(L.frame, p.x, p.z), ex = L.bounds.minX + SHAFT / 2, ez = L.bounds.minZ + SHAFT;
+    if (lobby || pLobby) {
+      const at = (lobby ?? pLobby)!, here = lobby ? 1 : 0;
+      const L = at.layout, [lx, lz] = toLocal(L.frame, p.x, p.z), ex = L.bounds.minX + SHAFT / 2, ez = L.bounds.minZ + SHAFT;
       if (Math.abs(lx - ex) < 1.1 && lz - ez > 0 && lz - ez < 1.6 && facesAt(state.rotY - L.frame.rot, lx, lz, ex, ez)) {
-        show(ex + LIFT_DOOR / 2 + 0.3, ez + 0.06, 1.42, liftLabel(aptKey(lobby.b), 1), [ex + LIFT_DOOR / 2 + 0.3, ez + 0.03, 0.2, 0.32, 0.1, 0, 0.99]);
-        act = () => { const [bx, bz] = toW(ex + LIFT_DOOR / 2 + 0.3, ez + 0.03), [ox, oz] = toW(ex + LIFT_DOOR / 2 + 0.3, ez + 1.03); callLift(aptKey(lobby.b), 1, [bx, yNow + 1.15, bz], [ox - bx, oz - bz]); };
+        show(ex + LIFT_DOOR / 2 + 0.3, ez + 0.06, 1.42, liftLabel(aptKey(at.b), here), [ex + LIFT_DOOR / 2 + 0.3, ez + 0.03, 0.2, 0.32, 0.1, 0, 0.99]);
+        act = () => { const [bx, bz] = toW(ex + LIFT_DOOR / 2 + 0.3, ez + 0.03), [ox, oz] = toW(ex + LIFT_DOOR / 2 + 0.3, ez + 1.03); callLift(aptKey(at.b), here, [bx, yNow + 1.15, bz], [ox - bx, oz - bz]); };
       }
     } else if (floor && lvl) {
       const [lx, lz] = toLocal(floor.frame, p.x, p.z), ex = floor.bounds.minX + SHAFT / 2, hz0 = floor.hallZ[0];
@@ -2105,6 +2114,9 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     {lobbies.map(({ b, layout }) => <group key={aptKey(b)} position={[layout.frame.ox, SIDEWALK_H, layout.frame.oz]} rotation-y={layout.frame.rot}>
       <group position={[layout.bounds.minX + SHAFT / 2, 0, layout.bounds.minZ + SHAFT]}><ElevatorDoors open={elevatorOpen(aptKey(b), 1)} m={m} /><group position={[LIFT_DOOR / 2 + 0.3, 1.15, 0]}><CallButton called={calledTo(aptKey(b), 1)} m={m} /></group><group position={[0, 2.55, 0.035]}><LiftDisplay shown={() => carShown(aptKey(b))} /></group></group>
       <LobbyCar state={state} bkey={aptKey(b)} at={[layout.bounds.minX + SHAFT / 2, layout.bounds.minZ + SHAFT / 2]} m={m} />
+      {/* The elevator's stop at P (the garage's level): its doors, call button and screen, the shaft's dark inside. */}
+      <group position={[layout.bounds.minX + SHAFT / 2, P_Y - SIDEWALK_H, layout.bounds.minZ + SHAFT]}><ElevatorDoors open={elevatorOpen(aptKey(b), 0)} m={m} /><group position={[LIFT_DOOR / 2 + 0.3, 1.15, 0]}><CallButton called={calledTo(aptKey(b), 0)} m={m} /></group><group position={[0, 2.55, 0.035]}><LiftDisplay shown={() => carShown(aptKey(b))} /></group></group>
+      <group position={[layout.bounds.minX + SHAFT / 2, P_Y - SIDEWALK_H, layout.bounds.minZ + SHAFT / 2 - 0.06]}><ShaftInside m={m} h={SIDEWALK_H - P_Y} slot={false} /></group>
     </group>)}
     <group ref={floorsGroup}>{shown.map((fl) => <FloorInterior key={fl.key} actorsAt={(k3) => [...actors.current.values()].filter((a) => a.key === k3)} lift={() => carShown(fl.key.split("#")[0]!)} sheet={sheetLink(fl.key)} bath={bathLink(fl.key)} kview={kitchen.current.view} lightsOf={lightsOf} bathDoor={() => swingOf(fl.key, "ba", bathAngle.current)} fl={fl} state={state} m={m} door={() => swingOf(fl.key, "d", Math.max(here(fl.key) ? doorAngle.current : 0, lift().aptDoors.get(fl.key) ?? 0))} bedDoor={() => swingOf(fl.key, "bd", bedAngle.current)} fridgeDoor={() => swingOf(fl.key, "fr", fridgeAngle.current)} closetDoor={() => swingOf(fl.key, "cl", closetAngle.current)} elevatorOpen={elevatorOpen(fl.key.split("#")[0]!, fl.upper)} called={calledTo(fl.key.split("#")[0]!, fl.upper)} />)}</group>
     <CarAt state={state} buildings={byKey} m={m} carY={carY} light={carLight} doors={(bkey) => doorsOf(lift().car(bkey))} shown={carShown} />

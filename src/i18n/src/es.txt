@@ -1385,3 +1385,4 @@
 1384|Freno
 1385|Acelerador
 1386|Marcha
+1387|Estacionamiento

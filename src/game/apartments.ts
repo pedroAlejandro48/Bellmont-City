@@ -7,8 +7,12 @@ export { APARTMENT_BLOCKS, APT_HEIGHT } from "./config";
 export const APT_FLOORS = 15;
 /** Floor height above the lobby (the lobby itself is BUILDING_ENTRANCE.floorHeight tall). */
 export const STOREY = 3;
-/** The floor of storey `floor` (1 = the lobby, at the sidewalk), world height. */
-export const floorY = (floor: number) => SIDEWALK_H + (floor <= 1 ? 0 : BUILDING_ENTRANCE.floorHeight + (floor - 2) * STOREY);
+/** The garage's level under the street (the elevator's stop "P", floor 0), world height. */
+export const P_Y = -4.3;
+/** The floor of storey `floor` (0 = P, the garage under the street; 1 = the lobby, at the sidewalk), world height. */
+export const floorY = (floor: number) => (floor === 0 ? P_Y : SIDEWALK_H + (floor <= 1 ? 0 : BUILDING_ENTRANCE.floorHeight + (floor - 2) * STOREY));
+/** A floor's name on the elevator's buttons and screens. */
+export const floorName = (floor: number) => (floor === 0 ? "P" : floor === 1 ? "L" : String(floor));
 export const aptKey = (b: { x: number; z: number }) => `${b.x}:${b.z}`;
 export const floorKey = (b: { x: number; z: number }, floor: number) => `${aptKey(b)}#${floor}`;
 export const parseFloorKey = (key: string) => { const [k, f] = key.split("#"); return f ? { building: k!, floor: Number(f) } : null; };
