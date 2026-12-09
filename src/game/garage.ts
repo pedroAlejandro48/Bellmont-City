@@ -1,4 +1,4 @@
-import { APARTMENT_BLOCKS, GARAGE_LANES, addDriveClear, addFloorDip, blockCenter, blockIndex, blockSpan, generateCity, type Building } from "./config";
+import { APARTMENT_BLOCKS, GARAGE_LANES, addDriveClear, addFloorDip, SIDEWALK_H, blockCenter, blockIndex, blockSpan, generateCity, type Building } from "./config";
 import { roomKey, toLocal, toWorld, type Frame } from "./restaurantRoom";
 import { venueLayout } from "./venueRoom";
 import { floorY } from "./apartments";
@@ -32,7 +32,9 @@ export const GARAGE = {
   /** The divider goes on into the hall to LANE_END; the gates' arms are across the lanes at GATE_Z. */
   laneEnd: -27, gateZ: -0.6, armY: 1.0,
   /** The divider starts DIV_Z0 out from the face (just inside the kerb). */
-  divZ0: 4.25,
+  divZ0: 0,
+  /** The little fences on the sidewalk along both sides of the cut: from the face out to half the sidewalk, FENCE_H tall. */
+  fenceH: 1.0,
   spotW: 3.2, spotL: 5.4,
 } as const;
 const D = 14.5;
@@ -47,7 +49,11 @@ export type Garage = {
   xc: number;
   /** Local z of the kerb in front of the portal (the ramp in the road meets it there). */
   kerb: number;
-  hall: Rect; spots: Spot[]; walls: GWall[]; pillars: [number, number][];
+  hall: Rect; spots: Spot[]; walls: GWall[];
+  /** Yellow wheel stops at the end of every bay (local rects, BUMPER_H tall): the wheels roll up onto them. */
+  stops: Rect[];
+  /** The sidewalk's two little fences beside the cut (local rects). */
+  fences: Rect[]; pillars: [number, number][];
   /** World boxes: the open strip (the sidewalk's cut and the well in the building's front), the tunnel under the
    * lobby and the block behind it and the hall — for cutting the ground and finding where you are. */
   stripW: Rect; tunnelW: Rect; hallW: Rect; allW: Rect;
@@ -123,13 +129,27 @@ function build(b: Building): Garage {
   const allW = { x0: Math.min(stripW.x0, hallW.x0, tunnelW.x0), x1: Math.max(stripW.x1, hallW.x1, tunnelW.x1), z0: Math.min(stripW.z0, hallW.z0, tunnelW.z0), z1: Math.max(stripW.z1, hallW.z1, tunnelW.z1) };
   const gate = (x: number, x0: number, x1: number) => { const [wx, wz] = toWorld(f, (x0 + x1) / 2, g.gateZ); return { x, z: g.gateZ, wx, wz, x0, x1 }; };
   const gates = { out: gate(g.laneX0 + 0.2, g.laneX0, g.divX0), in: gate(g.laneX1 - 0.2, g.divX1, g.laneX1) };
-  return { key: roomKey(b), b, frame: f, xc, kerb, hall, spots, walls, pillars, stripW, tunnelW, hallW, allW, gates };
+  // The little fences along the cut's sides on the sidewalk, from the face to half way to the kerb (the street half
+  // stays open); solid to everyone (garageWalls, the physics, NPCs through fenceBoxes).
+  const fences: Rect[] = [{ x0: lane0 - 0.07, x1: lane0 - 0.01, z0: 0.05, z1: kerb / 2 }, { x0: lane1 + 0.01, x1: lane1 + 0.07, z0: 0.05, z1: kerb / 2 }];
+  for (const r of fences) walls.push({ ...r, y0: SIDEWALK_H, y1: SIDEWALK_H + g.fenceH });
+  const stops: Rect[] = spots.map((sp) => { const z = sp.z + (sp.yaw === 0 ? 1 : -1) * (Lg / 2 - 0.55); return { x0: sp.x - 0.85, x1: sp.x + 0.85, z0: z - 0.11, z1: z + 0.11 }; });
+  return { key: roomKey(b), b, frame: f, xc, kerb, hall, spots, stops, fences, walls, pillars, stripW, tunnelW, hallW, allW, gates };
 }
 /** Local z of the kerb in front of the building (where its block's sidewalk ends). */
 function kerbOf(f: Frame, b: Building) {
   const [x0, x1] = blockSpan(blockIndex(b.x)), [z0, z1] = blockSpan(blockIndex(b.z));
   // The block's edge straight out from the facade: the largest local z of its corners.
   return Math.max(...[[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => toLocal(f, x!, z!)[1]));
+}
+
+/** Every garage's sidewalk fences as world boxes (for NPCs to walk round). */
+let FENCES: { x: number; z: number; hx: number; hz: number; yaw: number }[] | null = null;
+export function fenceBoxes() {
+  if (FENCES) return FENCES;
+  FENCES = [];
+  for (const g of garages()) for (const w of g.fences) { const [x, z] = toWorld(g.frame, (w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2); FENCES.push({ x, z, hx: (w.x1 - w.x0) / 2, hz: (w.z1 - w.z0) / 2, yaw: g.frame.rot }); }
+  return FENCES;
 }
 
 let ALL: Garage[] | null = null;
@@ -180,8 +200,11 @@ export function garageAt(x: number, z: number, y: number): Where | null {
 export function garageGround(x: number, z: number, y: number): number | null {
   const w = garageAt(x, z, y);
   if (!w) return null;
-  return w.part === "ramp" ? rampY(w.lz) : GARAGE.G;
+  if (w.part === "ramp") return rampY(w.lz);
+  return w.g.stops.some((r) => inR(r, w.lx, w.lz)) ? GARAGE.G + BUMPER_H : GARAGE.G;
 }
+/** How tall the bays' wheel stops are. */
+export const BUMPER_H = 0.12;
 /** Whether something at (x, z, y) is under the street (in the hall or the ramp's lower part): the city's buildings,
  * trees and the park don't apply there, only the garage's walls. */
 export function underground(x: number, z: number, y: number) { const w = garageAt(x, z, y); return !!w && (w.part === "hall" || y < -0.6); }

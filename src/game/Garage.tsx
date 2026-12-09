@@ -4,7 +4,7 @@ import { CuboidCollider, RigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CITY_GROUND_SIZE, SIDEWALK_H } from "./config";
-import { GARAGE, GATE, GATE_Y, garageAt, garages, gateAngle, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
+import { BUMPER_H, GARAGE, GATE, GATE_Y, garageAt, garages, gateAngle, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
 import { toLocal, toWorld } from "./restaurantRoom";
 import { floorY } from "./apartments";
 import { Panel, SKIN } from "./Restaurants";
@@ -88,8 +88,6 @@ function floorTexture(g: Garage) {
     // The bay's number, read from the aisle.
     x.save(); x.translate(U(sp.x), V(sp.z + (sp.yaw === 0 ? -1 : 1) * 1.3)); if (sp.yaw === 0) x.rotate(Math.PI);
     x.font = `800 ${0.9 * PX}px Arial, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(sp.n), 0, 0); x.restore();
-    // A yellow stop line at its back.
-    x.fillStyle = "#e7c33a"; const zs = V(sp.z + (sp.yaw === 0 ? 1 : -1) * (GARAGE.spotL / 2 - 0.5)); x.fillRect(U(sp.x) - 0.75 * PX, zs - 0.06 * PX, 1.5 * PX, 0.12 * PX); x.fillStyle = "#f2f2ee";
   }
   // Arrows along the aisle's middle.
   const zm = V((hallZ0 + GARAGE.hallZ1) / 2);
@@ -256,6 +254,20 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     {/* (Painted bands along the bottom of the hall's front wall.) */}
     {box("bandF", g.hall.x0, lane0, G, G + 0.6, hallZ0 - 0.01, hallZ0 + 0.002 - 0.01, mats.stripe, false)}
     {box("bandF2", lane1, g.hall.x1, G, G + 0.6, hallZ0 - 0.01, hallZ0 + 0.002 - 0.01, mats.stripe, false)}
+    {/* (A yellow wheel stop at the end of every bay: a block with a narrower top, so its edges look chamfered.) */}
+    {g.stops.map((r, i) => <group key={`ws${i}`}>
+      {box("ws", r.x0, r.x1, G, G + BUMPER_H - 0.02, r.z0, r.z1, mats.yellow)}
+      {box("wt", r.x0 + 0.02, r.x1 - 0.02, G + BUMPER_H - 0.03, G + BUMPER_H, r.z0 + 0.03, r.z1 - 0.03, mats.yellow)}
+    </group>)}
+    {/* The sidewalk's little fences beside the cut: black posts every ~0.5 m, a top rail and a middle rail. */}
+    {g.fences.map((r, i) => {
+      const n = Math.max(2, Math.round((r.z1 - r.z0) / 0.5) + 1), y0 = SIDEWALK_H, h = GARAGE.fenceH, x0 = r.x0, x1 = r.x1;
+      return <group key={`fe${i}`}>
+        {Array.from({ length: n }, (_, k) => { const z = r.z0 + 0.03 + (r.z1 - r.z0 - 0.06) * k / (n - 1); return box(`fp${k}`, x0, x1, y0, y0 + h, z - 0.03, z + 0.03, mats.black); })}
+        {box("ft", x0 - 0.005, x1 + 0.005, y0 + h - 0.06, y0 + h - 0.01, r.z0, r.z1, mats.black)}
+        {box("fm", x0 + 0.01, x1 - 0.01, y0 + h * 0.5 - 0.025, y0 + h * 0.5 + 0.025, r.z0 + 0.005, r.z1 - 0.005, mats.black)}
+      </group>;
+    })}
     {g.pillars.map(([x, z], i) => <group key={`p${i}`}>
       {box("c", x - 0.22, x + 0.22, G, CEIL, z - 0.22, z + 0.22, mats.concrete)}
       {box("y", x - 0.225, x + 0.225, G, G + 0.9, z - 0.225, z + 0.225, mats.yellow)}
