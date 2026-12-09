@@ -4,6 +4,7 @@ import { PULLUP } from "./gym";
 import { PantryShelf } from "./PantryModels";
 import { landingOpening, stairPlan } from "./stairs";
 import { useFrame } from "@react-three/fiber";
+import { Baked } from "./Baked";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ExitSign } from "./Signs";
@@ -945,7 +946,10 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
   const sideHoles: Hole[] = sideWindows.map(([z0, z1]) => ({ a0: Math.min(z0, z1), a1: Math.max(z0, z1), y0: WINDOW.y0, y1: WINDOW.y1 }));
   const frontHoles: Hole[] = [...frontWindows.map(([a0, a1]) => ({ a0, a1, y0: WINDOW.y0, y1: WINDOW.y1 })), { a0: -LEAF - 0.08, a1: LEAF + 0.08, y0: 0, y1: DOOR_H + 0.08 }];
   const lamps = ([[ecx - width / 4, -depth * 0.3], [ecx + width / 4, -depth * 0.3], [ecx - width / 4, -depth * 0.7], [ecx + width / 4, -depth * 0.7]] as [number, number][]).filter(([x, z]) => !well || x < well.x0 || z < well.z0);
-  return <group position={[frame.ox, SIDEWALK_H, frame.oz]} rotation-y={frame.rot}>
+  // Everything that never moves is baked into one mesh per material (Baked); the door leaves, closer arms, the far
+  // proxy box, the hospital's inner door and the staff are left out, and the inside is baked on its own.
+  const still = (o: THREE.Object3D) => o === inner.current || o === proxy.current || o === wardDoor.current || o === leaves.current.left || o === leaves.current.right || arms.current.includes(o as THREE.Mesh);
+  return <group position={[frame.ox, SIDEWALK_H, frame.oz]} rotation-y={frame.rot}><Baked deps={[own, m, layout]} skip={still}>
     {/* Outside: the venue's front and side (with its windows), plain walls behind. */}
     <mesh position={[(ex0 - SKIN + fx1) / 2, FH / 2, SKIN]} material={own.front} castShadow receiveShadow><planeGeometry args={[fx1 - ex0 + SKIN, FH]} /></mesh>
     <mesh position={[ws === 1 ? ex1 + SKIN : ex0 - SKIN, FH / 2, -depth / 2]} rotation-y={ws * Math.PI / 2} material={own.side} castShadow receiveShadow><planeGeometry args={[depth + 2 * SKIN, FH]} /></mesh>
@@ -966,7 +970,7 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
     {[0, 1, 2, 3].map((i) => <mesh key={i} ref={(el) => { arms.current[i] = el; }} material={mats.closer}><boxGeometry args={[CLOSER_ARM, 0.022, 0.03]} /></mesh>)}
 
     <mesh ref={proxy} position={[well ? (ex0 + well.x0) / 2 : 0, CEILING / 2, -depth / 2]} material={own.inside} visible={false}><boxGeometry args={[(well ? well.x0 - ex0 : width) - 0.3, CEILING - 0.05, depth - 0.3]} /></mesh>
-    <group ref={inner}>
+    <group ref={inner}><Baked deps={[own, m, layout]} skip={still}>
       {well ? <>
         {/* (No floor over the garage's well: the lobby's floor is the strip by the door and everything behind the well.) */}
         <mesh position={[(ex0 + well.x0) / 2, 0.004, well.z0 / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[well.x0 - ex0, -well.z0]} /></mesh>
@@ -1003,7 +1007,7 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
       {plants.map(([x, z]) => <Plant key={`${x}`} x={x} z={z} kind="cafe" mats={mats} pot={own.pot} />)}
       {/* (The grocery's basket pile and its cashier are drawn by Grocery, which moves them.) */}
       {fixtures.filter((f) => !(kind === "grocery" && f.type === "baskets")).map((f, i) => <group key={i} position={[f.x, 0, f.z]} rotation-y={f.rot}><FixtureModel f={f} m={m} kind={kind} /></group>)}
-      {kind !== "grocery" && kind !== "clothing" && <Staff layout={layout} kind={kind} m={m} />}
+      {kind !== "grocery" && kind !== "clothing" && <group userData={{ noBake: true }}><Staff layout={layout} kind={kind} m={m} /></group>}
       {layout.ward && (() => {
         // The hospital's wall across the room, both faces, with its door (a frame round it, the leaf swinging in).
         const W = layout.ward, a = W.doorX - W.doorW / 2, c = W.doorX + W.doorW / 2, DH = 2.15, T = 0.12;
@@ -1021,8 +1025,8 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
           <mesh position={[W.doorX, DH + 0.3, W.z + T / 2 + 0.01]}><planeGeometry args={[0.8, 0.22]} /><meshStandardMaterial map={signTexture("TREATMENT")} roughness={0.6} /></mesh>
         </group>;
       })()}
-    </group>
-  </group>;
+    </Baked></group>
+  </Baked></group>;
 }
 
 /** A wall in one piece, from x0 to x1 (its face toward +z at `face`), with doorways cut up from the floor

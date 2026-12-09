@@ -17,6 +17,7 @@ import { addItem } from "../inventory";
 import { toast, type GameState } from "../state";
 import { carHulls, carSpec, trafficCar } from "./carModel";
 import { bikeModel } from "./bikeModel";
+import { Baked } from "../Baked";
 import { FOR_SALE, HAND, dealerShow, financePlan, forSale, handOver } from "./dealer";
 
 const CAR_GROUPS = (0x0008 << 16) | (0xffff & ~0x0004);
@@ -91,7 +92,7 @@ function DealerLot({ state }: { state: GameState }) {
     <mesh geometry={built.ramp} material={mats.ramp} receiveShadow />
     <Instances geo={unit} mat={mats.paint} list={built.lines} />
     {DEALER.poles.map((p, i) => <LotPole key={i} x={p.x} z={p.z} face={p.face} mats={mats} />)}
-    {models.map((m, i) => {
+    <Baked deps={[models, cards]}>{models.map((m, i) => {
       const fx = Math.sin(m.spot.yaw), fz = Math.cos(m.spot.yaw);
       return <group key={m.v.id}>
         <group position={[m.spot.x, SIDEWALK_H, m.spot.z]} rotation-y={m.spot.yaw - Math.PI / 2}><primitive object={m.group} /></group>
@@ -102,7 +103,7 @@ function DealerLot({ state }: { state: GameState }) {
           <mesh position={[0, 0.98 + 0.0026, 0.0071]} rotation-x={-0.35} material={cards[i]!}><planeGeometry args={[0.48, 0.3]} /></mesh>
         </group>
       </group>;
-    })}
+    })}</Baked>
     {/* The pylon by the driveway: BELLMONT MOTORS on both faces, read from either way along the street. */}
     <group position={[sx, SIDEWALK_H, sz]}>
       <mesh position={[0, 2.2, 0]} material={mats.pole} castShadow><boxGeometry args={[0.24, 4.4, 0.24]} /></mesh>

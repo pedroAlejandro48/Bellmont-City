@@ -2,6 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { Baked } from "./Baked";
 import { ExitSign } from "./Signs";
 import { BUILDING_ENTRANCE, RESTAURANTS, SIDEWALK_H, restaurantOpen, businessOpen, timeInfo, type Building, type City, type RestaurantKind, openGroundFloor } from "./config";
 import { canvas, groundY, makeBlankWall, tex } from "./textures";
@@ -488,25 +489,26 @@ export function WindowOpening({ a0, a1, kind, frame, glass }: { a0: number; a1: 
 }
 
 function Table({ material, legs, at }: { material: THREE.Material; legs: THREE.Material; at: (g: THREE.Group | null) => void }) {
-  return <group ref={at}>
+  // (Each piece moves as a whole, so its parts are baked together: one mesh per material.)
+  return <group ref={at}><Baked deps={[material, legs]}>
     <mesh position-y={0.76} material={material} castShadow receiveShadow><boxGeometry args={[0.9, 0.04, 0.9]} /></mesh>
     {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * 0.39, 0.37, b * 0.39]} material={legs} castShadow><boxGeometry args={[0.05, 0.74, 0.05]} /></mesh>))}
-  </group>;
+  </Baked></group>;
 }
 
 function Chair({ frame, seat, at }: { frame: THREE.Material; seat: THREE.Material; at: (g: THREE.Group | null) => void }) {
-  return <group ref={at}>
+  return <group ref={at}><Baked deps={[frame, seat]}>
     <mesh position-y={0.435} material={seat} castShadow receiveShadow><boxGeometry args={[0.44, 0.05, 0.44]} /></mesh>
     {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * 0.19, 0.205, b * 0.19]} material={frame} castShadow><boxGeometry args={[0.035, 0.41, 0.035]} /></mesh>))}
     {[-1, 1].map((a) => <mesh key={a} position={[a * 0.19, 0.69, -0.2]} material={frame} castShadow><boxGeometry args={[0.035, 0.5, 0.035]} /></mesh>)}
     <mesh position={[0, 0.83, -0.2]} material={frame} castShadow><boxGeometry args={[0.44, 0.22, 0.035]} /></mesh>
-  </group>;
+  </Baked></group>;
 }
 
 /** One glass door leaf, hinged at its outer edge (`side` 1 = right, seen from the street). */
 export function Leaf({ side, frame, mats, at }: { side: 1 | -1; frame: THREE.Material; mats: Materials; at: (g: THREE.Group | null) => void }) {
   const mid = -side * LEAF / 2;
-  return <group ref={at} position={[side * LEAF, 0, 0]}>
+  return <group ref={at} position={[side * LEAF, 0, 0]}><Baked deps={[frame, mats]}>
     {[0.03, LEAF - 0.03].map((x) => <mesh key={x} position={[-side * x, DOOR_H / 2, 0]} material={frame} castShadow><boxGeometry args={[0.06, DOOR_H, 0.05]} /></mesh>)}
     <mesh position={[mid, DOOR_H - 0.04, 0]} material={frame}><boxGeometry args={[LEAF, 0.08, 0.05]} /></mesh>
     <mesh position={[mid, 0.08, 0]} material={frame}><boxGeometry args={[LEAF, 0.16, 0.05]} /></mesh>
@@ -517,7 +519,7 @@ export function Leaf({ side, frame, mats, at }: { side: 1 | -1; frame: THREE.Mat
     <mesh position={[mid, 1.05, -0.06]} material={mats.closer}><boxGeometry args={[LEAF * 0.7, 0.035, 0.035]} /></mesh>
     {/* The door closer's body, near the hinge on top of the leaf. */}
     <mesh position={[-side * 0.27, DOOR_H - 0.08, 0.065]} material={mats.closer} castShadow><boxGeometry args={[0.32, 0.07, 0.07]} /></mesh>
-  </group>;
+  </Baked></group>;
 }
 
 export const CLOSER_ARM = 0.3, ARM_Y = DOOR_H - 0.02;
@@ -617,7 +619,10 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
   const frontHoles: Hole[] = [...frontWindows.map(([a0, a1]) => ({ a0, a1, y0: WINDOW.y0, y1: WINDOW.y1 })), { a0: -LEAF - 0.08, a1: LEAF + 0.08, y0: 0, y1: DOOR_H + 0.08 }];
   const awning = Math.min(width - 1, 9);
   const diningMid = (maxZ + divFace) / 2, kitchenMid = (minZ + divBack) / 2;
-  return <group position={[frame.ox, SIDEWALK_H, frame.oz]} rotation-y={frame.rot}>
+  // Everything that never moves is baked into one mesh per material (Baked); the door leaves, their closer arms,
+  // the far proxy box and the inside (baked on its own, as it's shown only near) are left out.
+  const still = (o: THREE.Object3D) => o === inner.current || o === proxy.current || o === leaves.current.left || o === leaves.current.right || arms.current.includes(o as THREE.Mesh);
+  return <group position={[frame.ox, SIDEWALK_H, frame.oz]} rotation-y={frame.rot}><Baked deps={[own, mats, layout]} skip={still}>
     {/* Outside: storefronts on both streets and plain walls behind, each overlapping the next at the corners. */}
     <mesh position={[0, FH / 2, SKIN]} material={own.front} castShadow receiveShadow><planeGeometry args={[width + 2 * SKIN, FH]} /></mesh>
     <mesh position={[ws * (width / 2 + SKIN), FH / 2, -depth / 2]} rotation-y={ws * Math.PI / 2} material={own.side} castShadow receiveShadow><planeGeometry args={[depth + 2 * SKIN, FH]} /></mesh>
@@ -670,7 +675,7 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
     {/* From further than INTERIOR_REACH, the room behind the windows is just its walls' colour (one box); the
         whole interior (walls, kitchen, counter, furniture, decorations) is only drawn nearer than that. */}
     <mesh ref={proxy} position={[0, CEILING / 2, -depth / 2]} material={own.inside} visible={false}><boxGeometry args={[width - 0.3, CEILING - 0.05, depth - 0.3]} /></mesh>
-    <group ref={inner}>
+    <group ref={inner}><Baked deps={[own, mats, layout]}>
     {/* Dining room. */}
     <mesh position={[0, 0.004, (divFace + 0) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[width, -divFace]} /></mesh>
     <mesh position={[0, CEILING, -depth / 2]} rotation-x={Math.PI / 2} material={own.ceiling}><planeGeometry args={[width, depth]} /></mesh>
@@ -717,11 +722,12 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
     ))}
 
     {[[-width / 4, diningMid], [width / 4, diningMid], [0, kitchenMid]].map(([x, z], i) => <mesh key={i} position={[x!, CEILING - 0.03, z!]} rotation-x={Math.PI / 2} material={own.lamp}><circleGeometry args={[0.35, 24]} /></mesh>)}
+    </Baked>
     {initial.map((it, i) => it.kind === "table"
       ? <Table key={i} material={own.table} legs={own.leg} at={(g) => { pieces.current[i] = g; }} />
       : <Chair key={i} frame={own.chair} seat={own.seat} at={(g) => { pieces.current[i] = g; }} />)}
     </group>
-  </group>;
+  </Baked></group>;
 }
 
 /** Where the lights hang inside a restaurant (world space): the dining room, then the kitchen. */

@@ -6,6 +6,7 @@
 // can hold them while they swing. The seats carry the seated pose and where the feet rest.
 
 import * as THREE from "three";
+import { bakeStatic } from "../bake";
 
 export type CarSpec = {
   id: string; name: string; cls: string; color: string; price: number; mph: number; z60: number; hp: number; acc: number;
@@ -454,6 +455,9 @@ export function trafficCar(specId: string, color: string, taxi: boolean): { grou
       const sign = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.78), taxiSignMaterial()); sign.position.set((c.rf + c.rr) / 2, c.roof + 0.035 + 0.11, 0); sign.castShadow = true; g.add(sign);
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.84), check); base.position.set((c.rf + c.rr) / 2, c.roof + 0.045, 0); g.add(base);
     }
+    // One mesh per material for everything that never moves on a traffic car (all but the wheels): every clone
+    // shares the fused shapes, so a car is ~20 draws instead of ~100.
+    bakeStatic(g, { skip: (o) => o.name === "wheelSteer" || o.name === "wheelSpin", remove: true });
     t = { group: g, size: [c.L + 0.1, taxi ? c.roof + 0.3 : c.roof + 0.05, c.W] };
     templates.set(key, t);
   }
