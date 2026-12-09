@@ -10,12 +10,16 @@ type Listener = () => void;
 export const NEAR_PARTS = [3, 5, 8, 10, 14, 18] as const;
 
 const done = new Set<number>();
-let ready = false, compiled = false, compileSteps = 0, finishing = 0;
+let ready = false, compiled = false, compileSteps = 0, finishing = 0, grown = 0;
 const listeners = new Set<Listener>();
 
-export function resetLoading() { done.clear(); ready = false; compiled = false; compileSteps = 0; finishing = 0; listeners.forEach((l) => l()); }
+export function resetLoading() { done.clear(); ready = false; compiled = false; compileSteps = 0; finishing = 0; grown = 0; listeners.forEach((l) => l()); }
 export function partLoaded(at: number) { done.add(at); }
 export function nearPartsLoaded() { return NEAR_PARTS.every((p) => done.has(p)); }
+/** How much of the city is built behind the sign, 0..1: the streamed blocks ring by ring, then the rest of the
+ * city (far buildings, lamps, trees). Play starts only at 1, so the whole city is there from the first step. */
+export function setCityGrown(k: number) { grown = Math.max(grown, Math.min(1, k)); }
+export function cityGrown() { return grown >= 1; }
 /** Every lighting's drawing code has been built (GameCanvas Precompile), behind the loading sign. */
 export function setCompiled() { compiled = true; }
 /** How many of the three lightings have been built so far. */
@@ -27,7 +31,7 @@ export function setFinishing(k: number) { finishing = Math.max(finishing, Math.m
 export function loadProgress() {
   if (ready) return 1;
   const parts = NEAR_PARTS.filter((p) => done.has(p)).length / NEAR_PARTS.length;
-  return Math.min(0.99, 0.5 * parts + 0.35 * (compiled ? 1 : compileSteps / 3) + 0.15 * finishing);
+  return Math.min(0.99, 0.4 * parts + 0.1 * grown + 0.35 * (compiled ? 1 : compileSteps / 3) + 0.15 * finishing);
 }
 export function allCompiled() { return compiled; }
 export function worldReady() { return ready; }

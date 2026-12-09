@@ -13,6 +13,7 @@ import { AptShare, fridgeAt, fridgeOf } from "./aptShare";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { Baked } from "./Baked";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { APT_FLOORS, P_Y, STOREY, aptKey, floorKey, floorName, floorY, freeFloors } from "./apartments";
 import { pAt, pDoorOpen } from "./garage";
@@ -854,7 +855,12 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     return <mesh key={i} position={[x, (r.y0 + r.y1) / 2, z]} material={mats} receiveShadow castShadow><boxGeometry args={alongX ? [len, h, T] : [T, h, len]} /></mesh>;
   });
   const plainX = -ws * (maxX + T / 2), windowX = ws * (maxX + T / 2);
-  return <group ref={interior} position={[frame.ox, fl.y, frame.oz]} rotation-y={frame.rot}>
+  // Everything that never moves is baked into one mesh per material (Baked); doors, lamps and switches (their
+  // materials and places change), and the things with their own animation (elevator, kitchen, bathroom, fridge
+  // and closet contents, chairs, the sheet) are left out.
+  const still = (o: THREE.Object3D) => o.name === "lampShade" || livLamps.current.includes(o as THREE.Mesh)
+    || [leaf, bedLeaf, bathLeaf, fridgeLeaf, closetL, closetR, bedLamp, bedToggle, bathToggle, livToggle, liv2Toggle].some((r) => r.current === o);
+  return <group ref={interior} position={[frame.ox, fl.y, frame.oz]} rotation-y={frame.rot}><Baked deps={[m, fl, floorGeos, hallWallGeo]} skip={still}>
     {/* The floor's slab (whole, under everything, walls included) and the next floor's above the ceiling: no gap
         anywhere, at doorways or round the shaft. */}
     {/* Both are the same box (a floor's slab is the ceiling of the one below: its underside is the ceiling), so when
@@ -900,11 +906,11 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
       {[-1, 1].map((sd) => <mesh key={sd} position={[sd * (LIFT_DOOR / 2 + 0.04), 1.14, -0.06]} material={m.steel}>{B([0.1, 2.28, 0.18])}</mesh>)}
       <mesh position={[0, 2.33, -0.06]} material={m.steel}>{B([LIFT_DOOR + 0.18, 0.1, 0.18])}</mesh>
       <mesh position={[0, 0.006, -0.06]} material={m.steel}>{B([LIFT_DOOR, 0.012, 0.16])}</mesh>
-      <ElevatorDoors open={elevatorOpen} m={m} />
-      <group position={[LIFT_DOOR / 2 + 0.3, 1.15, 0]}><CallButton called={called} m={m} /></group>
+      <group userData={{ noBake: true }}><ElevatorDoors open={elevatorOpen} m={m} /></group>
+      <group position={[LIFT_DOOR / 2 + 0.3, 1.15, 0]} userData={{ noBake: true }}><CallButton called={called} m={m} /></group>
       {/* Where the car is: a little screen above the doors. */}
       <mesh position={[0, 2.58, 0.012]} material={m.black}>{B([0.44, 0.2, 0.025])}</mesh>
-      <group position={[0, 2.58, 0.026]}><LiftDisplay shown={lift} /></group>
+      <group position={[0, 2.58, 0.026]} userData={{ noBake: true }}><LiftDisplay shown={lift} /></group>
     </group>
     {/* The wall between the hallway and the apartment, with the apartment's door (opens into the apartment). */}
     {[[minX, fl.door.x - 1], [fl.door.x, maxX]].map(([a, c], i) => <mesh key={i} position={[(a! + c!) / 2, HT / 2, wallZ + INNER_WALL / 2]} material={m.hallWall} castShadow>{B([c! - a!, HT, INNER_WALL])}</mesh>)}
@@ -951,14 +957,18 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
         {[-1, 1].map((s) => <mesh key={s} position={[0.88, 1.02, -0.024 + s * 0.045]} material={m.steel}><sphereGeometry args={[0.03, 10, 8]} /></mesh>)}
       </group>
     </group>
+    <group userData={{ noBake: true }}>
     <BathroomThings fl={fl} state={state} link={bath} m={m} lightOn={() => lightsOf(fl.key).bathroom} />
     {/* (Yours, or one you're a guest in: its kitchen's things; otherwise nothing shows.) */}
     <KitchenThings fl={fl} state={state} view={kview} m={m} others={() => actorsAt(fl.key).map((a) => a.view)} />
     {[0, 1, 2].map((i) => <KitchenThings key={`ka${i}`} fl={fl} state={state} view={kview} m={m} actor={() => actorsAt(fl.key)[i] ?? null} />)}
+    </group>
     {/* The closet's two doors, hinged at its sides, handles by the middle; inside, your clothes on their hangers. */}
     <group position={[closet.x, 0, closet.z]} rotation-y={closet.rot}>
+      <group userData={{ noBake: true }}>
       {state.life.home?.building === fl.key.split("#")[0] && state.life.home?.floor === fl.upper && <ClosetClothes state={state} closet={closet} m={m} />}
       {state.life.home?.building === fl.key.split("#")[0] && state.life.home?.floor === fl.upper && <ClosetShoes state={state} closet={closet} />}
+      </group>
       {([-1, 1] as const).map((sd) => <group key={sd} position={[sd * closet.w / 2, 0, closet.d / 2 - 0.015]} ref={sd < 0 ? closetL : closetR}>
         <mesh position={[-sd * closet.w / 4, 1.0, 0]} material={m.wood} castShadow>{B([closet.w / 2 - 0.004, 1.96, 0.025])}</mesh>
         <mesh position={[-sd * closet.w / 4, 1.0, 0.014]} material={m.darkWood}>{B([closet.w / 2 - 0.12, 1.7, 0.004])}</mesh>
@@ -967,7 +977,7 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     </group>
     {/* The fridge's door, hinged on its right: the right hand pulls it open by the handle and pushes it shut. */}
     <group position={[fridge.x, 0, fridge.z]} rotation-y={fridge.rot}>
-      <FridgeContents state={state} fridge={fridge} m={m} aptKey={fl.key} />
+      <group userData={{ noBake: true }}><FridgeContents state={state} fridge={fridge} m={m} aptKey={fl.key} /></group>
       <group position={[fridge.w / 2, 0, fridge.d / 2 - 0.06]}>
         <group ref={fridgeLeaf}>
           {/* The door: white outside, its inside liner lit by the fridge's light; its handle by the left edge. */}
@@ -995,10 +1005,10 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
       </group>;
     })}
     {fl.furniture.map((f, i) => <group key={i} position={[f.x, 0, f.z]} rotation-y={f.rot}><Furniture f={f} m={m} /></group>)}
-    <RoomChairs fl={fl} m={m} />
+    <group userData={{ noBake: true }}><RoomChairs fl={fl} m={m} />
     {/* The bed's sheet (a cloth: it moves only on your own floor, near the bed). */}
-    <BedSheet fl={fl} state={state} mat={m.bed} link={sheet} live={() => state.level?.floor === fl.upper && state.level?.building === fl.key.split("#")[0]} />
-  </group>;
+    <BedSheet fl={fl} state={state} mat={m.bed} link={sheet} live={() => state.level?.floor === fl.upper && state.level?.building === fl.key.split("#")[0]} /></group>
+  </Baked></group>;
 }
 
 const CHAIR_PIECE: AptFurniture = { type: "chair", x: 0, z: 0, rot: 0, w: 0.44, d: 0.44, solid: false };
@@ -1010,7 +1020,7 @@ function RoomChairs({ fl, m }: { fl: AptFloor; m: FMats }) {
     if (g && it.kind === "chair") { g.position.set(it.x, 0, it.z); g.rotation.y = Math.atan2(it.f[0], it.f[1]); }
   }));
   return <group>
-    {fl.items.map((it, i) => it.kind === "chair" ? <group key={i} ref={(g) => { refs.current[i] = g; }} position={[it.x, 0, it.z]} rotation-y={Math.atan2(it.f[0], it.f[1])}><Furniture f={CHAIR_PIECE} m={m} /></group> : null)}
+    {fl.items.map((it, i) => it.kind === "chair" ? <group key={i} ref={(g) => { refs.current[i] = g; }} position={[it.x, 0, it.z]} rotation-y={Math.atan2(it.f[0], it.f[1])}><Baked deps={[m]}><Furniture f={CHAIR_PIECE} m={m} /></Baked></group> : null)}
   </group>;
 }
 

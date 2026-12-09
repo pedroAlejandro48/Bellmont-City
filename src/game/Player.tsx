@@ -20,6 +20,9 @@ import { POLES, carryElbow, reachArm } from "./arms";
 import { poseRig, partAt } from "./vehicles/rigIK";
 import { bikeSeats } from "./vehicles/bikeModel";
 import { bikeFrame, bikeWorld, grips, mountPose, passengerSeated, riderSeated, standing, walkUp, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS, PILLION_MOVE } from "./vehicles/bikeMount";
+/** Only real reversing (faster than this, m/s) turns the rider round to look back: a bike settling or creeping back on a
+ * slope used to, which took the hands off the grips. */
+const REVERSE_LOOK = 0.5;
 const IK_M1 = new THREE.Matrix4(), IK_M2 = new THREE.Matrix4(), IK_M3 = new THREE.Matrix4(), IK_M4 = new THREE.Matrix4(), PL_E = new THREE.Euler(), PL_Q = new THREE.Quaternion();
 import { DROP_TIME, EAT_SECONDS, GRAB_TIME, PACK_SIZE, dropReach, grabReach } from "./food";
 import { FOOD_SCALE, biteCount } from "./dishes";
@@ -314,7 +317,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     const sitting = state.bench !== null;
     // Going through a restaurant door or sitting on a chair: the movement is scripted.
     const script = state.accident ? null : state.script;
-    s.reverseBlend = damp(s.reverseBlend, bike.riding && !bike.action && !incapacitated && bike.speed < -0.01 ? 1 : 0, 6, dt);
+    s.reverseBlend = damp(s.reverseBlend, bike.riding && !bike.action && !incapacitated && bike.speed < -REVERSE_LOOK ? 1 : 0, 6, dt);
     const fullDrink = (h: typeof state.hands.left) => !!h && h.cups > 0 && (h.items?.length ?? 1) > 0;
     const holdingDrink = fullDrink(state.hands.left) || fullDrink(state.hands.right);
     // Reaching for food on a counter: stop, and turn a little toward it.

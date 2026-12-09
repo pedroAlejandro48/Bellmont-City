@@ -21,7 +21,7 @@ import { flushSync } from "react-dom";
 import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { roomShadowsFailed, wallShadowPass } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
-import { allCompiled, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
+import { allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
 import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
 import { Button } from "@/components/ui/button";
@@ -233,7 +233,7 @@ function ReadyWatch({ state }: { state: GameState }) {
     // (Never more than 40 s behind the sign, whatever happens.)
     if (now - m.start > 40000) { m.phase = 3; setWorldReady(); return; }
     if (m.phase === 0) {
-      if (!nearPartsLoaded() || !allCompiled()) return;
+      if (!nearPartsLoaded() || !allCompiled() || !cityGrown()) return;
       m.phase = 1;
       const done = () => { m.phase = 2; m.from = performance.now(); setFinishing(0.4); };
       const timer = window.setTimeout(done, 8000);
@@ -321,23 +321,27 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
     for (const g of geos) g.dispose();
     gl.renderLists.dispose();
   }, [scene, gl]);
-  // Inside out: first only the blocks next to the character's (one block round), and once that's ready to play,
-  // a ring further every 1.2 s up to the full streamed area, then the far skyline — each a small step, so the game
-  // keeps running smoothly while the rest arrives.
+  // Inside out: first only the blocks next to the character's (one block round); once those are up, a ring further
+  // every 0.3 s up to the full streamed area, then the rest of the city (far buildings, lamps, trees) — all behind
+  // the loading sign, so the whole city is there when play starts (ReadyWatch waits for cityGrown).
   const ready = useSyncExternalStore(onWorldReady, worldReady);
   const [reach, setReach] = useState(1);
   const [farOn, setFarOn] = useState(false);
+  const [nearUp, setNearUp] = useState(false);
+  useFrame(() => { if (!nearUp && nearPartsLoaded()) setNearUp(true); });
   useEffect(() => {
-    if (!ready) return;
-    if (reach < q.streamBlocks) { const id = window.setTimeout(() => startTransition(() => setReach((r) => r + 1)), 1200); return () => window.clearTimeout(id); }
-    if (!farOn) { const id = window.setTimeout(() => startTransition(() => setFarOn(true)), 1200); return () => window.clearTimeout(id); }
+    if (!nearUp && !ready) return undefined;
+    const gap = ready ? 1200 : 300;
+    if (reach < q.streamBlocks) { const id = window.setTimeout(() => startTransition(() => setReach((r) => r + 1)), gap); return () => window.clearTimeout(id); }
+    if (!farOn) { const id = window.setTimeout(() => startTransition(() => setFarOn(true)), gap); return () => window.clearTimeout(id); }
     return undefined;
-  }, [ready, reach, farOn, q]);
+  }, [ready, nearUp, reach, farOn, q]);
+  useEffect(() => { setCityGrown(farOn ? 1 : 0.8 * (reach - 1) / Math.max(1, q.streamBlocks - 1)); }, [reach, farOn, q]);
   const city = useMemo(() => generateCity(state.worldSeed, x, z, Math.min(reach, q.streamBlocks)), [state.worldSeed, x, z, q, reach]);
   useEffect(() => { loadLog(`reach${reach}${farOn ? "+far" : ""}`); }, [reach, farOn]);
   // Everything else in the city, drawn (lit at night) out to the horizon.
   // (On low, none: less to build, hold in memory and draw.)
-  const whole = useMemo(() => (q.farCity && farOn ? wholeCity(state.worldSeed) : { buildings: [], lamps: [] }), [state.worldSeed, q, farOn]);
+  const whole = useMemo(() => (q.farCity && farOn ? wholeCity(state.worldSeed) : { buildings: [], lamps: [], trees: [] }), [state.worldSeed, q, farOn]);
   const far = useMemo(() => farCity(whole, x, z), [whole, x, z]);
   // (Started indoors — a restaurant, a shop, an apartment floor — nothing's held back.)
   const indoors = useMemo(() => !!state.interior || !!state.level, [state]);

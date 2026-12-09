@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { wallLike } from "./roomLight";
 
 /**
  * Baking: a static object made of many parts (each its own mesh, so its own draw call every frame and in every
@@ -23,7 +24,7 @@ export type BakeOptions = {
  * (wallKey, wallLike: per mesh, and worked out again for the baked one). */
 function flags(u: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
-  for (const k of Object.keys(u).sort()) if (k !== "wallKey" && k !== "wallLike" && k !== "baked") out[k] = u[k];
+  for (const k of Object.keys(u).sort()) if (k !== "wallKey" && k !== "wallLike" && k !== "baked" && k !== "bakedWall") out[k] = u[k];
   return JSON.stringify(out);
 }
 
@@ -40,12 +41,15 @@ export function bakeStatic(root: THREE.Object3D, options: BakeOptions = {}): () 
       const m = o as THREE.Mesh, g = m.geometry;
       const ok = !(m as THREE.InstancedMesh).isInstancedMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(m.material)
         && m.onBeforeRender === plainBeforeRender && !m.morphTargetInfluences && g.getAttribute("position")
-        && !Object.keys(g.morphAttributes).length && m.children.length === 0;
+        && !Object.keys(g.morphAttributes).length && m.children.length === 0
+        // (Only plain shapes: a part carrying its own extra data per vertex — colours, coverage — is left as it is.)
+        && Object.keys(g.attributes).every((n) => n === "position" || n === "normal" || n === "uv");
       if (ok) {
         tmp.multiplyMatrices(inverse, m.matrixWorld);
         if (tmp.determinant() > 0) {
           const attrs = ["normal", "uv"].filter((a) => g.getAttribute(a)).join(",");
-          const key = [(m.material as THREE.Material).uuid, m.castShadow, m.receiveShadow, m.renderOrder, m.frustumCulled, attrs, flags(m.userData)].join("|");
+          // (Walls and slabs are kept apart from the rest: on Low only they cast shadows, so a room's light stays in it.)
+          const key = [wallLike(m) ? "wall" : "", (m.material as THREE.Material).uuid, m.castShadow, m.receiveShadow, m.renderOrder, m.frustumCulled, attrs, flags(m.userData)].join("|");
           (groups.get(key) ?? groups.set(key, []).get(key)!).push(m);
           return;
         }
@@ -78,7 +82,7 @@ export function bakeStatic(root: THREE.Object3D, options: BakeOptions = {}): () 
     merged.computeBoundingSphere(); merged.computeBoundingBox();
     const first = parts[0]!, mesh = new THREE.Mesh(merged, first.material);
     mesh.name = "baked"; mesh.castShadow = first.castShadow; mesh.receiveShadow = first.receiveShadow;
-    mesh.renderOrder = first.renderOrder; mesh.frustumCulled = first.frustumCulled; mesh.userData = { ...JSON.parse(flags(first.userData)), baked: true };
+    mesh.renderOrder = first.renderOrder; mesh.frustumCulled = first.frustumCulled; mesh.userData = { ...JSON.parse(flags(first.userData)), baked: true, bakedWall: wallLike(first) };
     root.add(mesh); added.push(mesh);
     for (const m of parts) {
       if (options.remove) m.removeFromParent(); else { m.visible = false; hidden.push(m); }
