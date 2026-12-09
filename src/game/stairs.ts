@@ -3,7 +3,8 @@
 // the hallway), a flight runs along the back of the building toward its far wall, up to a landing half a storey up;
 // there it turns, and the other flight comes back up to the next floor's landing. The lobby is taller (5 m): from
 // it the stairs go round twice before the first floor's landing. A wall between the two flights, walls all round;
-// handrails on every wall. Only players use them.
+// handrails on every wall. Below the lobby they go on down the same way to P (the garage's level), whose landing
+// opens the other way: through the building's back wall into the garage's hall. Only players use them.
 import { BUILDING_ENTRANCE } from "./config";
 import { APT_FLOORS, floorY } from "./apartments";
 import { SHAFT } from "./venueRoom";
@@ -33,10 +34,11 @@ export type StairPlan = {
 export function stairPlan(bounds: { minX: number; minZ: number }): StairPlan {
   const x0 = bounds.minX + SHAFT, xa = x0 + LAND_W, xb = xa + MAX_RUN, xe = xb + LAND_E;
   const z0 = bounds.minZ, z1 = bounds.minZ + SHAFT - SW, zm = (z0 + z1) / 2;
-  const flights: Flight[] = [], west: number[] = [floorY(1)], east: StairPlan["east"] = [];
-  for (let f = 1; f < APT_FLOORS; f++) {
+  const flights: Flight[] = [], west: number[] = [floorY(0)], east: StairPlan["east"] = [];
+  // (From P — the garage, under the lobby — up to the lobby too: the same two flights, as long as the lobby's.)
+  for (let f = 0; f < APT_FLOORS; f++) {
     // Two flights a storey, half its height each (the lobby's taller: longer flights).
-    const y0 = floorY(f), rise = (floorY(f + 1) - y0) / 2, n = f === 1 ? LOBBY_RISERS : RISERS, run = (n - 1) * TREAD;
+    const y0 = floorY(f), rise = (floorY(f + 1) - y0) / 2, n = f <= 1 ? LOBBY_RISERS : RISERS, run = (n - 1) * TREAD;
     flights.push({ y: y0, rise, dir: 1, n, run }, { y: y0 + rise, rise, dir: -1, n, run });
     east.push({ y: y0 + rise, x: xa + run });
     west.push(y0 + 2 * rise);
@@ -97,7 +99,7 @@ export function treadMiddle(p: StairPlan, x: number) {
 /** The floor whose level is nearest `y` (staying on `current` unless another is clearly nearer). */
 export function floorAtHeight(y: number, current: number) {
   let best = current, d = Math.abs(y - floorY(current));
-  for (let f = 1; f <= APT_FLOORS; f++) { const e = Math.abs(y - floorY(f)); if (e < d - 0.15) { best = f; d = e; } }
+  for (let f = 0; f <= APT_FLOORS; f++) { const e = Math.abs(y - floorY(f)); if (e < d - 0.15) { best = f; d = e; } }
   return best;
 }
 
@@ -114,9 +116,6 @@ export function stairWalls(p: StairPlan, open = true, top = false) {
   else out.push(box(p.x0, p.xe + 0.15, p.z1, p.z1 + SW));
   return out;
 }
-/** The lobby's own wall: the wall between the flights carried on beside its landing to the shaft (nobody goes
- * round under the stairs). */
-export const lobbyStairWall = (p: StairPlan) => ({ x: (p.x0 + p.xa) / 2, z: p.zm, hx: (p.xa - p.x0) / 2, hz: SW / 2 });
 /** The doorway from the hallway (or the lobby) onto the floor's landing: x from–to. */
 export const landingOpening = (p: StairPlan): [number, number] => [p.x0 + 0.05, p.x0 + LAND_W - 0.05];
 

@@ -329,7 +329,7 @@ const VENUE_AT = new Map(Object.entries(VENUE_BLOCKS).map(([k, [i, j]]) => [`${i
  * face) to its right edge, as far back as WELL_Z: there the ramp is deep enough to run on under the lobby, which
  * fills the rest of the ground floor — the strip left of the lanes (its door) and everything behind WELL_Z. */
 export const APT_SIZE = 14.5;
-export const GARAGE_LANES = { laneX0: -4.4, divX0: 1.2, divX1: 1.45, laneX1: 7.05, wallT: 0.2, wellZ: -4.5 } as const;
+export const GARAGE_LANES = { laneX0: -4.4, divX0: 1.2, divX1: 1.45, laneX1: 7.05, wallT: 0.2, wellZ: -7 } as const;
 /** The lobby's door: the middle of the strip between the building's left wall and the lanes' wall. */
 export const LOBBY_DOOR_X = (-APT_SIZE / 2 + 0.2 + GARAGE_LANES.laneX0 - GARAGE_LANES.wallT) / 2;
 export const APARTMENT_BLOCKS: [number, number][] = [[2, -2], [-2, 2], [3, 1], [-3, -1], [1, 3], [-1, -3]];

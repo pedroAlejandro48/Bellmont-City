@@ -5,12 +5,11 @@ import * as THREE from "three";
 import { Baked } from "./Baked";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CITY_GROUND_SIZE, SIDEWALK_H } from "./config";
-import { BUMPER_H, GARAGE, GATE, GATE_Y, PS, P_STAIRS, garageAt, garages, gateAngle, pStairFrame, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
-import { TREAD } from "./stairs";
-import { LIFT_DOOR } from "./venueRoom";
+import { BUMPER_H, CORE, GARAGE, GATE, GATE_Y, coreX1, garageAt, garages, gateAngle, mainStairs, pDoorway, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
 import { toLocal, toWorld } from "./restaurantRoom";
 import { floorY } from "./apartments";
 import { Panel, SKIN } from "./Restaurants";
+import { LIFT_DOOR } from "./venueRoom";
 import { cityAsphalt, makeBlankWall, makeNoise } from "./textures";
 import { LAMP, lightFixture } from "./roomLight";
 import type { GameState } from "./state";
@@ -59,7 +58,9 @@ export function GaragePhysics({ g }: { g: Garage }) {
     <CuboidCollider args={[(g.hall.x1 - g.hall.x0) / 2 + 0.3, 0.15, (hallZ0 - GARAGE.hallZ1) / 2 + 0.3]} position={[(g.hall.x0 + g.hall.x1) / 2, G - 0.15, (hallZ0 + GARAGE.hallZ1) / 2]} />
     <CuboidCollider args={[(g.hall.x1 - g.hall.x0) / 2 + 0.3, (-0.02 - CEIL) / 2, (hallZ0 - GARAGE.hallZ1) / 2 + 0.3]} position={[(g.hall.x0 + g.hall.x1) / 2, (CEIL - 0.02) / 2, (hallZ0 + GARAGE.hallZ1) / 2]} />
     <CuboidCollider args={[(laneX1 - laneX0) / 2 + wallT, 0.075, -wellZ / 2]} position={[(laneX0 + laneX1) / 2, tunnel + 0.075, wellZ / 2]} />
-    <CuboidCollider args={[(laneX1 - laneX0) / 2 + wallT, (-0.02 - CEIL) / 2, (wellZ - hallZ0) / 2]} position={[(laneX0 + laneX1) / 2, (CEIL - 0.02) / 2, (wellZ + hallZ0) / 2]} />
+    {/* (Under the lobby: full width in front of the core, only beside it further in — the stairwell goes up there.) */}
+    <CuboidCollider args={[(laneX1 - laneX0) / 2 + wallT, (-0.02 - CEIL) / 2, (wellZ - CORE.z1) / 2]} position={[(laneX0 + laneX1) / 2, (CEIL - 0.02) / 2, (wellZ + CORE.z1) / 2]} />
+    <CuboidCollider args={[(laneX1 + wallT - coreX1()) / 2, (-0.02 - CEIL) / 2, (CORE.z1 - hallZ0) / 2]} position={[(laneX1 + wallT + coreX1()) / 2, (CEIL - 0.02) / 2, (CORE.z1 + hallZ0) / 2]} />
     {/* (The tunnel's level floor from the ramp's foot to the hall.) */}
     <CuboidCollider args={[(laneX1 - laneX0) / 2 + wallT, 0.15, (GARAGE.rampZ1 - hallZ0) / 2 + 0.3]} position={[(laneX0 + laneX1) / 2, G - 0.15, (GARAGE.rampZ1 + hallZ0) / 2]} />
     {cuts.slice(1).map((zb, k) => {
@@ -71,7 +72,7 @@ export function GaragePhysics({ g }: { g: Garage }) {
   </RigidBody>;
 }
 
-/** The hall's floor picture: concrete, the bays' white lines and numbers, arrows along the aisle. */
+/** The hall's floor picture: concrete, the bays' white lines and numbers (no arrows). */
 function floorTexture(g: Garage) {
   const PX = 40, w = g.hall.x1 - g.hall.x0, d = hallZ0 - GARAGE.hallZ1;
   const c = document.createElement("canvas"); c.width = Math.round(w * PX); c.height = Math.round(d * PX);
@@ -82,7 +83,7 @@ function floorTexture(g: Garage) {
   const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${rnd() < 0.5 ? "40,40,44" : "200,200,205"},${0.04 + rnd() * 0.05})`; const r = 4 + rnd() * 30; x.beginPath(); x.arc(rnd() * c.width, rnd() * c.height, r, 0, 7); x.fill(); }
   const U = (lx: number) => (lx - g.hall.x0) * PX, V = (lz: number) => (hallZ0 - lz) * PX;
-  // The aisle: a darker band with arrows.
+  // The aisle: a darker band.
   x.fillStyle = "rgba(30,30,34,0.18)"; x.fillRect(0, V(hallZ0 - GARAGE.spotL), c.width, V(GARAGE.hallZ1 + GARAGE.spotL) - V(hallZ0 - GARAGE.spotL));
   x.strokeStyle = "#f2f2ee"; x.lineWidth = 0.1 * PX; x.fillStyle = "#f2f2ee";
   for (const sp of g.spots) {
@@ -91,11 +92,6 @@ function floorTexture(g: Garage) {
     // The bay's number, read from the aisle.
     x.save(); x.translate(U(sp.x), V(sp.z + (sp.yaw === 0 ? -1 : 1) * 1.3)); if (sp.yaw === 0) x.rotate(Math.PI);
     x.font = `800 ${0.9 * PX}px Arial, sans-serif`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(sp.n), 0, 0); x.restore();
-  }
-  // Arrows along the aisle's middle.
-  const zm = V((hallZ0 + GARAGE.hallZ1) / 2);
-  for (let lx = g.hall.x0 + 3; lx < g.hall.x1 - 2; lx += 6) {
-    const u = U(lx); x.beginPath(); x.moveTo(u - 0.9 * PX, zm - 0.18 * PX); x.lineTo(u + 0.3 * PX, zm - 0.18 * PX); x.lineTo(u + 0.3 * PX, zm - 0.45 * PX); x.lineTo(u + 0.95 * PX, zm); x.lineTo(u + 0.3 * PX, zm + 0.45 * PX); x.lineTo(u + 0.3 * PX, zm + 0.18 * PX); x.lineTo(u - 0.9 * PX, zm + 0.18 * PX); x.closePath(); x.fill();
   }
   // (Row 0 is the hall's front: unflipped it lands at v 0, which the plane turned flat puts at +z, the front.)
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false;
@@ -193,12 +189,18 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
   const floorMat = useMemo(() => new THREE.MeshStandardMaterial({ map: floor, roughness: 0.85 }), [floor]);
   const ramp = useMemo(() => {
     // The ramp's surface from the portal down to the hall's floor, a strip of quads (the asphalt's UVs in world space).
+    // (Full width down to the core — the shaft and stairwell standing at the back-left — then only beside it.)
     const N = 60, v: number[] = [], uv: number[] = [], idx: number[] = [];
-    for (let i = 0; i <= N; i++) {
-      const z = hallZ0 * i / N, y = rampY(z) + 0.004;
-      for (const x of [LEFT_FACE, laneX1]) { v.push(x, y, z); worldUv(f, x, z, uv); }
-      if (i < N) { const b = i * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
-    }
+    const strip = (za: number, zb: number, xa: number, xb: number, n: number) => {
+      const s0 = v.length / 3;
+      for (let i = 0; i <= n; i++) {
+        const z = za + (zb - za) * i / n, y = rampY(z) + 0.004;
+        for (const x of [xa, xb]) { v.push(x, y, z); worldUv(f, x, z, uv); }
+        if (i < n) { const b = s0 + i * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+      }
+    };
+    strip(0, CORE.z1, LEFT_FACE, laneX1, N);
+    strip(CORE.z1, hallZ0, coreX1(), laneX1, 2);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     if ((geo.attributes["normal"] as THREE.BufferAttribute).getY(0) < 0) { geo.setIndex(idx.map((_, i) => idx[i - (i % 3) + (2 - (i % 3))]!)); geo.computeVertexNormals(); }
@@ -219,7 +221,7 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
   // The ceiling's long LED lights: over both rows of bays and along both lanes (on the strip's ceiling, then the tunnel's).
   const leds: [number, number, number][] = [];
   for (let x = g.hall.x0 + 2.5; x < g.hall.x1 - 2; x += 5) { leds.push([x, hallZ0 - 3.2, 0]); leds.push([x, GARAGE.hallZ1 + 3.2, 0]); }
-  for (let z = -2.2; z > hallZ0 + 1; z -= 5) { leds.push([outC, z, Math.PI / 2]); leds.push([inC, z, Math.PI / 2]); }
+  for (let z = -2.2; z > hallZ0 + 1; z -= 5) { if (z > CORE.z1 + 1.3) leds.push([outC, z, Math.PI / 2]); leds.push([inC, z, Math.PI / 2]); }
   const ledY = (z: number) => (z > wellZ ? tunnel : CEIL) - 0.04;
   // (Baked: one mesh per material; only the gates' arms move.)
   const still = (o: THREE.Object3D) => o === arms.current.in || o === arms.current.out;
@@ -231,14 +233,11 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     <mesh geometry={cut.sides} material={mats.sidewalk} receiveShadow />
     {/* The lane walls: the lobby's side (its face just in front of the lobby's outside panel), the building's outer wall;
         under the block behind only up to the tunnel's ceiling. */}
-    {box("lw", lane0 + 0.02, LEFT_FACE, G, tunnel, wellZ, 0, mats.wall)}
-    {box("lw2", lane0 + 0.02, LEFT_FACE, G, CEIL, hallZ0, PS.door0, mats.wall)}
-    {box("lw3", lane0 + 0.02, LEFT_FACE, G, CEIL, PS.door1, wellZ, mats.wall)}
-    {box("lw4", lane0 + 0.02, LEFT_FACE, G + PS.doorH, CEIL, PS.door0, PS.door1, mats.wall)}
-    {/* (The doorway's floor, from the stairs' landing to the lane.) */}
-    {box("lwf", lane0 - 0.01, LEFT_FACE + 0.01, G - 0.1, G + 0.002, PS.door0, PS.door1, mats.concrete, false)}
-    {box("rw", laneX1, lane1, G, tunnel, wellZ, 0, mats.wall)}
-    {box("rw2", laneX1, lane1, G, CEIL, hallZ0, wellZ, mats.wall)}
+    {/* (Their ends stop 2 cm short of the well's back wall: the lobby's wall is drawn in that plane.) */}
+    {box("lw", lane0 + 0.02, LEFT_FACE, CEIL, tunnel, wellZ + 0.02, 0, mats.wall)}
+    {box("lw2", lane0 + 0.02, LEFT_FACE, G, CEIL, CORE.z1, 0, mats.wall)}
+    {box("rw", laneX1, lane1, CEIL, tunnel, wellZ + 0.02, 0, mats.wall)}
+    {box("rw2", laneX1, lane1, G, CEIL, hallZ0, 0, mats.wall)}
     {/* The divider, a yellow nose at its front */}
     <mesh geometry={divider} material={mats.concrete} castShadow receiveShadow />
     {box("nose", divX0 - 0.01, divX1 + 0.01, rampY(GARAGE.divZ0) - 0.02, rampY(GARAGE.divZ0) + divH + 0.01, GARAGE.divZ0 - 0.12, GARAGE.divZ0 + 0.01, mats.yellow, false)}
@@ -249,7 +248,15 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     {/* The well's back wall (the lobby on its other side), its roof, and the tunnel's ceiling under the lobby on. */}
     {box("back", LEFT_FACE, laneX1, CEIL, tunnel, wellZ + 0.02, wellZ + 0.2, mats.wall)}
     {box("roof", lane0 + 0.02, lane1 - 0.01, tunnel, ROOF, wellZ + 0.01, -0.01, mats.ceiling)}
-    {box("tunnelCeil", lane0 + 0.02, lane1 - 0.01, CEIL, -0.02, hallZ0, wellZ + 0.02, mats.ceiling)}
+    {box("tunnelCeil", lane0 + 0.02, lane1 - 0.01, CEIL, -0.02, CORE.z1 - 0.05, wellZ + 0.02, mats.ceiling)}
+    {box("tunnelCeil2", coreX1() - 0.04, lane1 - 0.01, CEIL, -0.02, hallZ0, CORE.z1 - 0.05, mats.ceiling)}
+    {/* The core's outside at P (the shaft's front and side faces, the stairwell's wall facing the open floor). */}
+    {box("coreF", CORE.x0 - 0.2, coreX1(), G, CEIL, CORE.z1, CORE.z1 + 0.02, mats.wall)}
+    {box("coreE", coreX1(), coreX1() + 0.02, G, CEIL, hallZ0 + 0.01, CORE.z1 + 0.02, mats.wall)}
+    {/* The shaft's back at P, facing the hall: the car's second doorway in it (its doors: the elevators' code). */}
+    {box("shB0", CORE.x0 - 0.2, CORE.liftX - LIFT_DOOR / 2, G, CEIL, CORE.z0, CORE.inZ, mats.wall)}
+    {box("shB1", CORE.liftX + LIFT_DOOR / 2, CORE.shaftX1 - 0.002, G, CEIL, CORE.z0, CORE.inZ, mats.wall)}
+    {box("shB2", CORE.liftX - LIFT_DOOR / 2, CORE.liftX + LIFT_DOOR / 2, G + 2.32, CEIL, CORE.z0, CORE.inZ, mats.wall)}
     {/* Yellow-and-black edges at the portal, a P over it, the lanes' signs (way in on the right, no entry on the left). */}
     {box("edgeL", LEFT_FACE, LEFT_FACE + 0.06, rampY(0) - 0.05, portal, -0.25, -0.02, mats.yellow, false)}
     {box("edgeR", laneX1 - 0.06, laneX1, rampY(0) - 0.05, portal, -0.25, -0.02, mats.yellow, false)}
@@ -258,10 +265,10 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     <mesh position={[outC, portal + 0.5, SKIN + 0.012]} material={signs.no}><planeGeometry args={[0.6, 0.6]} /></mesh>
     {/* The hall: floor, ceiling (a slab under the street), walls, pillars. */}
     <mesh position={[hx, G, hz]} rotation-x={-Math.PI / 2} material={floorMat} receiveShadow><planeGeometry args={[hw * 2, hd * 2]} /></mesh>
-    {box("ceil", g.hall.x0 - 0.3, g.hall.x1 + 0.3, CEIL, -0.02, GARAGE.hallZ1 - 0.3, hallZ0 + 0.3, mats.ceiling)}
+    {box("ceil", g.hall.x0 - 0.3, g.hall.x1 + 0.3, CEIL, -0.02, GARAGE.hallZ1 - 0.3, hallZ0, mats.ceiling)}
     {g.walls.filter((w) => w.z1 <= hallZ0 + GARAGE.wall + 1e-6 && w.y0 === G && w.y1 === CEIL).map((w, i) => box(`h${i}`, w.x0, w.x1, w.y0, w.y1, w.z0, w.z1, mats.wall))}
     {/* (Painted bands along the bottom of the hall's front wall.) */}
-    {box("bandF", g.hall.x0, lane0, G, G + 0.6, hallZ0 - 0.01, hallZ0 + 0.002 - 0.01, mats.stripe, false)}
+    {box("bandF", g.hall.x0, CORE.x0 - 0.2, G, G + 0.6, hallZ0 - 0.01, hallZ0 + 0.002 - 0.01, mats.stripe, false)}
     {box("bandF2", lane1, g.hall.x1, G, G + 0.6, hallZ0 - 0.01, hallZ0 + 0.002 - 0.01, mats.stripe, false)}
     {/* (A yellow wheel stop at the end of every bay: a block with a narrower top, so its edges look chamfered.) */}
     {g.stops.map((r, i) => <group key={`ws${i}`}>
@@ -299,104 +306,7 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
       </group>;
     })}
   </Baked></group>
-  <PStairsView g={g} mats={mats} />
   </>;
-}
-
-/** The stairs down from the lobby to P (in the stairs' own frame: x from the elevator toward the street, z the
- * building's −x), the landing at P with the elevator's front and the doorway onto the lane. */
-function pStairsGeo() {
-  const p = P_STAIRS, G0 = G, steps: THREE.BufferGeometry[] = [], walls: THREE.BufferGeometry[] = [], rails: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = [];
-  const box = (into: THREE.BufferGeometry[], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => {
-    if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return;
-    const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); into.push(g);
-  };
-  // (z: the tunnel's side is z0, the building's outer wall z = −PS.x0.)
-  const zOut = -PS.x0, zA: [number, number] = [p.zm + 0.06, zOut], zB: [number, number] = [p.z0, p.zm - 0.06], top = SIDEWALK_H + PS.rail;
-  for (const f of p.flights) {
-    const riser = f.rise / f.n, [z0, z1] = f.dir === 1 ? zA : zB;
-    for (let i = 0; i < f.n - 1; i++) {
-      const xa = f.dir === 1 ? p.xa + i * TREAD : p.xa + f.run - (i + 1) * TREAD, y = f.y + (i + 1) * riser;
-      box(steps, xa, xa + TREAD, y - riser - 0.2, y, z0, z1);
-      const nose = f.dir === 1 ? xa : xa + TREAD - 0.03;
-      box(rails, nose, nose + 0.03, y + 0.001, y + 0.006, z0 + 0.02, z1 - 0.02);
-    }
-    // A handrail on the flight's outer wall (the building's wall; the tunnel's), 0.9 over the steps' edges.
-    const len = Math.hypot(f.run + TREAD, f.rise), ang = Math.atan2(f.rise, f.run + TREAD) * f.dir, z = f.dir === 1 ? zOut - 0.07 : p.z0 + 0.07;
-    const g = new THREE.BoxGeometry(len, 0.045, 0.045); g.rotateZ(ang); g.translate(p.xa + f.run / 2, f.y + f.rise / 2 + 0.9, z); rails.push(g);
-    for (const k of [0.15, 0.5, 0.85]) { const x = p.xa + f.run * k, y = f.y + f.rise * (f.dir === 1 ? k : 1 - k) + 0.9, [w0, w1] = f.dir === 1 ? [zOut - 0.05, zOut] : [p.z0, p.z0 + 0.05]; box(rails, x - 0.015, x + 0.015, y - 0.06, y - 0.02, w0, w1); }
-  }
-  // The landing at P (in front of the elevator) and the half-way landing at the front.
-  box(steps, p.x0 - 0.02, p.xa, G0 - 0.2, G0, p.z0, zOut);
-  const e = p.east[0]!;
-  box(steps, e.x, p.xe, e.y - 0.2, e.y, p.z0, zOut);
-  // The ceiling over the landing at P (the lobby's floor in front of the elevator), its edge a centimetre back from the
-  // opening's (the sidewalk's slab is cut there).
-  box(walls, p.x0, p.xa - 0.01, GARAGE.CEIL, -0.005, p.z0, zOut);
-  // The walls: the building's outer wall, the tunnel's side under the lobby's flight (the tunnel draws its own wall),
-  // the front, the wall between the flights (a parapet over the floor), the wall under the lobby's flight's top.
-  box(walls, p.x0, p.xe + 0.1, G0, -0.005, zOut, zOut + 0.1);
-  box(walls, p.xe + 0.01, p.xe + 0.1, G0, top, p.z0 - 0.21, zOut + 0.1);
-  box(walls, p.xa, p.xb, G0, top, p.zm - 0.06, p.zm + 0.06);
-  box(walls, p.xa - 0.12, p.xa, G0, GARAGE.CEIL, p.z0, p.zm - 0.06);
-  // Over the lobby's floor: the parapet along the well's side, the rail over the drop by the elevator (steel caps).
-  box(walls, p.xa, p.xe + 0.01, GARAGE.CEIL, top, p.z0 - 0.21, p.z0 - 0.01);
-  box(walls, p.xa - 0.05, p.xa, SIDEWALK_H + 0.001, top, p.zm + 0.06, zOut);
-  box(caps, p.xa - 0.02, p.xb + 0.02, top, top + 0.04, p.zm - 0.08, p.zm + 0.08);
-  box(caps, p.xa - 0.02, p.xe + 0.12, top, top + 0.04, p.z0 - 0.23, p.z0 + 0.01);
-  box(caps, p.xe - 0.01, p.xe + 0.12, top, top + 0.04, p.z0 - 0.23, zOut + 0.12);
-  box(caps, p.xa - 0.07, p.xa + 0.02, top, top + 0.04, p.zm + 0.06, zOut);
-  // The elevator's shaft at P: its front either side of the doors and over them, facing the landing.
-  const sx0 = -(PS.x0 + 2.6), half = LIFT_DOOR / 2, lz = -PS.liftX;
-  box(walls, p.x0 - 0.15, p.x0, G0, -0.005, sx0, lz - half);
-  box(walls, p.x0 - 0.15, p.x0, G0, -0.005, lz + half, zOut);
-  box(walls, p.x0 - 0.15, p.x0, G0 + 2.32, -0.005, lz - half, lz + half);
-  const merge = (gs: THREE.BufferGeometry[]) => { const g = mergeGeometries(gs.map((x) => x.toNonIndexed()))!; gs.forEach((x) => x.dispose()); return g; };
-  return { steps: merge(steps), walls: merge(walls), rails: merge(rails), caps: merge(caps) };
-}
-let P_GEO: ReturnType<typeof pStairsGeo> | null = null;
-/** A "P" plate (the garage's level) and an arrow down to it. */
-function pSign(down: boolean) {
-  const c = document.createElement("canvas"); c.width = 256; c.height = 128;
-  const x = c.getContext("2d")!;
-  x.fillStyle = "#1e5bc6"; x.beginPath(); x.roundRect(4, 4, 248, 120, 18); x.fill();
-  x.fillStyle = "#ffffff"; x.font = "900 96px Arial Black, Arial, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("P", 78, 70);
-  x.beginPath();
-  if (down) { x.moveTo(160, 30); x.lineTo(196, 30); x.lineTo(196, 66); x.lineTo(222, 66); x.lineTo(178, 108); x.lineTo(134, 66); x.lineTo(160, 66); }
-  else { x.moveTo(160, 98); x.lineTo(196, 98); x.lineTo(196, 62); x.lineTo(222, 62); x.lineTo(178, 20); x.lineTo(134, 62); x.lineTo(160, 62); }
-  x.closePath(); x.fill();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
-}
-const P_SIGNS: { down?: THREE.MeshBasicMaterial; up?: THREE.MeshBasicMaterial } = {};
-function PStairsView({ g, mats }: { g: Garage; mats: Mats }) {
-  const geo = P_GEO ??= pStairsGeo();
-  const f = pStairFrame(g), p = P_STAIRS;
-  const down = P_SIGNS.down ??= pSign(true), up = P_SIGNS.up ??= pSign(false);
-  return <group position={[f.ox, 0, f.oz]} rotation-y={f.rot}>
-    <mesh geometry={geo.steps} material={mats.concrete} castShadow receiveShadow />
-    <mesh geometry={geo.walls} material={mats.wall} castShadow receiveShadow />
-    <mesh geometry={geo.rails} material={mats.steel} />
-    <mesh geometry={geo.caps} material={mats.steel} castShadow />
-    {/* The way down: on the building's wall over the top of the stairs (from the lobby); at P, the way up beside the doorway. */}
-    <mesh position={[p.xa + 0.9, SIDEWALK_H + 2.1, -PS.x0 - 0.012]} rotation-y={Math.PI} material={down}><planeGeometry args={[0.6, 0.3]} /></mesh>
-    <mesh position={[p.xa + 0.3, G + 2.0, p.z0 + 0.012]} material={up}><planeGeometry args={[0.5, 0.25]} /></mesh>
-    {/* A light panel under the lobby's floor over the landing at P. */}
-    <mesh position={[(p.x0 + p.xa) / 2, GARAGE.CEIL - 0.02, (p.z0 - PS.x0) / 2]} rotation-x={Math.PI / 2} material={mats.led}><planeGeometry args={[0.6, 0.6]} /></mesh>
-  </group>;
-}
-
-/** The stairs' solids for the physics (ragdolls, the camera): the landings, the flights as slopes, the ceiling at P. */
-export function PStairsPhysics({ g }: { g: Garage }) {
-  const f = pStairFrame(g), p = P_STAIRS, zOut = -PS.x0;
-  return <RigidBody type="fixed" colliders={false} position={[f.ox, 0, f.oz]} rotation={[0, f.rot, 0]}>
-    <CuboidCollider args={[(p.xa - p.x0) / 2, 0.1, (zOut - p.z0) / 2]} position={[(p.x0 + p.xa) / 2, G - 0.1, (p.z0 + zOut) / 2]} />
-    <CuboidCollider args={[(p.xe - p.xb) / 2, 0.1, (zOut - p.z0) / 2]} position={[(p.xb + p.xe) / 2, p.east[0]!.y - 0.1, (p.z0 + zOut) / 2]} />
-    <CuboidCollider args={[(p.xa - p.x0) / 2, 0.15, (zOut - p.z0) / 2]} position={[(p.x0 + p.xa) / 2, GARAGE.CEIL + 0.15, (p.z0 + zOut) / 2]} />
-    {p.flights.map((fl, i) => {
-      const [z0, z1] = fl.dir === 1 ? [p.zm, zOut] : [p.z0, p.zm], len = Math.hypot(fl.run + TREAD, fl.rise), ang = Math.atan2(fl.rise, fl.run + TREAD) * fl.dir;
-      return <CuboidCollider key={i} args={[len / 2, 0.1, (z1 - z0) / 2]} position={[p.xa + fl.run / 2, fl.y + fl.rise / 2 - 0.1, (z0 + z1) / 2]} rotation={[0, 0, ang]} />;
-    })}
-  </RigidBody>;
 }
 
 /**
@@ -448,10 +358,11 @@ export function Garages({ state }: { state: GameState }) {
       // smallest size, so the pool never has to choose and switch them by nearness) — three along the hall's middle,
       // one over the ramp's way down under the lobby. The LED strips themselves are always lit.
       const mx = (g.hall.x0 + g.hall.x1) / 2, mz = (hallZ0 + GARAGE.hallZ1) / 2, step = (g.hall.x1 - g.hall.x0) / 3;
+      // (On the stairs down from the lobby: the landing at P and the hall in front of its doorway.)
+      const [d0, d1] = pDoorway(), st = mainStairs();
       const lights: [number, number, number, number, number?][] = w?.part === "stairs"
-        // (On the stairs down from the lobby: the landing at P, the half-way landing, the lane past the doorway.)
-        ? [[(PS.x0 + PS.x1) / 2, (PS.shaftZ1 + PS.hole0) / 2, 9, 1.2], [(PS.x0 + PS.x1) / 2, PS.hole1 - 0.5, 9, 1.0, P_STAIRS.east[0]!.y + 2.4], [(laneX0 + divX0) / 2, PS.hole0, 14, 1.6]]
-        : [[mx - step, mz, 17, 2.6], [mx, mz, 17, 2.6], [mx + step, mz, 17, 2.6], [(laneX0 + laneX1) / 2, (wellZ + hallZ0) / 2 + 2, 18, 2.2]];
+        ? [[(st.x0 + st.xa) / 2, (st.z0 + st.z1) / 2, 9, 1.2, G + 2.6], [(d0 + d1) / 2, hallZ0 - 2.5, 14, 1.6]]
+        : [[mx - step, mz, 17, 2.6], [mx, mz, 17, 2.6], [mx + step, mz, 17, 2.6], [(laneX0 + laneX1) / 2, (wellZ + CORE.z1) / 2 + 1, 18, 2.2]];
       lights.forEach(([lx, lz, distance, k, hy], i) => {
         // (Hung a little under the ceiling, so it's lit too.)
         const [x, z] = toWorld(g.frame, lx, lz), y = hy ?? (lz > wellZ ? tunnel - 0.3 : CEIL - 0.4);

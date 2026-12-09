@@ -16,7 +16,7 @@ import * as THREE from "three";
 import { Baked } from "./Baked";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { APT_FLOORS, P_Y, STOREY, aptKey, floorKey, floorName, floorY, freeFloors } from "./apartments";
-import { pAt, pDoorOpen } from "./garage";
+import { CORE, pAt, pDoorOpen } from "./garage";
 import { aptFloor, aptFloorOf, FLOOR_CLEAR, INNER_WALL, WIN, type AptFloor, type AptFurniture } from "./aptRoom";
 import { setWindowFloor } from "./lightCut";
 import { CharacterBody, useBodyRig } from "./CharacterBody";
@@ -124,22 +124,21 @@ function band(m: THREE.MeshStandardMaterial, a: number, bTop: number) {
  * apartments' windows, lit at random at night), and the roof. While the player is up on one of its floors, that
  * floor's band is left open so the inside (and the view out) shows.
  */
-/** The back face's plane (W wide, h high, facing −z) in two pieces either side of the slot at x = sx, each with its
+/** A face's plane (W wide, h high) in two pieces either side of the slot at the plane's own x = c, each with its
  * share of the face's texture (so it lines up as if whole). Made once per size. */
-const backCache = new Map<string, THREE.PlaneGeometry[]>();
-function backPieces(W: number, h: number, sx: number) {
-  const key = `${W}|${h}|${sx}`;
-  let out = backCache.get(key);
+const faceCache = new Map<string, THREE.PlaneGeometry[]>();
+function facePieces(W: number, h: number, c: number) {
+  const key = `${W}|${h}|${c}`;
+  let out = faceCache.get(key);
   if (out) return out;
-  // (Turned to face −z, the plane's own x runs the other way: group x → −x.)
-  const cut0 = -(sx + SLOT / 2 + SLOT_J), cut1 = -(sx - SLOT / 2 - SLOT_J);
+  const cut0 = c - SLOT / 2 - SLOT_J, cut1 = c + SLOT / 2 + SLOT_J;
   out = [[-W / 2, cut0], [cut1, W / 2]].filter(([a, b]) => b! - a! > 0.01).map(([a, b]) => {
     const g = new THREE.PlaneGeometry(b! - a!, h); g.translate((a! + b!) / 2, 0, 0);
     const uv = g.getAttribute("uv"), pos = g.getAttribute("position");
     for (let i = 0; i < uv.count; i++) uv.setX(i, (pos.getX(i) + W / 2) / W);
     return g;
   });
-  backCache.set(key, out);
+  faceCache.set(key, out);
   return out;
 }
 /** The inside of a building's elevator shaft from the second floor to the roof: its sides and its front (with the
@@ -149,21 +148,22 @@ function ShaftLining({ cx, cz, top, cuts }: { cx: number; cz: number; top: numbe
   const r = SHAFT / 2 - 0.06, rf = SHAFT / 2 - 0.1, side = r - LIFT_DOOR / 2 - 0.02, geo = useMemo(() => {
     const parts: THREE.BufferGeometry[] = [];
     const plane = (w: number, h: number, x: number, y: number, z: number, ry: number) => { const g = new THREE.PlaneGeometry(w, h); g.rotateY(ry); g.translate(x, y, z); parts.push(g); };
-    // (Sides from the back wall to the front.)
-    const sd = SHAFT / 2 + rf;
-    plane(sd, top, -r, top / 2, (rf - SHAFT / 2) / 2, Math.PI / 2); plane(sd, top, r, top / 2, (rf - SHAFT / 2) / 2, -Math.PI / 2);
+    // (Sides from the back wall to the front; the left one either side of the window slot.)
+    const sd = SHAFT / 2 + rf, j = SLOT / 2 + SLOT_J;
+    plane(SHAFT / 2 - j, top, -r, top / 2, (-SHAFT / 2 - j) / 2, Math.PI / 2); plane(rf - j, top, -r, top / 2, (rf + j) / 2, Math.PI / 2);
+    plane(sd, top, r, top / 2, (rf - SHAFT / 2) / 2, -Math.PI / 2);
     for (const k of [-1, 1]) plane(side, top, k * (LIFT_DOOR / 2 + 0.02 + side / 2), top / 2, rf, Math.PI);
     for (let i = 0; i < UPPER; i++) plane(LIFT_DOOR + 0.04, STOREY - 2.32, 0, i * STOREY + 2.32 + (STOREY - 2.32) / 2, rf, Math.PI);
     const g = mergeGeometries(parts); parts.forEach((p) => p.dispose()); return g;
   }, [r, rf, side, top]);
   useEffect(() => () => geo.dispose(), [geo]);
-  // The back wall's inside beside the window slot (where a floor is drawn inside, its own wall is there).
-  const bw = r - SLOT / 2 - SLOT_J, bz = -SHAFT / 2;
+  // The back wall's inside (where a floor is drawn inside, its own wall is there).
+  const bz = -SHAFT / 2;
   return <group position={[cx, 0, cz]}>
     <mesh geometry={geo} material={slotMats.lining} />
     {Array.from({ length: UPPER }, (_, i) => i + 2).filter((f) => !cuts.includes(f)).map((f) => <group key={f}>
       <mesh position={[0, (f - 2) * STOREY + 1.16, rf]} rotation-y={Math.PI} material={slotMats.lining}><planeGeometry args={[LIFT_DOOR + 0.04, 2.32]} /></mesh>
-      {[-1, 1].map((k) => <mesh key={k} position={[k * (SLOT / 2 + SLOT_J + bw / 2), (f - 2) * STOREY + STOREY / 2, bz]} material={slotMats.backWall}><planeGeometry args={[bw, STOREY]} /></mesh>)}
+      <mesh position={[0, (f - 2) * STOREY + STOREY / 2, bz]} material={slotMats.backWall}><planeGeometry args={[2 * r, STOREY]} /></mesh>
     </group>)}
   </group>;
 }
@@ -215,25 +215,25 @@ function AptExterior({ b, state }: { b: Building; state: GameState }) {
       const y = H(p.a - 2) + H(p.c - p.a + 1) / 2 + (e1 - e0) / 2, h = H(p.c - p.a + 1) + e0 + e1;
       return <group key={`${p.a}`}>
         <mesh position={[0, y, 0.03]} material={p.front} castShadow receiveShadow><planeGeometry args={[width + 0.06, h]} /></mesh>
-        <mesh position={[ws * (width / 2 + 0.03), y, -depth / 2]} rotation-y={ws * Math.PI / 2} material={p.side} castShadow receiveShadow><planeGeometry args={[depth + 0.06, h]} /></mesh>
-        {/* (The back, open at the elevator's glass slot.) */}
-        {backPieces(width + 0.06, h, layout.bounds.minX + SHAFT / 2).map((g, i) => <mesh key={`bk${i}`} geometry={g} position={[0, y, -depth - 0.03]} rotation-y={Math.PI} material={p.blank} castShadow receiveShadow />)}
-        <mesh position={[-ws * (width / 2 + 0.03), y, -depth / 2]} rotation-y={-ws * Math.PI / 2} material={p.blank} castShadow receiveShadow><planeGeometry args={[depth + 0.06, h]} /></mesh>
+        <mesh position={[width / 2 + 0.03, y, -depth / 2]} rotation-y={Math.PI / 2} material={ws === 1 ? p.side : p.blank} castShadow receiveShadow><planeGeometry args={[depth + 0.06, h]} /></mesh>
+        <mesh position={[0, y, -depth - 0.03]} rotation-y={Math.PI} material={p.blank} castShadow receiveShadow><planeGeometry args={[width + 0.06, h]} /></mesh>
+        {/* (The left face — the shaft's side — open at the elevator's glass slot; the plane's x runs along +z.) */}
+        {facePieces(depth + 0.06, h, slotZ(layout.bounds.minZ) + depth / 2).map((g, i) => <mesh key={`lf${i}`} geometry={g} position={[-(width / 2 + 0.03), y, -depth / 2]} rotation-y={-Math.PI / 2} material={ws === -1 ? p.side : p.blank} castShadow receiveShadow />)}
       </group>;
     })}
     <RoofTop b={b} mat={faces.roof} y={H(UPPER)} state={state} />
     {/* The slab between the lobby and the first floor (seen from the open band, and from the lobby's windows). */}
-    <HoledSlab x0={-width / 2 + 0.01} x1={width / 2 - 0.01} z0={-depth + 0.01} z1={-0.01} y0={-0.12} y1={0} holes={[shaftHole(layout.bounds.minX, layout.bounds.minZ), slotHole(layout.bounds.minX, layout.bounds.minZ, -depth + 0.01), stairHole(stairPlan(layout.bounds))]} mat={faces.roof} />
-    {/* The elevator's window slot up the back: dark glass, a mullion at every floor. */}
-    {(() => { const x = layout.bounds.minX + SHAFT / 2, top = H(UPPER), sx = x; return <group>
+    <HoledSlab x0={-width / 2 + 0.01} x1={width / 2 - 0.01} z0={-depth + 0.01} z1={-0.01} y0={-0.12} y1={0} holes={[shaftHole(layout.bounds.minX, layout.bounds.minZ), slotHole(layout.bounds.minX, layout.bounds.minZ, -width / 2 + 0.01), stairHole(stairPlan(layout.bounds))]} mat={faces.roof} />
+    {/* The elevator's window slot up the building's left side: dark glass, a mullion at every floor. */}
+    {(() => { const sx = layout.bounds.minX + SHAFT / 2, sz = slotZ(layout.bounds.minZ), top = H(UPPER), out = -width / 2; return <group>
       {/* The shaft inside, all the way up (seen through the slot): its sides, and its front with each floor's
           doorway left open; the slot's sides through the wall. */}
       <ShaftLining cx={sx} cz={layout.bounds.minZ + SHAFT / 2} top={top} cuts={cuts} />
       {/* (Every face of these stands clear of every other: nothing shares a plane, so nothing flickers.) */}
-      {[-1, 1].map((k) => <mesh key={`j${k}`} position={[sx + k * (SLOT / 2 + SLOT_J / 2), top / 2, (layout.bounds.minZ - depth) / 2 - 0.005]} material={slotMats.frame}><boxGeometry args={[SLOT_J, top, layout.bounds.minZ + depth - 0.01]} /></mesh>)}
-      <mesh position={[sx, top / 2, -depth - 0.045]} rotation-y={Math.PI} material={slotMats.glass}><planeGeometry args={[SLOT, top]} /></mesh>
-      {Array.from({ length: UPPER + 1 }, (_, i) => <mesh key={i} position={[sx, i * STOREY, -depth - 0.075]} material={slotMats.frame}><boxGeometry args={[SLOT + 0.07, 0.06, 0.04]} /></mesh>)}
-      {[-1, 1].map((k) => <mesh key={k} position={[sx + k * (SLOT / 2 + 0.01), top / 2, -depth - 0.075]} material={slotMats.frame}><boxGeometry args={[0.05, top - 0.001, 0.038]} /></mesh>)}
+      {[-1, 1].map((k) => <mesh key={`j${k}`} position={[(layout.bounds.minX + out) / 2 - 0.005, top / 2, sz + k * (SLOT / 2 + SLOT_J / 2)]} material={slotMats.frame}><boxGeometry args={[layout.bounds.minX - out - 0.01, top, SLOT_J]} /></mesh>)}
+      <mesh position={[out - 0.045, top / 2, sz]} rotation-y={-Math.PI / 2} material={slotMats.glass}><planeGeometry args={[SLOT, top]} /></mesh>
+      {Array.from({ length: UPPER + 1 }, (_, i) => <mesh key={i} position={[out - 0.075, i * STOREY, sz]} material={slotMats.frame}><boxGeometry args={[0.04, 0.06, SLOT + 0.07]} /></mesh>)}
+      {[-1, 1].map((k) => <mesh key={k} position={[out - 0.075, top / 2, sz + k * (SLOT / 2 + 0.01)]} material={slotMats.frame}><boxGeometry args={[0.038, top - 0.001, 0.05]} /></mesh>)}
     </group>; })()}
   </group>;
 }
@@ -254,15 +254,17 @@ function HoledSlab({ x0, x1, z0, z1, y0, y1, holes, mat }: { x0: number; x1: num
   return <>{parts.filter(([a, c, d, e]) => c - a > 0.001 && e - d > 0.001).map(([a, c, d, e], i) => <mesh key={i} position={[(a + c) / 2, y, (d + e) / 2]} material={mat} receiveShadow castShadow><boxGeometry args={[c - a, h, e - d]} /></mesh>)}</>;
 }
 /** The elevator's shaft inside its walls (where the car goes up and down: no floor crosses it), and the slot up the
- * back of the building it looks out through (the car's window), in a building's frame. */
+ * building's left side it looks out through (the car's window), in a building's frame. */
 const shaftHole = (minX: number, minZ: number): Rect => ({ x0: minX + 0.03, x1: minX + SHAFT - 0.03, z0: minZ + 0.03, z1: minZ + SHAFT - 0.03 });
 const SLOT = 0.7, SLOT_J = 0.03;
+/** The window slot's middle along the building's depth: the shaft's middle. */
+const slotZ = (minZ: number) => minZ + SHAFT / 2;
 /** The stairwell's way through a floor's slab (its walls stand in it; its landings are its own). */
 // (Its edges inside the stairwell's walls: they never show, and never share a plane with a wall's face.)
 const stairHole = (p: StairPlan): Rect => ({ x0: p.x0 - 0.06, x1: p.xe + 0.1, z0: p.z0 - 0.06, z1: p.z1 + SW - 0.03 });
 /** The window slot's way through a floor's slab (from the outside face in to the shaft): no slab edge shows across
  * the car's window, only the slot's own metal bar at each floor. */
-const slotHole = (minX: number, minZ: number, outer: number): Rect => ({ x0: minX + SHAFT / 2 - SLOT / 2 - SLOT_J - 0.005, x1: minX + SHAFT / 2 + SLOT / 2 + SLOT_J + 0.005, z0: outer - 0.01, z1: minZ + 0.03 });
+const slotHole = (minX: number, minZ: number, outer: number): Rect => ({ x0: outer - 0.01, x1: minX + 0.03, z0: slotZ(minZ) - SLOT / 2 - SLOT_J - 0.005, z1: slotZ(minZ) + SLOT / 2 + SLOT_J + 0.005 });
 /** The roof's ladder: two steel rails from the floor up through the hatch to the roof, rungs between them, held off
  * the wall by brackets; a frame round the hatch under the ceiling. */
 function RoofLadder({ plan, m, ceiling }: { plan: RoofPlan; m: FMats; ceiling: number }) {
@@ -548,14 +550,16 @@ function ElevatorDoors({ open, m, inside = false }: { open: () => number; m: FMa
 }
 
 /** The inside of an elevator shaft where the car isn't: dark walls, so an open door never shows past it. */
-function ShaftInside({ m, h, y0 = 0, slot = true }: { m: FMats; h: number; y0?: number; slot?: boolean }) {
+function ShaftInside({ m, h, y0 = 0, backDoor = false }: { m: FMats; h: number; y0?: number; backDoor?: boolean }) {
   // (A little inside the shaft's walls everywhere: no face shares a plane with a wall, so nothing flickers.) Only its
-  // walls: no floor or ceiling across it (the car goes through); the back open at the window slot.
-  const s = SHAFT - 0.26, hh = h - y0, yc = (h + y0) / 2, side = (s - SLOT) / 2;
+  // walls: no floor or ceiling across it (the car goes through); at P the back has the car's second doorway.
+  const s = SHAFT - 0.26, hh = h - y0, yc = (h + y0) / 2, dw = LIFT_DOOR + 0.04, side = (s - dw) / 2, dh = 2.32;
   return <group>
     {[[-s / 2, 0, Math.PI / 2], [s / 2, 0, -Math.PI / 2]].map(([x, z, ry], i) => <mesh key={i} position={[x!, yc, z!]} rotation-y={ry!} material={m.shaft}><planeGeometry args={[s, hh]} /></mesh>)}
-    {slot ? [-1, 1].map((k) => <mesh key={`b${k}`} position={[k * (SLOT / 2 + side / 2), yc, -s / 2]} material={m.shaft}><planeGeometry args={[side, hh]} /></mesh>)
-      : <mesh position={[0, yc, -s / 2]} material={m.shaft}><planeGeometry args={[s, hh]} /></mesh>}
+    {backDoor ? <>
+      {[-1, 1].map((k) => <mesh key={`b${k}`} position={[k * (dw / 2 + side / 2), yc, -s / 2]} material={m.shaft}><planeGeometry args={[side, hh]} /></mesh>)}
+      <mesh position={[0, (dh + h) / 2, -s / 2]} material={m.shaft}><planeGeometry args={[dw, h - dh]} /></mesh>
+    </> : <mesh position={[0, yc, -s / 2]} material={m.shaft}><planeGeometry args={[s, hh]} /></mesh>}
   </group>;
 }
 
@@ -579,7 +583,7 @@ function LiftDisplay({ shown }: { shown: () => { floor: number; dir: number } })
 /** The car (filling the shaft): steel walls, a lit ceiling, the buttons beside the door with the floor's number on a
  * little screen above them, a handrail. Its own floor reaches the doorway. */
 const carGlass = new THREE.MeshStandardMaterial({ color: "#a9c6dc", roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false });
-function ElevatorCar({ m, state, open, shown }: { m: FMats; state: GameState; open: () => number; shown: () => { floor: number; dir: number } | null }) {
+function ElevatorCar({ m, state, open, openBack, shown }: { m: FMats; state: GameState; open: () => number; openBack: () => number; shown: () => { floor: number; dir: number } | null }) {
   // (Clear of the shaft's walls by a few centimetres: its walls never share a plane with them.)
   const s = SHAFT - 0.3;
   const screen = useMemo(() => { const [c, g] = canvas(128, 64); const t = tex(c); return { c, g, t, mat: new THREE.MeshBasicMaterial({ map: t, toneMapped: false }), shown: "" }; }, []);
@@ -600,21 +604,21 @@ function ElevatorCar({ m, state, open, shown }: { m: FMats; state: GameState; op
   });
   return <group>
     {/* (Its front edge stays behind the floors' own doors: passing a floor, no line of it shows in front of them.) */}
-    <mesh position={[0, 0.01, 0.0325]} rotation-x={-Math.PI / 2} material={m.s("#3a3d44", 0.8)}><planeGeometry args={[s, s + 0.065]} /></mesh>
+    <mesh position={[0, 0.01, 0]} rotation-x={-Math.PI / 2} material={m.s("#3a3d44", 0.8)}><planeGeometry args={[s, s + 0.13]} /></mesh>
     <mesh position={[0, 2.38, 0]} rotation-x={Math.PI / 2} material={m.lamp} userData={{ noShadow: true }}><planeGeometry args={[s * 0.7, s * 0.7]} /></mesh>
     {/* The bulb in the middle of the ceiling (its light: the pool light CarAt offers just under it). */}
     <mesh position={[0, 2.375, 0]} rotation-x={Math.PI} material={m.lamp} userData={{ noShadow: true }}><sphereGeometry args={[0.09, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
     <mesh position={[0, 2.42, 0]} rotation-x={Math.PI / 2} material={m.steel}><planeGeometry args={[s, s]} /></mesh>
-    {[-1, 1].map((k) => <mesh key={k} position={[k * (s / 2 - 0.02), 1.21, 0]} material={m.steel}>{B([0.04, 2.42, s])}</mesh>)}
-    {/* The back wall, with a window (looking out of the building, through the slot up its back). */}
-    {/* (Solid, between the side walls: steel inside and out, the window cut through it.) */}
-    {[-1, 1].map((k) => <mesh key={`w${k}`} position={[k * (SLOT / 2 + (s / 2 - 0.04 - SLOT / 2) / 2), 1.21, -s / 2 + 0.02]} material={m.steel}>{B([s / 2 - 0.04 - SLOT / 2, 2.42, 0.04])}</mesh>)}
-    <mesh position={[0, 0.5, -s / 2 + 0.02]} material={m.steel}>{B([SLOT, 1.0, 0.04])}</mesh>
-    <mesh position={[0, 2.21, -s / 2 + 0.02]} material={m.steel}>{B([SLOT, 0.42, 0.04])}</mesh>
-    <mesh position={[0, 1.5, -s / 2 + 0.02]} material={carGlass}><planeGeometry args={[SLOT, 1.0]} /></mesh>
+    {/* The right wall (solid), and the left with a window (looking out of the building, through the slot up its
+        side): steel inside and out, the window cut through it. */}
+    <mesh position={[s / 2 - 0.02, 1.21, 0]} material={m.steel}>{B([0.04, 2.42, s])}</mesh>
+    {[-1, 1].map((k) => <mesh key={`w${k}`} position={[-s / 2 + 0.02, 1.21, k * (SLOT / 2 + (s / 2 - SLOT / 2) / 2)]} material={m.steel}>{B([0.04, 2.42, s / 2 - SLOT / 2])}</mesh>)}
+    <mesh position={[-s / 2 + 0.02, 0.5, 0]} material={m.steel}>{B([0.04, 1.0, SLOT])}</mesh>
+    <mesh position={[-s / 2 + 0.02, 2.21, 0]} material={m.steel}>{B([0.04, 0.42, SLOT])}</mesh>
+    <mesh position={[-s / 2 + 0.02, 1.5, 0]} rotation-y={Math.PI / 2} material={carGlass}><planeGeometry args={[SLOT, 1.0]} /></mesh>
     {/* (The frame reaches back to just short of the glass, covering the wall's cut edges: the thin strip of sill
         left between them used to catch the sun at a grazing angle and shimmer in stripes.) */}
-    {[[0, 1.0, SLOT + 0.06, 0.04], [0, 2.0, SLOT + 0.06, 0.04], [-SLOT / 2, 1.5, 0.04, 1.04], [SLOT / 2, 1.5, 0.04, 1.04]].map(([x, y, w, h], i) => <mesh key={`f${i}`} position={[x!, y!, -s / 2 + 0.0435]} material={m.black}>{B([w!, h!, 0.043])}</mesh>)}
+    {[[0, 1.0, SLOT + 0.06, 0.04], [0, 2.0, SLOT + 0.06, 0.04], [-SLOT / 2, 1.5, 0.04, 1.04], [SLOT / 2, 1.5, 0.04, 1.04]].map(([z, y, w, h], i) => <mesh key={`f${i}`} position={[-s / 2 + 0.0435, y!, z!]} material={m.black}>{B([0.043, h!, w!])}</mesh>)}
     {/* Its underside and top (solid: nothing shows through from the shaft). */}
     <mesh position={[0, -0.08, 0]} material={m.shaft}>{B([s, 0.15, s])}</mesh>
     <mesh position={[0, 2.5, 0]} material={m.shaft}>{B([s, 0.14, s])}</mesh>
@@ -627,6 +631,16 @@ function ElevatorCar({ m, state, open, shown }: { m: FMats; state: GameState; op
     <mesh position={[0, 0.012, s / 2 + 0.01]} material={m.steel}>{B([LIFT_DOOR + 0.06, 0.012, 0.12])}</mesh>
     <mesh position={[0, 0.0195, s / 2 + 0.01]} material={m.black}>{B([LIFT_DOOR, 0.002, 0.012])}</mesh>
     <group position={[0, 0, s / 2 + 0.07]}><ElevatorDoors open={open} m={m} inside /></group>
+    {/* Its back: a second doorway the same (the one that opens at P, onto the garage), its own doors. */}
+    <group rotation-y={Math.PI}>
+      {[-1, 1].map((k) => <mesh key={`br${k}`} position={[k * (LIFT_DOOR / 2 + (s / 2 - 0.04 - LIFT_DOOR / 2) / 2), 1.21, s / 2 - 0.03]} material={m.steel}>{B([s / 2 - 0.04 - LIFT_DOOR / 2, 2.42, 0.04])}</mesh>)}
+      <mesh position={[0, 2.36, s / 2 - 0.03]} material={m.steel}>{B([LIFT_DOOR + 0.02, 0.12, 0.036])}</mesh>
+      {[-1, 1].map((k) => <mesh key={`bj${k}`} position={[k * (LIFT_DOOR / 2 + 0.015), 1.145, s / 2 - 0.055]} material={m.liftDoor}>{B([0.05, 2.29, 0.03])}</mesh>)}
+      <mesh position={[0, 2.31, s / 2 - 0.055]} material={m.liftDoor}>{B([LIFT_DOOR + 0.08, 0.03, 0.03])}</mesh>
+      <mesh position={[0, 0.012, s / 2 + 0.01]} material={m.steel}>{B([LIFT_DOOR + 0.06, 0.012, 0.12])}</mesh>
+      <mesh position={[0, 0.0195, s / 2 + 0.01]} material={m.black}>{B([LIFT_DOOR, 0.002, 0.012])}</mesh>
+      <group position={[0, 0, s / 2 + 0.07]}><ElevatorDoors open={openBack} m={m} inside /></group>
+    </group>
     {/* The panel of buttons on the wall beside the door, the floor screen above it. */}
     <group position={[-s / 2 + 0.05, 0, s / 2 - 0.35]} rotation-y={Math.PI / 2}>
       <mesh position={[0, 1.25, 0]} material={m.black}>{B([0.24, 0.62, 0.02])}</mesh>
@@ -634,15 +648,8 @@ function ElevatorCar({ m, state, open, shown }: { m: FMats; state: GameState; op
       <mesh position={[0, 1.67, 0]} material={m.black}>{B([0.26, 0.15, 0.025])}</mesh>
       <mesh position={[0, 1.67, 0.0135]} material={screen.mat}><planeGeometry args={[0.22, 0.11]} /></mesh>
     </group>
-    <mesh position={[0, 1.0, -s / 2 + 0.03]} material={m.steel}>{B([s - 0.1, 0.04, 0.05])}</mesh>
+    <mesh position={[s / 2 - 0.065, 1.0, 0]} material={m.steel}>{B([0.05, 0.04, s - 0.1])}</mesh>
   </group>;
-}
-
-/** A floor's shaft inside (dark), hidden while the elevator's car is at that floor. */
-function ShaftAt({ state, fl, m }: { state: GameState; fl: AptFloor; m: FMats }) {
-  const g = useRef<THREE.Group>(null);
-  void state;
-  return <group ref={g} position={[fl.bounds.minX + SHAFT / 2, 0, fl.bounds.minZ + SHAFT / 2 - 0.06]}><ShaftInside m={m} h={STOREY} y0={FLOOR_CLEAR - STOREY} /></group>;
 }
 
 /** The elevator's car, wherever it is: at its building's shaft, at the height of the floor it's at. */
@@ -672,7 +679,9 @@ function CarAt({ state, buildings, m, carY, light, doors, shown }: { state: Game
       ...(look ? { plainOK: true, must: true, cut: { x: look.x + look.nx * 0.12, z: look.z + look.nz * 0.12, nx: -look.nx, nz: -look.nz } } : {}) });
     if (!shadowed.current) { shadowEverything(el); shadowed.current = true; }
   });
-  return <group ref={g} visible={false}><ElevatorCar m={m} state={state} open={() => (shownKey.current ? doors(shownKey.current) : 0)} shown={() => (shownKey.current ? shown(shownKey.current) : null)} /></group>;
+  // (At P only its back doors open, onto the garage; everywhere else only its front ones.)
+  const atP = (k: string) => carY(k) < (P_Y + SIDEWALK_H) / 2;
+  return <group ref={g} visible={false}><ElevatorCar m={m} state={state} open={() => (shownKey.current && !atP(shownKey.current) ? doors(shownKey.current) : 0)} openBack={() => (shownKey.current && atP(shownKey.current) ? doors(shownKey.current) : 0)} shown={() => (shownKey.current ? shown(shownKey.current) : null)} /></group>;
 }
 
 /** Threads' bags carried home: the clothes in them go in the closet (they're already yours), the bags are done with. */
@@ -854,7 +863,7 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     const [x, z] = at((r.a0 + r.a1) / 2), len = r.a1 - r.a0, h = r.y1 - r.y0;
     return <mesh key={i} position={[x, (r.y0 + r.y1) / 2, z]} material={mats} receiveShadow castShadow><boxGeometry args={alongX ? [len, h, T] : [T, h, len]} /></mesh>;
   });
-  const plainX = -ws * (maxX + T / 2), windowX = ws * (maxX + T / 2);
+  const windowX = ws * (maxX + T / 2), slotWall = { a0: slotZ(minZ) - SLOT / 2 - SLOT_J, a1: slotZ(minZ) + SLOT / 2 + SLOT_J, y0: H - STOREY, y1: SH };
   // Everything that never moves is baked into one mesh per material (Baked); doors, lamps and switches (their
   // materials and places change), and the things with their own animation (elevator, kitchen, bathroom, fridge
   // and closet contents, chairs, the sheet) are left out.
@@ -882,9 +891,10 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     <mesh position={[(minX + divX) / 2, 0.004, (inside0 + maxZ) / 2]} rotation-x={-Math.PI / 2} material={m.bedCarpet} geometry={floorGeos.bed} receiveShadow />
     {/* The outside walls (front, both sides, back), the front and the window side with their windows. */}
     {along(wallPieces(minX - T, maxX + T, SH, frontHoles), (a) => [a, maxZ + T / 2], true, frontMats)}
-    {along(wallPieces(minX - T, maxX + T, SH, [{ a0: minX + SHAFT / 2 - SLOT / 2 - SLOT_J, a1: minX + SHAFT / 2 + SLOT / 2 + SLOT_J, y0: H - STOREY, y1: SH }]), (a) => [a, minZ - T / 2], true, backMats)}
-    {along(wallPieces(minZ, maxZ, SH, sideHoles), (a) => [windowX, a], false, windowMats)}
-    {along(wallPieces(minZ, maxZ, SH, []), (a) => [plainX, a], false, plainMats)}
+    {along(wallPieces(minX - T, maxX + T, SH, []), (a) => [a, minZ - T / 2], true, backMats)}
+    {/* (The left wall — the shaft's side — open at the elevator's window slot.) */}
+    {along(wallPieces(minZ, maxZ, SH, [...(ws === -1 ? sideHoles : []), slotWall]), (a) => [-(maxX + T / 2), a], false, ws === -1 ? windowMats : plainMats)}
+    {along(wallPieces(minZ, maxZ, SH, ws === 1 ? sideHoles : []), (a) => [maxX + T / 2, a], false, ws === 1 ? windowMats : plainMats)}
     {fl.front.map((w, i) => <group key={i}>
       <mesh position={[(w.a0 + w.a1) / 2, (w.y0 + 2.35) / 2, maxZ + T / 2]} material={m.glass}><planeGeometry args={[w.a1 - w.a0, 2.35 - w.y0]} /></mesh>
       {/* A frame round the glass, and the sill inside. */}
@@ -1249,7 +1259,9 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     const bOb = bHere ? byKey.get(bHere) : undefined, sh = bOb ? shaftOf(bOb) : null;
     const meLocal = L0 ? toLocal(L0.frame, p.x, p.z) : null;
     const insideCar = !!sh && !!meLocal && inCarAt(sh, meLocal[0], meLocal[1]);
-    const inDoor = !!sh && !!meLocal && inDoorAt(sh, meLocal[0], meLocal[1]);
+    // (At P the car's way in and out is its back doorway, onto the garage's hall.)
+    const atPNow = !!pLobby || state.level?.floor === 0;
+    const inDoor = !!sh && !!meLocal && (atPNow ? Math.abs(meLocal[0] - sh.cx) < 0.75 && Math.abs(meLocal[1] - sh.L.bounds.minZ) < 0.4 : inDoorAt(sh, meLocal[0], meLocal[1]));
     state.noJump = !!meLocal && !!L0 && Math.abs(meLocal[0] - (L0.bounds.minX + SHAFT / 2)) < SHAFT / 2 && meLocal[1] < L0.bounds.minZ + SHAFT + 0.1;
     state.inCar = insideCar;
     state.carRide = insideCar && bHere ? { b: bHere, y: carY(bHere) } : null;
@@ -1310,16 +1322,19 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       const doorOpen = atFloor(car, myFloor) && doorsOf(car) > 0.5 && (insideCar || inDoor || !full);
       // (Shut doors are a wall for the camera — inside the car and out: a closed elevator is part of the wall.)
       const shutNow = !atFloor(car, myFloor) || doorsOf(car) < 0.12;
-      if (shutNow) { const sh = shaftOf(bOb); state.liftShut = { x: sh.cx, z: sh.front, hx: LIFT_DOOR / 2 + 0.1 }; } else state.liftShut = null;
+      const dz = myFloor === 0 ? shaftOf(bOb).L.bounds.minZ : shaftOf(bOb).front, out = myFloor === 0 ? -1 : 1;
+      if (shutNow) { const sh = shaftOf(bOb); state.liftShut = { x: sh.cx, z: dz, hx: LIFT_DOOR / 2 + 0.1 }; } else state.liftShut = null;
       // Its doors open here: the car's light seen from outside, the hallway's from inside (kept each to its own side
       // of the doorway). The normal points out of the car.
       if (!shutNow) {
-        const sh = shaftOf(bOb), [x, z] = toWorld(sh.L.frame, sh.cx, sh.front), [x1, z1] = toWorld(sh.L.frame, sh.cx, sh.front + 1);
+        const sh = shaftOf(bOb), [x, z] = toWorld(sh.L.frame, sh.cx, dz), [x1, z1] = toWorld(sh.L.frame, sh.cx, dz + out);
         state.liftLook = { b: bHere, x, z, nx: x1 - x, nz: z1 - z };
       } else state.liftLook = null;
       if (floor) setLiftDoor(floor.liftDoor, !doorOpen);
       const lr = lobby ? state.rooms.get(aptKey(lobby.b)) as (VenueLayout | undefined) : undefined;
-      if (lr?.liftDoor) setLiftDoor(lr.liftDoor, !doorOpen);
+      // (The lobby's room is the car's at P too: there its back doorway opens, its front stays shut.)
+      if (lr?.liftDoor) setLiftDoor(lr.liftDoor, !(doorOpen && myFloor !== 0));
+      if (lr?.liftBack) setLiftDoor(lr.liftBack, !(doorOpen && myFloor === 0));
       // (At P, out of the car, the doors are the garage's wall while shut.)
       pDoorOpen.set(bHere, atFloor(car, 0) && doorsOf(car) > 0.5 && (insideCar || inDoor || !full || myFloor !== 0));
       // The buttons' view of it.
@@ -1932,11 +1947,13 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       return;
     }
     if (lobby || pLobby) {
-      const at = (lobby ?? pLobby)!, here = lobby ? 1 : 0;
-      const L = at.layout, [lx, lz] = toLocal(L.frame, p.x, p.z), ex = L.bounds.minX + SHAFT / 2, ez = L.bounds.minZ + SHAFT;
-      if (Math.abs(lx - ex) < 1.1 && lz - ez > 0 && lz - ez < 1.6 && facesAt(state.rotY - L.frame.rot, lx, lz, ex, ez)) {
-        show(ex + LIFT_DOOR / 2 + 0.3, ez + 0.06, 1.42, liftLabel(aptKey(at.b), here), [ex + LIFT_DOOR / 2 + 0.3, ez + 0.03, 0.2, 0.32, 0.1, 0, 0.99]);
-        act = () => { const [bx, bz] = toW(ex + LIFT_DOOR / 2 + 0.3, ez + 0.03), [ox, oz] = toW(ex + LIFT_DOOR / 2 + 0.3, ez + 1.03); callLift(aptKey(at.b), here, [bx, yNow + 1.15, bz], [ox - bx, oz - bz]); };
+      const at = (lobby ?? pLobby)!, here = pLobby ? 0 : 1;
+      // (At P the call button is on the garage's side of the shaft's back wall, left of the doors as you face them.)
+      const L = at.layout, [lx, lz] = toLocal(L.frame, p.x, p.z), ex = L.bounds.minX + SHAFT / 2, ez = here === 0 ? CORE.z0 : L.bounds.minZ + SHAFT, k = here === 0 ? -1 : 1;
+      const bxL = ex + k * (LIFT_DOOR / 2 + 0.3), d = (lz - ez) * k;
+      if (Math.abs(lx - ex) < 1.1 && d > 0 && d < 1.6 && facesAt(state.rotY - L.frame.rot, lx, lz, ex, ez)) {
+        show(bxL, ez + k * 0.06, 1.42, liftLabel(aptKey(at.b), here), [bxL, ez + k * 0.03, 0.2, 0.32, 0.1, k === 1 ? 0 : Math.PI, 0.99]);
+        act = () => { const [bx, bz] = toW(bxL, ez + k * 0.03), [ox, oz] = toW(bxL, ez + k * 1.03); callLift(aptKey(at.b), here, [bx, yNow + 1.15, bz], [ox - bx, oz - bz]); };
       }
     } else if (floor && lvl) {
       const [lx, lz] = toLocal(floor.frame, p.x, p.z), ex = floor.bounds.minX + SHAFT / 2, hz0 = floor.hallZ[0];
@@ -2124,9 +2141,14 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     {lobbies.map(({ b, layout }) => <group key={aptKey(b)} position={[layout.frame.ox, SIDEWALK_H, layout.frame.oz]} rotation-y={layout.frame.rot}>
       <group position={[layout.bounds.minX + SHAFT / 2, 0, layout.bounds.minZ + SHAFT]}><ElevatorDoors open={elevatorOpen(aptKey(b), 1)} m={m} /><group position={[LIFT_DOOR / 2 + 0.3, 1.15, 0]}><CallButton called={calledTo(aptKey(b), 1)} m={m} /></group><group position={[0, 2.55, 0.035]}><LiftDisplay shown={() => carShown(aptKey(b))} /></group></group>
       <LobbyCar state={state} bkey={aptKey(b)} at={[layout.bounds.minX + SHAFT / 2, layout.bounds.minZ + SHAFT / 2]} m={m} />
-      {/* The elevator's stop at P (the garage's level): its doors, call button and screen, the shaft's dark inside. */}
-      <group position={[layout.bounds.minX + SHAFT / 2, P_Y - SIDEWALK_H, layout.bounds.minZ + SHAFT]}><ElevatorDoors open={elevatorOpen(aptKey(b), 0)} m={m} /><group position={[LIFT_DOOR / 2 + 0.3, 1.15, 0]}><CallButton called={calledTo(aptKey(b), 0)} m={m} /></group><group position={[0, 2.55, 0.035]}><LiftDisplay shown={() => carShown(aptKey(b))} /></group></group>
-      <group position={[layout.bounds.minX + SHAFT / 2, P_Y - SIDEWALK_H, layout.bounds.minZ + SHAFT / 2 - 0.06]}><ShaftInside m={m} h={SIDEWALK_H - P_Y} slot={false} /></group>
+      {/* The elevator's stop at P (the garage's level): its back doors onto the garage's hall (the front stays shut
+          there), call button and screen on the hall's side, the shaft's dark inside. */}
+      <group position={[layout.bounds.minX + SHAFT / 2, P_Y - SIDEWALK_H, CORE.z0]} rotation-y={Math.PI}>
+        <group position={[0, 0, -0.15]}><ElevatorDoors open={elevatorOpen(aptKey(b), 0)} m={m} /></group>
+        <group position={[LIFT_DOOR / 2 + 0.3, 1.15, 0]}><CallButton called={calledTo(aptKey(b), 0)} m={m} /></group>
+        <group position={[0, 2.55, 0.035]}><LiftDisplay shown={() => carShown(aptKey(b))} /></group>
+      </group>
+      <group position={[layout.bounds.minX + SHAFT / 2, P_Y - SIDEWALK_H, layout.bounds.minZ + SHAFT / 2 - 0.06]}><ShaftInside m={m} h={SIDEWALK_H - P_Y} backDoor /></group>
     </group>)}
     <group ref={floorsGroup}>{shown.map((fl) => <FloorInterior key={fl.key} actorsAt={(k3) => [...actors.current.values()].filter((a) => a.key === k3)} lift={() => carShown(fl.key.split("#")[0]!)} sheet={sheetLink(fl.key)} bath={bathLink(fl.key)} kview={kitchen.current.view} lightsOf={lightsOf} bathDoor={() => swingOf(fl.key, "ba", bathAngle.current)} fl={fl} state={state} m={m} door={() => swingOf(fl.key, "d", Math.max(here(fl.key) ? doorAngle.current : 0, lift().aptDoors.get(fl.key) ?? 0))} bedDoor={() => swingOf(fl.key, "bd", bedAngle.current)} fridgeDoor={() => swingOf(fl.key, "fr", fridgeAngle.current)} closetDoor={() => swingOf(fl.key, "cl", closetAngle.current)} elevatorOpen={elevatorOpen(fl.key.split("#")[0]!, fl.upper)} called={calledTo(fl.key.split("#")[0]!, fl.upper)} />)}</group>
     <CarAt state={state} buildings={byKey} m={m} carY={carY} light={carLight} doors={(bkey) => doorsOf(lift().car(bkey))} shown={carShown} />
@@ -2287,7 +2309,7 @@ function LobbyCar({ state, bkey, at, m }: { state: GameState; bkey: string; at: 
     // (The shaft's dark inside: its walls, behind the doors.)
     void state; void bkey;
   });
-  return <group ref={empty} position={[at[0], 0, at[1] - 0.06]}><ShaftInside m={m} h={FH} slot={false} /></group>;
+  return <group ref={empty} position={[at[0], 0, at[1] - 0.06]}><ShaftInside m={m} h={FH} /></group>;
 }
 
 /** A resident using the elevator: walking to it, riding it (at the car's height), walking off. */

@@ -1,8 +1,8 @@
 import { APARTMENT_BLOCKS, GARAGE_LANES, addDriveClear, addFloorDip, SIDEWALK_H, blockCenter, blockIndex, blockSpan, generateCity, type Building } from "./config";
 import { roomKey, toLocal, toWorld, type Frame } from "./restaurantRoom";
-import { LIFT_DOOR, P_HALF, P_LAND, P_RISERS, SHAFT, venueLayout } from "./venueRoom";
+import { LIFT_DOOR, SHAFT, venueLayout } from "./venueRoom";
 import { P_Y, floorY } from "./apartments";
-import { SW, TREAD, stairGround, type StairPlan } from "./stairs";
+import { LAND_W, SW, stairGround, stairPlan, type StairPlan } from "./stairs";
 
 /**
  * The apartment buildings' underground garages (pure layout). Everything is in the building's full entrance frame
@@ -29,9 +29,10 @@ export const GARAGE = {
   /** Above ground: the strip's ceiling and the portal's top. */
   tunnel: 3.0, portal: 2.8,
   /** The hall: from HALL_Z0 back to HALL_Z1, HALF either side of the block's middle. */
-  hallZ0: -24, hallZ1: -43, half: 21, wall: 0.3,
-  /** The divider goes on into the hall to LANE_END; the gates' arms are across the lanes at GATE_Z. */
-  laneEnd: -27, gateZ: -0.6, armY: 1.0,
+  hallZ0: -14.5, hallZ1: -33.5, half: 21, wall: 0.3,
+  /** The divider runs from the face down the ramp's top to LANE_END (below, the way out swings left round the
+   * stairs); the gates' arms are across the lanes at GATE_Z. */
+  laneEnd: -5.5, gateZ: -0.6, armY: 1.0,
   /** The divider starts DIV_Z0 out from the face (just inside the kerb). */
   divZ0: 0,
   /** The little fences on the sidewalk along both sides of the cut: from the face out to half the sidewalk, FENCE_H tall. */
@@ -76,69 +77,58 @@ export function rampY(z: number) {
 // ---------- the stairs down to P and the elevator's stop there ----------
 const WALL_IN = 0.2;
 /**
- * The stairs from the lobby down to the garage's level (P), in the building's full frame: in the lobby's left strip,
- * between the building's outer wall (x0) and the tunnel's wall (x1), in front of the elevator (whose shaft goes on
- * down to P). From the lobby's floor in front of the elevator a flight goes down toward the street on the right half
- * (hole0 → the half-way landing at the front, by hole1), turns, and the left half comes back down to the landing at P
- * in front of the elevator's doors (shaftZ1 → hole0), with a doorway (door0..door1) in the tunnel's wall onto the
- * garage's way out.
+ * The building's own stairwell (stairs.ts) goes on down below the lobby to P, in the same place — right of the
+ * elevator's shaft against the building's back wall — and at P its landing opens through the back wall straight
+ * into the garage's hall (the other side from every floor's doorway). The elevator's shaft goes down to P too, with
+ * a second door in its back wall onto the hall (its front stays shut at P). CORE: the shaft and the stairwell at P
+ * (the building's full frame).
  */
-export const PS = (() => {
-  const x0 = -D / 2 + WALL_IN, x1 = GARAGE_LANES.laneX0 - GARAGE_LANES.wallT, shaftZ0 = -D + WALL_IN, shaftZ1 = shaftZ0 + SHAFT;
-  const hole0 = shaftZ1 + P_LAND, n = P_RISERS, run = (n - 1) * TREAD, hole1 = hole0 + run + P_HALF;
-  return { x0, x1, mid: (x0 + x1) / 2, shaftZ0, shaftZ1, hole0, hole1, n, run, liftX: x0 + SHAFT / 2, door0: shaftZ1 + 0.25, door1: shaftZ1 + 1.15, doorH: 2.25, rail: 1.0 };
+export const CORE = (() => {
+  const x0 = -D / 2 + WALL_IN, z0 = -D, z1 = -D + WALL_IN + SHAFT;
+  return { x0, shaftX1: x0 + SHAFT, liftX: x0 + SHAFT / 2, z0, inZ: z0 + WALL_IN, z1 };
 })();
-/**
- * The same stairs as an apartment stairwell's plan (stairs.ts), so they're walked the same way (feet tread to
- * tread): its x runs along the building's z (from the shaft toward the street), its z is the building's −x. The landings
- * by the shaft: P and the lobby's floor; the flight up from P is the left half (z > zm), the lobby's the right.
- */
-export const P_STAIRS: StairPlan = (() => {
-  const { x0, x1, shaftZ1, hole0, hole1, n, run } = PS, rise = (SIDEWALK_H - P_Y) / 2;
-  return {
-    x0: shaftZ1, xa: hole0, xb: hole0 + run, xe: hole1, z0: -x1, z1: -x0 - SW, zm: -(x0 + x1) / 2,
-    flights: [{ y: P_Y, rise, dir: 1, n, run }, { y: P_Y + rise, rise, dir: -1, n, run }],
-    west: [P_Y, SIDEWALK_H], east: [{ y: P_Y + rise, x: hole0 + run }],
-  };
-})();
-/** The stairs' frame (P_STAIRS's x and z) for a garage. */
-export const pStairFrame = (g: Garage): Frame => ({ ox: g.frame.ox, oz: g.frame.oz, c: g.frame.s, s: -g.frame.c, rot: g.frame.rot - Math.PI / 2 });
-/** In the stairwell, at the landing, in the doorway to the tunnel or in the shaft (the building's full frame). */
-export function inPStairs(lx: number, lz: number) {
-  const { x0, x1, shaftZ0, shaftZ1, hole1, door0, door1 } = PS;
-  if (lx > x0 && lx < x1 && lz > shaftZ1 && lz < hole1) return true;
-  if (lx > x0 && lx < x1 + SHAFT_EXTRA && lz > shaftZ0 && lz <= shaftZ1) return true;
-  return lx >= x1 - 0.01 && lx <= GARAGE_LANES.laneX0 + 0.01 && lz > door0 && lz < door1;
-}
-const SHAFT_EXTRA = 0.15;
-/** At P (the landing in front of the elevator, the shaft, the doorway): the garage, else null. */
+let MAIN: StairPlan | null = null;
+/** The stairwell's plan in the building's full frame (the lobby's frame is the same, moved along x). */
+export const mainStairs = (): StairPlan => (MAIN ??= stairPlan({ minX: CORE.x0, minZ: CORE.inZ }));
+/** The stairwell's end, its wall included (local x). */
+export const coreX1 = () => mainStairs().xe + 0.15;
+/** The doorway from the stairs' landing at P into the hall (local x from–to), and its height. */
+export const pDoorway = (): [number, number] => { const p = mainStairs(); return [p.x0 + 0.05, p.x0 + LAND_W - 0.05]; };
+export const P_DOOR_H = 2.25;
+/** In the shaft or the stairwell at P (or their doorways in the back wall), the building's full frame. */
+export function inCore(lx: number, lz: number) { return lx > CORE.x0 && lx < coreX1() && lz > CORE.z0 - 0.01 && lz < CORE.z1; }
+/** Near the elevator at P (in the core, or in the hall just behind it): the garage, else null. */
 export function pAt(x: number, z: number, y: number): Garage | null {
-  if (y > P_Y + 1.2) return null;
-  const w = garageAt(x, z, y);
-  return w && w.part === "stairs" && w.lz < PS.hole0 + 0.3 ? w.g : null;
+  if (y > P_Y + 1.2 || y < P_Y - 1) return null;
+  for (const g of garages()) {
+    if (!inR(g.allW, x, z, 3)) continue;
+    const [lx, lz] = toLocal(g.frame, x, z);
+    if (lx > CORE.x0 - 0.2 && lx < coreX1() && lz > CORE.z0 - 2.6 && lz < CORE.z1) return g;
+  }
+  return null;
 }
 /** Whether each building's elevator doors at P are open (set by the elevators' runtime; shut, they're a wall). */
 export const pDoorOpen = new Map<string, boolean>();
-/** The stairwell's walls (and the shaft's at P), with their heights. */
-function pStairWalls(): GWall[] {
-  const { x0, x1, mid, shaftZ0, shaftZ1, hole0, hole1, run, liftX, rail } = PS, G = P_Y, top = SIDEWALK_H + rail, half = SW / 2;
-  const sx1 = x0 + SHAFT, half2 = LIFT_DOOR / 2;
+/** The walls of the shaft and the stairwell below the lobby (and a little above its floor), with their heights. */
+function coreWalls(): GWall[] {
+  const p = mainStairs(), G = P_Y, TOPW = SIDEWALK_H + 2.6, x1 = coreX1(), [o0, o1] = pDoorway(), h = LIFT_DOOR / 2, { x0, shaftX1, liftX, z0, inZ, z1 } = CORE;
+  const lo0 = p.x0 + 0.05, lo1 = p.x0 + LAND_W - 0.05;
   return [
-    // The building's outer wall (down to P) and the front wall across the stairs' front (a parapet above the floor).
-    { x0: x0 - WALL_IN, x1: x0, z0: shaftZ0, z1: hole1 + 0.1, y0: G, y1: SIDEWALK_H },
-    { x0: x0 - WALL_IN, x1: x1 + GARAGE_LANES.wallT, z0: hole1, z1: hole1 + 0.1, y0: G, y1: top },
-    // The wall between the flights (a parapet above the lobby's floor), and under the lobby's flight's top end.
-    { x0: mid - half, x1: mid + half, z0: hole0, z1: hole0 + run, y0: G, y1: top },
-    { x0: mid + half, x1, z0: hole0 - 0.12, z1: hole0, y0: G, y1: -0.3 },
-    // The parapet over the tunnel's wall beside the lobby's flight, and the rail over the drop by the elevator.
-    { x0: x1, x1: GARAGE_LANES.laneX0, z0: hole0, z1: hole1, y0: GARAGE.CEIL, y1: top },
-    { x0, x1: mid - half, z0: hole0 - 0.04, z1: hole0, y0: SIDEWALK_H, y1: top },
-    // The elevator's shaft at P: back, sides, its front either side of the doors.
-    { x0, x1: sx1, z0: shaftZ0, z1: shaftZ0 + 0.15, y0: G, y1: 0 },
-    { x0, x1: x0 + 0.15, z0: shaftZ0, z1: shaftZ1, y0: G, y1: 0 },
-    { x0: sx1 - 0.15, x1: sx1, z0: shaftZ0, z1: shaftZ1, y0: G, y1: 0 },
-    { x0, x1: liftX - half2, z0: shaftZ1 - 0.15, z1: shaftZ1, y0: G, y1: 0 },
-    { x0: liftX + half2, x1: sx1, z0: shaftZ1 - 0.15, z1: shaftZ1, y0: G, y1: 0 },
+    // The stairwell: its back wall (the building's) with the doorway at P, its end, the wall between the flights, the
+    // wall to the lobby (the lobby's opening above its floor), the shaft's side.
+    { x0: p.x0, x1: o0, z0, z1: inZ, y0: G, y1: TOPW }, { x0: o1, x1, z0, z1: inZ, y0: G, y1: TOPW },
+    { x0: o0, x1: o1, z0, z1: inZ, y0: G + P_DOOR_H, y1: TOPW },
+    { x0: p.xe, x1, z0, z1, y0: G, y1: TOPW },
+    { x0: p.xa, x1: p.xb, z0: p.zm - SW / 2, z1: p.zm + SW / 2, y0: G, y1: TOPW },
+    { x0: p.x0, x1, z0: p.z1, z1, y0: G, y1: SIDEWALK_H },
+    { x0: p.x0, x1: lo0, z0: p.z1, z1, y0: SIDEWALK_H, y1: TOPW }, { x0: lo1, x1, z0: p.z1, z1, y0: SIDEWALK_H, y1: TOPW },
+    { x0: shaftX1 - 0.15, x1: p.x0, z0, z1, y0: G, y1: TOPW },
+    // The elevator's shaft at P: its back wall with the doors, its other side (the building's wall) and its front
+    // (shut at P: nothing in front of it but earth).
+    { x0: x0 - WALL_IN, x1: x0, z0, z1, y0: G, y1: 0 },
+    { x0, x1: liftX - h, z0, z1: inZ + 0.15, y0: G, y1: 0 }, { x0: liftX + h, x1: shaftX1 - 0.15, z0, z1: inZ + 0.15, y0: G, y1: 0 },
+    { x0: liftX - h, x1: liftX + h, z0, z1: inZ + 0.15, y0: G + 2.32, y1: 0 },
+    { x0, x1: shaftX1, z0: z1 - 0.15, z1, y0: G, y1: 0 },
   ];
 }
 
@@ -161,30 +151,28 @@ function build(b: Building): Garage {
   const g = GARAGE, hall: Rect = { x0: xc - g.half, x1: xc + g.half, z0: g.hallZ1, z1: g.hallZ0 };
   const lane0 = g.laneX0 - g.wallT, lane1 = g.laneX1 + g.wallT, top = floorY(2);
   const walls: GWall[] = [
-    // The lobby's side of the open well (up to the floors above), then the tunnel's sides under the lobby and the
-    // block behind, up to its ceiling.
+    // The lobby's side of the open well (up to the floors above), then the lanes' sides under the lobby — the left
+    // one up to the stairs' wall (the stairs and the shaft go down to P behind it), the right one to the hall.
     { x0: lane0, x1: g.laneX0, z0: g.wellZ, z1: 0, y0: g.G, y1: top },
-    // (With a doorway from the stairs' landing at P.)
-    { x0: lane0, x1: g.laneX0, z0: g.hallZ0, z1: PS.door0, y0: g.G, y1: g.CEIL },
-    { x0: lane0, x1: g.laneX0, z0: PS.door1, z1: g.wellZ, y0: g.G, y1: g.CEIL },
-    { x0: lane0, x1: g.laneX0, z0: PS.door0, z1: PS.door1, y0: g.G + PS.doorH, y1: g.CEIL },
-    ...pStairWalls(),
-    // The building's outer wall, and on under the lobby and the block behind.
+    { x0: lane0, x1: g.laneX0, z0: CORE.z1, z1: g.wellZ, y0: g.G, y1: g.CEIL },
+    ...coreWalls(),
+    // The building's outer wall, and on under the lobby.
     { x0: g.laneX1, x1: lane1, z0: g.wellZ, z1: 0, y0: g.G, y1: top },
     { x0: g.laneX1, x1: lane1, z0: g.hallZ0, z1: g.wellZ, y0: g.G, y1: g.CEIL },
-    // The well's back wall (the lobby behind it; the tunnel goes on under it) and the lintel over the portal.
+    // The well's back wall (the lobby behind it; the ramp goes on under it) and the lintel over the portal.
     { x0: lane0, x1: lane1, z0: g.wellZ, z1: g.wellZ + 0.2, y0: g.CEIL, y1: top },
     { x0: g.laneX0, x1: g.laneX1, z0: -0.2, z1: 0, y0: g.portal, y1: top },
-    // The hall's walls: back, sides, and the front either side of where the lanes come in.
+    // The hall's walls: back, sides, and the front either side of the building (under it: the core's walls, the way
+    // in from the ramp).
     { x0: hall.x0 - g.wall, x1: hall.x1 + g.wall, z0: hall.z0 - g.wall, z1: hall.z0, y0: g.G, y1: g.CEIL },
     { x0: hall.x0 - g.wall, x1: hall.x0, z0: hall.z0, z1: hall.z1, y0: g.G, y1: g.CEIL },
     { x0: hall.x1, x1: hall.x1 + g.wall, z0: hall.z0, z1: hall.z1, y0: g.G, y1: g.CEIL },
-    ...(lane0 > hall.x0 ? [{ x0: hall.x0, x1: lane0, z0: hall.z1, z1: hall.z1 + g.wall, y0: g.G, y1: g.CEIL }] : []),
+    ...(CORE.x0 - WALL_IN > hall.x0 ? [{ x0: hall.x0, x1: CORE.x0 - WALL_IN, z0: hall.z1, z1: hall.z1 + g.wall, y0: g.G, y1: g.CEIL }] : []),
     ...(lane1 < hall.x1 ? [{ x0: lane1, x1: hall.x1, z0: hall.z1, z1: hall.z1 + g.wall, y0: g.G, y1: g.CEIL }] : []),
   ];
   // The divider (in pieces down the slope).
   for (const [za, zb] of dividerSegs()) {
-    const ya = za > g.hallZ0 ? rampY(za) : g.G, yb = zb > g.hallZ0 ? rampY(zb) : g.G;
+    const ya = rampY(za), yb = rampY(zb);
     walls.push({ x0: g.divX0, x1: g.divX1, z0: zb, z1: za, y0: Math.min(ya, yb) - 0.05, y1: Math.max(ya, yb) + g.divH });
   }
   // Bays: a row along the back wall (facing it) and a row along the front (beside the lanes), 20 in all.
@@ -193,8 +181,10 @@ function build(b: Building): Garage {
   const backZ = hall.z0 + Lg / 2, frontZ = hall.z1 - Lg / 2;
   const back = Math.floor((hall.x1 - hall.x0) / W);
   for (let k = 0; k < back && spots.length < 20; k++) add(hall.x0 + W * (k + 0.5) + (hall.x1 - hall.x0 - back * W) / 2, backZ, Math.PI);
-  // (The front row skips the lanes and a car's width either side of them, to turn in and out.)
-  const free: [number, number][] = [[hall.x0, lane0 - 0.8], [lane1 + 0.8, hall.x1]];
+  // (The front row: never in front of the elevator's or the stairs' doors, nor the way in from the ramp — a car's
+  // width clear of each.)
+  const [, d1] = pDoorway();
+  const free: [number, number][] = [[hall.x0, CORE.x0 - 0.6], [d1 + 0.9, coreX1() - 0.8], [lane1 + 0.8, hall.x1]];
   for (const [a, c] of free) { const n = Math.floor((c - a) / W); for (let k = 0; k < n && spots.length < 20; k++) add(a + W * (k + 0.5), frontZ, 0); }
   // Square pillars along the back wall between every third pair of bays.
   const pillars: [number, number][] = [];
@@ -203,8 +193,8 @@ function build(b: Building): Garage {
   const stripW = aabb(f, { x0: lane0, x1: lane1, z0: g.wellZ, z1: kerb });
   const tunnelW = aabb(f, { x0: lane0, x1: lane1, z0: g.hallZ0, z1: g.wellZ });
   const hallW = aabb(f, { x0: hall.x0 - g.wall, x1: hall.x1 + g.wall, z0: hall.z0 - g.wall, z1: hall.z1 + g.wall });
-  const stairHoleW = aabb(f, { x0: PS.x0, x1: PS.x1, z0: PS.hole0, z1: PS.hole1 });
-  const stairW = aabb(f, { x0: PS.x0 - 0.2, x1: g.laneX0, z0: PS.shaftZ0, z1: PS.hole1 + 0.1 });
+  const stairHoleW = aabb(f, { x0: CORE.x0, x1: coreX1(), z0: CORE.z0, z1: CORE.z1 });
+  const stairW = aabb(f, { x0: CORE.x0 - WALL_IN, x1: coreX1(), z0: CORE.z0 - 0.3, z1: CORE.z1 });
   const allW = { x0: Math.min(stripW.x0, hallW.x0, tunnelW.x0, stairW.x0), x1: Math.max(stripW.x1, hallW.x1, tunnelW.x1, stairW.x1), z0: Math.min(stripW.z0, hallW.z0, tunnelW.z0, stairW.z0), z1: Math.max(stripW.z1, hallW.z1, tunnelW.z1, stairW.z1) };
   const gate = (x: number, x0: number, x1: number) => { const [wx, wz] = toWorld(f, (x0 + x1) / 2, g.gateZ); return { x, z: g.gateZ, wx, wz, x0, x1 }; };
   const gates = { out: gate(g.laneX0 + 0.2, g.laneX0, g.divX0), in: gate(g.laneX1 - 0.2, g.divX1, g.laneX1) };
@@ -269,8 +259,8 @@ export function garageAt(x: number, z: number, y: number): Where | null {
   for (const g of garages()) {
     if (!inR(g.allW, x, z)) continue;
     const [lx, lz] = toLocal(g.frame, x, z);
-    // The stairs down from the lobby, their landing at P and the elevator's shaft there (below the lobby's floor).
-    if (y < -0.6 && inPStairs(lx, lz)) return { g, lx, lz, part: "stairs" };
+    // The stairs below the lobby, their landing at P and the elevator's shaft there (below the lobby's floor).
+    if (y < -0.6 && inCore(lx, lz)) return { g, lx, lz, part: "stairs" };
     // (Behind the well the ramp is under the lobby's floor: only what's below that floor is in it.)
     if (lx >= GARAGE.laneX0 - GARAGE.wallT && lx <= GARAGE.laneX1 + GARAGE.wallT && lz <= g.kerb && lz >= GARAGE.hallZ0 && (lz >= GARAGE.wellZ || y < -1)) return { g, lx, lz, part: "ramp" };
     if (y < -1 && lx >= g.hall.x0 - GARAGE.wall && lx <= g.hall.x1 + GARAGE.wall && lz >= g.hall.z0 - GARAGE.wall && lz <= g.hall.z1) return { g, lx, lz, part: "hall" };
@@ -282,7 +272,7 @@ export function garageGround(x: number, z: number, y: number): number | null {
   const w = garageAt(x, z, y);
   if (!w) return null;
   if (w.part === "ramp") return rampY(w.lz);
-  if (w.part === "stairs") return stairGround(P_STAIRS, w.lz, -w.lx, y) ?? GARAGE.G;
+  if (w.part === "stairs") return stairGround(mainStairs(), w.lx, w.lz, y) ?? GARAGE.G;
   return w.g.stops.some((r) => inR(r, w.lx, w.lz)) ? GARAGE.G + BUMPER_H : GARAGE.G;
 }
 /** How tall the bays' wheel stops are. */
@@ -298,7 +288,7 @@ export function garageWalls(g: Garage, y: number, tall: number): { x: number; z:
   const box = (w: { x0: number; x1: number; z0: number; z1: number }) => { const [x, z] = toWorld(g.frame, (w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2); out.push({ x, z, hx: (w.x1 - w.x0) / 2, hz: (w.z1 - w.z0) / 2, yaw: g.frame.rot }); };
   for (const w of g.walls) if (y < w.y1 - 0.05 && y + tall > w.y0 + 0.05) box(w);
   // (The elevator's doors at P, while they're shut.)
-  if (!pDoorOpen.get(g.key) && y < GARAGE.G + 2.3) box({ x0: PS.liftX - LIFT_DOOR / 2, x1: PS.liftX + LIFT_DOOR / 2, z0: PS.shaftZ1 - 0.15, z1: PS.shaftZ1 });
+  if (!pDoorOpen.get(g.key) && y < GARAGE.G + 2.3) box({ x0: CORE.liftX - LIFT_DOOR / 2, x1: CORE.liftX + LIFT_DOOR / 2, z0: CORE.z0, z1: CORE.inZ + 0.15 });
   for (const [px, pz] of g.pillars) box({ x0: px - 0.22, x1: px + 0.22, z0: pz - 0.22, z1: pz + 0.22 });
   return out;
 }
