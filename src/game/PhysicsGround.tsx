@@ -1,7 +1,7 @@
 import { BallCollider, CuboidCollider, RigidBody } from "@react-three/rapier";
 import { roomShell } from "./restaurantRoom";
 import { garages, groundHoles, rectMinus } from "./garage";
-import { GaragePhysics, PStairsPhysics } from "./Garage";
+import { GaragePhysics } from "./Garage";
 import { isSolidNear, useSolidBlock } from "./nearPhysics";
 import type { GameState } from "./state";
 import { BUILDING_ENTRANCE, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, PARK_OBELISK_HEIGHT, PARK_BENCHES, PARK_ARCH, type City, openGroundFloor, PARKING_LOTS, LOT } from "./config";
@@ -53,7 +53,6 @@ export function PhysicsGround({ city, x, z, state }: { city: City; x: number; z:
     {parkNear && city.blocks.some((b) => b.x === 0 && b.z === 0) && <CuboidCollider args={[0.65, PARK_OBELISK_HEIGHT / 2, 0.65]} position={[0, PARK_OBELISK_HEIGHT / 2, 0]} />}
   </RigidBody>
   {gs.map((g) => <GaragePhysics key={g.key} g={g} />)}
-  {gs.map((g) => <PStairsPhysics key={`ps${g.key}`} g={g} />)}
   </>;
 }
 

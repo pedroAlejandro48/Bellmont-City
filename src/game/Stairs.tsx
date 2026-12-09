@@ -10,7 +10,7 @@ import { APT_FLOORS, aptKey, floorKey, floorY } from "./apartments";
 import { FLOOR_CLEAR, aptFloorOf } from "./aptRoom";
 import type { Building, City } from "./config";
 import { OUTSIDE, toLocal, toWorld, worldYaw, type Box, type Frame } from "./restaurantRoom";
-import { P_STAIRS, garageAt, garageByKey, pStairFrame } from "./garage";
+import { garageAt } from "./garage";
 import { LAMP, lightFixture } from "./roomLight";
 import { LAND_W, SW, TREAD, flightUnder, floorAtHeight, footNow, footReach, legsToFeet, legsToFeetAt, stairGround, stairPlan, stepFeet, treadMiddle, type Feet, type StairPlan } from "./stairs";
 import type { GameState } from "./state";
@@ -31,7 +31,7 @@ function plateTexture(n: number) {
   g.fillStyle = "#fbf8f1"; g.fillRect(0, 0, 128, 128);
   g.strokeStyle = "#b9b2a4"; g.lineWidth = 6; g.strokeRect(3, 3, 122, 122);
   g.fillStyle = "#2b2d33"; g.font = "800 76px Manrope, Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText(n === 1 ? "L" : String(n), 64, 70);
+  g.fillText(n === 0 ? "P" : n === 1 ? "L" : String(n), 64, 70);
   t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; plates.set(n, t);
   return t;
 }
@@ -45,7 +45,8 @@ function stairGeometry(p: StairPlan) {
     if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return;
     const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); into.push(g);
   };
-  const bottom = floorY(1), top = topOf(), topFloor = floorY(APT_FLOORS);
+  // (From P, the garage's level under the lobby, to the top.)
+  const bottom = floorY(0), top = topOf(), topFloor = floorY(APT_FLOORS), lobby = floorY(1), CEIL_P = -0.3;
   const zA: [number, number] = [p.zm + SW / 2, p.z1], zB: [number, number] = [p.z0, p.zm - SW / 2];
   // The flights: each tread a block down to under the one before (a stepped underside, no gaps).
   for (const f of p.flights) {
@@ -68,22 +69,28 @@ function stairGeometry(p: StairPlan) {
   // The landings: the floors' by the shaft (up to the hallway's slab under the doorway), and the half-way ones.
   // (A floor's landing reaches 2 cm under the hallway's carpet: its edge is the only seam, and nothing overlaps.)
   for (const y of p.west) if (y > bottom + 1e-3) box(steps, p.x0, p.xa, y - 0.2, y, p.z0, p.z1 + SW + 0.02);
+  // (P's landing reaches through the doorway in the back wall to the hall's floor.)
+  box(steps, p.x0, p.xa, bottom - 0.2, bottom, p.z0 - 0.2, p.z1);
   for (const e of p.east) box(steps, e.x, p.xe, e.y - 0.2, e.y, p.z0, p.z1);
   // The walls: the back and the shaft's side, the far end, the wall between the flights, the hallway's wall with
   // each floor's doorway; on the top floor, a wall where the next flight up would be.
-  box(walls, p.x0, p.xe, bottom, top, p.z0 - 0.1, p.z0 + 0.01);
+  // (Below the lobby the back wall is the building's, as thick as it, down to P; at P the doorway through it into the
+  // garage's hall — the other side from every floor's doorway.)
+  const [d0, d1] = [p.x0 + 0.05, p.x0 + LAND_W - 0.05];
+  box(walls, p.x0, p.xe, CEIL_P, top, p.z0 - 0.1, p.z0 + 0.01);
+  box(walls, p.x0, d0, bottom, CEIL_P, p.z0 - 0.2, p.z0 + 0.01);
+  box(walls, d1, p.xe + 0.15, bottom, CEIL_P, p.z0 - 0.2, p.z0 + 0.01);
+  box(walls, d0, d1, bottom + 2.25, CEIL_P, p.z0 - 0.2, p.z0 + 0.01);
   box(walls, p.x0 - 0.1, p.x0 + 0.01, bottom, top, p.z0 + 0.01, p.z1);
   box(walls, p.xe, p.xe + 0.15, bottom, top, p.z0 + 0.01, p.z1 + SW);
   box(walls, p.xa, p.xb, bottom, top, p.zm - SW / 2, p.zm + SW / 2);
   box(walls, p.xa, p.xa + SW, topFloor, top, p.zm + SW / 2, p.z1);
-  // (The lobby only: that wall carries on beside the landing to the elevator's wall, up to the first floor's
-  // landing — nobody walks round under the stairs; from the lobby you see the flight going up and the wall.)
-  // (Its top goes a centimetre up into the first floor's landing: a top level with the landing's underside flickered.)
-  box(walls, p.x0 + 0.01, p.xa, bottom, floorY(2) - 0.19, p.zm - SW / 2, p.zm + SW / 2);
   const o0 = p.x0 + 0.05, o1 = p.x0 + LAND_W - 0.05;
   // (From the elevator's own wall to the hallway on: no gap at the corner.)
   box(walls, p.x0, o0, bottom, top, p.z1, p.z1 + SW);
   box(walls, o1, p.xe, bottom, top, p.z1, p.z1 + SW);
+  // (At P no doorway on this side: the wall is whole from P up to the lobby's.)
+  box(walls, o0, o1, bottom, lobby, p.z1, p.z1 + SW);
   for (let f = 1; f <= APT_FLOORS; f++) {
     const y = floorY(f), next = f < APT_FLOORS ? floorY(f + 1) : top;
     box(walls, o0, o1, y + 2.3, next, p.z1, p.z1 + SW);
@@ -122,9 +129,12 @@ function Stairwell({ b }: { b: Building }) {
       <planeGeometry args={[0.54, 0.36]} /><meshBasicMaterial map={stairsTexture()} toneMapped={false} />
     </mesh>)}
     {/* Each floor's number on a plate on the shaft's wall, by its landing (lit a little). */}
-    {Array.from({ length: APT_FLOORS }, (_, i) => <mesh key={i} position={[plan.x0 + 0.012, floorY(i + 1) + 1.65, (plan.z0 + plan.z1) / 2]} rotation-y={Math.PI / 2}>
-      <planeGeometry args={[0.3, 0.3]} /><meshStandardMaterial map={plateTexture(i + 1)} emissive="#ffffff" emissiveIntensity={0.25} emissiveMap={plateTexture(i + 1)} roughness={0.6} />
+    {Array.from({ length: APT_FLOORS + 1 }, (_, i) => <mesh key={i} position={[plan.x0 + 0.012, floorY(i) + 1.65, (plan.z0 + plan.z1) / 2]} rotation-y={Math.PI / 2}>
+      <planeGeometry args={[0.3, 0.3]} /><meshStandardMaterial map={plateTexture(i)} emissive="#ffffff" emissiveIntensity={0.25} emissiveMap={plateTexture(i)} roughness={0.6} />
     </mesh>)}
+    {/* At P, over the doorway into the garage (inside, and on the hall's side): the green stairs sign. */}
+    <mesh position={[plan.x0 + LAND_W / 2, floorY(0) + 2.5, plan.z0 + 0.012]}><planeGeometry args={[0.54, 0.36]} /><meshBasicMaterial map={stairsTexture()} toneMapped={false} /></mesh>
+    <mesh position={[plan.x0 + LAND_W / 2, floorY(0) + 2.5, plan.z0 - 0.212]} rotation-y={Math.PI}><planeGeometry args={[0.54, 0.36]} /><meshBasicMaterial map={stairsTexture()} toneMapped={false} /></mesh>
   </group>;
 }
 
@@ -157,51 +167,44 @@ export function Stairs({ state, city }: { state: GameState; city: City }) {
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __aptBuildings?: unknown }).__aptBuildings = buildings.map((c) => [c.x, c.z]);
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1" && draw) { const v = of(draw); (window as unknown as { __stairs?: unknown }).__stairs = { key: aptKey(draw), plan: v.plan, w: (x: number, z: number) => toWorld(v.layout.frame, x, z), rot: v.layout.frame.rot }; }
     state.stairGround = null; state.stairFeet = null;
+    const p = state.pos;
+    // Below the lobby (down toward P, or at P) you're in the garage — its walls, not the lobby's: the same stairwell.
+    const gw = !b && !state.level && !state.inCar ? garageAt(p.x, p.z, p.y) : null;
+    const sb = b ?? (gw?.part === "stairs" ? byKey.get(aptKey(gw.g.b)) ?? gw.g.b : null);
     // The panels over the half-way landings are real lights (the light pool lights the nearest): within two floors.
-    if (b) {
-      const { plan, layout } = of(b), top = topOf(), py = state.pos.y;
+    if (sb) {
+      const { plan, layout } = of(sb), top = topOf(), py = state.pos.y;
       plan.east.forEach((_e, i) => {
         const above = plan.east[i + 1], ceil = above ? above.y - 0.2 : top;
         if (Math.abs(ceil - py) > 8) return;
         const [x, z] = toWorld(layout.frame, (plan.xb + plan.xe) / 2, (plan.z0 + plan.z1) / 2);
-        lightFixture({ id: `${aptKey(b)}:stair${i}`, x, y: ceil - 0.3, z, power: LAMP.power, distance: 13, decay: LAMP.decay, color: "#fff3dc", room: "stairs" });
+        lightFixture({ id: `${aptKey(sb)}:stair${i}`, x, y: ceil - 0.3, z, power: LAMP.power, distance: 13, decay: LAMP.decay, color: "#fff3dc", room: "stairs" });
       });
     }
-    const p = state.pos;
-    // The stairs down to the garage (P): from the lobby's floor (in the lobby), or below it (in the garage).
-    const pw = !state.level && !state.inCar ? (b ? garageByKey(aptKey(b)) : garageAt(p.x, p.z, p.y)?.part === "stairs" ? garageAt(p.x, p.z, p.y)!.g : undefined) : undefined;
-    let plan: StairPlan = P_STAIRS, f: Frame = { ox: 0, oz: 0, c: 1, s: 0, rot: 0 }, down = false, g: number | null = null;
-    if (b) { const v = of(b); plan = v.plan; f = v.layout.frame; const [a, c] = toLocal(f, p.x, p.z); g = stairGround(plan, a, c, p.y); }
-    if (g === null && pw) {
-      const pf = pStairFrame(pw), [a, c] = toLocal(pf, p.x, p.z), h = stairGround(P_STAIRS, a, c, p.y);
-      if (h !== null) { plan = P_STAIRS; f = pf; g = h; down = true; }
-    }
-    if (!b && !down) { feet.current = null; return; }
-    const [lx, lz] = toLocal(f, p.x, p.z);
+    if (!sb) { feet.current = null; return; }
+    const { plan, layout } = of(sb), f: Frame = layout.frame, [lx, lz] = toLocal(f, p.x, p.z), g = stairGround(plan, lx, lz, p.y);
     const here = (x: number, z: number) => { const [a, c] = toLocal(f, x, z); return stairGround(plan, a, c, p.y); };
-    // The lobby's opening onto the stairs: shut while you're up in the stairwell (open from the lobby's floor).
-    if (b && !down) {
-      const lobby = state.rooms.get(aptKey(b)) as (VenueLayout & { stairGate?: Box & { home?: [number, number] } }) | undefined;
-      const gate = lobby?.stairGate;
-      if (gate?.home) { const up = g !== null && p.y > floorY(1) + 0.9; gate.x = up ? gate.home[0] : 1e6; gate.z = up ? gate.home[1] : 1e6; }
-    }
+    // The lobby's opening onto the stairs: shut while you're up or down the stairwell (open from the lobby's floor).
+    const lobby = state.rooms.get(aptKey(sb)) as (VenueLayout & { stairGate?: Box & { home?: [number, number] } }) | undefined;
+    const gate = lobby?.stairGate;
+    if (gate?.home && !state.level) { const away = g !== null && Math.abs(p.y - floorY(1)) > 0.9; gate.x = away ? gate.home[0] : 1e6; gate.z = away ? gate.home[1] : 1e6; }
     // (Up on the roof the stairwell is under a solid roof: never walked into from there.)
     if (g === null || state.inCar || state.ladder || (state.level && state.level.floor > APT_FLOORS)) { feet.current = null; return; }
     // Underfoot: the stairs (a slope for the body).
     const g0 = g;
     state.stairGround = (x, z) => here(x, z) ?? (state.level ? state.level.y : g0);
-    if (down && pw) {
-      // Going down the upper flight you're in the garage (its walls, not the lobby's) once below LOBBY_DOWN; coming back
+    const key = aptKey(sb), inter = state.interior;
+    if (!state.level && (gw || p.y < floorY(1) - 0.5)) {
+      // Going down below the lobby you're in the garage (its walls, not the lobby's) once below LOBBY_DOWN; coming back
       // up, in the lobby from LOBBY_UP — well before the lobby's floor, so the building's outside walls never catch you.
-      const key = aptKey(pw.b), inter = state.interior;
       if (inter?.key === key && inter.phase === "inside" && p.y < LOBBY_DOWN) state.interior = null;
       else if (!inter && p.y > LOBBY_UP && state.rooms.has(key)) {
-        const L = venueLayout(pw.b);
+        const L = venueLayout(sb);
         state.interior = { key, phase: "inside", startedAt: 0, from: [0, 0], fromYaw: 0, outside: toWorld(L.frame, OUTSIDE[0], OUTSIDE[1]), outsideYaw: worldYaw(L.frame, 0), cameraSet: true };
       }
     } else if (b) {
       // Which floor this is now: the one nearest your feet (the stairs' room is the same on every floor).
-      const cur = state.level?.floor ?? 1, fl = floorAtHeight(p.y, cur);
+      const cur = state.level?.floor ?? 1, fl = Math.max(1, floorAtHeight(p.y, cur));
       if (fl !== cur && state.interior) {
         if (fl <= 1) { state.level = null; state.interior.key = aptKey(b); }
         else { aptFloorOf(b, fl); state.level = { building: aptKey(b), floor: fl, y: floorY(fl) }; state.interior.key = floorKey(b, fl); }

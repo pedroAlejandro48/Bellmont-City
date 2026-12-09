@@ -21,7 +21,7 @@ import type { GameState } from "./state";
 /** The apartment lobbies (room keys): the light pool's "lobby" room. */
 export const LOBBY_KEYS = new Set<string>();
 import { canvas, groundY, makeBlankWall, tex } from "./textures";
-import { LIFT_DOOR, pHole, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
+import { LIFT_DOOR, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
 import { DRINK_SHELF, drinkSection } from "./groceryRun";
 import type { ItemKind } from "./inventory";
 import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND, GLASSES_WALL, RAIL2_BARS, SOCK_TABLE, SHOE_SHELVES, SHOE_WALL_H } from "./threads";
@@ -974,8 +974,8 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
       {well ? <>
         {/* (No floor over the garage's well: the lobby's floor is the strip by the door and everything behind the well.) */}
         <mesh position={[(ex0 + well.x0) / 2, 0.004, well.z0 / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[well.x0 - ex0, -well.z0]} /></mesh>
-        {/* (Behind it, round the stairs' opening down to the garage.) */}
-        {(() => { const h = pHole(bounds, well.x0); return ([[ex0, ex1, -depth, h.z0], [ex0, ex1, h.z1, well.z0], [ex0, h.x0, h.z0, h.z1], [h.x1, ex1, h.z0, h.z1]] as const).map(([a0, a1, b0, b1], i) =>
+        {/* (Behind it, round the stairwell's way down to the garage: its flights below the lobby's landing.) */}
+        {(() => { const st = stairPlan(bounds), h = { x0: st.xa, x1: st.xe + 0.05, z0: st.z0 - 0.05, z1: st.z1 + 0.05 }; return ([[ex0, ex1, -depth, h.z0], [ex0, ex1, h.z1, well.z0], [ex0, h.x0, h.z0, h.z1], [h.x1, ex1, h.z0, h.z1]] as const).map(([a0, a1, b0, b1], i) =>
           <mesh key={`fl${i}`} position={[(a0 + a1) / 2, 0.004, (b0 + b1) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow geometry={roomPlane(a1 - a0, b1 - b0, (a0 + a1) / 2 - ex0, (b0 + b1) / 2 + depth, width, depth)} />); })()}
       </> : <mesh position={[0, 0.004, -depth / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[width, depth]} /></mesh>}
       {(() => {

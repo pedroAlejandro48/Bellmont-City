@@ -84,7 +84,7 @@ export function aptFloor(b: Building, floor: number): AptFloor {
   // The shaft and the closed storage behind the hallway.
   // (The shaft: walls round the car, its doorway solid only while the doors are shut.)
   const shaft = shaftSolids(minX, minZ);
-  solids.push(...shaft.walls, shaft.door);
+  solids.push(...shaft.walls, shaft.door, shaft.back);
   // The stairwell right of the shaft (its walls; the floor's landing open to the hallway), the storage beyond it.
   const st = stairPlan(bounds);
   solids.push(...stairWalls(st, true, floor === APT_FLOORS));
@@ -116,7 +116,7 @@ export function aptFloor(b: Building, floor: number): AptFloor {
 
   // (Everything so far is a wall, floor to ceiling: the camera keeps to this side of them.)
   // (Not the elevator's doorway: the camera may look out through it when it's open.)
-  const walls = solids.filter((w) => w !== shaft.door).map((w) => ({ ...w }));
+  const walls = solids.filter((w) => w !== shaft.door && w !== shaft.back).map((w) => ({ ...w }));
   const F: AptFurniture[] = [];
   const add = (type: AptFurniture["type"], x: number, z: number, rot: number, w: number, d: number, solid = true) => { F.push({ type, x, z, rot, w, d, solid }); if (solid) { const across = Math.abs(Math.sin(rot)) > 0.5; solids.push({ x, z, hx: (across ? d : w) / 2, hz: (across ? w : d) / 2 }); } };
   // The kitchen in the main room's front corner (on the left as you walk in): counter in the corner, the sink, the

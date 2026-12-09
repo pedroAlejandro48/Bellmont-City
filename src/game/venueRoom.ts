@@ -5,7 +5,7 @@
 import { threadsLayout } from "./threads";
 import { GARAGE_LANES, LOBBY_DOOR_X, buildingLayout, type Building, type VenueKind } from "./config";
 import { LEAF, WALL, roomKey, type Box, type Frame, type RoomLayout } from "./restaurantRoom";
-import { SW, landingOpening, lobbyStairWall, stairPlan, stairWalls } from "./stairs";
+import { SW, landingOpening, stairPlan, stairWalls } from "./stairs";
 
 export type FixtureType =
   | "desk" | "chairOffice" | "bench" | "waitChair" | "flag" | "board" | "redCross" | "bed" | "curtain"
@@ -21,6 +21,8 @@ export type FixtureType =
  * along its front) and deep (`d`), and whether people bump into it. `tag` picks a variant (a fruit, a paint…). */
 export type Fixture = { type: FixtureType; x: number; z: number; rot: number; w: number; d: number; solid: boolean; tag?: string };
 export type VenueLayout = RoomLayout & {
+  /** Apartments' lobby: the elevator's back doorway (open only while the car's doors are open at P). */
+  liftBack?: Box;
   /** Apartments' lobby: the elevator doorway's box (solid while the doors are shut). */
   liftDoor?: Box;
   /** Apartments' lobby: the stairs' opening's gate (shut while up the stairs; its `home` is where it goes). */
@@ -60,15 +62,6 @@ export function fixtureBox(f: Fixture): Box {
 export const SHAFT = 2.6;
 /** The elevator doorway's width (two doors, each folding into its side of the frame). */
 export const LIFT_DOOR = 1.2;
-/** The stairs down to the garage (P) in an apartment lobby's left strip: the landing in front of the elevator (P_LAND
- * deep, at the lobby's floor and again at P), the flights' risers and the half-way landing at the front. */
-export const P_LAND = 1.4, P_RISERS = 13, P_HALF = 1.0;
-/** The hole in an apartment lobby's floor for those stairs (the lobby's frame): x from the outer wall to the garage's
- * well's side, z from in front of the elevator to the half-way landing's front. */
-export function pHole(bounds: { minX: number; minZ: number }, wellX: number) {
-  const z0 = bounds.minZ + SHAFT + P_LAND, run = (P_RISERS - 1) * 0.28;
-  return { x0: bounds.minX, x1: wellX, mid: (bounds.minX + wellX) / 2, z0, z1: z0 + run + P_HALF, run };
-}
 /** The shaft's wall thickness: inside it is a car SHAFT − 2 × this across. */
 export const SHAFT_WALL = 0.15;
 /**
@@ -76,12 +69,14 @@ export const SHAFT_WALL = 0.15;
  * the doorway — and the doorway itself as one more box (`door`) that blocks it while the doors are shut (moved out
  * of the way while they're open).
  */
-export function shaftSolids(minX: number, minZ: number): { walls: Box[]; door: Box } {
+export function shaftSolids(minX: number, minZ: number): { walls: Box[]; door: Box; back: Box } {
   const w = SHAFT_WALL, cx = minX + SHAFT / 2, front = minZ + SHAFT, half = LIFT_DOOR / 2;
   const box = (x0: number, x1: number, z0: number, z1: number): Box => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 });
   return {
-    walls: [box(minX, minX + SHAFT, minZ, minZ + w), box(minX, minX + w, minZ, front), box(minX + SHAFT - w, minX + SHAFT, minZ, front), box(minX, cx - half, front - w, front), box(cx + half, minX + SHAFT, front - w, front)],
+    // (The back wall either side of the car's second door — the one that opens only at P, onto the garage.)
+    walls: [box(minX, cx - half, minZ - 0.2, minZ + w), box(cx + half, minX + SHAFT, minZ - 0.2, minZ + w), box(minX, minX + w, minZ, front), box(minX + SHAFT - w, minX + SHAFT, minZ, front), box(minX, cx - half, front - w, front), box(cx + half, minX + SHAFT, front - w, front)],
     door: box(cx - half, cx + half, front - w, front + 0.02),
+    back: box(cx - half, cx + half, minZ - 0.22, minZ + w),
   };
 }
 /** Puts the doorway's box where it blocks (shut) or far away (open). */
@@ -228,17 +223,18 @@ export function venueLayout(b: Building, full = false): VenueLayout {
     // The lobby (behind the garage's well and the door's strip beside it): the elevator's shaft in the back-left
     // corner with the stairwell beside it, the reception desk at the back on the right (past the stairwell), a
     // sitting corner along the right wall (a sofa and two armchairs round a rug, all to sit on), mailboxes by the door.
-    const w0 = well ? well.z0 : GARAGE_LANES.wellZ, hall = (minZ + w0) / 2;
+    const w0 = well ? well.z0 : GARAGE_LANES.wellZ;
     const dx = Math.min(maxX - 1.9, stairPlan(bounds).xe + 2.6), dz = minZ + 2.1;
     add("desk", dx, dz, 0, 2.6, 0.8);
     service = { x: dx, z: dz + 0.4 + 0.5, yaw: Math.PI }; staff = { x: dx, z: dz - 0.4 - 0.45, yaw: 0, sit: false };
     add("shaft", minX + SHAFT / 2, minZ + SHAFT / 2, 0, SHAFT, SHAFT);
-    // (The armchairs stand well clear of the sofa's ends, so every seat can be walked up to and sat on.)
-    const sz = hall + 1.2;
-    add("rug", maxX - 1.7, sz, 0, 3.2, 3.6, false);
-    add("sofa", maxX - 0.48, sz, -Math.PI / 2, 2.2, 0.85);
-    add("armchair", maxX - 1.95, sz - 1.8, 0, 0.85, 0.8);
-    add("armchair", maxX - 1.95, sz + 1.8, Math.PI, 0.85, 0.8);
+    // The sitting corner: the sofa with its back to the garage's well, facing the elevator and the stairs, an
+    // armchair either side of the rug in front of it turned in toward it (every seat can be walked up to and sat on).
+    const sx = (well ? (well.x0 + maxX) / 2 : 0) + 0.2, sz = w0 - 0.5;
+    add("rug", sx, sz - 1.25, 0, 3.4, 2.0, false);
+    add("sofa", sx, sz, Math.PI, 2.2, 0.85);
+    add("armchair", sx - 2.1, sz - 1.35, Math.PI / 2, 0.85, 0.8);
+    add("armchair", sx + 2.1, sz - 1.35, -Math.PI / 2, 0.85, 0.8);
     add("mailboxes", minX + 0.03, -2.2, Math.PI / 2, 1.6, 0.05, false);
     // (The painting on the back wall over the desk.)
     add("painting", dx, minZ + 0.03, 0, 1.6, 0.05, false);
@@ -271,25 +267,18 @@ export function venueLayout(b: Building, full = false): VenueLayout {
     solids.push({ x: (minX + a) / 2, z: ward.z, hx: (a - minX) / 2, hz: t }, { x: (c + maxX) / 2, z: ward.z, hx: (maxX - c) / 2, hz: t }, { x: ward.doorX, z: ward.z, hx: ward.doorW / 2, hz: t });
   }
   // The lobby's elevator shaft: walls you can't pass, a doorway you walk through while the doors are open.
-  let liftDoor: Box | undefined, walls: Box[] | undefined;
+  let liftDoor: Box | undefined, liftBack: Box | undefined, walls: Box[] | undefined;
   let stairGate: Box | undefined;
   if (venue === "apartments") {
-    const sh = shaftSolids(minX, minZ); solids.push(...sh.walls, sh.door); liftDoor = sh.door;
-    // The stairwell beside the shaft (open onto the lobby at its landing); its opening has a gate that shuts while
-    // you're up on the stairs (the lobby's landings in between are open to nothing).
-    const st = stairPlan(bounds), sw = [...stairWalls(st), lobbyStairWall(st)];
+    const sh = shaftSolids(minX, minZ); solids.push(...sh.walls, sh.door, sh.back); liftDoor = sh.door; liftBack = sh.back;
+    // The stairwell beside the shaft (open onto the lobby at its landing: up on one side, down to P on the other); its
+    // opening has a gate that shuts while you're up or down the stairs (they're open to nothing in between).
+    const st = stairPlan(bounds), sw = stairWalls(st);
     solids.push(...sw);
     const [a, c] = landingOpening(st);
     stairGate = { x: 1e6, z: 1e6, hx: (c - a) / 2, hz: SW / 2, home: [(a + c) / 2, st.z1 + SW / 2] } as Box;
     solids.push(stairGate);
     walls = [...sh.walls, ...sw].map((w) => ({ ...w }));
-    // The stairs down to the garage beside the well: a rail over the drop in front of the elevator (left of the way
-    // down), the wall between the flights, a parapet along the well's side and across the front.
-    if (well) {
-      const h = pHole(bounds, well.x0), t = SW / 2;
-      solids.push({ x: (h.x0 + h.mid - t) / 2, z: h.z0 - 0.02, hx: (h.mid - t - h.x0) / 2, hz: 0.02 }, { x: h.mid, z: h.z0 + h.run / 2, hx: t, hz: h.run / 2 },
-        { x: well.x0 + 0.1, z: (h.z0 + h.z1) / 2, hx: 0.1, hz: (h.z1 - h.z0) / 2 }, { x: (h.x0 + well.x0 + 0.2) / 2, z: h.z1 + 0.05, hx: (well.x0 + 0.2 - h.x0) / 2, hz: 0.05 });
-    }
     // (The camera stays out of the garage's well too.)
     if (well) walls.push({ x: (well.x0 + maxX + WALL) / 2, z: well.z0 / 2, hx: (maxX + WALL - well.x0) / 2, hz: -well.z0 / 2 });
   }
@@ -307,6 +296,6 @@ export function venueLayout(b: Building, full = false): VenueLayout {
   return {
     key: roomKey(b), kind: "cafe", venue, frame, width, depth, bounds, counter: fixtureBox(counterFix), windowSide,
     // No divider: the lights hang over the front and back halves.
-    divider: { z: midZ, doorX: 0 }, frontWindows, sideWindows, solids, plants, fixtures: F, service, staff, ...(liftDoor ? { liftDoor } : {}), ...(stairGate ? { stairGate } : {}), ...(walls ? { walls } : {}), ...(well ? { well } : {}), ...(ward ? { ward } : {}),
+    divider: { z: midZ, doorX: 0 }, frontWindows, sideWindows, solids, plants, fixtures: F, service, staff, ...(liftDoor ? { liftDoor } : {}), ...(liftBack ? { liftBack } : {}), ...(stairGate ? { stairGate } : {}), ...(walls ? { walls } : {}), ...(well ? { well } : {}), ...(ward ? { ward } : {}),
   };
 }
