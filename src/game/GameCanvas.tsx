@@ -581,7 +581,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
     <div ref={root} className="fixed inset-0 bg-background">
       {gen !== null && <GameScene key={gen} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
 
-      <div className="pointer-events-none fixed inset-0 z-10">
+      <div className="hud-layer pointer-events-none fixed inset-0 z-10">
         {/* Phones: a smaller day box, centred, the same height as the buttons beside it (placed by fitDayBox). */}
         <div ref={dayBox} className="day-phone hud-panel absolute left-1/2 top-4 flex h-8 items-center gap-2 whitespace-nowrap px-2.5 sm:hidden">
           <span className="font-display text-base leading-none tracking-wide">Day {hud.day}</span>
