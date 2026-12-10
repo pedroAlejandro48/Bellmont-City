@@ -206,8 +206,13 @@ function circleOut(px: number, pz: number, r: number, b: Box): [number, number] 
  */
 export function stepPerson(room: Room, x: number, z: number, running: boolean, dt: number): [number, number] {
   let px = x, pz = z;
-  const { minX, maxX, minZ, maxZ } = room.bounds;
+  const { minX, maxX, maxZ } = room.bounds;
+  // (An apartment lobby's elevator at P: with its back doors open the car's back doorway leads out past the room's
+  // back edge, onto the garage — the jambs either side are solids.)
+  const back = (room as { liftBack?: Box & { home?: [number, number] } }).liftBack;
+  const backOpen = !!back?.home && back.x > 1e5;
   for (let pass = 0; pass < 2; pass++) {
+    const minZ = backOpen && Math.abs(px - back!.home![0]) < back!.hx ? room.bounds.minZ - 1.6 : room.bounds.minZ;
     room.items.forEach((it, i) => {
       let [ox, oz] = circleOut(px, pz, BODY, footprint(it));
       if (!ox && !oz) return;

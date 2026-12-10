@@ -43,9 +43,17 @@ function stairsSign(parking: boolean) {
   g.fillStyle = "#ffffff"; g.fillRect(0, 0, 600, 400);
   g.fillStyle = parking ? "#1d5fbf" : "#0f7f55"; rounded(g, 6, 6, 588, 388, 36); g.fill();
   g.strokeStyle = W; g.lineWidth = 8; rounded(g, 20, 20, 560, 360, 24); g.stroke();
-  // EXIT, top right.
-  g.fillStyle = W; g.font = "900 112px 'Arial Narrow', Arial, sans-serif"; g.textAlign = "left"; g.textBaseline = "alphabetic";
-  g.save(); g.scale(0.82, 1); g.fillText("EXIT", 300 / 0.82, 135); g.restore();
+  // EXIT, top right (the parking sign: "arking" right after its big P, reading "Parking").
+  g.fillStyle = W; g.textAlign = "left"; g.textBaseline = "alphabetic";
+  if (parking) {
+    g.font = "900 230px 'Arial Narrow', Arial, sans-serif";
+    const pRight = 176 + g.measureText("P").width / 2;
+    g.font = "900 112px 'Arial Narrow', Arial, sans-serif";
+    g.save(); g.scale(0.82, 1); g.fillText("arking", (pRight + 6) / 0.82, 135); g.restore();
+  } else {
+    g.font = "900 112px 'Arial Narrow', Arial, sans-serif";
+    g.save(); g.scale(0.82, 1); g.fillText("EXIT", 300 / 0.82, 135); g.restore();
+  }
   // Three steps down to the right from a landing.
   g.lineWidth = 11; g.lineJoin = "miter"; g.lineCap = "butt";
   g.beginPath(); g.moveTo(34, 262); g.lineTo(178, 262);
