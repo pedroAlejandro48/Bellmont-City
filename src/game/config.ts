@@ -1074,7 +1074,9 @@ export function scooterTurnRadius(speed: number) {
   const mph = Math.abs(speed) / MPH_TO_MPS;
   if (mph <= 10) return SCOOTER_MIN_RADIUS;
   if (mph <= 25) return SCOOTER_MIN_RADIUS + (mph - 10) / 15 * (SCOOTER_CORNER_RADIUS - SCOOTER_MIN_RADIUS);
-  return SCOOTER_CORNER_RADIUS + (mph - 25) * 0.6;
+  // Above 25 mph the turn is kept to a gentle sideways pull (BIKE_PULL m/s²), so fast steering is soft.
+  const v = Math.abs(speed);
+  return Math.max(SCOOTER_CORNER_RADIUS + (mph - 25) * 0.6, v * v / BIKE_PULL);
 }
 /** steer is -1..1 (smoothed key input); the bike only rotates while it rolls forward/back. */
 export function scooterTurn(yaw: number, steer: number, speed: number, dt: number) {
@@ -1094,8 +1096,11 @@ export function stickDrive(stick: { x: number; y: number } | null) {
   const reverse = stick.y < -0.3 * push;
   return { forward: !reverse, reverse, throttle: Math.min(1, (push - 0.12) / 0.8), steer };
 }
-export function smoothSteer(steer: number, input: number, dt: number) {
-  return steer + (input - steer) * (1 - Math.exp(-10 * dt));
+export const BIKE_PULL = 11;
+/** The bars ease toward the input: as quick as ever up to ~10 mph, more slowly (softer) the faster the bike goes. */
+export function smoothSteer(steer: number, input: number, dt: number, speed = 0) {
+  const rate = 10 / (1 + Math.max(0, Math.abs(speed) - 4.5) / 5);
+  return steer + (input - steer) * (1 - Math.exp(-rate * dt));
 }
 export function recenterOrbit(orbit: number, movingForward: boolean, dt: number) {
   if (!movingForward) return orbit;

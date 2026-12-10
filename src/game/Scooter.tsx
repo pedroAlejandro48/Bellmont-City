@@ -268,7 +268,7 @@ export function Scooter({ state }: { state: GameState }) {
         if (pushing && dir * grade > 0) bike.speed += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * (drive ? drive.throttle : 1) * dt;
       }
       bike.braking = Math.abs(bike.speed) < Math.abs(previousSpeed) - 0.001 && brakingInput || forward && reverse;
-      turnRate.current = smoothSteer(turnRate.current, steerInput, dt);
+      turnRate.current = smoothSteer(turnRate.current, steerInput, dt, bike.speed);
       bike.steering += (steerInput * 0.5 - bike.steering) * (1 - Math.exp(-8 * dt));
       bike.yaw = scooterTurn(bike.yaw, turnRate.current, bike.speed, dt);
       // What the bike runs into: above 20 mph anything (vehicles, people, bikes, buildings, trees, lamps)

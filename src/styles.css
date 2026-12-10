@@ -1158,29 +1158,29 @@ body:has(.touch-buttons) .shop-panel.salon { bottom: calc(164px + 64px + 12px + 
 .car-pedals.right { right: calc(16px + env(safe-area-inset-right)); align-items: flex-end; --pu: 1.1rem; }
 .touch-buttons.in-car { bottom: calc(132px + 5.3rem + 0.75rem + env(safe-area-inset-bottom)); }
 body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(safe-area-inset-bottom)); }
-/* Upright phones: smaller pedals, and the dashboard in the same row between them (◀ ▶ · dial P engine · ▲ ▼). */
+/* Upright phones: ◀ ▶ · dial P engine · brake gas in one row, the steering and the pedals filling the room either
+   side of the dashboard (--side: half of what's left of the width; the dashboard is ~9rem). ◀ ▶ are 3:4. */
 @media (orientation: portrait) {
-  .car-pedals .car-pedal { width: 2.6rem; height: 2.6rem; border-radius: 0.7rem; font-size: 1rem; }
-  .car-pedals { gap: 0.35rem; }
+  .car-pedals { gap: 0.35rem; --side: min(11rem, calc((100vw - 20px - 9rem - 1rem) / 2)); }
+  .car-pedals .car-pedal { width: calc((var(--side) - 0.35rem) / 2); height: calc((var(--side) - 0.35rem) / 2 * 4 / 3); border-radius: 0.7rem; font-size: 1.3rem; }
   .car-pedals.left { left: calc(10px + env(safe-area-inset-left)); }
-  .car-pedals.right { right: calc(10px + env(safe-area-inset-right)); }
-  .car-pedals.right { --pu: 0.8rem; }
-  .touch-buttons.in-car { bottom: calc(132px + 3.9rem + 0.6rem + env(safe-area-inset-bottom)); }
+  .car-pedals.right { right: calc(10px + env(safe-area-inset-right)); --pu: calc((var(--side) - 0.35rem) / 7); }
+  .touch-buttons.in-car { bottom: calc(132px + min(11rem, calc((100vw - 20px - 9rem - 1rem) / 2)) * 0.68 + 0.7rem + env(safe-area-inset-bottom)); }
   body:has(.car-pedals) .car-hud { bottom: calc(132px - 0.55rem + env(safe-area-inset-bottom)); }
   body:has(.car-pedals) .car-hud .car-side { gap: 0.3rem; }
   body:has(.car-pedals) .car-hud .car-hud-row { gap: 0.3rem; }
 }
+/* Sideways: the same sizes as on an upright phone (◀ ▶ 3.25 × 4.35rem, a pedal unit 0.93rem). */
 @media (orientation: landscape) {
   .car-pedals { bottom: calc(14px + env(safe-area-inset-bottom)); }
   .car-pedals.left { left: calc(24px + env(safe-area-inset-left)); }
-  .car-pedals.right { right: calc(24px + env(safe-area-inset-right)); }
-  .touch-buttons.in-car { bottom: calc(14px + 5.3rem + 0.75rem + env(safe-area-inset-bottom)); }
+  .car-pedals.right { right: calc(24px + env(safe-area-inset-right)); --pu: 0.93rem; }
+  .car-pedals .car-pedal { width: 3.25rem; height: 4.35rem; }
+  .touch-buttons.in-car { bottom: calc(14px + 4.5rem + 0.75rem + env(safe-area-inset-bottom)); }
   body:has(.car-pedals) .car-hud { bottom: 6rem; }
 }
 @media (orientation: landscape) and (max-height: 560px) {
   .car-pedals { bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
-  .car-pedal { width: 3.4rem; height: 3.4rem; }
-  .car-pedals.right { --pu: 0.95rem; }
   .touch-buttons.in-car { bottom: calc(0.75rem + 4.5rem + 0.6rem + env(safe-area-inset-bottom)); }
 }
 @media (orientation: landscape) and (min-width: 640px) and (min-height: 561px) { body:has(.car-pedals) .car-hud { bottom: calc(1.5rem + 7rem + 0.6rem); } }
