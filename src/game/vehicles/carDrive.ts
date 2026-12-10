@@ -6,7 +6,12 @@ import type { CarSpec } from "./carModel";
 
 /** The front wheels turn at most this far (45°), at walking pace; less as the car goes faster (it would spin). */
 export const MAX_STEER = Math.PI / 4;
-export const steerLimit = (speed: number) => MAX_STEER / (1 + Math.abs(speed) / 6);
+/** Above ~15 mph the lock is also kept to a gentle sideways pull (STEER_PULL m/s² on a 2.6 m wheelbase), so fast steering is soft. */
+export const STEER_PULL = 7.5;
+export const steerLimit = (speed: number) => {
+  const v = Math.abs(speed), base = MAX_STEER / (1 + v / 6);
+  return v < 1 ? base : Math.min(base, Math.atan(2.6 * STEER_PULL / (v * v)));
+};
 /** Reverse top speed (m/s), braking (m/s²), rolling to a stop with nothing pressed (m/s²). */
 export const CAR_REVERSE = 6, CAR_BRAKE = 17, CAR_COAST = 0.9, GRAVITY = 9.8;
 /** Rolling resistance (m/s²) on a slope steeper than SLOPE_ROLLS (its sine): gravity wins and it rolls downhill. */
@@ -60,7 +65,9 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
 
 /** The front wheels' angle eased toward where the driver steers (and back when let go). */
 export function carSteer(steer: number, input: number, speed: number, dt: number) {
-  const want = input * steerLimit(speed), rate = input === 0 ? 2.6 : 1.9;
+  // Slow: as quick as ever; faster, the wheel turns more slowly (smoother) — letting go still recentres it briskly.
+  const v = Math.abs(speed), soft = 1 + Math.max(0, v - 6) / 8;
+  const want = input * steerLimit(speed), rate = input === 0 ? 2.6 : 1.9 / soft;
   const d = want - steer, step = rate * dt;
   return Math.abs(d) <= step ? want : steer + Math.sign(d) * step;
 }
