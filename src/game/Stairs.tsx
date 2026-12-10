@@ -4,7 +4,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { stairsTexture } from "./Signs";
+import { stairsTexture, parkingStairsTexture } from "./Signs";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { APT_FLOORS, aptKey, floorKey, floorY } from "./apartments";
 import { FLOOR_CLEAR, aptFloorOf } from "./aptRoom";
@@ -137,6 +137,9 @@ function Stairwell({ b }: { b: Building }) {
     {Array.from({ length: APT_FLOORS + 1 }, (_, i) => <mesh key={i} position={[plan.x0 + 0.012, floorY(i) + 1.65, (plan.z0 + plan.z1) / 2]} rotation-y={Math.PI / 2}>
       <planeGeometry args={[0.3, 0.3]} /><meshStandardMaterial map={plateTexture(i)} emissive="#ffffff" emissiveIntensity={0.25} emissiveMap={plateTexture(i)} roughness={0.6} />
     </mesh>)}
+    {/* On the lobby's landing, on the back wall beside the floor's plate and as high: the blue parking sign — the
+        garage (P) is down these stairs. */}
+    <mesh position={[plan.x0 + LAND_W / 2, floorY(1) + 1.65, plan.z0 + 0.012]}><planeGeometry args={[0.45, 0.3]} /><meshBasicMaterial map={parkingStairsTexture()} toneMapped={false} /></mesh>
     {/* At P, over the doorway into the garage (inside, and on the hall's side): the green stairs sign. */}
     <mesh position={[plan.x0 + LAND_W / 2, floorY(0) + 2.5, plan.z0 + 0.012]}><planeGeometry args={[0.54, 0.36]} /><meshBasicMaterial map={stairsTexture()} toneMapped={false} /></mesh>
     <mesh position={[plan.x0 + LAND_W / 2, floorY(0) + 2.5, plan.z0 - 0.212]} rotation-y={Math.PI}><planeGeometry args={[0.54, 0.36]} /><meshBasicMaterial map={stairsTexture()} toneMapped={false} /></mesh>

@@ -28,10 +28,20 @@ export function exitTexture() {
  * right. */
 export function stairsTexture() {
   if (STAIRS) return STAIRS;
+  return (STAIRS = stairsSign(false));
+}
+/** The blue parking sign on the lobby's stair landing: the stairs sign with a P where the figure runs — the garage
+ * is down these stairs. */
+export function parkingStairsTexture() {
+  if (PARKING) return PARKING;
+  return (PARKING = stairsSign(true));
+}
+let PARKING: THREE.CanvasTexture | null = null;
+function stairsSign(parking: boolean) {
   const c = document.createElement("canvas"); c.width = 600; c.height = 400;
-  const g = c.getContext("2d")!, W = "#f4fbf6";
+  const g = c.getContext("2d")!, W = parking ? "#f4f8ff" : "#f4fbf6";
   g.fillStyle = "#ffffff"; g.fillRect(0, 0, 600, 400);
-  g.fillStyle = "#0f7f55"; rounded(g, 6, 6, 588, 388, 36); g.fill();
+  g.fillStyle = parking ? "#1d5fbf" : "#0f7f55"; rounded(g, 6, 6, 588, 388, 36); g.fill();
   g.strokeStyle = W; g.lineWidth = 8; rounded(g, 20, 20, 560, 360, 24); g.stroke();
   // EXIT, top right.
   g.fillStyle = W; g.font = "900 112px 'Arial Narrow', Arial, sans-serif"; g.textAlign = "left"; g.textBaseline = "alphabetic";
@@ -41,6 +51,11 @@ export function stairsTexture() {
   g.beginPath(); g.moveTo(34, 262); g.lineTo(178, 262);
   for (let i = 0; i < 3; i++) { g.lineTo(178 + i * 62, 262 + (i + 1) * 36); g.lineTo(240 + i * 62, 262 + (i + 1) * 36); }
   g.lineTo(364, 372); g.stroke();
+  if (parking) {
+    // A big P (Parking) where the figure would run.
+    g.fillStyle = W; g.font = "900 230px 'Arial Narrow', Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic";
+    g.fillText("P", 176, 236);
+  } else {
   // The figure.
   const limb = (pts: [number, number][], w: number) => { g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = w; g.beginPath(); g.moveTo(pts[0]![0], pts[0]![1]); for (const [x, y] of pts.slice(1)) g.lineTo(x, y); g.stroke(); };
   // (Shifted right of the steps' edge: the leg ahead comes down clear of it, onto the first step.)
@@ -54,12 +69,13 @@ export function stairsTexture() {
   limb([[60 + X, 236], [52 + X, 258]], 17);                                      // …its foot pointing down
   limb([hip, [188 + X, 280]], 24);                                               // the leg ahead, straight…
   limb([[181 + X, 284], [203 + X, 286]], 16);                                    // …its foot flat on the first step
+  }
   // The arrow, down to the right: a shaft and a big triangular head.
   g.save(); g.translate(392, 214); g.rotate(Math.PI / 4);
   g.fillRect(0, -15, 96, 30);
   g.beginPath(); g.moveTo(88, -52); g.lineTo(150, 0); g.lineTo(88, 52); g.closePath(); g.fill();
   g.restore();
-  return (STAIRS = finish(c));
+  return finish(c);
 }
 
 /** A lit EXIT sign box (white housing, the red face toward +z), centred on its origin. */
