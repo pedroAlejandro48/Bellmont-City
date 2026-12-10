@@ -3,7 +3,7 @@
 // (trash now) carry a little bin in the corner.
 import type { ReactElement, ReactNode } from "react";
 import { CANDY_INFO, CAN_INFO, type CandyKind, type CanKind } from "@/game/pantry";
-import { emptyBase, isCarKey, isTrashKind, itemInfo, type ItemKind, type TrashKind } from "@/game/inventory";
+import { emptyBase, isBikeKey, isCarKey, isTrashKind, itemInfo, type ItemKind, type TrashKind } from "@/game/inventory";
 
 type Drink = { liquid: string; cap: string; label: string; can?: { body: string; band: string } };
 const DRINKS: Record<string, Drink> = {
@@ -113,7 +113,7 @@ export function ItemIcon({ kind }: { kind: ItemKind | TrashKind }) {
   if (k === "phone") return <Svg>{phone()}</Svg>;
   if (k === "key") return <Svg>{key()}</Svg>;
   if (isCarKey(k)) return <Svg>{carKey()}</Svg>;
-  if (k === "bikeKey") return <Svg><rect x="6" y="11" width="18" height="24" rx="7" fill="#b3261e" stroke="#5e1410" strokeWidth="1.5" /><circle cx="15" cy="19" r="3" fill="#f3d6d3" /><path d="M24 21h18v5h-3v3h-3v-3h-12z" fill="#c9ced3" /></Svg>;
+  if (isBikeKey(k)) return <Svg><rect x="6" y="11" width="18" height="24" rx="7" fill="#b3261e" stroke="#5e1410" strokeWidth="1.5" /><circle cx="15" cy="19" r="3" fill="#f3d6d3" /><path d="M24 21h18v5h-3v3h-3v-3h-12z" fill="#c9ced3" /></Svg>;
   if (k.startsWith("meal:")) return <Svg>{itemInfo(kind as ItemKind).use === "drink" ? mealDrink() : mealFood()}</Svg>;
   return <Svg><circle cx="24" cy="24" r="14" fill="#8d949b" /></Svg>;
 }

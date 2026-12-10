@@ -1386,3 +1386,22 @@
 1385|Acelerador
 1386|Marcha
 1387|Estacionamiento
+1388|Tus otras motos siguen siendo tuyas, cada una con su propia llave.
+1389|Su llave está en tu inventario. Te espera junto a la entrada.
+1390|Su llave está en tu inventario. Tus otras motos siguen siendo tuyas.
+1391|Lleva la llave de esta moto en tu inventario para arrancar el motor.
+1392|No llevas el teléfono
+1393|Recógelo donde lo dejaste.
+1394|El escritorio está lleno
+1395|Escritorio
+1396|En el escritorio
+1397|No hay nada en tu inventario.
+1398|No hay nada en el escritorio.
+1399|Ofrecido
+1400|Esperando a que {0} lo tome.
+1401|Ya tienes un teléfono
+1402|Ya no lo tienes en la mano
+1403|{0} te ha dado {1}
+1404|quiere darte
+1405|Aceptar
+1406|Rechazar

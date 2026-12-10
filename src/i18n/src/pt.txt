@@ -1333,3 +1333,22 @@
 1385|Acelerador
 1386|Marcha
 1387|Estacionamento
+1388|Suas outras motos continuam suas, cada uma com sua própria chave.
+1389|A chave está no seu inventário. Ela espera por você perto da entrada.
+1390|A chave está no seu inventário. Suas outras motos continuam suas.
+1391|Mantenha a chave desta moto no inventário para ligar o motor.
+1392|Você não está com o celular
+1393|Pegue-o onde você o deixou.
+1394|A escrivaninha está cheia
+1395|Escrivaninha
+1396|Na escrivaninha
+1397|Nada no seu inventário.
+1398|Nada na escrivaninha.
+1399|Oferecido
+1400|Esperando {0} pegar.
+1401|Você já tem um celular
+1402|Você não está mais segurando isso
+1403|{0} te deu {1}
+1404|quer te dar
+1405|Aceitar
+1406|Recusar

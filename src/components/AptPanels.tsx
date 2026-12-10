@@ -1,4 +1,7 @@
 import { X } from "lucide-react";
+import { ItemIcon } from "@/components/ItemIcon";
+import { itemInfo, type ItemKind } from "@/game/inventory";
+import { DESK_MAX, keyVehicleName } from "@/game/life";
 import { useEffect, useState } from "react";
 import { APT_FLOORS, floorName } from "@/game/apartments";
 import type { GameState } from "@/game/state";
@@ -37,6 +40,7 @@ export function AptPanels({ state }: { state: GameState }) {
 
     </div>
     {lock === "closet" && <div className="fridge-wrap"><Wardrobe state={state} onClose={() => { state.uiLock = null; tick((n) => n + 1); }} /></div>}
+    {lock === "desk" && <div className="fridge-wrap"><DeskPanel state={state} onClose={() => { state.uiLock = null; tick((n) => n + 1); }} /></div>}
     {lock === "fridge" && <div className="fridge-wrap"><FridgePanel state={state} onClose={() => { state.uiLock = null; tick((n) => n + 1); }} /></div>}
     {lock === "rack" && <div className="fridge-wrap"><RackPanel state={state} onClose={() => { state.uiLock = null; tick((n) => n + 1); }} /></div>}
     {lock === "cook" && <div className="fridge-wrap"><CookPanel state={state} onClose={() => { state.uiLock = null; tick((n) => n + 1); }} /></div>}
@@ -58,6 +62,35 @@ function Wardrobe({ state, onClose }: { state: GameState; onClose: () => void })
           <span className="cloth-pic" style={{ width: 52, height: 52 }} dangerouslySetInnerHTML={{ __html: clothSvg(p, 52) }} /><span>{p.name}</span></button></li>)}</ul>
       : <p className="phone-note">No clothes here yet. Threads sells them.</p>}
     {wearing.length > 0 && <button type="button" className="phone-btn ghost" onClick={() => { state.life.wearing = []; tick((n) => n + 1); }}>Take everything off</button>}
+  </div>;
+}
+
+/** The desk: your inventory on one side, what's on the desk on the other; tapping a thing moves it across (the
+ * character puts it down on the desk or picks it up, one at a time). Keys say whose vehicle they are. */
+function DeskPanel({ state, onClose }: { state: GameState; onClose: () => void }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 150); return () => window.clearInterval(id); }, []);
+  const inv = state.life.inventory, a = state.invAct;
+  const queued = state.deskQueue;
+  // (Things on their way across already show on the other side.)
+  const goingSlots = new Set([...queued.flatMap((q) => ("put" in q ? [q.put] : [])), ...(a?.desk && a.slot !== undefined && !a.done ? [a.slot] : [])]);
+  const goingOff = [...queued.flatMap((q) => ("take" in q ? [q.take] : [])), ...(a?.desk?.index !== undefined && !a.done ? [a.item as ItemKind] : [])];
+  const mine = inv.map((k, i) => ({ k, i })).filter((e): e is { k: ItemKind; i: number } => !!e.k && !goingSlots.has(e.i));
+  const left = [...goingOff];
+  const onDesk = state.life.desk.filter((k) => { const j = left.indexOf(k); if (j >= 0) { left.splice(j, 1); return false; } return true; });
+  const name = (k: ItemKind) => keyVehicleName(state.life, k) ?? itemInfo(k).name;
+  const row = (k: ItemKind, key: string, go: () => void) => <li key={key}><button type="button" onClick={() => { go(); tick((n) => n + 1); }}>
+    <span className="desk-icon"><ItemIcon kind={k} /></span><span data-no-translate={keyVehicleName(state.life, k) ? true : undefined}>{name(k)}</span></button></li>;
+  return <div className="home-panel desk-panel" role="dialog" aria-label="Desk">
+    <div className="home-panel-head"><b>Desk <small className="closet-count">{state.life.desk.length}/{DESK_MAX}</small></b><button type="button" aria-label="Close" onClick={onClose}>✕</button></div>
+    <div className="desk-cols">
+      <section><h4>Inventory</h4>
+        {mine.length ? <ul className="desk-list">{mine.map(({ k, i }) => row(k, `i${i}`, () => { state.deskQueue.push({ put: i }); }))}</ul> : <p className="phone-note">Nothing in your inventory.</p>}
+      </section>
+      <section><h4>On the desk</h4>
+        {onDesk.length || goingSlots.size ? <ul className="desk-list">{onDesk.map((k, j) => row(k, `d${j}${k}`, () => { state.deskQueue.push({ take: k }); }))}{[...goingSlots].map((i) => inv[i] ? <li key={`g${i}`} className="going"><span className="desk-icon"><ItemIcon kind={inv[i]!} /></span><span>{name(inv[i]!)}</span></li> : null)}</ul> : <p className="phone-note">Nothing on the desk.</p>}
+      </section>
+    </div>
   </div>;
 }
 

@@ -2,13 +2,20 @@ import { describe, expect, it } from "vitest";
 import { SLOTS, addItem, freeSlots, newInventory, pressSlot, readInventory, removeItem } from "@/game/inventory";
 
 describe("inventory", () => {
-  it("always keeps the phone in the first slot", () => {
+  it("keeps the phone in the first slot (and only there); it can be put down and comes back there", () => {
     const inv = newInventory();
     expect(inv).toHaveLength(SLOTS);
     expect(inv[0]).toBe("phone");
     expect(addItem(inv, "phone")).toBe(-1);
-    expect(removeItem(inv, 0)).toBeNull();
     expect(readInventory(["water", "phone", "apple", "junk"])).toEqual(["phone", null, "apple", null, null, null, null, null, null]);
+    expect(removeItem(inv, 0)).toBe("phone");
+    expect(inv[0]).toBeNull();
+    expect(readInventory(inv)[0]).toBeNull();
+    expect(addItem(inv, "apple")).toBe(1);
+    expect(addItem(inv, "phone")).toBe(0);
+  });
+  it("keeps each vehicle's own key", () => {
+    expect(readInventory(["phone", "carKey:abc", "bikeKey:xyz", "bikeKey"])).toEqual(["phone", "carKey:abc", "bikeKey:xyz", "bikeKey", null, null, null, null, null]);
   });
   it("fills the first free slot, or the one asked for", () => {
     const inv = newInventory();

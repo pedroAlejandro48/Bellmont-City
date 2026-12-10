@@ -31,7 +31,7 @@ import { allowedTurns, intersectionAhead, makeTrafficTurn, pointAlongTurn, progr
 import { makeText } from "./textures";
 import { bedOf, keepBed } from "./vehicles/beds";
 import { CAR_SPECS, trafficCar, trafficCarSize, taxiSignMaterial } from "./vehicles/carModel";
-import { knockDown, type GameState } from "./state";
+import { knockDown, solidBikes, type GameState } from "./state";
 import { TRAFFIC_SEND_SECONDS, TrafficBuffer, trafficRow } from "./trafficShare";
 import { crossingOf, crossingStopDistance, holdAccidentQueue, signalStopDistance, trafficTargetSpeed, type CrossingAgent, type TrafficAgent } from "./trafficLogic";
 
@@ -560,7 +560,7 @@ export function Traffic({ state }: { state: GameState }) {
     // Bikes standing or lying about (this player's when not ridden, and everyone else's): obstacles in the road.
     const parked: { key: string; x: number; z: number; fallen: boolean; occupied: boolean; cx?: number; cz?: number; across?: number }[] = [];
     const nearSomeone = (x: number, z: number) => players.some((q) => Math.hypot(q.x - x, q.z - z) < 2.5);
-    for (const b of [...state.otherBikes, ...state.parkedBikes]) parked.push({ key: b.id, x: b.box.x, z: b.box.z, fallen: b.fallen ?? true, occupied: nearSomeone(b.box.x, b.box.z) });
+    for (const b of solidBikes(state)) parked.push({ key: b.id, x: b.box.x, z: b.box.z, fallen: b.fallen ?? true, occupied: nearSomeone(b.box.x, b.box.z) });
     // Cars: parked ones are in the way; one being driven is followed like a slow vehicle.
     for (const c of state.carSpots) {
       if (Math.abs(c.speed) > 0.5) riders.push({ x: c.x, z: c.z, speed: Math.abs(c.speed) });

@@ -34,9 +34,10 @@ export function pressInventorySlot(state: GameState, slot: number) {
   if (state.invAct || state.health <= 0) return;
   const inv = state.life.inventory, held = heldSlotOf(state);
   const r = pressSlot(inv, held, slot);
-  if (r.kind === "hide") { if (slot === 0) state.phone = { open: false, app: null, atm: false }; else state.heldSlot = null; return; }
+  if (r.kind === "hide") { if (slot === 0) state.phone = { open: false, app: null, atm: false }; state.heldSlot = null; return; }
+  if (slot === 0 && !inv[0]) { toast(state, "Your phone isn't with you", "warn", "Pick it up where you put it down."); return; }
   if (r.kind === "show") {
-    if (slot === 0) { state.phone = { open: true, app: null, atm: false }; state.keys.clear(); guideDone(state, 0); return; }
+    if (slot === 0) { if (state.heldSlot === 0) state.heldSlot = null; state.phone = { open: true, app: null, atm: false }; state.keys.clear(); guideDone(state, 0); return; }
     // (Swapping one inventory thing for another is fine: it goes back in the inventory.) Something else in the right
     // hand: over to the left hand if that's free, or else put down on the floor — then this one comes out.
     if (state.heldSlot === null && !handFree(state, "right")) {
@@ -167,6 +168,11 @@ function consumeFromHand(state: GameState, only: "eat" | "drink") {
   return true;
 }
 
+/** Q (key or button): put down what's in the hands — the phone too, while it's open (it's in the hand then). */
+export function queueDrop(state: GameState) {
+  if (state.phone.open && !state.phone.atm && state.life.inventory[0] === "phone" && !state.invAct) { state.phone = { open: false, app: null, atm: false }; state.heldSlot = 0; }
+  state.dropQueued = true; state.kitchenQ = true;
+}
 /** Q with something out: put it down on the ground in front. True if it did. */
 export function dropHeld(state: GameState) {
   if (busy(state)) return false;
@@ -231,7 +237,7 @@ export function pickUpNear(state: GameState) {
   const trash = isTrashKind(best.kind);
   // (An empty bottle or can: in the right hand, or the left if the right's full.)
   const intoLeft = trash && !handFree(state, "right") && handFree(state, "left");
-  const blocked = best.kind === "groceryBag" ? !handFree(state, "left") : trash ? !handFree(state, "right") && !intoLeft : !state.life.inventory.some((x, i) => i > 0 && x === null);
+  const blocked = best.kind === "groceryBag" ? !handFree(state, "left") : trash ? !handFree(state, "right") && !intoLeft : best.kind === "phone" ? state.life.inventory[0] !== null : !state.life.inventory.some((x, i) => i > 0 && x === null);
   if (blocked) {
     if (state.heldSlot === null) { toast(state, best.kind === "groceryBag" || trash ? "Your hands are full" : "Your inventory is full", "warn"); return true; }
     return false;
@@ -278,6 +284,12 @@ export function stepInventory(state: GameState) {
     if (!a.done && t >= DROP_CONTACT && a.target) {
       a.done = true;
       if (a.food !== undefined) { state.foodHandOff = { id: a.food, to: "floor", x: a.target.x, z: a.target.z }; }
+      else if (a.desk && a.slot !== undefined) {
+        // Onto the apartment's desk, out of its inventory slot.
+        const k = removeItem(state.life.inventory, a.slot);
+        if (k) state.life.desk.push(k);
+        if (state.heldSlot === a.slot) state.heldSlot = null;
+      }
       else {
       const contents = a.item === "groceryBag" ? state.groceryBag ?? [] : undefined;
       state.groundItems.push({ id: Math.max(nextGround++, ...state.groundItems.map((g) => g.id + 1)), kind: a.item, x: a.target.x, z: a.target.z, ...(a.topY !== undefined ? { y: a.topY } : state.level ? { y: state.level.y } : {}), yaw: state.rotY, at: state.simulationTime, ...(contents ? { contents } : {}) });
@@ -294,7 +306,12 @@ export function stepInventory(state: GameState) {
   } else if (a.kind === "pickup") {
     if (!a.done && t >= DROP_CONTACT) {
       a.done = true;
-      const g = state.groundItems.find((x) => x.id === a.ground);
+      if (a.desk?.index !== undefined) {
+        // Off the desk, into the inventory (the phone back in its slot).
+        const k = state.life.desk[a.desk.index];
+        if (k && addItem(state.life.inventory, k) >= 0) state.life.desk.splice(a.desk.index, 1);
+      }
+      const g = a.desk ? undefined : state.groundItems.find((x) => x.id === a.ground);
       if (g) {
         state.groundItems = state.groundItems.filter((x) => x !== g);
         if (isTrashKind(g.kind)) { if (a.left) state.heldTrashL = g.kind; else state.heldTrash = g.kind; }

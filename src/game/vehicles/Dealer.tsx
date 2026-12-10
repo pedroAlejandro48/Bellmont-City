@@ -145,6 +145,15 @@ function freeSpot(state: GameState) {
   }
   return { x: s.x, z: s.z, yaw: s.yaw };
 }
+/** Where a bought motorcycle waits: along the driveway's spot, clear of cars and of your other bikes. */
+function bikeSpot(state: GameState, more: { x: number; z: number }[] = []) {
+  const s = DEALER.spawn, taken = [...state.life.bikes, ...more, ...(state.scooter.id === "own" ? [state.scooter.pos] : [])];
+  for (const dx of [0, 1.6, 3.2, 4.8, 6.4, 8, 9.6, 11.2, 12.8]) {
+    const x = s.x + dx, z = s.z;
+    if (!state.carBoxes.some((b) => Math.hypot(b.x - x, b.z - z) < 2.6) && !taken.some((b) => Math.hypot(b.x - x, b.z - z) < 1.4)) return { x, z, yaw: s.yaw };
+  }
+  return { x: s.x, z: s.z, yaw: s.yaw };
+}
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 function useDealerSale(state: GameState) {
@@ -156,20 +165,24 @@ function useDealerSale(state: GameState) {
       state.dealerAsk = null;
       const v = forSale(ask.id);
       if (v && v.kind === "bike" && room?.venue === "dealer" && !state.dealerDeal) {
-        // A motorcycle: it replaces the bike you have, which is brought round to the lot (no key: bikes have none).
-        const day = timeInfo(state.elapsed).day, plan = ask.finance ? financePlan(v.price) : null;
-        const r = buyBike(state.life, state.cash, day, { id: v.id, name: v.name, price: v.price }, plan);
+        // A motorcycle: it becomes the bike you use, its key goes in your inventory and it waits by the driveway; the
+        // bike you had stays parked where it is (in a room, where you have no bike of your own out, by the driveway too).
+        const day = timeInfo(state.elapsed).day, plan = ask.finance ? financePlan(v.price) : null, bike = state.scooter;
+        const mine = bike.id === "own" && !bike.riding && !bike.action, spot = bikeSpot(state);
+        const old = mine ? { x: bike.pos.x, y: bike.pos.y, z: bike.pos.z, yaw: bike.yaw, ...(bike.fallen ? { fallen: true, side: bike.fallSide } : {}) } : { x: spot.x, y: floorHeight(spot.x, spot.z), z: spot.z, yaw: spot.yaw };
+        const next = mine ? bikeSpot(state, [old]) : spot;
+        const r = buyBike(state.life, state.cash, day, { id: v.id, name: v.name, price: v.price }, plan, newId(), old);
         if (r.result === "owed") toast(state, "Finish paying for your motorcycle first", "warn", "Its payments are in the Bills app.");
+        else if (r.result === "full") toast(state, "No room for the key", "warn", "Make space in your inventory first.");
         else if (r.result === "money") toast(state, "Not enough money", "warn", plan ? `The first payment is ${money(plan.each)}.` : `You need ${money(v.price)} in cash and in the bank.`);
         else {
           state.cash = r.cash; state.shop = null;
-          const bike = state.scooter;
-          if (bike.id === "own" && !bike.riding && !bike.action) {
-            const spot = freeSpot(state);
-            bike.pos.set(spot.x, floorHeight(spot.x, spot.z), spot.z); bike.yaw = spot.yaw; bike.fallen = false; bike.fallenAt = null; bike.speed = 0;
-            state.waypoint = { x: spot.x, z: spot.z, label: v.name };
+          if (mine) {
+            bike.pos.set(next.x, floorHeight(next.x, next.z), next.z); bike.yaw = next.yaw; bike.fallen = false; bike.fallenAt = null; bike.speed = 0; bike.engine = false;
+            delete bike.susp; delete bike.pitch; bike.roll = 0;
+            state.waypoint = { x: next.x, z: next.z, label: v.name };
           }
-          toast(state, `Enjoy your ${v.name}!`, "money", bike.id === "own" ? "It's waiting by the driveway." : "Your bike is this model from now on.");
+          toast(state, `Enjoy your ${v.name}!`, "money", mine ? "Its key is in your inventory. It's waiting by the driveway." : "Its key is in your inventory. Your other bikes stay yours.");
         }
       }
       if (v && v.kind === "car" && room?.venue === "dealer" && !state.dealerDeal) {

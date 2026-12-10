@@ -38,6 +38,9 @@ import { uiCaptured, type GameState } from "./state";
 import { CameraRig } from "./CameraRig";
 import { WorldRoads } from "./WorldRoads";
 import { PITCH, MPH_TO_MPS } from "./config";
+import { HandOverCards } from "@/components/HandOverCards";
+import { DeskStorage } from "./DeskStorage";
+import { OwnBikes } from "./vehicles/OwnBikes";
 import { Scooter } from "./Scooter";
 import { Pillion } from "./vehicles/Pillion";
 import { Cars } from "./vehicles/Car";
@@ -61,7 +64,7 @@ import { Grocery } from "./Grocery";
 import { Apartments } from "./Apartments";
 import { AptPanels } from "@/components/AptPanels";
 import { TrunkPanel } from "@/components/TrunkPanel";
-import { pressInventorySlot } from "./invRuntime";
+import { pressInventorySlot, queueDrop } from "./invRuntime";
 import { LevelBadge, Phone, Toasts } from "@/components/Phone";
 import { MiniMap } from "@/components/MiniMap";
 import { guideDone } from "./lifeRuntime";
@@ -373,11 +376,11 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
         <Pillion state={state} />
         <Cars state={state} />
         <Later at={5} now={indoors}><group name="perf:traffic"><Traffic state={state} /></group></Later>
-        <group name="perf:player"><Scooter state={state} /><Player state={state} city={city} /><Ragdoll state={state} /></group>
+        <group name="perf:player"><Scooter state={state} /><OwnBikes state={state} /><Player state={state} city={city} /><Ragdoll state={state} /></group>
         <CameraRig state={state} />
         {Extra && <group name="perf:room"><Extra state={state} /></group>}
         <Later at={10} now={indoors}><group name="perf:food"><Food state={state} /></group></Later>
-        <group name="perf:inventory"><InventoryWorld state={state} /></group>
+        <group name="perf:inventory"><InventoryWorld state={state} /><DeskStorage state={state} /></group>
         <Later at={18} now={indoors}><group name="perf:life"><LifeWorld state={state} /><VenueSeats state={state} /><Hospital state={state} city={city} /><Gym state={state} city={city} /><Threads state={state} city={city} /><Grocery state={state} city={city} /><Apartments state={state} city={city} /><Stairs state={state} city={city} /><RoofAccess state={state} city={city} /><Dealer state={state} city={city} /></group></Later>
       </Physics>
     </Suspense>
@@ -548,12 +551,14 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       if (e.code === "Escape" && state.shop) { state.shop = null; return; }
       // (E closes a car's boot whose panel is up.)
       if (e.code === "KeyE" && !e.repeat && state.uiLock === "trunk") { state.interactQueued = true; e.preventDefault(); return; }
+      // Q with the phone open: it's in your hand, so it's put down (pressInventorySlot(0) picks the phone back up later).
+      if (e.code === "KeyQ" && !e.repeat && state.phone.open && !state.phone.atm && state.health > 0 && !state.accident) { queueDrop(state); e.preventDefault(); return; }
       if (uiCaptured(state) || state.home) return;
       if (BLOCKED.has(e.code)) e.preventDefault();
       if (state.health === 0 || state.accident) return;
       if (e.code === "KeyE" && !e.repeat) { if (eAllowed(state)) state.interactQueued = true; e.preventDefault(); }
       // Q: put down whatever is in the hands.
-      if (e.code === "KeyQ" && !e.repeat) { state.dropQueued = true; state.kitchenQ = true; e.preventDefault(); }
+      if (e.code === "KeyQ" && !e.repeat) { queueDrop(state); e.preventDefault(); }
       if (e.code === "KeyF" && !e.repeat) { state.drinkQueued = true; e.preventDefault(); }
       // Seated at a restaurant table, Space stands up; during a scripted movement nothing else applies.
       // (Pushing a Threads cart is a scripted pose too, but the movement keys steer it.)
@@ -640,7 +645,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <OrderMenu state={state} />
       <MiniMap state={state} />
       <Toasts state={state} />
-      <Phone state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} /><WallPicker state={state} />
+      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
       <LoadingCover key={coverKey} />
