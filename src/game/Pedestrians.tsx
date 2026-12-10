@@ -9,6 +9,7 @@ import { bodyColor } from "@/platform/account";
 import { CharacterBody, useBodyRig } from "./CharacterBody";
 import { RagdollBody, type RagdollSubject } from "./Ragdoll";
 import type { Accident, GameState, NpcBody } from "./state";
+import { solidBikes } from "./state";
 import { EAT_SECONDS, PACK_SIZE, isDrinkName, type FoodPack, type FoodRequest } from "./food";
 import { POLES, carryElbow, reachArm } from "./arms";
 import { aptKey } from "./apartments";
@@ -295,7 +296,7 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
     const bike = state.scooter;
     const bikeBox = scooterFootprint(bike.pos.x, bike.pos.z, bike.yaw, bike.fallen, bike.fallSide);
     // Built once a frame for everyone (not once per person): the bikes, vehicles and players they keep clear of.
-    const frameBikes = [...state.otherBikes, ...state.parkedBikes];
+    const frameBikes = solidBikes(state);
     const frameBikeBoxes = [bikeBox, ...frameBikes.map((o) => o.box)];
     // (Players' cars, ours and others', are walked round like any vehicle.)
     const frameBoxes = [...frameBikeBoxes, ...state.vehicles.map((v) => v.box), ...state.carBoxes, ...fenceBoxes()];

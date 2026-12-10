@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { handWorld } from "./arms";
 import { canInteractScooter, floorHeight, nearestBenchSeat } from "./config";
 import { InteractionPrompt } from "./InteractionPrompt";
-import { ITEMS, isCarKey, emptyBase, isEmptyKind, isTrashKind, itemInfo, trashShape, type ItemKind } from "./inventory";
+import { ITEMS, isBikeKey, isCarKey, emptyBase, isEmptyKind, isTrashKind, itemInfo, trashShape, type ItemKind } from "./inventory";
 import { INV_TIME, USE_SECONDS, dropHeld, groundAimBox, groundTarget, heldKind, pickUpNear, stepInventory, consumeHeld, inHandUse } from "./invRuntime";
 import type { GameState } from "./state";
 
@@ -14,7 +14,7 @@ export type Thing = ItemKind | "bottle" | "can" | "mealFood" | "mealDrink";
 /** What a thing is drawn as (a restaurant meal from the fridge: a take-out box, or a cup). */
 // (An empty looks as it did full: a can just the same; the water bottle without its water; a juice bottle without
 // its juice — the same cap and label.)
-const shownAs = (k: Thing): Thing => (typeof k === "string" && k.startsWith("meal:") ? (itemInfo(k as ItemKind).use === "drink" ? "mealDrink" : "mealFood") : (CANS as readonly string[]).includes(k as string) ? "can" : isEmptyKind(k) ? (k === "empty:water" ? "bottle" : k === "empty:orangeJuice" || k === "empty:appleJuice" ? k : emptyBase(k)) : k);
+const shownAs = (k: Thing): Thing => (isCarKey(k) ? "carKey" : isBikeKey(k) ? "bikeKey" : typeof k === "string" && k.startsWith("meal:") ? (itemInfo(k as ItemKind).use === "drink" ? "mealDrink" : "mealFood") : (CANS as readonly string[]).includes(k as string) ? "can" : isEmptyKind(k) ? (k === "empty:water" ? "bottle" : k === "empty:orangeJuice" || k === "empty:appleJuice" ? k : emptyBase(k)) : k);
 /** Held round its middle (a bottle) or lower (a can): how far down the hand's hold is. */
 const bottleLike = (k: Thing | null) => k === "water" || k === "bottle" || k === "orangeJuice" || k === "appleJuice" || k === "empty:orangeJuice" || k === "empty:appleJuice";
 const canLike = (k: Thing | null) => k === "cola" || k === "lemonSoda" || k === "energy" || k === "can";
@@ -295,6 +295,8 @@ export function InventoryWorld({ state }: { state: GameState }) {
     let kind: Thing | null = state.heldTrash ?? heldKind(state) ?? (state.storeHands.right?.kind ?? null) ?? (offFloor && khr.right ? khr.right.ware as Thing : null);
     if (kind) kind = shownAs(kind);
     if (act?.kind === "pickup" && act.done && isTrashKind(act.item) && !act.left) kind = shownAs(act.item);
+    // To or from the desk: the thing is in the hand until it's set down, or once it's taken.
+    if (act?.desk && (act.kind === "drop" ? !act.done : act.done)) kind = shownAs(act.item as Thing);
     const fore = state.avatar.body[11];
     const g = held.current;
     if (g) {
@@ -311,12 +313,12 @@ export function InventoryWorld({ state }: { state: GameState }) {
         // The phone's screen faces the character (turned round); the key points forward, out of the hand.
         let turn = 0;
         if (kind === "phone") turn = Math.PI;
-        if (kind === "key" || kind === "bikeKey" || isCarKey(kind)) tipX = Math.PI / 2;
+        if (kind === "key" || isBikeKey(kind) || isCarKey(kind)) tipX = Math.PI / 2;
         tmp.e.set(tipX, state.rotY + turn, 0, "YXZ");
         g.quaternion.setFromEuler(tmp.e);
-        g.scale.setScalar(kind === "key" || kind === "bikeKey" || isCarKey(kind) ? 1.7 : 1);
+        g.scale.setScalar(kind === "key" || isBikeKey(kind) || isCarKey(kind) ? 1.7 : 1);
         // The key's ring between the fingers, its blade out in front of the hand (not floating away from it).
-        if (kind === "key" || kind === "bikeKey" || isCarKey(kind)) { g.position.x += Math.sin(state.rotY) * 0.035; g.position.z += Math.cos(state.rotY) * 0.035; g.position.y -= 0.01; }
+        if (kind === "key" || isBikeKey(kind) || isCarKey(kind)) { g.position.x += Math.sin(state.rotY) * 0.035; g.position.z += Math.cos(state.rotY) * 0.035; g.position.y -= 0.01; }
         // A bottle is held round its middle; fruit and keys sit in the palm.
         if (bottleLike(kind)) g.position.y -= 0.07;
         if (canLike(kind)) g.position.y -= 0.05;
@@ -373,7 +375,8 @@ export function InventoryWorld({ state }: { state: GameState }) {
           c.visible = !!it;
           if (!it) return;
           c.position.set(it.x, (it.y ?? floorHeight(it.x, it.z)) + (it.kind === "groceryBag" ? 0.4 : 0), it.z);
-          c.rotation.set(["bottle", "water", "can", "orangeJuice", "appleJuice", "cola", "lemonSoda", "energy"].includes(it.kind) || isTrashKind(it.kind) ? Math.PI / 2 : 0, it.yaw, 0, "YXZ");
+          c.rotation.set(it.kind === "phone" ? -Math.PI / 2 : ["bottle", "water", "can", "orangeJuice", "appleJuice", "cola", "lemonSoda", "energy"].includes(it.kind) || isTrashKind(it.kind) ? Math.PI / 2 : 0, it.yaw, 0, "YXZ");
+          if (it.kind === "phone") c.position.y += 0.005;
           (c.children as THREE.Group[]).forEach((m) => { m.visible = m.userData["kind"] === shownAs(it.kind as Thing); });
         });
       }
@@ -396,7 +399,7 @@ export function InventoryWorld({ state }: { state: GameState }) {
     <group ref={bagHeld} visible={false}><GroceryBagModel items={bagCount.current < 0 ? 0 : bagCount.current} looks={looks} /></group>
     <group ref={ground}>
       {Array.from({ length: 40 }, (_, i) => <group key={i} visible={false}>
-        {kinds.filter((k) => k !== "phone").map((k) => <group key={k} userData={{ kind: k }} visible={false}><ItemModel kind={k} looks={looks} empty={k === "bottle"} /></group>)}
+        {kinds.map((k) => <group key={k} userData={{ kind: k }} visible={false}><ItemModel kind={k} looks={looks} empty={k === "bottle"} /></group>)}
         <group userData={{ kind: "groceryBag" }} visible={false}><GroceryBagModel items={6} looks={looks} /></group>
       </group>)}
     </group>

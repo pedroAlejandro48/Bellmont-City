@@ -4,6 +4,7 @@ import { newMoonBond, readMoonBond, type MoonBond } from "./moon";
 import { newKitchen, readKitchen, type Kitchen } from "./kitchen";
 import { isTrunkThing, type TrunkThing } from "./vehicles/trunkThings";
 import { BIKE_SPECS } from "./vehicles/bikeSpecs";
+import { CAR_SPECS } from "./vehicles/carModel";
 import { newInventory, readInventory, addItem, isItemKind, type Inventory, type ItemKind } from "./inventory";
 import { FREE_DAYS, type ApartmentHome } from "./apartments";
 
@@ -77,6 +78,16 @@ export type Life = {
   bikeLoan: CarLoan | null;
   /** The bike's key was left in it (got off with the engine running): whoever gets on takes it. */
   bikeKeyIn: boolean;
+  /** The bike you're using now (life.bike's model) by id: "" is the first one (the scooter's key is plain "bikeKey"),
+   *  bought ones have their own key (`bikeKey:<id>`). */
+  bikeId: string;
+  /** Every other motorcycle you own, parked where it was left. Walking up to one makes it the bike you use (the one
+   *  you had is parked where it stands, in this list). */
+  bikes: ParkedBike[];
+  /** What's lying on your apartment's desk (put there from the inventory with Q at the desk), up to DESK_MAX. */
+  desk: ItemKind[];
+  /** Names of the vehicles keys handed to you by other players belong to (by key kind). */
+  keyNames?: Record<string, string>;
   /** Bank gifts already given (GIFTS): a save that has fewer gets the missing ones once when it loads. */
   gifts: number;
   /** The haircut from the salon (null: none yet). */
@@ -102,6 +113,27 @@ export type Life = {
   cars: OwnedCar[];
 };
 export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean };
+/** A motorcycle of yours that isn't the one in use: where it stands and how it looks. */
+export const DESK_MAX = 12;
+export type ParkedBike = { id: string; model: string; paint: string | null; x: number; y: number; z: number; yaw: number; fallen?: boolean; side?: 1 | -1; keyIn?: boolean };
+export const bikeKeyOf = (id: string): ItemKind => (id ? `bikeKey:${id}` : "bikeKey");
+/** The vehicle a key belongs to, by name ("Metro", "Corsa 300"): your cars and bikes, else one handed to you by
+ *  another player (life.keyNames); null for anything that isn't a vehicle key. */
+export function keyVehicleName(life: Life, k: ItemKind | null | undefined): string | null {
+  if (!k || !(k === "carKey" || k === "bikeKey" || k.startsWith("carKey:") || k.startsWith("bikeKey:"))) return null;
+  const car = life.cars.find((c) => carKeyOf(c) === k);
+  if (car) return CAR_SPECS.find((c) => c.id === car.model)?.name ?? "Car";
+  if (k === bikeKeyOf(life.bikeId)) return BIKE_SPECS.find((b) => b.id === life.bike)?.name ?? "Motorcycle";
+  const bike = life.bikes.find((b) => bikeKeyOf(b.id) === k);
+  if (bike) return BIKE_SPECS.find((b) => b.id === bike.model)?.name ?? "Motorcycle";
+  return life.keyNames?.[k] ?? (k.startsWith("car") ? "Car" : "Motorcycle");
+}
+export function readBikes(v: unknown): ParkedBike[] {
+  if (!Array.isArray(v)) return [];
+  const ok = (n: unknown) => typeof n === "number" && Number.isFinite(n);
+  return (v as ParkedBike[]).filter((b) => b && typeof b.id === "string" && typeof b.model === "string" && BIKE_SPECS.some((s) => s.id === b.model) && ok(b.x) && ok(b.y) && ok(b.z) && ok(b.yaw)).slice(0, 12)
+    .map((b) => ({ id: b.id, model: b.model, paint: typeof b.paint === "string" && /^#[0-9a-f]{6}$/i.test(b.paint) ? b.paint : null, x: b.x, y: b.y, z: b.z, yaw: b.yaw, ...(b.fallen ? { fallen: true, side: b.side === -1 ? -1 as const : 1 as const } : {}), ...(b.keyIn ? { keyIn: true } : {}) }));
+}
 /** A car bought on finance: `each` every BILL_DAYS (from the bank), `left` payments to go, the next on day `due`. */
 export type CarLoan = { each: number; left: number; due: number; name: string };
 function readLoan(v: unknown): CarLoan | null {
@@ -133,7 +165,7 @@ export function newLife(day = 1): Life {
     bank: 1000, loan: 0, credit: 650, xp: 0, gifts: GIFTS.length,
     skills: { fitness: 0, riding: 0, work: 0, charm: 0 },
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], cars: [{ ...FIRST_CAR }],
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], cars: [{ ...FIRST_CAR }],
   };
 }
 
@@ -175,6 +207,10 @@ export function readLife(value: unknown, day = 1): Life {
     bike: typeof v["bike"] === "string" && BIKE_SPECS.some((b) => b.id === v["bike"]) ? v["bike"] : "scooter",
     bikeLoan: readLoan(v["bikeLoan"]),
     bikeKeyIn: v["bikeKeyIn"] === true,
+    bikeId: typeof v["bikeId"] === "string" ? v["bikeId"] : "",
+    bikes: readBikes(v["bikes"]),
+    desk: Array.isArray(v["desk"]) ? (v["desk"] as unknown[]).filter(isItemKind).slice(0, DESK_MAX) : [],
+    ...(v["keyNames"] && typeof v["keyNames"] === "object" ? { keyNames: Object.fromEntries(Object.entries(v["keyNames"] as Record<string, unknown>).filter(([k, n]) => typeof n === "string" && k.length < 80).slice(0, 40)) as Record<string, string> } : {}),
     workoutDay: num("workoutDay", 0, 1e9, 0),
     inventory: readInventory(v["inventory"]),
     closet: Array.isArray(v["closet"]) ? (v["closet"] as Clothing[]).filter((c) => c && typeof c.name === "string" && (c.part === "upper" || c.part === "lower") && typeof c.color === "string" && /^#[0-9a-f]{6}$/i.test(c.color)).slice(0, CLOSET_MAX) : [],
@@ -379,11 +415,18 @@ export function buyCar(life: Life, cash: number, day: number, car: { model: stri
   life.cars.push(owned);
   return { result: "ok", cash: paid.cash };
 }
-/** Buying a motorcycle: it replaces the one you have (the scooter goes back), paid in full or financed like a car. */
-export function buyBike(life: Life, cash: number, day: number, bike: { id: string; name: string; price: number }, finance: { n: number; each: number } | null): { result: "ok" | "money" | "owed"; cash: number } {
+/**
+ * Buying a motorcycle, paid in full or financed like a car: it becomes the bike you use, with its own key, and the one
+ * you had is parked (`old`: where it stands) in life.bikes — nothing you own ever goes away.
+ */
+export function buyBike(life: Life, cash: number, day: number, bike: { id: string; name: string; price: number }, finance: { n: number; each: number } | null, id: string, old: Omit<ParkedBike, "id" | "model" | "paint" | "keyIn">): { result: "ok" | "money" | "owed" | "full"; cash: number } {
   if (life.bikeLoan) return { result: "owed", cash };
+  if (!life.inventory.some((k, i) => i > 0 && k === null)) return { result: "full", cash };
   const paid = spend(life, cash, finance ? finance.each : bike.price, day, finance ? `${bike.name}: first payment` : bike.name);
   if (!paid.ok) return { result: "money", cash };
+  life.bikes.push({ id: life.bikeId, model: life.bike, paint: life.bikePaint, ...old, ...(life.bikeKeyIn ? { keyIn: true } : {}) });
+  life.bikeId = id; life.bikePaint = null; life.bikeKeyIn = false;
+  addItem(life.inventory, bikeKeyOf(id));
   life.bike = bike.id;
   life.bikeLoan = finance && finance.n > 1 ? { each: finance.each, left: finance.n - 1, due: day + BILL_DAYS, name: bike.name } : null;
   return { result: "ok", cash: paid.cash };

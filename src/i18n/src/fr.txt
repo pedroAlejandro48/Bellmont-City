@@ -1333,3 +1333,22 @@
 1385|Gaz
 1386|Vitesse
 1387|Parking
+1388|Tes autres motos restent à toi, chacune avec sa propre clé.
+1389|Sa clé est dans ton inventaire. Elle t'attend près de l'allée.
+1390|Sa clé est dans ton inventaire. Tes autres motos restent à toi.
+1391|Garde la clé de cette moto dans ton inventaire pour démarrer le moteur.
+1392|Tu n'as pas ton téléphone
+1393|Ramasse-le là où tu l'as posé.
+1394|Le bureau est plein
+1395|Bureau
+1396|Sur le bureau
+1397|Rien dans ton inventaire.
+1398|Rien sur le bureau.
+1399|Proposé
+1400|En attente que {0} le prenne.
+1401|Tu as déjà un téléphone
+1402|Tu ne le tiens plus
+1403|{0} t'a donné {1}
+1404|veut te donner
+1405|Accepter
+1406|Refuser

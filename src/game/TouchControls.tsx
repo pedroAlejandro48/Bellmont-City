@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { eAllowed } from "./aim";
 import type { GameState } from "./state";
 import { watchTouchMode } from "./touchMode";
-import { inHandUse } from "./invRuntime";
+import { inHandUse, queueDrop } from "./invRuntime";
 
 /** The joystick's travel (px from its centre to the edge the knob can reach). */
 const REACH = 46;
@@ -39,7 +39,7 @@ export function TouchControls({ state }: { state: GameState }) {
         if (state.bench || state.scooter.riding || state.scooter.action) return;
         state.jumpQueued = true;
       }} />}
-      {!inCar && <ActionButton label="Q" title="Put down (Q)" onPress={() => { if (state.health > 0 && !state.accident) { state.dropQueued = true; state.kitchenQ = true; } }} />}
+      {!inCar && <ActionButton label="Q" title="Put down (Q)" onPress={() => { if (state.health > 0 && !state.accident) queueDrop(state); }} />}
       <ActionButton label="E" title="Interact (E)" primary onPress={() => {
         if (state.health === 0 || state.accident) return;
         // Sitting at a table there's no Space key to get up with: E does it.

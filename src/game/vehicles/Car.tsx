@@ -18,7 +18,7 @@ import { circleBoxPush, floorHeight, footprintBlocked, scooterFootprint, stickDr
 import { holding, handsFullMessage } from "../handsHeld";
 import { heldKind } from "../invRuntime";
 import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
-import { toast, type CarRun, type GameState } from "../state";
+import { solidBikes, toast, type CarRun, type GameState } from "../state";
 import { carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
 import { CAR_ROLL, GRAVITY, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
@@ -350,7 +350,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         if (px || pz) { if (fast) { if (!n.hit) n.hit = { direction: dir, speed: Math.abs(run.speed) }; } else hitPerson = true; }
       }
       const others = state.others.filter((o) => o.r < 0.5);
-      const bikes = [...state.otherBikes, ...state.parkedBikes].map((b) => b.box);
+      const bikes = solidBikes(state).map((b) => b.box);
       if (state.scooter.id !== null && !state.scooter.riding) bikes.push(scooterFootprint(state.scooter.pos.x, state.scooter.pos.z, state.scooter.yaw, state.scooter.fallen, state.scooter.fallSide));
       const otherCars = state.carBoxes.filter((_, i) => i !== index);
       // (Something already touching it — a car that ran into it — only stops moves toward it: backing away or

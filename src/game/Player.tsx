@@ -30,7 +30,8 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { drinkHeight } from "./InventoryWorld";
 import { SIGNAL_POLES, benchJoints, benchPose, floorHeight, cameraRelativeVelocity, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, type City, PARK_SOLIDS, circleBoxPush, bikePushShare, scooterFootprint, scooterSide, SCOOTER_TIP, BENCH_SEATS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, benchStandHeight, BENCH_SEAT_TOP, BENCH_BACK_TOP, BENCH_BACKRESTS, FALLEN_BIKE_TOP, fallenBikeStandHeight, PARK_BINS, BIN, PARKING_LOTS } from "./config";
-import { groundAt } from "./state";
+import { groundAt, solidBikes } from "./state";
+import { HANDOVER } from "../multiplayer/HandOver";
 import type { GameState } from "./state";
 import { BODY_PARTS, CharacterBody, useBodyRig } from "./CharacterBody";
 import { bumpOthers } from "@/multiplayer/bump";
@@ -329,7 +330,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // Putting a thing from the inventory down, or picking one up: the same squat.
     const inv = state.invAct, invT = inv ? state.simulationTime - inv.at : Infinity;
     const invLow = !!inv && (inv.kind === "drop" || inv.kind === "pickup") && invT < DROP_TIME;
-    const crouch = dropping ? dropReach(dropT) : lowGrab ? grabReach(grabT) : invLow ? dropReach(invT) : 0;
+    // (Onto or off a table or the desk: only a slight bend.)
+    const crouch = dropping ? dropReach(dropT) : lowGrab ? grabReach(grabT) : invLow ? dropReach(invT) * (inv?.topY !== undefined ? 0.15 : 1) : 0;
     // Standing in a pickup's bed: carried with it, where you stood in it and facing the same way in it.
     pruneBeds(state); state.bedOver = null;
     const bedNow = state.bedKey ? state.carBeds.get(state.bedKey) : undefined;
@@ -486,7 +488,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         p.x += dx; p.z += dz;
       }
       s.bikeContact = !!(dx || dz);
-      for (const other of [...state.otherBikes, ...state.parkedBikes]) {
+      for (const other of solidBikes(state)) {
         if (other.fallen && onTop) continue;
         const [ox, oz] = circleBoxPush(p.x, p.z, RADIUS, other.box);
         // Walking into someone else's fallen bike shoves it along, as with one's own (whoever moves it moves it).
@@ -516,7 +518,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // Benches and fallen bikes can be stood on (jumped up onto, walked along).
     let standOn = benchStandHeight(p.x, p.z, p.y - ground);
     if (!sitting && !onBike && !incapacitated) {
-      const fallen = [...(bike.fallen && bike.id !== null ? [scooterFootprint(bike.pos.x, bike.pos.z, bike.yaw, true, bike.fallSide)] : []), ...[...state.otherBikes, ...state.parkedBikes].filter((b) => b.fallen).map((b) => b.box)];
+      const fallen = [...(bike.fallen && bike.id !== null ? [scooterFootprint(bike.pos.x, bike.pos.z, bike.yaw, true, bike.fallSide)] : []), ...solidBikes(state).filter((b) => b.fallen).map((b) => b.box)];
       for (const box of fallen) standOn = Math.max(standOn, fallenBikeStandHeight(p.x, p.z, p.y - ground, box));
     }
     // A pickup's bed underfoot.
@@ -849,13 +851,30 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         const at = root.current.localToWorld(new THREE.Vector3(-0.08, 1.22, 0.34));
         reachArm(armR.current, foreR.current, at, POLES.low(-1), 1);
       }
+      // Handing something to another player (or taking it from them): the right hand out to where the two hands
+      // meet, halfway between the two bodies at waist-chest height, held a moment, and back.
+      const ho = state.handOver;
+      if (ho && root.current) {
+        const ht = state.simulationTime - ho.start, other = state.others.find((o) => o.id === ho.peer);
+        const ox = other ? other.x : p.x + Math.sin(state.rotY) * 1.2, oz = other ? other.z : p.z + Math.cos(state.rotY) * 1.2;
+        const k = ht < 0.45 ? THREE.MathUtils.smoothstep(ht / 0.45, 0, 1) : ht < HANDOVER.total - 0.45 ? 1 : THREE.MathUtils.smoothstep((HANDOVER.total - ht) / 0.45, 0, 1);
+        // (Turning to face them, if not already.)
+        if (other && !state.firstPerson) { const want = Math.atan2(ox - p.x, oz - p.z), off = Math.atan2(Math.sin(want - state.rotY), Math.cos(want - state.rotY)); state.rotY += off * Math.min(1, dt * 6); }
+        if (k > 0) {
+          root.current.updateMatrixWorld(true);
+          // (Each one's own right hand, a little to that side of the middle so the two hands meet, not overlap.)
+          const mx = (p.x + ox) / 2, mz = (p.z + oz) / 2, dx = ox - p.x, dz = oz - p.z, d = Math.hypot(dx, dz) || 1;
+          const at = new THREE.Vector3(mx - (dx / d) * 0.06 - (dz / d) * 0.05, p.y + 1.05, mz - (dz / d) * 0.06 + (dx / d) * 0.05);
+          reachArm(armR.current, foreR.current, at, POLES.low(-1), k);
+        }
+      }
       // Setting a thing down on the ground, or picking one up: the right hand goes down to it.
       if (invLow && inv?.target) {
         root.current?.updateMatrixWorld(true);
         // A bag of groceries is set down (and picked up) with the left hand, and so is an empty going into (or out of)
         // the left hand; everything else with the right.
         const bag = inv.item === "groceryBag" || !!inv.left;
-        const at = new THREE.Vector3(inv.target.x, groundAt(state, inv.target.x, inv.target.z) + (bag ? 0.38 : 0.2), inv.target.z);
+        const at = new THREE.Vector3(inv.target.x, inv.topY !== undefined ? inv.topY + 0.06 : groundAt(state, inv.target.x, inv.target.z) + (bag ? 0.38 : 0.2), inv.target.z);
         if (bag) reachArm(armL.current, foreL.current, at, POLES.low(1), dropReach(invT));
         else reachArm(armR.current, foreR.current, at, POLES.low(-1), dropReach(invT));
       }

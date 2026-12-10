@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { keyVehicleName } from "@/game/life";
 import { ITEMS, itemInfo, trashShape } from "@/game/inventory";
 import { ItemIcon } from "@/components/ItemIcon";
 import { heldSlotOf, pressInventorySlot } from "@/game/invRuntime";
@@ -14,15 +16,19 @@ export function InventoryButton({ state }: { state: GameState }) {
   useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 150); return () => window.clearInterval(id); }, []);
   const held = heldSlotOf(state), kind = held !== null ? state.life.inventory[held] : null;
   const toggle = () => { state.inventoryOpen = !state.inventoryOpen; if (state.inventoryOpen) state.keys.clear(); tick((n) => n + 1); };
+  const keyName = keyVehicleName(state.life, kind);
+  const buttonRef = useRef<HTMLButtonElement>(null), slotRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const anchor = keyName ? (state.inventoryOpen && held !== null ? slotRefs.current[held] ?? null : buttonRef.current) : null;
   return <div className="inventory-anchor">
-    <button type="button" className={`hud-panel hud-square inventory-button pointer-events-auto ${state.inventoryOpen ? "on" : ""}`} aria-label="Inventory (I)" aria-expanded={state.inventoryOpen} onClick={toggle}>
+    {keyName && <KeyLabel name={keyName} anchor={anchor} />}
+    <button ref={buttonRef} type="button" className={`hud-panel hud-square inventory-button pointer-events-auto ${state.inventoryOpen ? "on" : ""}`} aria-label="Inventory (I)" aria-expanded={state.inventoryOpen} onClick={toggle}>
       <span className="inventory-button-icon" aria-hidden>{state.heldTrash ? <ItemIcon kind={state.heldTrash} /> : kind ? <ItemIcon kind={kind} /> : <GridIcon />}</span>
       <span>I</span>
     </button>
     {/* All nine slots in a row above the health bars (no panel behind them). */}
     <div className={`inventory-grid pointer-events-auto ${state.inventoryOpen ? "open" : ""}`} role="dialog" aria-label="Inventory" aria-hidden={!state.inventoryOpen}>
       <div className="inventory-slots">
-        {state.life.inventory.map((k, i) => <button key={i} type="button" className={`inventory-slot ${held === i ? "held" : ""} ${k ? "" : "empty"}`} aria-label={k ? `${i + 1}: ${itemInfo(k).name}` : `${i + 1}: empty`}
+        {state.life.inventory.map((k, i) => <button key={i} ref={(el) => { slotRefs.current[i] = el; }} type="button" className={`inventory-slot ${held === i ? "held" : ""} ${k ? "" : "empty"}`} aria-label={k ? `${i + 1}: ${itemInfo(k).name}` : `${i + 1}: empty`}
           onClick={() => { pressInventorySlot(state, i); state.inventoryOpen = false; tick((n) => n + 1); }}>
           <span className="inventory-num">{i + 1}</span>
           {k && <span className="inventory-icon" aria-hidden><ItemIcon kind={k} /></span>}
@@ -32,6 +38,21 @@ export function InventoryButton({ state }: { state: GameState }) {
       {(state.heldTrash ?? state.heldTrashL) && <p className="inventory-note">{trashShape((state.heldTrash ?? state.heldTrashL)!) === "can" ? "Holding an empty can: Q puts it down, an empty slot keeps it." : "Holding an empty bottle: Q puts it down, an empty slot keeps it."}</p>}
     </div>
   </div>;
+}
+
+/** The vehicle a key in hand belongs to, centred over its slot (or the inventory button), kept on the screen. */
+function KeyLabel({ name, anchor }: { name: string; anchor: HTMLElement | null }) {
+  const el = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const d = el.current; if (!d) return;
+    if (!anchor) { d.style.visibility = "hidden"; return; }
+    const r = anchor.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight, vw = window.innerWidth;
+    d.style.left = `${Math.round(Math.max(6, Math.min(vw - w - 6, r.left + r.width / 2 - w / 2)))}px`;
+    d.style.top = `${Math.round(Math.max(6, r.top - h - 6))}px`;
+    d.style.visibility = "visible";
+  });
+  // In a portal: the HUD row is translated, which would make it the fixed label's containing block.
+  return createPortal(<div ref={el} className="key-label" data-no-translate style={{ visibility: "hidden" }}>{name}</div>, document.body);
 }
 
 function GridIcon() {

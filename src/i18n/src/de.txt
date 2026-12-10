@@ -1333,3 +1333,22 @@
 1385|Gas
 1386|Gang
 1387|Parkhaus
+1388|Deine anderen Motorräder bleiben deine, jedes mit eigenem Schlüssel.
+1389|Sein Schlüssel ist in deinem Inventar. Es wartet an der Einfahrt.
+1390|Sein Schlüssel ist in deinem Inventar. Deine anderen Motorräder bleiben deine.
+1391|Behalte den Schlüssel dieses Motorrads im Inventar, um den Motor zu starten.
+1392|Du hast dein Handy nicht dabei
+1393|Heb es dort auf, wo du es abgelegt hast.
+1394|Der Schreibtisch ist voll
+1395|Schreibtisch
+1396|Auf dem Schreibtisch
+1397|Nichts in deinem Inventar.
+1398|Nichts auf dem Schreibtisch.
+1399|Angeboten
+1400|Warte, bis {0} es nimmt.
+1401|Du hast schon ein Handy
+1402|Du hältst es nicht mehr
+1403|{0} hat dir {1} gegeben
+1404|möchte dir geben
+1405|Annehmen
+1406|Ablehnen

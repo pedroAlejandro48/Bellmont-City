@@ -6,8 +6,9 @@ import { InteractionPrompt } from "./InteractionPrompt";
 import { Headlight } from "./Headlight";
 import * as THREE from "three";
 import { canInteractScooter, scooterSide, floorHeight, headingVelocity, smoothSteer, stickDrive, scooterNextAction, scooterSpeed, scooterCanDismount, scooterTurn, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, nearestBenchSeat, scooterTipStep, SCOOTER_MASS, SCOOTER_COLLISION_PARTS, SCOOTER_COLLISION_GROUPS, bikeOutOfBoxes, fallenBikeOutOfBoxes, bikeCanPushVehicle, BIKE_PUSH_SPEED, bikeImpactCrashes, bikeTouchesCircle, footprintBlocked, scooterFootprint } from "./config";
-import { crashBike, toast, type GameState } from "./state";
+import { crashBike, solidBikes, toast, type GameState } from "./state";
 import { addItem, removeItem } from "./inventory";
+import { bikeKeyOf } from "./life";
 import { MOUNT_SECONDS, DISMOUNT_SECONDS } from "./vehicles/bikeMount";
 import { bikeModel, bikeSeats, type BuiltBike } from "./vehicles/bikeModel";
 import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
@@ -192,7 +193,7 @@ export function Scooter({ state }: { state: GameState }) {
     if (state.carEngineQueued) {
       state.carEngineQueued = false;
       if (bike.engine) bike.engine = false;
-      else if (bike.id === "own" && !state.life.inventory.includes("bikeKey")) toast(state, "You need the bike key", "warn", "Keep the bike key in your inventory to start the engine.");
+      else if (bike.id === "own" && !state.life.inventory.includes(bikeKeyOf(state.life.bikeId))) toast(state, "You need the bike key", "warn", "Keep this bike's key in your inventory to start the engine.");
       else { bike.engine = true; state.carHintDone = true; try { localStorage.setItem("bellmont-engine-hint", "1"); } catch { /* private mode */ } }
     }
     if (state.carParkQueued) { state.carParkQueued = false; if (Math.abs(bike.speed) < 2 || bike.park) bike.park = !bike.park; }
@@ -225,13 +226,13 @@ export function Scooter({ state }: { state: GameState }) {
         else if (bike.action === "mount") {
           bike.riding = true; state.pos.copy(bike.pos); state.rotY = bike.yaw;
           // The key left in it (engine running) goes into your inventory.
-          if (bike.id === "own" && state.life.bikeKeyIn && addItem(state.life.inventory, "bikeKey") >= 0) state.life.bikeKeyIn = false;
+          if (bike.id === "own" && state.life.bikeKeyIn && addItem(state.life.inventory, bikeKeyOf(state.life.bikeId)) >= 0) state.life.bikeKeyIn = false;
         }
         else {
           // Off on the bike's right, standing beside the seat facing it (where the move off ends).
           bike.riding = false; bike.speed = 0;
           // Off with the engine running: the key stays in it (out of your inventory), for whoever gets on next.
-          const slot = state.life.inventory.indexOf("bikeKey");
+          const slot = state.life.inventory.indexOf(bikeKeyOf(state.life.bikeId));
           if (bike.id === "own" && bike.engine && slot > 0) {
             removeItem(state.life.inventory, slot); state.life.bikeKeyIn = true;
             toast(state, "The key is in the bike", "info", "You left the engine running: whoever gets on takes the key.");
@@ -295,7 +296,7 @@ export function Scooter({ state }: { state: GameState }) {
           crash();
         } else bike.speed = 0;
       }
-      const bikes = [...state.otherBikes, ...state.parkedBikes];
+      const bikes = solidBikes(state);
       const bikeHit = bike.speed !== 0 ? bikeOutOfBoxes(probeX, probeZ, bike.yaw, bikes.map((b) => b.box)).hit : -1;
       const otherBike = bikes[bikeHit];
       if (otherBike) {
@@ -353,7 +354,7 @@ export function Scooter({ state }: { state: GameState }) {
       const moving = bike.pushVelocity.lengthSq() > 1e-8;
       const blocked = moving && (world.intersectionWithShape({ x: box.x, y: next.y + 0.5, z: box.z }, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bike.yaw), new rapier.Cuboid(box.hx, 0.35, box.hz), undefined, undefined, undefined, bodyRef.current ?? undefined,
         (c) => c.parent()?.userData !== "ragdoll" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2))
-        || footprintBlocked(box, state.others, [...state.vehicles.map((v) => v.box), ...state.otherBikes.map((b) => b.box), ...state.parkedBikes.map((b) => b.box)]));
+        || footprintBlocked(box, state.others, [...state.vehicles.map((v) => v.box), ...solidBikes(state).map((b) => b.box)]));
       if (!blocked) bike.pos.copy(next); else bike.pushVelocity.set(0, 0, 0);
       if (bike.fallen) { if (bike.throwRemaining <= 0) settleFallen(bike, dt); delete bike.susp; }
       else settleBike(bike, state.life.bike, dt, false);
@@ -387,6 +388,7 @@ export function Scooter({ state }: { state: GameState }) {
     const lift = Math.max(0, Math.min(1, (actionProgress - 0.3) / 0.5));
     // Bike stays down while he bends to it, then rises as he straightens.
     const desiredLean = bike.fallen ? (1 - lift * lift * (3 - 2 * lift)) * -Math.PI / 2 * bike.fallSide : bike.riding ? -turnRate.current * bike.speed * 0.014 : -0.08 - bike.tip;
+    if (bike.snapLean) { bike.snapLean = false; lean.current = desiredLean; }
     lean.current += (desiredLean - lean.current) * (1 - Math.exp(-9 * dt));
     bike.lean = lean.current;
     if (root.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += 0.3 * Math.abs(lean.current) / (Math.PI / 2); root.current.rotation.set(-(bike.pitch ?? 0) * (bike.fallen ? 1 - lift : 1), bike.yaw, lean.current + (bike.roll ?? 0) * (1 - lift), "YXZ"); }

@@ -1333,3 +1333,22 @@
 1385|Gas
 1386|Marcia
 1387|Parcheggio
+1388|Le tue altre moto restano tue, ognuna con la sua chiave.
+1389|La sua chiave è nel tuo inventario. Ti aspetta vicino al vialetto.
+1390|La sua chiave è nel tuo inventario. Le tue altre moto restano tue.
+1391|Tieni la chiave di questa moto nell'inventario per avviare il motore.
+1392|Non hai il telefono con te
+1393|Raccoglilo dove l'hai lasciato.
+1394|La scrivania è piena
+1395|Scrivania
+1396|Sulla scrivania
+1397|Niente nel tuo inventario.
+1398|Niente sulla scrivania.
+1399|Offerto
+1400|In attesa che {0} lo prenda.
+1401|Hai già un telefono
+1402|Non lo stai più tenendo
+1403|{0} ti ha dato {1}
+1404|vuole darti
+1405|Accetta
+1406|Rifiuta

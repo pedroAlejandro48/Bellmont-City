@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { freeSlots, isCarKey, removeItem, type ItemKind } from "@/game/inventory";
+import { freeSlots, isVehicleKey, removeItem, type ItemKind } from "@/game/inventory";
 import { carried, thingName, type TrunkThing } from "@/game/vehicles/trunkThings";
 import { handFor, handThings, takeFromHand } from "@/game/vehicles/trunkHands";
 import { handsFullMessage } from "@/game/handsHeld";
@@ -57,7 +57,7 @@ export function TrunkPanel({ state }: { state: GameState }) {
     const k = removeItem(inv, slot); if (!k) return;
     state.trunkLoad.push({ kind: k, dir: "in" }); tick((n) => n + 1);
   };
-  const inInv = inv.map((k, i) => ({ k, i })).filter((e) => e.i > 0 && e.k && !isCarKey(e.k));
+  const inInv = inv.map((k, i) => ({ k, i })).filter((e) => e.i > 0 && e.k && !isVehicleKey(e.k));
   const loading = state.trunkLoad.length > 0;
   return <div className="fridge-wrap"><div className="home-panel" role="dialog" aria-label="Trunk">
     <div className="home-panel-head"><b>{state.trunkView.bed ? "Truck bed ·" : "Trunk ·"} {items.length}/{TRUNK_MAX}</b><button type="button" onClick={close} aria-label="Close">✕</button></div>

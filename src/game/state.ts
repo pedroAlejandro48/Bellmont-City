@@ -10,7 +10,7 @@ import type { FoodLink, Mode, PackKind } from "./food";
 import type { TrafficLink } from "./trafficShare";
 import type { DoorLink } from "./doors";
 import type { BodyRig } from "./CharacterBody";
-import { readLife, type JobId, type Life } from "./life";
+import { readLife, type JobId, type Life, type ParkedBike } from "./life";
 import { timeInfo } from "./config";
 import { THROW_DISTANCE, healthAfterImpact, type SaveData, type SolidBox, type VehicleKind, type RoadPath, GET_UP_SECONDS, KNOCKDOWN_SECONDS, floorHeight, BENCH_SEATS, STARTING_CASH, migrateApt } from "./config";
 
@@ -46,6 +46,8 @@ export type ScooterState = {
   pitch?: number; roll?: number; susp?: { h: number; hv: number; p: number; pv: number; vy: number; air: boolean };
   /** The engine (started with the key, Enter / the engine button) and Park (P), as on a car. */
   engine: boolean; park: boolean;
+  /** Set when this bike was just swapped for another of yours (OwnBikes): its lean is put straight where it rests. */
+  snapLean?: boolean;
 };
 
 /** The hardest a crash throws the rider (m/s), matching a full-speed traffic hit. */
@@ -57,6 +59,8 @@ export type AvatarRig = { body: THREE.Object3D[]; ragdoll: THREE.Object3D[]; sco
 export type OtherBody = { x: number; z: number; r: number; id?: string };
 /** Another bike in the room (held by someone else, or parked and free), solid to this player. */
 export type OtherBike = { id: string; box: SolidBox; fallen?: boolean };
+/** Every parked bike that's solid (others' held ones, a room's free ones, owners' parked ones). */
+export const solidBikes = (s: GameState): OtherBike[] => [...s.otherBikes, ...s.parkedBikes, ...s.ownBikes];
 /** Something this player's bike crashed into that another player must hear about. */
 export type Impact =
   | { kind: "bike"; id: string; side: 1 | -1 }
@@ -180,7 +184,7 @@ export type GameState = {
   /** A thing to take out of the inventory once the hands are ready (after passing or putting down what was in the right). */
   invNext: number | null;
   /** Doing something with a thing from the inventory: eating or drinking it, putting it down, picking one up. */
-  invAct: { kind: "eat" | "drink" | "drop" | "pickup" | "pass"; at: number; /** Picked up into (or put down from) the left hand. */ left?: boolean; /** Eaten or put down from a hand (bought, not in the inventory). */ fromHand?: "left" | "right"; item: ItemKind | "bottle" | "can" | "groceryBag"; target: THREE.Vector3 | null; done: boolean; ground?: number; /** Put down from a kitchen hand (an empty pot, plate…), not the inventory. */ kitchenHand?: "left" | "right"; /** Onto a table: the top's height (world). */ topY?: number; /** Restaurant food put down (its pack id): the food code puts it on the floor. */ food?: number } | null;
+  invAct: { kind: "eat" | "drink" | "drop" | "pickup" | "pass"; at: number; /** Picked up into (or put down from) the left hand. */ left?: boolean; /** Eaten or put down from a hand (bought, not in the inventory). */ fromHand?: "left" | "right"; item: ItemKind | "bottle" | "can" | "groceryBag"; target: THREE.Vector3 | null; done: boolean; ground?: number; /** Put down from a kitchen hand (an empty pot, plate…), not the inventory. */ kitchenHand?: "left" | "right"; /** Onto a table: the top's height (world). */ topY?: number; /** Restaurant food put down (its pack id): the food code puts it on the floor. */ food?: number; /** From this inventory slot (not the thing out). */ slot?: number; /** Onto the apartment's desk (drop), or off it (pickup: which one). */ desk?: { index?: number } } | null;
   /** Things from inventories lying on the ground (this player's world only); a grocery bag keeps what's in it. */
   groundItems: { id: number; kind: ItemKind | "bottle" | "can" | "groceryBag"; x: number; z: number; y?: number; yaw: number; at: number; contents?: ItemKind[] }[];
   /** A shopping basket in the right hand (what's in it), or null. */
@@ -251,6 +255,17 @@ export type GameState = {
   extraDoorUses: import("./doors").DoorUse[];
   /** Some other panel that needs the mouse (a reception desk, an elevator's buttons…), by name. */
   uiLock: string | null;
+  /** Handing things to other players (multiplayer/HandOver): who Q would offer the right hand's thing to now, my
+   *  open offer, offers to me (cards), my answer to one, and the hand-over move itself. */
+  giveTarget: string | null;
+  giveOut: { id: string; to: string; item: string; key?: string | null; at: number } | null;
+  giveIn: { id: string; from: string; item: string; key: string | null; name: string }[];
+  giveAnswer: { id: string; yes: boolean } | null;
+  handOver: { role: "give" | "take"; id: string; peer: string; item: string; key: string | null; start: number; done: boolean } | null;
+  /** Other players' usernames by peer (RoomScene). */
+  peerNames: Map<string, string>;
+  /** Things tapped in the desk's panel, moved one at a time (DeskStorage): an inventory slot onto it, or a kind off it. */
+  deskQueue: ({ put: number } | { take: ItemKind })[];
   /** The camera held on one view (world: where it is, what it looks at), e.g. the shower while showering. */
   /** Climbing an apartment building's roof ladder (up or down), since t0. */
   ladder: { dir: "up" | "down"; t0: number; building: string } | null;
@@ -294,6 +309,10 @@ export type GameState = {
   otherBikes: OtherBike[];
   /** Parked room bikes nobody controls: solid until someone walks up and takes one. */
   parkedBikes: OtherBike[];
+  /** Motorcycles parked by their owners (yours not in use, and in a room everyone's): solid like the rest. */
+  ownBikes: OtherBike[];
+  /** In a room, each other player's parked motorcycles (presence `obk`). */
+  remoteOwnBikes: Map<string, ParkedBike[]>;
   /** Crashes into other players and their bikes, waiting for the room code to send them. */
   impacts: Impact[];
   vehicles: VehicleSolid[];
@@ -561,7 +580,7 @@ export function createState(save: SaveData): GameState {
     level: save.apt && save.apt.floor >= 2 ? { building: save.apt.building, floor: save.apt.floor, y: floorY(save.apt.floor) } : null,
     seatSurface: null,
     inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftLook: null, lightRoom: null, garage: null, gateBoxes: [], gateReq: null, gatePeers: [], lightKeep: null, lightPeek: null, glowPeek: null, liftBridge: null, aptHere: null,
-    uiLock: null, fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
+    uiLock: null, deskQueue: [], giveTarget: null, giveOut: null, giveIn: [], giveAnswer: null, handOver: null, peerNames: new Map(), fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
     keys: new Set(),
     jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, take: null, regrip: null, carry: { left: null, right: null }, pick: null, lay: null, fit: null, pay: null, exit: null, checkout: false, ask: null, letGo: false }, thrBags: [], thrPicker: null, thrPickN: null, thrBoxes: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
     simulationTime: 0,
@@ -574,6 +593,8 @@ export function createState(save: SaveData): GameState {
     others: [],
     otherBikes: [],
     parkedBikes: [],
+    ownBikes: [],
+    remoteOwnBikes: new Map(),
     impacts: [],
     vehicles: [],
     vehiclePushes: new Map(),
@@ -601,6 +622,8 @@ export function createState(save: SaveData): GameState {
     id: i + 1, kind: g.kind as GameState["groundItems"][number]["kind"], x: g.x, z: g.z, ...(g.y !== undefined ? { y: g.y } : {}), yaw: g.yaw, at: 0,
     ...(g.contents ? { contents: g.contents.filter(isItemKind) } : {}),
   }));
+  // (The phone is never lost: if it isn't in its slot, on the ground or on the desk, it's back in its slot.)
+  if (!s.life.inventory[0] && !s.groundItems.some((g) => g.kind === "phone") && !s.life.desk.includes("phone")) s.life.inventory[0] = "phone";
   const h = save.held;
   if (h) {
     if (h.slot !== null && h.slot > 0 && s.life.inventory[h.slot]) s.heldSlot = h.slot;

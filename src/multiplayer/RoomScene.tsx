@@ -1,3 +1,5 @@
+import { readBikes, type ParkedBike } from "@/game/life";
+import { HandOver } from "./HandOver";
 import { carsWire, hiddenInCar, isCarWire, type CarWire } from "../game/vehicles/Car";
 import { applyTrunkOp, isTrunkOp } from "../game/vehicles/Trunk";
 import { withHair } from "@/game/hair";
@@ -90,6 +92,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   const lastHood = useRef("");
   const lastWear = useRef("");
   const lastBk = useRef("");
+  const lastObk = useRef("");
   const lastPillion = useRef<{ peer: string | null; off: number | null }>({ peer: null, off: null });
   const lastCars = useRef<{ at: number; body: string; hid: boolean; inside: boolean }>({ at: 0, body: "", hid: false, inside: false });
   const lastTrunkOps = useRef("");
@@ -149,6 +152,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       // Which motorcycle they own and its paint (others draw their bike as it).
       const bk = `${state.life.bike}|${state.life.bikePaint ?? ""}`;
       if (bk !== lastBk.current) { lastBk.current = bk; void channel.presence({ bk }).catch(() => {}); }
+      // Their parked motorcycles (the ones not in use), where they stand.
+      const obk = state.life.bikes.length ? JSON.stringify(state.life.bikes.map((b) => ({ ...b, x: Math.round(b.x * 100) / 100, y: Math.round(b.y * 100) / 100, z: Math.round(b.z * 100) / 100, yaw: Math.round(b.yaw * 1000) / 1000 }))) : "";
+      if (obk !== lastObk.current) { lastObk.current = obk; void channel.presence({ obk }).catch(() => {}); }
       // The hood: up or down, and when a pull started (others play the same swing).
       const hood = hoodWire(state);
       if (hood !== lastHood.current) { lastHood.current = hood; void channel.presence({ hood }).catch(() => {}); }
@@ -177,6 +183,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
     const others: OtherBody[] = [];
     const bikes: OtherBike[] = [];
     const cars = new Map<string, CarWire[]>();
+    const ownBikes = new Map<string, ParkedBike[]>();
     const me0 = channel.peers().find((p) => p.sameTab)?.peer;
     let passenger: string | null = null;
     for (const peer of remotePeers(channel.peers())) {
@@ -195,6 +202,8 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       const carsRaw = peer.presence["cars"];
       let carRows: unknown = null; try { carRows = typeof carsRaw === "string" ? JSON.parse(carsRaw) : null; } catch { carRows = null; }
       if (isCarWire(carRows) && carRows.length) cars.set(peer.peer, carRows);
+      const obkRaw = peer.presence["obk"];
+      if (typeof obkRaw === "string" && obkRaw) { try { const list = readBikes(JSON.parse(obkRaw)); if (list.length) ownBikes.set(peer.peer, list); } catch { /* ignore */ } }
       const topsRaw = peer.presence["trunkOps"];
       if (me0 && typeof topsRaw === "string" && topsRaw) {
         try { const list = JSON.parse(topsRaw) as unknown; if (Array.isArray(list)) for (const o of list) if (isTrunkOp(o) && o.to === me0) applyTrunkOp(state, o); } catch { /* ignore */ }
@@ -230,6 +239,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
     state.others = others;
     state.otherBikes = bikes;
     state.remoteCars = cars;
+    state.remoteOwnBikes = ownBikes;
     state.myPassenger = passenger;
     state.myPeer = me0 ?? null;
     if (!passenger) state.pillionOffAt = null;
@@ -257,9 +267,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       }
     }
   });
-  useEffect(() => () => { state.others = []; state.otherBikes = []; state.myPeer = null; state.myPassenger = null; state.pillion = null; state.remoteBikes.clear(); state.remoteCars = new Map(); }, [state]);
+  useEffect(() => () => { state.others = []; state.otherBikes = []; state.myPeer = null; state.myPassenger = null; state.pillion = null; state.remoteBikes.clear(); state.remoteCars = new Map(); state.remoteOwnBikes = new Map(); }, [state]);
 
-  return <><FurnitureSync state={state} channel={channel} /><HospitalSync state={state} channel={channel} /><GateSync state={state} channel={channel} /><GymSync state={state} channel={channel} /><GrocerySync state={state} channel={channel} />{ids.map((entry) => {
+  return <><FurnitureSync state={state} channel={channel} /><HospitalSync state={state} channel={channel} /><GateSync state={state} channel={channel} /><GymSync state={state} channel={channel} /><HandOver state={state} channel={channel} /><GrocerySync state={state} channel={channel} />{ids.map((entry) => {
     const [id = "", uid = ""] = entry.split(" ");
     return <RemoteAvatar key={entry} id={id} uid={uid} creator={uid !== "" && uid === creator} remotes={remotes} state={state} />;
   })}</>;
@@ -282,6 +292,7 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
   }, [uid]);
   // (The name label follows their username live: a rename shows at once.)
   const name = useLiveName(uid, profile.username ?? "") || null, color = bodyColor(profile.gender);
+  useEffect(() => { if (name) state.peerNames.set(id, name); }, [state, id, name]);
   const body = useBodyRig();
   // Food this player holds is drawn in their hands.
   useEffect(() => { state.remoteRigs.set(id, body); return () => { if (state.remoteRigs.get(id) === body) state.remoteRigs.delete(id); state.remoteBikes.delete(id); }; }, [state, id, body]);
