@@ -19,6 +19,7 @@ import { isPoseWire } from "./pose";
 import { remotePeers, RoomScene, type RemotePlayers } from "./RoomScene";
 import { RoomBikes } from "./RoomBikes";
 import { RoomWorldSync } from "./RoomWorldSync";
+import { RoomMoney } from "./RoomMoney";
 import { spawnBeside, standingFromPose, type Standing } from "./spawn";
 
 /** How long a new arrival listens for who is already here before deciding the room is not full. */
@@ -147,6 +148,7 @@ function RoomGame({ account, session, onExit }: { account: Account; session: Ses
       <RoomThumb uid={account.id} code={room.code} />
       <RoomWorldSync state={state} code={room.code} uid={account.id} />
       <RoomClockSync state={state} channel={live} code={room.code} />
+      <RoomMoney state={state} code={room.code} uid={account.id} name={account.username ?? ""} channel={live} />
     </>,
     Overlay: () => <OnlinePanel account={account} channel={live} meta={meta} code={room.code} />,
     Actions: () => <MenuWithAdmin account={account} code={room.code} meta={meta} onDelete={async () => { deletingHere.current = true; await deleteRoom(room); }} />,

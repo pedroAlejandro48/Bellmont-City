@@ -8,6 +8,10 @@ import { canStart, quitJob, startJob } from "@/game/jobs";
 import { ATMS, BUSK_SPOT, doorOf } from "@/game/places";
 import { APPLY_WAIT_MS, guideDone, lifeEvent } from "@/game/lifeRuntime";
 import { toast, type GameState } from "@/game/state";
+import { Avatar } from "@/components/Avatar";
+import { LiveName } from "@/platform/liveNames";
+import { MAX_TRANSFER } from "@/platform/transfers";
+import { moneyText } from "@/multiplayer/RoomMoney";
 import { WEATHER_NAME } from "@/game/weather";
 import { SHOPS, shopPlaces } from "@/game/shops";
 
@@ -49,6 +53,7 @@ export function Phone({ state }: { state: GameState }) {
   const { hours, day } = timeInfo(state.elapsed);
   const app = APPS.find((a) => a.id === ph.app);
   const scale = usePhoneScale();
+  const asks = state.roomMoney ? state.roomMoney.list.filter((t) => t.kind === "request" && t.to === state.roomMoney!.uid && t.status === "pending").length : 0;
   return <div className={`phone ${open ? "open" : ""}`} style={{ "--phone-scale": scale } as React.CSSProperties} aria-hidden={!open} role="dialog" aria-label="Phone">
     <div className="phone-status"><span>{formatClock(hours)}</span><span>Day {day} · {WEATHER_NAME[state.weather.kind]}</span><span>{money(state.cash)} cash</span></div>
     <div className="phone-screen">
@@ -59,7 +64,7 @@ export function Phone({ state }: { state: GameState }) {
         </button>}
         <div className="phone-grid">
           {APPS.map((a) => <button key={a.id} type="button" className="phone-app" onClick={() => go(a.id)}>
-            <span className="phone-icon" style={{ background: a.color }}><a.icon size={26} /></span><span>{a.name}</span>
+            <span className="phone-icon" style={{ background: a.color }}><a.icon size={26} />{a.id === "bank" && asks > 0 && <i className="phone-badge">{asks}</i>}</span><span>{a.name}</span>
           </button>)}
         </div>
         {state.job && <div className="phone-card"><b>{JOBS[state.job.id].name}</b><span>{state.waypoint?.label ?? ""}</span><button type="button" className="phone-btn ghost" onClick={() => { quitJob(state); tick((n) => n + 1); }}>Quit job</button></div>}
@@ -82,6 +87,79 @@ export function Phone({ state }: { state: GameState }) {
   </div>;
 }
 
+/** Rooms only: the room's people with Send / Request, requests waiting for your answer, and the number pad. */
+function RoomTransfers({ state }: { state: GameState }) {
+  const [pad, setPad] = useState<{ to: string; name: string; kind: "send" | "request" } | null>(null);
+  const [amt, setAmt] = useState(""), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const [answerErr, setAnswerErr] = useState<{ id: string; text: string } | null>(null);
+  const rm = state.roomMoney;
+  if (!rm) return null;
+  const cents = Math.round(Number(amt || "0") * 100);
+  const key = (k: string) => {
+    setErr(null);
+    if (k === "⌫") { setAmt((a) => a.slice(0, -1)); return; }
+    let next = amt;
+    if (k === ".") { if (amt.includes(".")) return; next = (amt || "0") + "."; }
+    else {
+      if (amt.includes(".") && amt.split(".")[1]!.length >= 2) return;
+      next = amt === "0" ? k : amt + k;
+    }
+    if (Number(next) * 100 > MAX_TRANSFER + 1e-6) { setErr(`Up to ${moneyText(MAX_TRANSFER)}.`); return; }
+    setAmt(next);
+  };
+  const go = async () => {
+    if (!pad || busy) return;
+    if (pad.kind === "send" && cents > Math.round(state.life.bank * 100)) { setErr(`You don't have enough money. Your bank has ${moneyText(Math.max(0, Math.round(state.life.bank * 100)))}.`); return; }
+    setBusy(true);
+    const e = await (pad.kind === "send" ? rm.send(pad.to, cents) : rm.request(pad.to, cents));
+    setBusy(false);
+    if (e) setErr(e); else { setPad(null); setAmt(""); }
+  };
+  if (pad) return <div className="money-pad">
+    <p className="phone-label">{pad.kind === "send" ? "Send to" : "Request from"} <span data-no-translate>{pad.name}</span></p>
+    <div className="money-amount"><span>$</span>{amt || "0"}</div>
+    {pad.kind === "send" && <p className="phone-note">{`In your bank: ${money(state.life.bank)}`}</p>}
+    {err && <p className="money-error">{err}</p>}
+    <div className="money-keys">{["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"].map((k) => <button key={k} type="button" className="money-key" aria-label={k === "⌫" ? "Delete" : k} onClick={() => key(k)}>{k}</button>)}</div>
+    <div className="phone-row">
+      <button type="button" className="phone-btn ghost" onClick={() => { setPad(null); setAmt(""); setErr(null); }}>Cancel</button>
+      <button type="button" className="phone-btn" disabled={cents <= 0 || busy} onClick={() => void go()}>{pad.kind === "send" ? `Send ${moneyText(cents)}` : `Request ${moneyText(cents)}`}</button>
+    </div>
+  </div>;
+  const others = rm.members.filter((m) => m.uid !== rm.uid);
+  const asked = rm.list.filter((t) => t.kind === "request" && t.to === rm.uid && t.status === "pending");
+  const mine = rm.list.filter((t) => t.kind === "request" && t.from === rm.uid && t.status === "pending");
+  const answer = async (id: string, accept: boolean) => {
+    setAnswerErr(null);
+    const e = await rm.answer(id, accept);
+    if (e) setAnswerErr({ id, text: e });
+  };
+  return <>
+    {asked.length > 0 && <>
+      <p className="phone-label">Money requests</p>
+      {asked.map((t) => <div key={t.id} className="money-req">
+        <div className="money-req-top"><Avatar uid={t.from} photo={rm.members.find((m) => m.uid === t.from)?.photo} name={t.fromName} size={30} /><span><LiveName uid={t.from} fallback={t.fromName} /> <span>requested</span></span><b>{moneyText(t.amount)}</b></div>
+        {answerErr?.id === t.id && <p className="money-error">{answerErr.text}</p>}
+        <div className="phone-row">
+          <button type="button" className="phone-btn ghost" onClick={() => void answer(t.id, false)}>Deny</button>
+          <button type="button" className="phone-btn" onClick={() => void answer(t.id, true)}>Accept</button>
+        </div>
+      </div>)}
+    </>}
+    <p className="phone-label">Send or request money</p>
+    {others.length === 0 && <p className="phone-note">Nobody else has this room yet.</p>}
+    {others.map((m) => {
+      const waiting = mine.filter((t) => t.to === m.uid).reduce((a, t) => a + t.amount, 0);
+      return <div key={m.uid} className="money-person">
+        <Avatar uid={m.uid} photo={m.photo} name={m.name} size={32} />
+        <span className="money-person-name"><LiveName uid={m.uid} fallback={m.name} />{rm.online.has(m.uid) ? <i className="money-online" /> : null}{waiting > 0 && <small>{`Requested ${moneyText(waiting)}`}</small>}</span>
+        <button type="button" className="phone-btn money-small" onClick={() => setPad({ to: m.uid, name: m.name, kind: "send" })}>Send</button>
+        <button type="button" className="phone-btn ghost money-small" onClick={() => setPad({ to: m.uid, name: m.name, kind: "request" })}>Request</button>
+      </div>;
+    })}
+  </>;
+}
+
 function BankApp({ state, atm }: { state: GameState; atm: boolean }) {
   const [, tick] = useState(0), life = state.life, day = timeInfo(state.elapsed).day;
   const refresh = () => tick((n) => n + 1);
@@ -95,6 +173,7 @@ function BankApp({ state, atm }: { state: GameState; atm: boolean }) {
         <button type="button" className="phone-btn ghost" disabled={state.cash < 0.01} onClick={() => { state.cash = deposit(life, state.cash, state.cash, day).cash; refresh(); }}>Deposit all cash</button>
       </div>
     </> : <p className="phone-note">For cash, use an ATM (they're on the park's sidewalks; see the Map).</p>}
+    <RoomTransfers state={state} />
     {life.fines.length > 0 && <>
       <p className="phone-label">Tickets</p>
       <div className="phone-stat"><span>{life.fines.length} unpaid (due within {FINE_DAYS} days)</span><b className="bad">{money(finesOwed(life))}</b></div>

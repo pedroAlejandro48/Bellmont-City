@@ -525,6 +525,25 @@ export type GameState = {
   pillionOffAt: number | null;
   /** This tab's peer id in the room (null alone). */
   myPeer: string | null;
+  /** Your account in a room (null alone): keys you put down or hand over carry it (life.ts worldKey). */
+  myUid: string | null;
+  /** Rooms: the bike each player brought (their account → life.bikeId), so riding a room bike takes its key. */
+  bikeIds: Map<string, string>;
+  /** Rooms: your cars lent to whoever holds their key (car index → their peer), and the last place each was seen. */
+  lent: Map<number, { peer: string; row: import("./vehicles/Car").CarWire | null }>;
+  /** Rooms: sending and asking for money (multiplayer/RoomMoney; the Bank app). null outside rooms. */
+  roomMoney: RoomMoney | null;
+};
+
+/** The room's people and your transfers with them; send/request/answer resolve to an error message or null. */
+export type RoomMoney = {
+  uid: string;
+  members: { uid: string; name: string; photo: string | null }[];
+  online: Set<string>;
+  list: import("@/platform/transfers").Transfer[];
+  send: (to: string, cents: number) => Promise<string | null>;
+  request: (to: string, cents: number) => Promise<string | null>;
+  answer: (id: string, accept: boolean) => Promise<string | null>;
 };
 
 /** A thing from the grocery store in a hand. */
@@ -604,7 +623,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carGearStep: 0, carGearTo: null, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carPush: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null,
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carGearStep: 0, carGearTo: null, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carPush: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null, myUid: null, lent: new Map(), bikeIds: new Map(), roomMoney: null,
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {
@@ -703,7 +722,8 @@ export function toSave(s: GameState): SaveData {
     rotY: atP ? atP.yaw : s.interior ? s.interior.outsideYaw : s.rotY,
     cash: s.cash,
     // (In a fitting room the save keeps what you came in wearing, not what you're trying on.)
-    life: s.thr.fit ? { ...s.life, wearing: s.thr.fit.saved } : s.life,
+    // (Other players' cars you're holding the key of aren't yours to keep: their owners save them.)
+    life: { ...s.life, ...(s.thr.fit ? { wearing: s.thr.fit.saved } : {}), cars: s.life.cars.filter((c) => !c.from) },
     hunger: Math.round(s.hunger * 100) / 100,
     energy: Math.round(s.energy * 100) / 100,
     thirst: Math.round(s.thirst * 100) / 100,

@@ -166,6 +166,31 @@ service cloud.firestore {
         allow create, update: if signedIn() && uid == request.auth.uid;
         allow delete: if signedIn() && (uid == request.auth.uid || roomAdmin(code) == request.auth.uid || !exists(/databases/$(database)/documents/rooms/$(code)));
       }
+      // Money between the room's players (platform/transfers): only the two in it read it; the sender makes it (to
+      // another member, $0.01–$3,000, in cents); the receiver takes a send or answers a request, and the asker then
+      // takes the answer — each only one status step, so money moves once.
+      match /transfers/{id} {
+        allow read: if signedIn() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+        allow create: if signedIn() && request.resource.data.from == request.auth.uid
+          && request.resource.data.to is string && request.resource.data.to != request.auth.uid
+          && exists(/databases/$(database)/documents/rooms/$(code)/members/$(request.auth.uid))
+          && exists(/databases/$(database)/documents/rooms/$(code)/members/$(request.resource.data.to))
+          && request.resource.data.keys().hasOnly(['kind', 'from', 'to', 'fromName', 'toName', 'amount', 'status', 'at'])
+          && request.resource.data.amount is int && request.resource.data.amount > 0 && request.resource.data.amount <= 300000
+          && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 40
+          && request.resource.data.toName is string && request.resource.data.toName.size() <= 40
+          && request.resource.data.at is number
+          && ((request.resource.data.kind == 'send' && request.resource.data.status == 'sent')
+            || (request.resource.data.kind == 'request' && request.resource.data.status == 'pending'));
+        allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && ((resource.data.to == request.auth.uid
+              && ((resource.data.status == 'sent' && request.resource.data.status == 'received')
+                || (resource.data.status == 'pending' && request.resource.data.status in ['accepted', 'denied'])))
+            || (resource.data.from == request.auth.uid
+              && ((resource.data.status == 'accepted' && request.resource.data.status == 'paid')
+                || (resource.data.status == 'denied' && request.resource.data.status == 'closed'))));
+        allow delete: if signedIn() && (roomAdmin(code) == request.auth.uid || !exists(/databases/$(database)/documents/rooms/$(code)));
+      }
       // Who has the room (saved it by joining): themselves in, themselves out (discard), or out by the admin (kick).
       match /members/{uid} {
         allow read: if signedIn();

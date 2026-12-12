@@ -10,7 +10,7 @@ import { InteractionPrompt } from "../game/InteractionPrompt";
 import { aimBox, rayBox } from "../game/aim";
 import { handFree } from "../game/handsHeld";
 import { addItem, itemInfo, isItemKind, isTrashKind, removeItem, type ItemKind, type TrashKind } from "../game/inventory";
-import { keyVehicleName } from "../game/life";
+import { keyVehicleName, localKey, worldKey } from "../game/life";
 import { WARES, WARE_INFO, type WareKind } from "../game/pantry";
 import { toast, type GameState } from "../game/state";
 import type { NamedRoom } from "../platform/realtime";
@@ -22,7 +22,8 @@ const OFFER_MS = 25000;
 /** What's in the right hand that can be handed over, as a wire string ("inv:apple", "trash:can", "store:apple", "ware:plate"). */
 export function giveable(s: GameState): string | null {
   if (s.invAct || s.scooter.riding || s.scooter.action || s.inAuto !== null || s.script || s.seat || s.bench) return null;
-  if (s.heldSlot !== null) { const k = s.life.inventory[s.heldSlot]; return k ? `inv:${k}` : null; }
+  // (A vehicle key goes out carrying your account, so it opens your vehicle and not their own first car.)
+  if (s.heldSlot !== null) { const k = s.life.inventory[s.heldSlot]; return k ? `inv:${worldKey(k, s.myUid)}` : null; }
   if (s.heldTrash) return `trash:${s.heldTrash}`;
   if (s.storeHands.right?.paid) return `store:${s.storeHands.right.kind}`;
   const w = s.life.kitchen.hands.right;
@@ -41,7 +42,8 @@ export function giveName(s: GameState, w: string, keyName?: string | null) {
 /** Still holding it (the giver, at the moment of letting go): take it out of the hand. */
 function letGo(s: GameState, w: string): boolean {
   const [kind, k] = split(w);
-  if (kind === "inv" && s.heldSlot !== null && s.life.inventory[s.heldSlot] === k) { removeItem(s.life.inventory, s.heldSlot); s.heldSlot = null; if (s.phone.open && k === "phone") s.phone = { open: false, app: null, atm: false }; return true; }
+  const held = s.heldSlot !== null ? s.life.inventory[s.heldSlot] : null;
+  if (kind === "inv" && s.heldSlot !== null && held && worldKey(held, s.myUid) === k) { removeItem(s.life.inventory, s.heldSlot); s.heldSlot = null; if (s.phone.open && k === "phone") s.phone = { open: false, app: null, atm: false }; return true; }
   if (kind === "trash" && s.heldTrash === k) { s.heldTrash = null; return true; }
   if (kind === "store" && s.storeHands.right?.paid && s.storeHands.right.kind === k) { s.storeHands.right = null; return true; }
   if (kind === "ware" && s.life.kitchen.hands.right?.ware === k && !s.life.kitchen.hands.right.food) { s.life.kitchen.hands.right = null; return true; }
@@ -61,9 +63,10 @@ function cannotTake(s: GameState, w: string): string | null {
 function receive(s: GameState, w: string, keyName: string | null) {
   const [kind, k] = split(w);
   if (kind === "inv" && isItemKind(k)) {
-    const slot = addItem(s.life.inventory, k);
+    // (Your own vehicle's key coming back is your plain key again.)
+    const mine = localKey(k, s.myUid), slot = addItem(s.life.inventory, mine);
     if (slot < 0) return false;
-    if (keyName) s.life.keyNames = { ...(s.life.keyNames ?? {}), [k]: keyName };
+    if (keyName && mine === k) s.life.keyNames = { ...(s.life.keyNames ?? {}), [k]: keyName };
     if (slot > 0 && (handFree(s, "right") || s.heldSlot !== null)) s.heldSlot = slot;
     return true;
   }
@@ -102,7 +105,7 @@ export function HandOver({ state, channel }: { state: GameState; channel: NamedR
     if (target && item && state.dropQueued) {
       state.dropQueued = false; state.kitchenQ = false;
       const [kind, k] = split(item);
-      state.giveOut = { id: Math.random().toString(36).slice(2, 10), to: target, item, key: kind === "inv" ? keyVehicleName(state.life, k as ItemKind) : null, at: now };
+      state.giveOut = { id: Math.random().toString(36).slice(2, 10), to: target, item, key: kind === "inv" && state.heldSlot !== null ? keyVehicleName(state.life, state.life.inventory[state.heldSlot]) : null, at: now };
       toast(state, "Offered", "info", `Waiting for ${state.peerNames.get(target) ?? "them"} to take it.`);
     }
     const out = state.giveOut;

@@ -1352,3 +1352,43 @@
 1404|möchte dir geben
 1405|Annehmen
 1406|Ablehnen
+1407|Geld senden oder anfordern
+1408|Geldanfragen
+1409|Senden an
+1410|Anfordern von
+1411|Auf deinem Konto: ${0}
+1412|${0} senden
+1413|${0} anfordern
+1414|Anfordern
+1415|Ablehnen
+1416|hat angefordert
+1417|Angefordert: ${0}
+1418|Noch hat niemand sonst diesen Raum.
+1419|Geld gesendet
+1420|${0} an {1} gesendet
+1421|Anfrage gesendet
+1422|${1} von {0} angefordert
+1423|Anfrage angenommen
+1424|Du hast {0} ${1} gezahlt
+1425|Anfrage abgelehnt
+1426|{0} hat ${1} angefordert
+1427|Geld erhalten
+1428|{0} hat dir ${1} gesendet
+1429|Geldanfrage
+1430|{0} hat ${1} angefordert. Öffne die Bank-App, um anzunehmen oder abzulehnen.
+1431|{0} hat dir ${1} gezahlt
+1432|{0} hat deine Anfrage über ${1} abgelehnt
+1433|Gib einen Betrag ein.
+1434|Du kannst bis zu ${0} senden.
+1435|Du kannst bis zu ${0} anfordern.
+1436|Senden fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.
+1437|Anfrage konnte nicht gesendet werden. Prüfe deine Verbindung und versuche es erneut.
+1438|Diese Anfrage ist nicht mehr offen.
+1439|Du hast nicht genug Geld. Auf deinem Konto sind ${0}.
+1440|Bis zu ${0}.
+1441|An {0} gesendet
+1442|Erstattung: Senden an {0} fehlgeschlagen
+1443|Anfrage von {0} bezahlt
+1444|Von {0} erhalten
+1445|Von {0} erhalten (deine Anfrage)
+1446|Löschen
