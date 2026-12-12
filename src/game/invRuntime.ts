@@ -6,8 +6,9 @@ import * as THREE from "three";
 import { floorHeight, timeInfo } from "./config";
 import { TABLE } from "./restaurantRoom";
 import { DROP_CONTACT, DROP_TIME } from "./food";
-import { DRINKS, ITEMS, addItem, asEmpty, itemInfo, isItemKind, isTrashKind, kindByName, pressSlot, removeItem, type DrinkKind, type ItemKind } from "./inventory";
+import { DRINKS, ITEMS, addItem, asEmpty, itemInfo, isItemKind, isTrashKind, isVehicleKey, kindByName, pressSlot, removeItem, type DrinkKind, type ItemKind } from "./inventory";
 import { guideDone, lifeEvent } from "./lifeRuntime";
+import { localKey, worldKey } from "./life";
 import { canConsume, consume } from "./needs";
 import { foodValue } from "./shops";
 import { toast, type GameState } from "./state";
@@ -292,7 +293,7 @@ export function stepInventory(state: GameState) {
       }
       else {
       const contents = a.item === "groceryBag" ? state.groceryBag ?? [] : undefined;
-      state.groundItems.push({ id: Math.max(nextGround++, ...state.groundItems.map((g) => g.id + 1)), kind: a.item, x: a.target.x, z: a.target.z, ...(a.topY !== undefined ? { y: a.topY } : state.level ? { y: state.level.y } : {}), yaw: state.rotY, at: state.simulationTime, ...(contents ? { contents } : {}) });
+      state.groundItems.push({ id: Math.max(nextGround++, ...state.groundItems.map((g) => g.id + 1)), kind: isVehicleKey(a.item) ? worldKey(a.item as ItemKind, state.myUid) : a.item, x: a.target.x, z: a.target.z, ...(a.topY !== undefined ? { y: a.topY } : state.level ? { y: state.level.y } : {}), yaw: state.rotY, at: state.simulationTime, ...(contents ? { contents } : {}) });
       if (a.fromHand) state.storeHands[a.fromHand] = null;
       else if (a.kitchenHand) state.life.kitchen.hands[a.kitchenHand] = null;
       else if (a.left) state.heldTrashL = null;
@@ -316,7 +317,7 @@ export function stepInventory(state: GameState) {
         state.groundItems = state.groundItems.filter((x) => x !== g);
         if (isTrashKind(g.kind)) { if (a.left) state.heldTrashL = g.kind; else state.heldTrash = g.kind; }
         else if (g.kind === "groceryBag") state.groceryBag = g.contents ?? [];
-        else { const slot = addItem(state.life.inventory, g.kind); if (slot > 0) toast(state, `${itemInfo(g.kind).name} → slot ${slot + 1}`, "info"); }
+        else { const slot = addItem(state.life.inventory, isVehicleKey(g.kind) ? localKey(g.kind as ItemKind, state.myUid) : g.kind); if (slot > 0) toast(state, `${itemInfo(g.kind).name} → slot ${slot + 1}`, "info"); }
       }
     }
   }

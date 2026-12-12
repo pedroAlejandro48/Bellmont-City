@@ -1,4 +1,5 @@
 import { readBikes, type ParkedBike } from "@/game/life";
+import { CarLend } from "./CarLend";
 import { HandOver } from "./HandOver";
 import { carsWire, hiddenInCar, isCarWire, type CarWire } from "../game/vehicles/Car";
 import { applyTrunkOp, isTrunkOp } from "../game/vehicles/Trunk";
@@ -150,7 +151,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       const wear = withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height).join(",");
       if (wear !== lastWear.current) { lastWear.current = wear; void channel.presence({ wear }).catch(() => {}); }
       // Which motorcycle they own and its paint (others draw their bike as it).
-      const bk = `${state.life.bike}|${state.life.bikePaint ?? ""}`;
+      const bk = `${state.life.bike}|${state.life.bikePaint ?? ""}|${state.life.bikeId}`;
       if (bk !== lastBk.current) { lastBk.current = bk; void channel.presence({ bk }).catch(() => {}); }
       // Their parked motorcycles (the ones not in use), where they stand.
       const obk = state.life.bikes.length ? JSON.stringify(state.life.bikes.map((b) => ({ ...b, x: Math.round(b.x * 100) / 100, y: Math.round(b.y * 100) / 100, z: Math.round(b.z * 100) / 100, yaw: Math.round(b.yaw * 1000) / 1000 }))) : "";
@@ -185,6 +186,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
     const cars = new Map<string, CarWire[]>();
     const ownBikes = new Map<string, ParkedBike[]>();
     const me0 = channel.peers().find((p) => p.sameTab)?.peer;
+    state.myUid = channel.peers().find((p) => p.sameTab)?.by ?? null;
     let passenger: string | null = null;
     for (const peer of remotePeers(channel.peers())) {
       present.add(peer.peer);
@@ -202,6 +204,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       const carsRaw = peer.presence["cars"];
       let carRows: unknown = null; try { carRows = typeof carsRaw === "string" ? JSON.parse(carsRaw) : null; } catch { carRows = null; }
       if (isCarWire(carRows) && carRows.length) cars.set(peer.peer, carRows);
+      // (Which bike each player brought, so a room bike needs that bike's key.)
+      const bkRaw = peer.presence["bk"];
+      if (peer.by && typeof bkRaw === "string") state.bikeIds.set(peer.by, bkRaw.split("|")[2] ?? "");
       const obkRaw = peer.presence["obk"];
       if (typeof obkRaw === "string" && obkRaw) { try { const list = readBikes(JSON.parse(obkRaw)); if (list.length) ownBikes.set(peer.peer, list); } catch { /* ignore */ } }
       const topsRaw = peer.presence["trunkOps"];
@@ -267,9 +272,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       }
     }
   });
-  useEffect(() => () => { state.others = []; state.otherBikes = []; state.myPeer = null; state.myPassenger = null; state.pillion = null; state.remoteBikes.clear(); state.remoteCars = new Map(); state.remoteOwnBikes = new Map(); }, [state]);
+  useEffect(() => () => { state.others = []; state.otherBikes = []; state.myPeer = null; state.myPassenger = null; state.pillion = null; state.remoteBikes.clear(); state.remoteCars = new Map(); state.remoteOwnBikes = new Map(); state.myUid = null; }, [state]);
 
-  return <><FurnitureSync state={state} channel={channel} /><HospitalSync state={state} channel={channel} /><GateSync state={state} channel={channel} /><GymSync state={state} channel={channel} /><HandOver state={state} channel={channel} /><GrocerySync state={state} channel={channel} />{ids.map((entry) => {
+  return <><FurnitureSync state={state} channel={channel} /><HospitalSync state={state} channel={channel} /><GateSync state={state} channel={channel} /><GymSync state={state} channel={channel} /><HandOver state={state} channel={channel} /><CarLend state={state} channel={channel} /><GrocerySync state={state} channel={channel} />{ids.map((entry) => {
     const [id = "", uid = ""] = entry.split(" ");
     return <RemoteAvatar key={entry} id={id} uid={uid} creator={uid !== "" && uid === creator} remotes={remotes} state={state} />;
   })}</>;

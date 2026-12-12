@@ -1352,3 +1352,43 @@
 1404|veut te donner
 1405|Accepter
 1406|Refuser
+1407|Envoyer ou demander de l'argent
+1408|Demandes d'argent
+1409|Envoyer à
+1410|Demander à
+1411|Dans ta banque : ${0}
+1412|Envoyer ${0}
+1413|Demander ${0}
+1414|Demander
+1415|Refuser
+1416|a demandé
+1417|Demandé ${0}
+1418|Personne d'autre n'a encore ce salon.
+1419|Argent envoyé
+1420|${0} envoyés à {1}
+1421|Demande envoyée
+1422|Tu as demandé ${1} à {0}
+1423|Demande acceptée
+1424|Tu as payé ${1} à {0}
+1425|Demande refusée
+1426|{0} a demandé ${1}
+1427|Argent reçu
+1428|{0} t'a envoyé ${1}
+1429|Demande d'argent
+1430|{0} t'a demandé ${1}. Ouvre l'appli Banque pour accepter ou refuser.
+1431|{0} t'a payé ${1}
+1432|{0} a refusé ta demande de ${1}
+1433|Saisis un montant.
+1434|Tu peux envoyer jusqu'à ${0}.
+1435|Tu peux demander jusqu'à ${0}.
+1436|Envoi impossible. Vérifie ta connexion et réessaie.
+1437|Impossible d'envoyer la demande. Vérifie ta connexion et réessaie.
+1438|Cette demande n'est plus ouverte.
+1439|Tu n'as pas assez d'argent. Ta banque a ${0}.
+1440|Jusqu'à ${0}.
+1441|Envoyé à {0}
+1442|Remboursement : envoi à {0} impossible
+1443|Demande de {0} payée
+1444|Reçu de {0}
+1445|Reçu de {0} (ta demande)
+1446|Effacer

@@ -19,7 +19,7 @@ import { holding, handsFullMessage } from "../handsHeld";
 import { heldKind } from "../invRuntime";
 import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
 import { solidBikes, toast, type CarRun, type GameState } from "../state";
-import { carKeyOf, type OwnedCar } from "../life";
+import { carGid, carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
 import { CAR_ROLL, GRAVITY, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
 import { inKeys, outsideSpot, posePath, seatedPose, stand } from "./carMoves";
@@ -93,10 +93,12 @@ function doorAt(s: GameState, run: CarRun): { seat: number; d: number } | null {
 
 /** A car as the others in a room see it: model, x, body height, z, yaw, pitch, roll, steer, wheel turn, the four
  * doors (0..1), engine on, braking. Sent ~10×/s while anything changes (RoomScene `cars`). */
-export type CarWire = [string, number, number, number, number, number, number, number, number, number, number, number, number, 0 | 1, number, number?, string?];
+export type CarWire = [string, number, number, number, number, number, number, number, number, number, number, number, number, 0 | 1, number, number?, string?, string?, number?];
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export function carsWire(state: GameState): CarWire[] {
-  return state.cars.map((c, i) => [c.model, r3(c.pos.x), r3(c.susp.h), r3(c.pos.z), r3(c.yaw), r3(c.susp.p), r3(c.susp.r), r3(c.steer), r3(c.spin % (Math.PI * 2)), r3(c.doors[0]), r3(c.doors[1]), r3(c.doors[2]), r3(c.doors[3]), c.engine ? 1 : 0, (c.braking ? 1 : 0) + (c.engine && (c.gear === REVERSE || c.speed < -0.3) ? 2 : 0), r3(c.lid), (state.life.cars[i]?.trunk ?? []).join(",")]);
+  // ([17] the car's id across the room, [18] 1 locked + 2 Park. A car lent to whoever holds its key goes out with
+  // no model: they send it now, and nobody draws it twice.)
+  return state.cars.map((c, i) => [state.lent.has(i) ? "" : c.model, r3(c.pos.x), r3(c.susp.h), r3(c.pos.z), r3(c.yaw), r3(c.susp.p), r3(c.susp.r), r3(c.steer), r3(c.spin % (Math.PI * 2)), r3(c.doors[0]), r3(c.doors[1]), r3(c.doors[2]), r3(c.doors[3]), c.engine ? 1 : 0, (c.braking ? 1 : 0) + (c.engine && (c.gear === REVERSE || c.speed < -0.3) ? 2 : 0), r3(c.lid), (state.life.cars[i]?.trunk ?? []).join(","), state.life.cars[i] ? carGid(state.myUid ?? "", state.life.cars[i]!) : "", (c.locked ? 1 : 0) + (c.park ? 2 : 0)]);
 }
 export function isCarWire(v: unknown): v is CarWire[] {
   return Array.isArray(v) && v.every((r) => Array.isArray(r) && r.length >= 15 && typeof r[0] === "string" && r.slice(1, 13).every((n) => typeof n === "number" && Number.isFinite(n)));
@@ -115,6 +117,9 @@ export function Cars({ state }: { state: GameState }) {
   syncCars(state);
   const [count, setCount] = useState(state.cars.length);
   const [remoteKeys, setRemoteKeys] = useState("");
+  // (Each car's view is keyed by its place, model and whose it is, so a borrowed car coming and going never hands
+  // one car's model to another.)
+  const [viewKeys, setViewKeys] = useState("");
   // (Engine sign: shown until Enter has been pressed once, on this device.)
   useEffect(() => { try { state.carHintDone = localStorage.getItem("bellmont-engine-hint") === "1"; } catch { /* private mode */ } }, [state]);
   useFrame(() => {
@@ -125,6 +130,8 @@ export function Cars({ state }: { state: GameState }) {
     state.carSpots.length = 0; state.carBoxes.length = 0;
     state.cars.forEach((run, i) => {
       const spec = carSpec(run.model), b = carBox(run, spec);
+      // (Lent to whoever holds its key: they draw it and make it solid; here it's out of the way, index kept.)
+      if (state.lent.has(i)) { state.carBoxes.push({ ...b, x: 1e6, z: 1e6 }); return; }
       state.carBoxes.push(b);
       outlineSpots(state, `car${i}`, run.pos.x, run.pos.z, run.yaw, spec.L, spec.W, run.speed);
       // Kept in the save as it is.
@@ -132,17 +139,20 @@ export function Cars({ state }: { state: GameState }) {
     });
     // Other players' cars (rooms): solid, and seen by traffic.
     for (const [peer, rows] of state.remoteCars) rows.forEach((w, i) => {
+      if (!w[0]) return;
       const spec = carSpec(w[0]);
       state.carBoxes.push({ x: w[1], z: w[3], hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: w[4] });
       outlineSpots(state, `rc${peer}:${i}`, w[1], w[3], w[4], spec.L, spec.W, 0);
     });
-    const keys = [...state.remoteCars].flatMap(([peer, rows]) => rows.map((w, i) => `${peer}|${i}|${w[0]}`)).join(",");
+    const keys = [...state.remoteCars].flatMap(([peer, rows]) => rows.flatMap((w, i) => (w[0] ? [`${peer}|${i}|${w[0]}`] : []))).join(",");
+    const ownKeys = state.cars.map((r, i) => `${i}:${r.model}:${state.life.cars[i]?.from ?? ""}`).join(",");
+    if (ownKeys !== viewKeys) setViewKeys(ownKeys);
     if (keys !== remoteKeys) setRemoteKeys(keys);
   }, -0.975);
   // (What was pressed for a car and not used by one is let go.)
   useFrame(() => { state.carEngineQueued = false; state.carParkQueued = false; state.carLockQueued = false; state.carGearStep = 0; state.carGearTo = null; }, -0.96);
   return <>
-    {Array.from({ length: Math.min(count, state.cars.length) }, (_, i) => <CarView key={i} state={state} index={i} />)}
+    {viewKeys.split(",").filter(Boolean).slice(0, Math.min(count, state.cars.length)).map((k, i) => <CarView key={k} state={state} index={i} />)}
     {remoteKeys.split(",").filter(Boolean).map((k) => { const [peer, i, model] = k.split("|"); return <RemoteCarView key={k} state={state} peer={peer!} index={Number(i)} model={model!} />; })}
   </>;
 }
@@ -220,6 +230,16 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   useFrame((_, raw) => {
     const run = state.cars[index];
     if (!run || !outer.current || !tilt.current) return;
+    // Lent to whoever holds its key (rooms, multiplayer/CarLend): it's where they've driven it, drawn by them.
+    const lent = state.lent.get(index);
+    outer.current.visible = !lent;
+    if (lent) {
+      const w = lent.row;
+      if (w) { run.pos.set(w[1], w[2], w[3]); run.yaw = w[4]; run.susp.h = w[2]; run.susp.p = w[5]; run.susp.r = w[6]; }
+      run.speed = 0; run.engine = false; run.view = null;
+      bodyRef.current?.setNextKinematicTranslation({ x: 0, y: -50, z: 0 });
+      return;
+    }
     const dt = Math.min(raw, 0.05), now = state.simulationTime, spec = built.spec, mine = state.inAuto === index;
     run.view = { built, frame: built.group };
     // ----- input: getting in, out, the engine, Park, the lock -----
@@ -292,7 +312,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           // Out of the driver's seat with the engine running: the key stays in the ignition (out of your inventory);
           // whoever sits at the wheel next takes it.
           const own = state.life.cars[index], key = own ? carKeyOf(own) : null, slot = key ? state.life.inventory.indexOf(key) : -1;
-          if (a.seat === 0 && run.engine && own && slot > 0) {
+          if (a.seat === 0 && run.engine && own && slot > 0 && !own.from) {
             if (state.heldSlot === slot) state.heldSlot = null;
             removeItem(state.life.inventory, slot); own.keyIn = true;
             toast(state, "The key is in the car", "info", "You left the engine running: whoever gets in at the wheel takes the key.");

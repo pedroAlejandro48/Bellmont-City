@@ -112,7 +112,7 @@ export type Life = {
    *  "carKey") opens them. A save without this gets the Metro parked by the park and its key. */
   cars: OwnedCar[];
 };
-export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean };
+export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean; /** Another player's car you hold the key of (rooms): its "uid~id"; never saved — its owner keeps it. */ from?: string };
 /** A motorcycle of yours that isn't the one in use: where it stands and how it looks. */
 export const DESK_MAX = 12;
 export type ParkedBike = { id: string; model: string; paint: string | null; x: number; y: number; z: number; yaw: number; fallen?: boolean; side?: 1 | -1; keyIn?: boolean };
@@ -142,7 +142,36 @@ function readLoan(v: unknown): CarLoan | null {
 }
 /** Where the first car (the Metro) is parked: the −x avenue's free kerb lane beside the park, facing +z. */
 /** The key that opens and starts a car. */
-export const carKeyOf = (c: OwnedCar | undefined): ItemKind => (c?.id ? `carKey:${c.id}` : "carKey");
+export const carKeyOf = (c: OwnedCar | undefined): ItemKind => (c?.from ? `carKey:@${c.from}` : c?.id ? `carKey:${c.id}` : "carKey");
+/**
+ * Keys out in the world: a vehicle key that leaves its owner (handed to another player, put down on a room's shared
+ * ground) carries the owner's account — `carKey:@<uid>~<id>` / `bikeKey:@<uid>~<id>` (id "" for the first car / the
+ * first bike) — so it still opens that one vehicle and never someone else's first car. Back with its owner it's
+ * the plain key again (localKey).
+ */
+export function worldKey(k: ItemKind, uid: string | null | undefined): ItemKind {
+  if (!uid) return k;
+  if (k === "carKey") return `carKey:@${uid}~`;
+  if (k === "bikeKey") return `bikeKey:@${uid}~`;
+  if (k.startsWith("carKey:") && !k.startsWith("carKey:@")) return `carKey:@${uid}~${k.slice(7)}`;
+  if (k.startsWith("bikeKey:") && !k.startsWith("bikeKey:@")) return `bikeKey:@${uid}~${k.slice(8)}`;
+  return k;
+}
+export function localKey(k: ItemKind, uid: string | null | undefined): ItemKind {
+  const o = keyOwner(k);
+  if (!o || !uid || o.uid !== uid) return k;
+  return o.car ? (o.id ? `carKey:${o.id}` : "carKey") : (o.id ? `bikeKey:${o.id}` : "bikeKey");
+}
+/** Whose vehicle a key out in the world opens: { car, uid, id, gid "uid~id" }, or null for a plain (own) key. */
+export function keyOwner(k: string | null | undefined): { car: boolean; uid: string; id: string; gid: string } | null {
+  if (!k) return null;
+  const car = k.startsWith("carKey:@"), bike = k.startsWith("bikeKey:@");
+  if (!car && !bike) return null;
+  const gid = k.slice(car ? 8 : 9), t = gid.indexOf("~");
+  return t > 0 ? { car, uid: gid.slice(0, t), id: gid.slice(t + 1), gid } : null;
+}
+/** A car's id across a room: its owner's account and its own id ("" for the first car). */
+export const carGid = (uid: string, c: OwnedCar) => c.from ?? `${uid}~${c.id ?? ""}`;
 export const FIRST_CAR: OwnedCar = { model: "metro", x: -21.35, y: 0, z: 8, yaw: 0, locked: true, park: true };
 export function readCars(v: unknown): OwnedCar[] | null {
   if (!Array.isArray(v)) return null;

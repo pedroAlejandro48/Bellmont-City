@@ -185,7 +185,7 @@ export function Scooter({ state }: { state: GameState }) {
   }, [world, rapier, state]);
   const offAfter = useRef<number | null>(null);
   // The engine and Park, as on a car (Enter / the engine button, P): the engine of your own bike only starts with its
-  // key in your inventory (a room's shared bikes need none); Park only at walking pace. (Before Car.tsx lets go of
+  // key in your inventory (a room's bike: the key of the bike its player brought); Park only at walking pace. (Before Car.tsx lets go of
   // what no car used, at −0.96.)
   useFrame(() => {
     const bike = state.scooter;
@@ -193,7 +193,7 @@ export function Scooter({ state }: { state: GameState }) {
     if (state.carEngineQueued) {
       state.carEngineQueued = false;
       if (bike.engine) bike.engine = false;
-      else if (bike.id === "own" && !state.life.inventory.includes(bikeKeyOf(state.life.bikeId))) toast(state, "You need the bike key", "warn", "Keep this bike's key in your inventory to start the engine.");
+      else if (!hasBikeKey(state, bike.id)) toast(state, "You need the bike key", "warn", "Keep this bike's key in your inventory to start the engine.");
       else { bike.engine = true; state.carHintDone = true; try { localStorage.setItem("bellmont-engine-hint", "1"); } catch { /* private mode */ } }
     }
     if (state.carParkQueued) { state.carParkQueued = false; if (Math.abs(bike.speed) < 2 || bike.park) bike.park = !bike.park; }
@@ -402,4 +402,14 @@ export function Scooter({ state }: { state: GameState }) {
     <group ref={root}><ScooterModel state={state} frontRef={(el) => { front.current = el; }} /></group>
     <InteractionPrompt state={state} sample={() => ({ visible: state.scooter.promptVisible, x: state.scooter.pos.x, y: state.scooter.pos.y + 0.65, z: state.scooter.pos.z, time: state.simulationTime, box: footBox(scooterFootprint(state.scooter.pos.x, state.scooter.pos.z, state.scooter.yaw, state.scooter.fallen, state.scooter.fallSide), state.scooter.pos.y, state.scooter.fallen ? 0.55 : 1.2) })} />
   </>;
+}
+/**
+ * Whether you hold the key that starts this bike: your own (alone, or the one you brought to a room), or — a room
+ * bike someone else brought — that bike's key, handed to you (`bikeKey:@<their account>~<bike id>`).
+ */
+export function hasBikeKey(state: GameState, id: string | null) {
+  const inv = state.life.inventory;
+  if (id === null || id === "own" || id === state.myUid || !state.myUid) return inv.includes(bikeKeyOf(state.life.bikeId));
+  const bid = state.bikeIds.get(id);
+  return bid !== undefined ? inv.includes(`bikeKey:@${id}~${bid}`) : inv.some((k) => typeof k === "string" && k.startsWith(`bikeKey:@${id}~`));
 }

@@ -1405,3 +1405,43 @@
 1404|quiere darte
 1405|Aceptar
 1406|Rechazar
+1407|Enviar o pedir dinero
+1408|Solicitudes de dinero
+1409|Enviar a
+1410|Pedir a
+1411|En tu banco: ${0}
+1412|Enviar ${0}
+1413|Pedir ${0}
+1414|Pedir
+1415|Rechazar
+1416|pidió
+1417|Pediste ${0}
+1418|Nadie más tiene esta sala todavía.
+1419|Dinero enviado
+1420|${0} enviados a {1}
+1421|Solicitud enviada
+1422|Le pediste ${1} a {0}
+1423|Solicitud aceptada
+1424|Pagaste ${1} a {0}
+1425|Solicitud rechazada
+1426|{0} pidió ${1}
+1427|Dinero recibido
+1428|{0} te envió ${1}
+1429|Solicitud de dinero
+1430|{0} te pidió ${1}. Abre la app del Banco para aceptar o rechazar.
+1431|{0} te pagó ${1}
+1432|{0} rechazó tu solicitud de ${1}
+1433|Escribe una cantidad.
+1434|Puedes enviar hasta ${0}.
+1435|Puedes pedir hasta ${0}.
+1436|No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.
+1437|No se pudo enviar la solicitud. Revisa tu conexión e inténtalo de nuevo.
+1438|Esta solicitud ya no está abierta.
+1439|No tienes suficiente dinero. Tu banco tiene ${0}.
+1440|Hasta ${0}.
+1441|Enviado a {0}
+1442|Reembolso: no se pudo enviar a {0}
+1443|Solicitud de {0} pagada
+1444|Recibido de {0}
+1445|Recibido de {0} (tu solicitud)
+1446|Borrar
