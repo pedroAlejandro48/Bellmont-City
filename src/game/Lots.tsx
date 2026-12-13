@@ -2,6 +2,7 @@
 // the sidewalk with a ramp down into the road, a blue P sign, and four tall LED light poles. Their real light comes
 // from LampLights' pool (lotLightHeads); here the poles' lit heads and their pools of light on the ground.
 
+import { ModelPart } from "./Model";
 import { useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -186,14 +187,7 @@ export function Instances({ geo, mat, list, cast }: { geo: THREE.BufferGeometry;
 export function LotPole({ x, z, face, mats }: { x: number; z: number; face: number; mats: LotMats }) {
   const H = LOT.pole;
   return <group position={[x, SIDEWALK_H, z]} rotation={[0, face, 0]}>
-    <mesh position={[0, 0.25, 0]} material={mats.kerb} castShadow receiveShadow><cylinderGeometry args={[0.28, 0.32, 0.5, 12]} /></mesh>
-    <mesh position={[0, H / 2, 0]} material={mats.pole} castShadow><cylinderGeometry args={[0.07, 0.13, H, 10]} /></mesh>
-    <mesh position={[0, H - 0.1, 0.55]} material={mats.pole} castShadow><boxGeometry args={[0.08, 0.08, 1.1]} /></mesh>
-    {[-0.55, 0.55].map((sx) => <group key={sx} position={[sx, H - 0.2, 1.1]}>
-      <mesh position={[-sx / 2, 0.1, 0]} material={mats.pole}><boxGeometry args={[0.55, 0.06, 0.06]} /></mesh>
-      <mesh material={mats.head} castShadow><boxGeometry args={[0.5, 0.09, 0.32]} /></mesh>
-      <mesh position={[0, -0.05, 0]} material={mats.led}><boxGeometry args={[0.44, 0.012, 0.26]} /></mesh>
-    </group>)}
+    <ModelPart file="streetprops" node="lotPole" mats={{ kerb: mats.kerb, pole: mats.pole, head: mats.head, led: mats.led }} scale={[1, H / 9, 1]} />
     <mesh position={[0, 0.03, 3.2]} rotation={[-Math.PI / 2, 0, 0]} material={mats.glow} scale={[17, 17, 1]} renderOrder={2}>
       <planeGeometry args={[1, 1]} />
     </mesh>

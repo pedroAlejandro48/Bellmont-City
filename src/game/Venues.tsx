@@ -6,6 +6,7 @@ import { landingOpening, stairPlan } from "./stairs";
 import { useFrame } from "@react-three/fiber";
 import { Baked } from "./Baked";
 import { ModelPart } from "./Model";
+import { usePartGeometry } from "./models";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ExitSign } from "./Signs";
@@ -525,25 +526,23 @@ function Crate({ f, m }: { f: Fixture; m: VMats }) {
     layer(7, 5, 0); layer(6, 4, 0.07); layer(4, 3, 0.13); layer(2, 2, 0.18);
     return out;
   }, [f.w, f.d]);
+  // (The fruit is items.glb's — the same apple, orange… you carry — one instanced copy per piece in the heap.)
+  const shape = usePartGeometry("items", f.tag ?? "apple", "fruit");
   const inst = useMemo(() => {
-    const geo = banana ? new THREE.TorusGeometry(0.06, 0.016, 6, 10, Math.PI * 0.7) : new THREE.SphereGeometry(0.05, 10, 8);
+    const geo = shape ?? new THREE.SphereGeometry(0.05, 10, 8);
     const im = new THREE.InstancedMesh(geo, fruit, heap.length), o = new THREE.Object3D();
     heap.forEach(([x, y, z], i) => {
-      o.position.set(x, 0.42 + y, z);
+      o.position.set(x, 0.42 + y - (shape && !banana ? 0.045 : 0), z);
       if (banana) o.rotation.set(Math.PI / 2, 0, i); else o.rotation.set(0, i, 0);
-      const s = grape ? 0.55 : 1;
-      if (f.tag === "kiwi") o.scale.set(0.95, 0.75, 0.75); else if (f.tag === "plum") o.scale.setScalar(0.8); else o.scale.setScalar(s);
+      o.scale.setScalar(shape ? (grape ? 0.8 : banana ? 1 : 1.2) : 1);
       o.updateMatrix(); im.setMatrixAt(i, o.matrix);
     });
     im.castShadow = true;
     return im;
-  }, [heap, fruit, banana, grape, f.tag]);
-  useEffect(() => () => { inst.geometry.dispose(); inst.dispose(); }, [inst]);
+  }, [heap, fruit, banana, grape, shape]);
+  useEffect(() => () => { if (!shape) inst.geometry.dispose(); inst.dispose(); }, [inst, shape]);
   return <group rotation-x={-0.12}>
-    <mesh position={[0, 0.35, 0]} material={m.crate} castShadow>{box([f.w, 0.04, f.d])}</mesh>
-    {[-1, 1].map((s) => <mesh key={s} position={[s * f.w / 2, 0.45, 0]} material={m.crate}>{box([0.03, 0.22, f.d])}</mesh>)}
-    {[-1, 1].map((s) => <mesh key={s} position={[0, 0.45, s * f.d / 2]} material={m.crate}>{box([f.w, 0.22, 0.03])}</mesh>)}
-    {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * (f.w / 2 - 0.03), 0.17, b * (f.d / 2 - 0.03)]} material={m.crate}>{box([0.05, 0.34, 0.05])}</mesh>))}
+    <ModelPart file="venues" node="fruitCrate" scale={[f.w / 0.82, 1, f.d / 0.62]} />
     <primitive object={inst} />
   </group>;
 }

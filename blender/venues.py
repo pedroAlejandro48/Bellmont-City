@@ -14,7 +14,11 @@ def cy(name, r, h, x, y, z, m, verts=16, r2=None, rx=0, ry=0, rz=0, cap=True):
 def sp(name, r, x, y, z, m, seg=16, rings=10, scale=(1, 1, 1)):
     o = sphere(name, r, G(x, y, z), m, seg, rings, (scale[0], scale[2], scale[1])); smooth(o, 1.2); return o
 def node(name, objs):
+    # (A mesh already holding the name would push the node to "name.001": the game finds nodes by name.)
+    for o in bpy.data.objects:
+        if o.name == name or o.name.startswith(name + "."): o.name = "_" + o.name
     root = empty(name)
+    assert root.name == name, root.name
     for o in objs: parent(o, root)
     return root
 
@@ -328,8 +332,20 @@ def mailboxes(M):
         o += [gb("door", 0.24, 0.2, 0.01, x, y, 0.165, col('#b9b3a8', 0.35, 0.7), 0.003), gb("lock", 0.03, 0.03, 0.01, x + 0.08, y, 0.172, M['black'])]
     node("mailboxes", o)
 
+def fruit_crate(M):
+    """Grocery fruit crate, 0.82 x 0.62 (Venues' Crate): slatted pine sides on four legs, the bed at 0.35."""
+    w, d = 0.82, 0.62
+    pine = mat("crate", (1, 1, 1), 0.85, image=wood_tex(srgb('#b98a55'), srgb('#d2a56e'), "pine"))
+    o = [gb("bed", w, 0.04, d, 0, 0.35, 0, pine, 0.004)]
+    for s in (-1, 1):
+        for y in (0.4, 0.5): o += [gb("sideslat", 0.03, 0.08, d, s * w / 2, y, 0, pine, 0.004), gb("endslat", w, 0.08, 0.03, 0, y, s * d / 2, pine, 0.004)]
+    for a in (-1, 1):
+        for b in (-1, 1): o.append(gb("leg", 0.05, 0.56, 0.05, a * (w / 2 - 0.03), 0.28, b * (d / 2 - 0.03), pine, 0.004))
+    node("fruitCrate", o)
+
 def run():
     reset(); M = mats()
+    fruit_crate(M)
     for f in (desk, chair_office, bench, wait_chair, flag, hospital_bed, treadmill, weight_bench, pullup, dumbbell_rack, armchair, coffee_table, cooler, cabinet,
               workbench, tire_rack, salon_station, salon_chair, wash_basin, salon_cart, hood_dryer, product_shelf, plant, coat_rack, side_table, nail_table, mailboxes):
         f(M)

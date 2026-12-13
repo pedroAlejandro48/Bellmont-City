@@ -1,3 +1,4 @@
+import { ModelPart } from "./Model";
 import { aimBox } from "./aim";
 import { NpcOutfit } from "./Outfit";
 import { isEmptyKind, isTrashKind } from "./inventory";
@@ -1031,10 +1032,7 @@ export function Bins() {
   }), []);
   return <>{PARK_BINS.map((b, i) => (
     <group key={i} position={[b.x, floorHeight(b.x, b.z), b.z]}>
-      <mesh material={parts.outer} position-y={BIN.h / 2} castShadow receiveShadow><cylinderGeometry args={[BIN.r, BIN.r * 0.9, BIN.h, 28, 1, true]} /></mesh>
-      <mesh material={parts.inside} position-y={BIN.h / 2 + 0.01}><cylinderGeometry args={[BIN.r - 0.012, BIN.r * 0.9 - 0.012, BIN.h - 0.02, 28, 1, true]} /></mesh>
-      <mesh material={parts.floor} position-y={0.04} rotation-x={-Math.PI / 2}><circleGeometry args={[BIN.r * 0.9 - 0.01, 28]} /></mesh>
-      <mesh material={parts.rim} position-y={BIN.h} rotation-x={Math.PI / 2}><torusGeometry args={[BIN.r, 0.014, 8, 32]} /></mesh>
+      <ModelPart file="streetprops" node="parkBin" mats={parts} />
     </group>
   ))}</>;
 }

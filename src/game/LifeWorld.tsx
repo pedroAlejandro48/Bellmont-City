@@ -1,3 +1,4 @@
+import { ModelPart } from "./Model";
 import { useFrame } from "@react-three/fiber";
 import { routeTarget } from "./route";
 import { useMemo, useRef } from "react";
@@ -172,10 +173,7 @@ function Atms() {
   }), []);
   return <>{ATMS.map((a, i) => (
     <group key={i} position={[a.x, floorHeight(a.x, a.z), a.z]} rotation-y={a.yaw}>
-      <mesh material={m.body} position-y={ATM_SIZE.h / 2} castShadow receiveShadow><boxGeometry args={[ATM_SIZE.w, ATM_SIZE.h, ATM_SIZE.d]} /></mesh>
-      <mesh material={m.band} position={[0, ATM_SIZE.h - 0.12, 0.001]}><boxGeometry args={[ATM_SIZE.w + 0.02, 0.2, ATM_SIZE.d + 0.02]} /></mesh>
-      <mesh material={m.screen} position={[0, 1.3, ATM_SIZE.d / 2 + 0.005]} rotation-x={-0.25}><planeGeometry args={[0.42, 0.3]} /></mesh>
-      <mesh material={m.keys} position={[0, 1.0, ATM_SIZE.d / 2 + 0.04]} rotation-x={-0.9}><boxGeometry args={[0.36, 0.2, 0.05]} /></mesh>
+      <ModelPart file="streetprops" node="atm" mats={m} />
     </group>
   ))}</>;
 }
