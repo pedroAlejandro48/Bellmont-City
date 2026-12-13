@@ -158,6 +158,17 @@ def text_mesh(name, s, size, m, loc, rot=(0, 0, 0), extrude=0.004):
     bpy.ops.object.convert(target='MESH'); o.select_set(False)
     o.data.materials.append(m); return o
 
+def lean(objs, belt, roof, out=0.075):
+    """Windows and their frames lean out at the belt to the doors' skin, meeting the roof at the top (game z += out at the belt)."""
+    bpy.context.view_layer.update()
+    for o in objs:
+        mw = o.matrix_world; inv = mw.inverted()
+        for v in o.data.vertices:
+            w = mw @ v.co; gzv = -w.y
+            t = min(1.0, max(0.0, (w.z - belt) / max(0.1, roof - belt)))
+            if abs(gzv) > 0.2: w.y = -(gzv + math.copysign(out * (1 - t), gzv))
+            v.co = inv @ w
+
 def kids(par, objs):
     for o in objs: parent(o, par)
 
@@ -222,6 +233,8 @@ def build_car(spec, variant=None):
     if variant == "taxi": c['color'] = '#f6c216'
     L2 = c.L / 2; hw = c.W / 2; R = c.r + 0.06; fa = c.wb / 2; ra = -c.wb / 2
     tk = trunk_of(c); ry = roof_line(c)
+    sport = spec['id'] in ('vento', 'apex')  # (no opening boot)
+    ty = c.tail - 0.12; bot = min(tk.floor, ty - 0.22)  # (a hatch opens down to here, its tail lights with it)
     if c.rgB > -L2 + 0.2:
         top = [(L2, c.nose), (L2 - 0.28, c.hood - 0.02), (c.wsB, c.belt), (c.rgB, c.belt), (c.rgB - 0.12, c.deck), (-L2 + 0.22, c.deck), (-L2, c.tail)]
     else:
@@ -247,10 +260,10 @@ def build_car(spec, variant=None):
             z0, z1 = (s * hw - s * TH, s * hw) if s > 0 else (s * hw, s * hw - s * TH)
             objs.append(prism("quarter", side(c.dr - 0.006, -L2), min(z0, z1), max(z0, z1), M.body, 0.02))
         # the tail panel (between the lights) and the boot's floor, sides and front wall
-        objs.append(prism("tailpanel", side(-L2 + 0.12, -L2, lambda x: yT(x) - 0.005), -hw + TH, hw - TH, M.body, 0.02))
-        objs.append(gbox("bootfloor", tk.x0 - tk.x1, 0.03, 2 * tk.hw, (tk.x0 + tk.x1) / 2, tk.floor, 0, M.carpet))
+        objs.append(prism("tailpanel", side(-L2 + 0.12, -L2, (lambda x: bot) if tk.hatch else (lambda x: yT(x) - 0.005)), -hw + TH, hw - TH, M.body, 0.02))
+        if not sport: objs.append(gbox("bootfloor", tk.x0 - tk.x1, 0.03, 2 * tk.hw, (tk.x0 + tk.x1) / 2, tk.floor, 0, M.carpet))
         objs.append(gbox("bootpan", c.dr - (-L2 + 0.1), tk.floor - c.sill + 0.02, c.W - 2 * TH, (c.dr - L2 + 0.1) / 2, (tk.floor + c.sill) / 2 - 0.01, 0, M.dark))
-        for s in (-1, 1):
+        for s in ((-1, 1) if not sport else ()):
             objs.append(gbox("bootside", tk.x0 - tk.x1, (yT(tk.x0) if not tk.hatch else c.belt) - tk.floor - 0.06, 0.02, (tk.x0 + tk.x1) / 2, (tk.floor + (yT(tk.x0) if not tk.hatch else c.belt) - 0.06) / 2, s * (tk.hw + 0.01), M.carpet))
         if not tk.hatch:
             # the parcel shelf behind the rear seat, under the rear glass, and the wall between the seat and the boot
@@ -389,17 +402,21 @@ def build_car(spec, variant=None):
         if tk.hatch:
             gl = quad("hatchglass", [(c.rr, c.roof, -gz + 0.06), (c.rr, c.roof, gz - 0.06), (c.rgB, c.belt, gz), (c.rgB, c.belt, -gz)], M.glass)
             # the hatch's lower panel down to the bumper (the boot's back opening)
-            lower = prism("hatchpanel", [(c.rgB + 0.01, c.belt + 0.01), (c.rgB - 0.02, c.belt + 0.01), (-L2 + 0.0, c.tail + 0.02), (-L2 + 0.04, c.tail + 0.02)], -hw + 0.05, hw - 0.05, M.body, 0.01)
+            lower = prism("hatchpanel", [(c.rgB + 0.01, c.belt + 0.01), (c.rgB - 0.02, c.belt + 0.01), (-L2 - 0.03, c.tail + 0.02), (-L2 - 0.03, bot + 0.004), (-L2 + 0.02, bot + 0.004), (-L2 + 0.02, c.tail + 0.02)], -hw + 0.05, hw - 0.05, M.body, 0.01)
+            pl = gbox("plateR", 0.02, 0.12, 0.5, -L2 - 0.045, ty - 0.06, 0, M.plate)
             rail = gbox("hatchrail", 0.06, 0.07, 2 * gz, c.rgB + 0.01, c.belt + 0.02, 0, M.body, 0.01)
             sides = [strut("hatchside", (c.rr, c.roof), (c.rgB, c.belt), sd * (gz - 0.07), 0.05, 0.05, M.body) for sd in (-1, 1)]
             han = gbox("hatchhandle", 0.025, 0.03, 0.18, c.rgB - 0.03, c.belt - 0.04, 0, M.chrome)
             wiper = gbox("wiper", 0.02, 0.012, 0.42, c.rgB + 0.08, c.belt + 0.06, 0, M.trim, rz=-0.6)
-            kids(lid, [gl, lower, rail, han, wiper] + sides)
+            kids(lid, [gl, lower, rail, han, wiper, pl] + sides)
             # (the hatch's lower part closes the boot down to the tail: no tail panel there)
         else:
             n = 12; xs = [tk.x0 - (tk.x0 - tk.x1) * i / n for i in range(n + 1)]
             pts = [(x, yT(x) + 0.004) for x in xs] + [(x, yT(x) - 0.036) for x in reversed(xs)]
             skin = prism("lid", pts, -hw + 0.03, hw - 0.03, M.body, 0.012)
+            if sport:
+                objs += [skin, gbox("plateR", 0.02, 0.12, 0.5, -L2 - 0.005, c.deck - 0.1, 0, M.plate)]; bpy.data.objects.remove(lid); lid = None
+        if lid is not None and not tk.hatch:
             liner = prism("lidliner", [(x, yT(x) - 0.04) for x in xs] + [(x, yT(x) - 0.06) for x in reversed(xs)], -tk.hw + 0.05, tk.hw - 0.05, M.dark)
             han = gbox("lidhandle", 0.025, 0.03, 0.2, tk.x1 + 0.02, c.deck - 0.07, 0, M.chrome)
             pl = gbox("plateR", 0.02, 0.12, 0.5, -L2 - 0.005, c.deck - 0.1, 0, M.plate)
@@ -440,6 +457,13 @@ def build_car(spec, variant=None):
         objs.append(gbox("lightbar", 0.08, 0.08, c.W - 0.5, c.rf - 0.05, c.roof + 0.08, 0, M.trim, 0.01))
         for i in range(-3, 4): objs.append(gbox("barlamp", 0.02, 0.05, 0.1, c.rf, c.roof + 0.08, i * 0.2, M.head))
     objs.append(gbox("wiperF", 0.02, 0.012, 0.5, c.wsB + 0.03, c.belt + 0.02, -0.25, M.trim, ry=0.2))
+    # A hatch or a pickup's tailgate carries its tail lights (and the plate) with it, so the back opens right up.
+    if lid is not None and (tk.hatch or c.cb is not None):
+        back = [o for o in objs if o.name.split('.')[0] in ("tailhousing", "taillamp", "reverselamp", "plateR")]
+        kids(lid, back); objs[:] = [o for o in objs if o not in back]
+    # Windows sit out at the doors' skin at the belt line, leaning in to the roof.
+    GH = ("windscreen", "apillar", "cpillar", "bpillar", "quarterglass", "rearglass", "doorglass", "doorframe", "hatchglass", "hatchside", "hatchrail")
+    lean([o for o in bpy.data.objects if o.type == 'MESH' and o.name.split('.')[0] in GH], c.belt, c.roof)
     objs.append(gbox("wiperF", 0.02, 0.012, 0.5, c.wsB + 0.03, c.belt + 0.02, 0.25, M.trim, ry=0.2))
     if variant == "taxi":
         check = mat("check", srgb('#111111'), 0.5); white = mat("white", srgb('#f4f4f0'), 0.5)
@@ -476,9 +500,9 @@ def build_car(spec, variant=None):
         a = (1.05 if rear else 1.15) * (1 if s > 0 else -1)
         keys.append((piv, "rotation_euler", [(1, (0, 0, 0)), (22, (0, 0, a)), (66, (0, 0, a)), (90, (0, 0, 0))]))
     clip("Doors", keys)
-    if tk.kind == "lid":
+    if tk.kind == "lid" and lid is not None:
         clip("Trunk", [(lid, "rotation_euler", [(1, (0, 0, 0)), (26, (0, tk.open, 0)), (70, (0, tk.open, 0)), (96, (0, 0, 0))])])
-    else:
+    elif lid is not None:
         clip("Tailgate", [(lid, "rotation_euler", [(1, (0, 0, 0)), (20, (0, -math.pi / 2, 0)), (60, (0, -math.pi / 2, 0)), (84, (0, 0, 0))])])
     clip("Drive", [(sp, "rotation_euler", [(1, (0, 0, 0)), (31, (0, 2 * math.pi, 0))]) for st, sp, f in wheels], 'LINEAR')
     st_keys = [(st, "rotation_euler", [(1, (0, 0, 0)), (20, (0, 0, 0.55)), (50, (0, 0, -0.55)), (70, (0, 0, 0))]) for st, sp, f in wheels if f]
@@ -756,20 +780,43 @@ def truck():
         objs.append(gbox("headlamp", 0.03, 0.18, 0.3, cx1 + 0.02, 1.0, s * 0.85, M.head, 0.01))
         objs.append(gbox("seat", 0.5, 0.12, 0.5, cx0 + 0.7, cfl + 0.45, s * 0.55, M.seat, 0.04))
         objs.append(gbox("seatback", 0.12, 0.7, 0.5, cx0 + 0.42, cfl + 0.85, s * 0.55, M.seat, 0.04, rz=0.12))
-        objs.append(gbox("step", 0.4, 0.04, 0.2, cx0 + 1.0, 0.6, s * 1.22, M.chrome))
     tilt = empty("steerTilt", G(cx1 - 0.65, 1.6, -0.55)); tilt.rotation_euler = (0, -0.7, 0)
     turn = empty("steeringWheel", tilt.location); parent(turn, tilt)
     rw = torus("swrim", 0.22, 0.022, M.trim, segs=36, rsegs=8, loc=tilt.location); rw.rotation_euler = (0, math.pi / 2 - 0.7, 0)
     kids(turn, [rw, box("swspoke", (0.02, 0.42, 0.03), tilt.location, M.trim, rot=(0, -0.7, 0))])
     cab_doors = []
+    # Cab doors: behind the front wheel, their bottom cut round the wheel arch, a window with a frame, hinged at the front.
+    WX, AR = 3.4, 0.62; xb, xf, yb, yt = 2.62, 3.85, 0.72, 2.5
+    def arch_y(x): return 0.48 + math.sqrt(max(0.0, AR * AR - (x - WX) ** 2))
+    xa = WX - math.sqrt(AR * AR - (yb - 0.48) ** 2)
+    prof = [(xb, yt), (xb, yb), (xa, yb)] + [(xa + (xf - xa) * i / 14, arch_y(xa + (xf - xa) * i / 14)) for i in range(1, 15)] + [(xf, yt - 0.12), (xf - 0.1, yt)]
+    wy0, wy1 = 1.72, 2.4; wb_, wf0, wf1 = xb + 0.12, xf - 0.12, xf - 0.2
     for s in (-1, 1):
-        piv = empty("cabdoor", G(cx1 - 0.5, 0, s * hw))
-        parts = [gbox("doorskin", 1.4, croof - 0.75, 0.05, cx1 - 1.2, (croof + 0.75) / 2 - 0.05, s * (hw + 0.025), cab, 0.015),
-                 gbox("doorglass", 1.1, 0.7, 0.02, cx1 - 1.2, 2.05, s * (hw + 0.03), M.glass),
-                 gbox("doorcard", 1.3, 0.8, 0.02, cx1 - 1.2, 1.3, s * (hw - 0.01), M.cabin),
-                 gbox("handle", 0.16, 0.035, 0.03, cx1 - 1.75, 1.6, s * (hw + 0.06), M.chrome, 0.01),
-                 gbox("mirror", 0.06, 0.4, 0.18, cx1 - 0.45, 2.0, s * (hw + 0.3), M.trim, 0.02)]
+        z0 = s * hw; zo = s * (hw + 0.05)
+        piv = empty("cabdoor", G(xf, 0, s * hw))
+        skin_lo = [(xb, wy0), (xb, yb), (xa, yb)] + [(xa + (xf - xa) * i / 14, arch_y(xa + (xf - xa) * i / 14)) for i in range(1, 15)] + [(xf, wy0)]
+        zz = sorted((s * (hw + 0.004), zo))
+        parts = [prism("doorskin", skin_lo, zz[0], zz[1], cab, 0.012),
+                 prism("doorframe", [(xb, wy0 - 0.01), (wb_, wy0 - 0.01), (wb_, wy1), (wf1, wy1), (wf0, wy0 - 0.01), (xf, wy0 - 0.01), (xf, yt - 0.12), (xf - 0.1, yt), (xb, yt)], zz[0], zz[1], cab, 0.01),
+                 prism("doorglass", [(wb_ - 0.01, wy0 - 0.005), (wb_ - 0.01, wy1 + 0.01), (wf1 + 0.01, wy1 + 0.01), (wf0 + 0.01, wy0 - 0.005)], *sorted((s * (hw + 0.02), s * (hw + 0.03))), M.glass),
+                 prism("doorcard", [(xb + 0.06, wy0 - 0.03), (xb + 0.06, yb + 0.08), (xa, yb + 0.08)] + [(x, y + 0.08) for x, y in skin_lo[3:-1] if y + 0.08 < wy0 - 0.03] + [(xf - 0.06, wy0 - 0.03)], *sorted((s * (hw - 0.02), s * (hw - 0.002))), M.cabin),
+                 gbox("beltstrip", wf0 - wb_ + 0.05, 0.03, 0.02, (wf0 + wb_) / 2, wy0 - 0.02, s * (hw + 0.058), M.trim),
+                 gbox("handle", 0.2, 0.04, 0.03, xb + 0.22, wy0 - 0.2, s * (hw + 0.07), M.chrome, 0.01),
+                 gbox("keyhole", 0.03, 0.03, 0.01, xb + 0.38, wy0 - 0.2, s * (hw + 0.058), M.chrome),
+                 rod("mirrorarm", G(xf - 0.05, wy0 + 0.05, s * (hw + 0.05)), G(xf - 0.12, wy0 + 0.1, s * (hw + 0.26)), 0.015, M.trim),
+                 rod("mirrorarm", G(xf - 0.05, yt - 0.2, s * (hw + 0.05)), G(xf - 0.12, wy0 + 0.6, s * (hw + 0.26)), 0.015, M.trim),
+                 gbox("mirror", 0.06, 0.42, 0.18, xf - 0.12, wy0 + 0.35, s * (hw + 0.3), M.trim, 0.02),
+                 gbox("mirrorglass", 0.005, 0.38, 0.14, xf - 0.155, wy0 + 0.35, s * (hw + 0.3), M.chrome)]
         kids(piv, parts); cab_doors.append((piv, s))
+        # the cab's side behind the door and in front of it (round the arch), the wheel's fender, a step behind the wheel
+        objs.append(prism("cabside", [(cx0, yt + 0.05), (cx0, 0.75), (xb - 0.006, 0.75), (xb - 0.006, yt + 0.05)], *sorted((s * (hw + 0.004), s * (hw + 0.045))), cab, 0.01))
+        fx = [xf + 0.006 + (cx1 - xf - 0.006) * i / 6 for i in range(7)]
+        objs.append(prism("cabside", [(xf + 0.006, yt - 0.12), (xf + 0.006, arch_y(xf + 0.006))] + [(x, arch_y(x) if x < WX + AR else 1.0) for x in fx[1:]] + [(cx1 - 0.08, croof - 0.02)], *sorted((s * (hw + 0.004), s * (hw + 0.045))), cab, 0.01))
+        outer = [(WX + (AR + 0.06) * math.cos(a), 0.48 + (AR + 0.06) * math.sin(a)) for a in [math.pi * i / 20 for i in range(21)]]
+        inner = [(WX + AR * math.cos(a), 0.48 + AR * math.sin(a)) for a in [math.pi * i / 20 for i in reversed(range(21))]]
+        objs.append(prism("fender", outer + inner, *sorted((s * (hw - 0.35), s * (hw + 0.07))), M.dark, 0.01))
+        objs.append(gbox("step", 0.34, 0.04, 0.22, xb + 0.12, 0.45, s * (hw + 0.02), M.chrome))
+        objs.append(gbox("stepbracket", 0.04, 0.3, 0.04, xb + 0.12, 0.6, s * (hw - 0.05), M.dark))
     # cargo box: floor, walls, roof (hollow), two rear doors
     bx0, bx1, bfl, btop = -4.1, 2.1, 1.0, 3.45
     objs.append(gbox("boxfloor", bx1 - bx0, 0.08, 2.4, (bx0 + bx1) / 2, bfl, 0, mat("plank", (1, 1, 1), 0.8, image=wood_tex(srgb('#5b4632'), srgb('#7d6246'), "plank"))))
@@ -799,7 +846,7 @@ def truck():
             st, sp = wheel_set(f"wheel{'F' if x > 0 else 'R'}", None, M, 0, s, 0.48, 0.3)
             st.location = G(x, 0.48, s * 1.0); wheels.append((st, sp, x > 0))
     clip("Doors", [(p, "rotation_euler", [(1, (0, 0, 0)), (22, (0, 0, s * 1.1)), (66, (0, 0, s * 1.1)), (90, (0, 0, 0))]) for p, s in cab_doors])
-    clip("Cargo doors", [(p, "rotation_euler", [(1, (0, 0, 0)), (30, (0, 0, -s * 2.6)), (80, (0, 0, -s * 2.6)), (110, (0, 0, 0))]) for p, s in rear])
+    clip("Cargo doors", [(p, "rotation_euler", [(1, (0, 0, 0)), (30, (0, 0, s * 2.6)), (80, (0, 0, s * 2.6)), (110, (0, 0, 0))]) for p, s in rear])
     clip("Drive", [(sp, "rotation_euler", [(1, (0, 0, 0)), (41, (0, 2 * math.pi, 0))]) for st, sp, f in wheels], 'LINEAR')
     clip("Steer", [(st, "rotation_euler", [(1, (0, 0, 0)), (20, (0, 0, 0.5)), (50, (0, 0, -0.5)), (70, (0, 0, 0))]) for st, sp, f in wheels if f] +
          [(turn, "rotation_euler", [(1, (0, 0, 0)), (20, (-2.6, 0, 0)), (50, (2.6, 0, 0)), (70, (0, 0, 0))])])

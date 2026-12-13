@@ -33,34 +33,41 @@ def character(color='#a6cdf2'):
     head = mat("head", srgb(color), 0.4)
     J = {}
     J['root'] = empty("root", (0, 0, 0))
+    meshes = []
+    _parent = globals()['parent']
+    def hang(o, par):  # (every mesh hung on a joint is part of the body)
+        if o.type == 'MESH': meshes.append(o)
+        _parent(o, par)
     def joint(name, par, at):
         e = empty(name, C(*at)); parent(e, J[par]); J[name] = e; return e
     joint('hips', 'root', (0, 0.95, 0))
     for side, x in (('L', 0.065), ('R', -0.065)):
         joint('thigh' + side, 'hips', (x, 0.95, 0))
-        parent(capsule('thigh', 0.075, 0.46 - 0.0375, C(x, 0.95 - 0.23, 0), body), J['thigh' + side])
+        hang(capsule('thigh', 0.075, 0.46 - 0.0375, C(x, 0.95 - 0.23, 0), body), J['thigh' + side])
         joint('shin' + side, 'thigh' + side, (x, 0.49, 0))
-        parent(capsule('shin', 0.075, 0.46 - 0.0375, C(x, 0.49 - 0.23, 0), body), J['shin' + side])
-        parent(capsule('foot', 0.07, 0.1, C(x, 0.03, 0.06), body, axis='Y'), J['shin' + side])
+        hang(capsule('shin', 0.075, 0.46 - 0.0375, C(x, 0.49 - 0.23, 0), body), J['shin' + side])
+        hang(capsule('foot', 0.07, 0.1, C(x, 0.03, 0.06), body, axis='Y'), J['shin' + side])
     joint('torso', 'hips', (0, 0.95, 0))
-    parent(capsule('trunk', 0.16, 0.29, C(0, 1.23, 0), body, scale=(0.9, 0.64, 1), seg=28, rings=16), J['torso'])
-    parent(capsule('shoulders', 0.07, 0.22, C(0, 1.5, 0), body, axis='X'), J['torso'])
-    parent(cyl('neck', 0.07, 0.12, C(0, 1.56, 0), body, 16), J['torso'])
+    hang(capsule('trunk', 0.16, 0.29, C(0, 1.23, 0), body, scale=(0.9, 0.64, 1), seg=28, rings=16), J['torso'])
+    hang(capsule('shoulders', 0.07, 0.22, C(0, 1.5, 0), body, axis='X'), J['torso'])
+    hang(cyl('neck', 0.07, 0.12, C(0, 1.56, 0), body, 16), J['torso'])
     joint('head', 'torso', (0, 1.75, 0))
-    hs = sphere('head', 0.14, C(0, 1.75, 0), head, 32, 20); smooth(hs, 3); parent(hs, J['head'])
+    hs = sphere('head', 0.14, C(0, 1.75, 0), head, 32, 20); smooth(hs, 3); hang(hs, J['head'])
     for side, x in (('L', 0.18), ('R', -0.18)):
         joint('arm' + side, 'torso', (x, 1.5, 0))
-        parent(capsule('arm', 0.06, 0.3 - 0.03, C(x, 1.35, 0), body), J['arm' + side])
+        hang(capsule('arm', 0.06, 0.3 - 0.03, C(x, 1.35, 0), body), J['arm' + side])
         joint('fore' + side, 'arm' + side, (x, 1.2, 0))
-        parent(capsule('fore', 0.055, 0.28 - 0.0275, C(x, 1.06, 0), body), J['fore' + side])
+        hang(capsule('fore', 0.055, 0.28 - 0.0275, C(x, 1.06, 0), body), J['fore' + side])
+    J['_meshes'] = meshes
     return J
 
 # The joints a pose sets (rotations about the character's own axes), and the root's place and yaw.
 REST = dict(hips=0.0, torso=0.0, head=0.0, thighL=(0, 0, 0), thighR=(0, 0, 0), shinL=0.0, shinR=0.0,
             armL=(0, 0, 0.06), armR=(0, 0, -0.06), foreL=0.0, foreR=0.0)
 
-def animate(J, name, frames, sheet_keys):
-    """frames: [(frame, pose)] — pose: REST overrides plus 'at' (root x, y, z) and 'yaw'."""
+def animate(J, name, frames, sheet_keys, bake=None):
+    """frames: [(frame, pose)] — pose: REST overrides plus 'at' (root x, y, z) and 'yaw'. bake(): after the body's
+    keys are in (so frames can be sampled), returns more sheet keys."""
     keys = {}
     def add(obj, path, f, v):
         keys.setdefault((obj, path), []).append((f, v))
@@ -77,7 +84,13 @@ def animate(J, name, frames, sheet_keys):
             add(J['shin' + s], 'rotation_euler', f, R(q['shin' + s]))
             add(J['arm' + s], 'rotation_euler', f, R(*a))
             add(J['fore' + s], 'rotation_euler', f, R(q['fore' + s]))
-    clip(name, [(o, p, v) for (o, p), v in keys.items()] + sheet_keys)
+    body = [(o, p, v) for (o, p), v in keys.items()]
+    if bake:
+        bpy.context.preferences.edit.keyframe_new_interpolation_type = 'BEZIER'
+        for o, path, kv in body:
+            for f, v in kv: setattr(o, path, v); o.keyframe_insert(path, frame=f)
+        sheet_keys = sheet_keys + bake()
+    clip(name, body + sheet_keys)
 
 # ---------------------------------------------------------------- bed with the character
 def bed_char():
@@ -122,7 +135,6 @@ def bed_char():
             uvl[li].uv = (i / nx * 2, j / ny * 1.6)
     sheet.shape_key_add(name="Basis")
     turned = sheet.shape_key_add(name="Turned")
-    cover = sheet.shape_key_add(name="Covering")
     # Turned: the open-side head corner folded back over the bisector between it and a spot down the bed.
     for i in range(nx + 1):
         for j in range(ny + 1):
@@ -132,28 +144,8 @@ def bed_char():
                 Q = P - 2 * d * n; turned.data[k].co = to3d(Q.x, Q.y, 0.012 + 0.02 * min(d, 0.3))
             elif d > -0.06:
                 turned.data[k].co = to3d(P.x, P.y, 0.02 * (1 + d / 0.06))
-    # Covering: the made sheet laid over the lying body (shoulders at its top edge, toes up under it), draping down
-    # beside it; the body lies along the bed at YC.
+    # (no hand-made "covering" shape: the sheet is laid over the body's real shape, frame by frame, below)
     YC = 0.1
-    def body_h(s):
-        # (height of the body's top above the mattress, and its half-width, along the bed)
-        if s > 0.62: return 0.0, 0.0
-        if s > -0.12: return 0.27 + 0.03 * math.cos((s - 0.25) / 0.4 * math.pi / 2), 0.24
-        if s > -0.86: return 0.21, 0.2
-        if s > -1.06: return 0.34, 0.18   # (toes up)
-        return 0.0, 0.0
-    def sm(a): a = max(0.0, min(1.0, a)); return a * a * (3 - 2 * a)
-    for i in range(nx + 1):
-        for j in range(ny + 1):
-            s, t = S(i), Tt(j); k = i * (ny + 1) + j
-            if s < -L / 2 or t > W / 2: continue
-            hs = []
-            for ds in (-0.06, 0.0, 0.06): hs.append(body_h(s + ds))
-            h = sum(a for a, _ in hs) / 3; w = max(b for _, b in hs) or 0.2
-            d = abs(t - YC)
-            if d < w: lift = h * math.sqrt(max(0.0, 1 - (d / (w + 0.08)) ** 2))
-            else: lift = h * math.sqrt(max(0.0, 1 - (w / (w + 0.08)) ** 2)) * (1 - sm((d - w) / 0.3))
-            cover.data[k].co = to3d(s, t, lift)
     sheet_m.use_backface_culling = False
     smooth(sheet, 3)
     J = character()
@@ -175,12 +167,74 @@ def bed_char():
                  armL=(0, 0, 0.18), armR=(0, 0, -0.18), head=0.15)
     grab = dict(lying, armL=(-0.25, 0, 0.3), armR=(-0.25, 0, -0.3), foreL=-0.2, foreR=-0.2)
     pulled = dict(lying, armL=(-0.3, -1.1, 0.1), armR=(-0.3, 1.1, -0.1), foreL=-1.3, foreR=-1.3)
-    rest = dict(lying, armL=(-0.2, -1.15, 0.08), armR=(-0.2, 1.15, -0.08), foreL=-1.35, foreR=-1.35)
-    tk = turned; ck = cover
+    rest = dict(lying, armL=(0, 0, 0.1), armR=(0, 0, -0.1), foreL=0.0, foreR=0.0)
+    tk = turned
+    basis = [Vector(v.co) for v in sheet.data.vertices]; turn_co = [Vector(d.co) for d in turned.data]
+    from mathutils.bvhtree import BVHTree
+    import numpy as np
+    GX0, GY0, GS = -L / 2 - 0.06, -W / 2, 0.02
+    NX, NY = int((L + 0.06) / GS) + 1, int(W / GS) + 1
+    rad = 7; offs = [(a, b, math.hypot(a, b) * GS) for a in range(-rad, rad + 1) for b in range(-rad, rad + 1) if math.hypot(a, b) <= rad]
+    def lifted(f, wt):
+        """The sheet at frame f: made/turned by wt, every point over the mattress raised over whatever of the body
+        is under it (its top, spread down beside it like cloth draping), so nothing ever pokes through."""
+        sc = bpy.context.scene; sc.frame_set(f); bpy.context.view_layer.update()
+        vs, ps = [], []
+        for o in J['_meshes']:
+            mw = o.matrix_world; base = len(vs)
+            vs.extend(mw @ v.co for v in o.data.vertices)
+            ps.extend([base + i for i in p.vertices] for p in o.data.polygons)
+        bvh = BVHTree.FromPolygons(vs, ps)
+        H = np.zeros((NX, NY))
+        for i in range(NX):
+            for j in range(NY):
+                hit = bvh.ray_cast(Vector((GX0 + i * GS, GY0 + j * GS, 3.0)), Vector((0, 0, -1)))
+                if hit[0] is not None and hit[0].z > top - 0.05: H[i, j] = min(0.30, max(0.0, hit[0].z - top))  # an upright body (sitting) isn't draped over
+        # drape: a point near the body is as high as the body's top less a fall with the distance
+        P = np.pad(H, rad); D = np.zeros_like(H)
+        for a, b, d in offs:
+            D = np.maximum(D, P[rad + a:rad + a + NX, rad + b:rad + b + NY] - max(0.0, d - 0.015) * 3.0)
+        for _ in range(2):  # (rounded, like fabric)
+            Q = np.pad(D, 1, mode='edge')
+            D = np.maximum(D, sum(Q[1 + a:1 + a + NX, 1 + b:1 + b + NY] for a in (-1, 0, 1) for b in (-1, 0, 1)) / 9)
+        out = []
+        for k, (b0, t0_) in enumerate(zip(basis, turn_co)):
+            v = b0.lerp(t0_, wt)
+            if -L / 2 - 0.005 <= v.x <= L / 2 and -W / 2 <= v.y <= W / 2 + 0.005:
+                fi = (v.x - GX0) / GS; fj = (v.y - GY0) / GS
+                i0 = min(NX - 2, max(0, int(fi))); j0 = min(NY - 2, max(0, int(fj))); u = min(1, max(0, fi - i0)); w = min(1, max(0, fj - j0))
+                d = (D[i0, j0] * (1 - u) * (1 - w) + D[i0 + 1, j0] * u * (1 - w) + D[i0, j0 + 1] * (1 - u) * w + D[i0 + 1, j0 + 1] * u * w)
+                if d > 0.001: v = v + Vector((0, 0, d + 0.014 * min(1.0, d / 0.03)))
+            out.append(v)
+        return out
+    def wt_at(keys, f):
+        for (fa, va), (fb, vb) in zip(keys, keys[1:]):
+            if fa <= f <= fb: return va + (vb - va) * (f - fa) / (fb - fa)
+        return keys[-1][1] if f > keys[-1][0] else keys[0][1]
+    def baker(name, tkeys, f0, f1, step, drop_after=False):
+        def run():
+            for tr in (t for o in bpy.data.objects if o.animation_data for t in o.animation_data.nla_tracks): tr.mute = True
+            frames = list(range(f0, f1 + 1, step))
+            if frames[-1] != f1: frames.append(f1)
+            made = []
+            for f in frames:
+                kb = sheet.shape_key_add(name=f"{name}{f}", from_mix=False)
+                for d, v in zip(kb.data, lifted(f, wt_at(tkeys, f))): d.co = v
+                made.append((f, kb))
+            for tr in (t for o in bpy.data.objects if o.animation_data for t in o.animation_data.nla_tracks): tr.mute = False
+            out = []
+            for n, (f, kb) in enumerate(made):
+                ks = [(f, 1.0)]
+                ks.insert(0, (made[n - 1][0], 0.0) if n else (f - 1, 0.0))
+                if n + 1 < len(made): ks.append((made[n + 1][0], 0.0))
+                elif drop_after: ks.append((f + 1, 0.0))
+                out.append((kb, "value", ks))
+            return out
+        return run
     animate(J, "Get in", [(1, stand), (16, reach), (44, fold), (54, stand), (70, turn), (92, sit), (100, sit), (114, legL), (128, legs),
                           (150, lying), (160, grab), (182, pulled), (192, rest), (220, rest)],
-            [(tk, "value", [(1, 0.0), (20, 0.0), (44, 1.0), (160, 1.0), (182, 0.0)]),
-             (ck, "value", [(1, 0.0), (160, 0.0), (182, 1.0), (220, 1.0)])])
+            [(tk, "value", [(1, 0.0), (20, 0.0), (44, 1.0), (83, 1.0), (84, 0.0), (220, 0.0)])],
+            bake=baker("in", [(1, 0.0), (20, 0.0), (44, 1.0), (160, 1.0), (182, 0.0), (220, 0.0)], 84, 220, 3))
     # ---- Get out (bedOut): push the sheet down, sit up, legs down off the side, stand, step aside, bend over and lay
     # the sheet out with the left hand at the head and the right at the foot.
     lay0 = dict(at=(-0.05, 1.12, 0), yaw=0.0, torso=0.85, thighL=(-0.2, 0, 0), thighR=(-0.2, 0, 0), shinL=0.3, shinR=0.3,
@@ -188,8 +242,8 @@ def bed_char():
     lay1 = dict(lay0, armL=(-1.2, 0, 0.35), armR=(-1.2, 0, -0.3))
     animate(J, "Get out", [(1, rest), (10, pulled), (30, grab), (40, lying), (62, legs), (76, legL), (90, sit), (110, turn),
                            (126, dict(stand, at=(-0.05, 1.12, 0))), (140, lay0), (166, lay1), (184, dict(stand, at=(-0.05, 1.12, 0))), (200, dict(stand, at=(-0.05, 1.12, 0)))],
-            [(tk, "value", [(1, 0.0), (10, 0.0), (30, 1.0), (140, 1.0), (166, 0.0), (200, 0.0)]),
-             (ck, "value", [(1, 1.0), (10, 1.0), (30, 0.0), (200, 0.0)])])
+            [(tk, "value", [(1, 0.0), (120, 0.0), (121, 1.0), (140, 1.0), (166, 0.0), (200, 0.0)])],
+            bake=baker("out", [(1, 0.0), (10, 0.0), (30, 1.0), (140, 1.0), (166, 0.0), (200, 0.0)], 1, 120, 3, drop_after=True))
     export("bed")
 
 # ---------------------------------------------------------------- fruit crate, apples settled by physics
