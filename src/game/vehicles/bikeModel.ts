@@ -183,6 +183,12 @@ function blenderBike(id: string, g: THREE.Group, fork: THREE.Group, inner: THREE
   const old: THREE.Object3D[] = [];
   g.traverse((x) => { if ((x as THREE.Mesh).isMesh) old.push(x); });
   for (const x of old) x.removeFromParent();
+  src.updateMatrixWorld(true);
+  // The frame, the fork and each wheel as one mesh per material (they move as wholes): far fewer draws.
+  const moving = (x: THREE.Object3D) => /^(wheelFSpin|wheelRSpin|fork)$/.test(x.name);
+  const roots: THREE.Object3D[] = [src];
+  src.traverse((x) => { if (x !== src && moving(x)) roots.push(x); });
+  for (const r of roots) bakeStatic(r, { skip: moving, remove: true });
   g.updateMatrixWorld(true); src.updateMatrixWorld(true);
   const wheel = (front: boolean) => { let w: THREE.Object3D | null = null; g.traverse((o) => { if (o.userData["wheel"] === (front ? "front" : "rear")) w = o; }); return w as THREE.Object3D | null; };
   const into = (from: THREE.Object3D | undefined, to: THREE.Object3D | null) => { if (from && to) for (const k of [...from.children]) if (!/Spin$/.test(k.name)) to.attach(k); };

@@ -439,6 +439,14 @@ function blenderBody(id: string, g: THREE.Group, o: {
   const old: THREE.Object3D[] = [];
   g.traverse((x) => { if ((x as THREE.Mesh).isMesh && !keep.has(x)) old.push(x); });
   for (const x of old) x.removeFromParent();
+  src.updateMatrixWorld(true);
+  // Each part that moves on its own (a door, a wheel, the steering wheel, the lid) and the rest of the body become
+  // one mesh per material before they're moved into the game's groups: far fewer draws, the same shapes.
+  const moving = (x: THREE.Object3D) => /^(door(Lf|Rf|Lr|Rr)|wheel..(Spin|Steer)|steeringWheel|trunkLid)$/.test(x.name);
+  const loose = (x: THREE.Object3D) => moving(x) || /^(lid|plateR|mirrorglass)/.test(x.name);
+  const roots: THREE.Object3D[] = [src];
+  src.traverse((x) => { if (x !== src && moving(x)) roots.push(x); });
+  for (const r of roots) bakeStatic(r, { skip: loose, remove: true });
   g.updateMatrixWorld(true); src.updateMatrixWorld(true);
   const into = (from: THREE.Object3D, to: THREE.Object3D) => { for (const k of [...from.children]) if (!/^wheel..Spin$/.test(k.name)) to.attach(k); };
   const door = { Lf: o.doors[0], Rf: o.doors[1], Lr: o.doors[2], Rr: o.doors[3] } as Record<string, CarDoor | undefined>;

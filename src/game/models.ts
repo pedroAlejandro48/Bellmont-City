@@ -31,10 +31,26 @@ function getLoader() {
   return loader;
 }
 
+/** Identical materials from different files (every car's "trim"…) become one object, so the shapes using them can
+ * be merged into one draw (bakeStatic groups by material) — what a material looks like decides it, not which file. */
+const sameMats = new Map<string, THREE.Material>();
+function matKey(mt: THREE.Material) {
+  const s = mt as THREE.MeshPhysicalMaterial, hex = (c?: THREE.Color) => (c ? c.getHexString() : "");
+  const tex = [s.map, s.normalMap, s.roughnessMap, s.metalnessMap, s.emissiveMap, s.alphaMap, s.aoMap].map((t) => t?.uuid ?? "").join(",");
+  return [mt.name.replace(/\.\d+$/, ""), mt.type, hex(s.color), s.roughness, s.metalness, hex(s.emissive), s.emissiveIntensity, mt.transparent, mt.opacity,
+    mt.side, mt.alphaTest, mt.depthWrite, s.flatShading, s.vertexColors, s.transmission, s.clearcoat, tex].join("|");
+}
+function shareMat(mt: THREE.Material) {
+  const k = matKey(mt), have = sameMats.get(k);
+  if (have) return have;
+  sameMats.set(k, mt); return mt;
+}
+
 function prepare(g: GLTF): Loaded {
   g.scene.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
+    m.material = Array.isArray(m.material) ? m.material.map(shareMat) : shareMat(m.material);
     m.castShadow = !m.userData["noShadow"]; m.receiveShadow = true;
     const mats = Array.isArray(m.material) ? m.material : [m.material];
     for (const mt of mats) {

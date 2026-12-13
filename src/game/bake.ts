@@ -24,7 +24,7 @@ export type BakeOptions = {
  * (wallKey, wallLike: per mesh, and worked out again for the baked one). */
 function flags(u: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
-  for (const k of Object.keys(u).sort()) if (k !== "wallKey" && k !== "wallLike" && k !== "baked" && k !== "bakedWall") out[k] = u[k];
+  for (const k of Object.keys(u).sort()) if (k !== "wallKey" && k !== "wallLike" && k !== "baked" && k !== "bakedWall" && k !== "name") out[k] = u[k]; // (name: glTF parts carry their Blender name — not a flag)
   return JSON.stringify(out);
 }
 
