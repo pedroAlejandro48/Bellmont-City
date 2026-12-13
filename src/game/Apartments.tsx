@@ -1,3 +1,4 @@
+import { Model } from "./Model";
 import { LIGHTS_OFF } from "./life";
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
@@ -430,7 +431,7 @@ const B = (args: [number, number, number]) => <boxGeometry args={args} />;
 function Furniture({ f, m }: { f: AptFurniture; m: FMats }) {
   const { w, d } = f;
   switch (f.type) {
-    case "counter": return <group><mesh position={[0, 0.44, 0]} material={m.white} castShadow>{B([w, 0.88, d])}</mesh><mesh position={[0, 0.9, 0]} material={m.darkWood}>{B([w + 0.02, 0.04, d + 0.02])}</mesh>{[-0.2, 0.2].map((x) => <mesh key={x} position={[x, 0.6, d / 2 + 0.005]} material={m.steel}>{B([0.12, 0.02, 0.01])}</mesh>)}</group>;
+    case "counter": return <Model name="counter" />;
     case "sink": {
       // The cabinet (its doors drawn by the kitchen: they open), a worktop with a hole cut for the basin, the steel
       // basin sunk in it with its drain, and a chrome gooseneck tap at the back with its lever.
@@ -457,7 +458,7 @@ function Furniture({ f, m }: { f: AptFurniture; m: FMats }) {
         <mesh position={[0.05, top + 0.2, -d / 2 + 0.07]} rotation-z={-0.5} material={m.steel}>{B([0.09, 0.012, 0.016])}</mesh>
       </group>;
     }
-    case "oven": return <group><mesh position={[0, 0.45, 0]} material={m.black} castShadow>{B([w, 0.9, d])}</mesh><mesh position={[0, 0.42, d / 2 + 0.005]} material={m.screen}>{B([w - 0.14, 0.42, 0.01])}</mesh><mesh position={[0, 0.74, d / 2 + 0.02]} material={m.steel}>{B([w - 0.2, 0.025, 0.03])}</mesh>{[-0.17, 0.17].flatMap((x) => [-0.13, 0.13].map((z) => <mesh key={`${x}${z}`} position={[x, 0.905, z]} rotation-x={-Math.PI / 2} material={m.steel}><ringGeometry args={[0.05, 0.08, 18]} /></mesh>))}</group>;
+    case "oven": return <Model name="oven" />;
     case "microwave": return <group position={[0, 1.55, 0]}><mesh material={m.white} castShadow>{B([w, 0.3, d])}</mesh><mesh position={[-0.05, 0, d / 2 + 0.005]} material={m.screen}>{B([w * 0.6, 0.22, 0.01])}</mesh></group>;
     case "fridge": {
       // The cabinet: hollow, lit white inside, with four glass shelves (the door, hinged on the right, is drawn by
@@ -474,32 +475,17 @@ function Furniture({ f, m }: { f: AptFurniture; m: FMats }) {
         <mesh position={[0, 0.2, back + t + inner / 2]} material={m.s("#dfe7ea", 0.4)}>{B([w - 2 * t - 0.02, 0.26, inner - 0.04])}</mesh>
       </group>;
     }
-    case "table": return <group><mesh position={[0, TABLE.top - 0.02, 0]} material={m.wood} castShadow>{B([w, 0.04, d])}</mesh>{[-1, 1].flatMap((a) => [-1, 1].map((c) => <mesh key={`${a}${c}`} position={[a * (w / 2 - 0.05), 0.37, c * (d / 2 - 0.05)]} material={m.darkWood}>{B([0.04, TABLE.top - 0.04, 0.04])}</mesh>))}</group>;
-    case "chair": case "deskChair": return <group><mesh position={[0, 0.45, 0]} material={m.wood}>{B([0.42, 0.04, 0.42])}</mesh>{[-1, 1].flatMap((a) => [-1, 1].map((c) => <mesh key={`${a}${c}`} position={[a * 0.18, 0.22, c * 0.18]} material={m.darkWood}>{B([0.03, 0.44, 0.03])}</mesh>))}<mesh position={[0, 0.75, -0.19]} material={m.wood}>{B([0.42, 0.5, 0.03])}</mesh></group>;
-    case "couch": return <group><mesh position={[0, 0.22, 0.05]} material={m.fabric} castShadow>{B([w, 0.28, d - 0.1])}</mesh><mesh position={[0, 0.42, 0.08]} material={m.fabric}>{B([w - 0.3, 0.13, d - 0.25])}</mesh><mesh position={[0, 0.62, -d / 2 + 0.12]} material={m.fabric} castShadow>{B([w, 0.6, 0.22])}</mesh>{[-1, 1].map((s) => <mesh key={s} position={[s * (w / 2 - 0.1), 0.45, 0.02]} material={m.fabric}>{B([0.2, 0.36, d - 0.1])}</mesh>)}<mesh position={[0.5, 0.62, -d / 2 + 0.3]} rotation-x={-0.3} material={m.fabric2}>{B([0.4, 0.36, 0.1])}</mesh></group>;
-    case "tvTable": return <group><mesh position={[0, 0.25, 0]} material={m.darkWood} castShadow>{B([w, 0.5, d])}</mesh></group>;
-    case "tv": return <group position={[0, 0.85, 0]}><mesh material={m.black}>{B([w, 0.6, 0.05])}</mesh><mesh position={[0, 0, 0.03]} material={m.screen}><planeGeometry args={[w - 0.06, 0.54]} /></mesh><mesh position={[0, -0.33, 0]} material={m.black}>{B([0.2, 0.06, 0.18])}</mesh></group>;
+    case "table": return <Model name="table" />;
+    case "chair": case "deskChair": return <Model name="chair" />;
+    case "couch": return <Model name="couch" />;
+    case "tvTable": return <Model name="tvTable" />;
+    case "tv": return <Model name="tv" />;
     case "rug": return <mesh position={[0, 0.012, 0]} rotation-x={-Math.PI / 2} material={m.s("#a0543f", 0.95)} receiveShadow><planeGeometry args={[w, d]} /></mesh>;
-    case "bed": return <group><mesh position={[0, 0.18, 0]} material={m.darkWood} castShadow>{B([w, 0.3, d])}</mesh><mesh position={[0, (0.33 + MATTRESS_TOP) / 2, 0.01]} material={m.white} castShadow receiveShadow>{B([w - 0.02, MATTRESS_TOP - 0.33, d - 0.06])}</mesh><mesh position={[0, (MATTRESS_TOP + PILLOW_TOP) / 2, -d / 2 + 0.28]} material={m.white} castShadow>{B([w - 0.25, PILLOW_TOP - MATTRESS_TOP, 0.32])}</mesh><mesh position={[0, 0.43, -d / 2 + 0.03]} material={m.darkWood} castShadow>{B([w, 0.86, 0.06])}</mesh></group>;
-    case "desk": return <group><mesh position={[0, TABLE.top - 0.02, 0]} material={m.wood} castShadow>{B([w, 0.04, d])}</mesh>{[-1, 1].map((a) => <mesh key={a} position={[a * (w / 2 - 0.03), (TABLE.top - 0.04) / 2, 0]} material={m.wood}>{B([0.04, TABLE.top - 0.04, d])}</mesh>)}</group>;
-    case "closet": {
-      // Hollow, with a rail for clothes (the hangers, only with clothes on them, and the doors are drawn by FloorInterior).
-      const t = 0.03, front = d / 2 - 0.03;
-      return <group>
-        <mesh position={[0, 1.0, -d / 2 + t / 2]} material={m.wood} castShadow>{B([w, 2.0, t])}</mesh>
-        {[-1, 1].map((sd) => <mesh key={sd} position={[sd * (w / 2 - t / 2), 1.0, (front - d / 2) / 2]} material={m.wood} castShadow>{B([t, 2.0, front + d / 2])}</mesh>)}
-        <mesh position={[0, 2.0 - t / 2, (front - d / 2) / 2]} material={m.wood}>{B([w, t, front + d / 2])}</mesh>
-        <mesh position={[0, 0.06, (front - d / 2) / 2]} material={m.wood}>{B([w, 0.12, front + d / 2])}</mesh>
-        <mesh position={[0, 1.78, -0.02]} rotation-z={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.012, 0.012, w - 0.08, 8]} /></mesh>
-      </group>;
-    }
-    case "trash": return <group>
-      {/* A brushed-steel pedal bin (its lid is drawn by the kitchen: it opens). */}
-      <mesh position={[0, 0.3, 0]} material={m.s("#d6dadf", 0.3, 0.42)} castShadow receiveShadow><cylinderGeometry args={[0.165, 0.15, 0.6, 28]} /></mesh>
-      <mesh position={[0, 0.6, 0]} material={m.s("#c4c9ce", 0.25, 0.45)}><torusGeometry args={[0.165, 0.008, 6, 28]} /></mesh>
-      <mesh position={[0, 0.015, 0.17]} material={m.black}>{B([0.12, 0.02, 0.08])}</mesh>
-    </group>;
-    case "lamp": return <group><mesh position={[0, 0.7, 0]} material={m.brass}><cylinderGeometry args={[0.015, 0.015, 1.4, 6]} /></mesh><mesh name="lampShade" userData={{ noShadow: true }} position={[0, 1.45, 0]} material={m.shadeOff}><cylinderGeometry args={[0.12, 0.18, 0.22, 14, 1, true]} /></mesh><mesh position={[0, 1.25, 0]} material={m.black}><boxGeometry args={[0.03, 0.05, 0.04]} /></mesh><mesh position={[0, 0.02, 0]} material={m.brass}><cylinderGeometry args={[0.12, 0.12, 0.03, 12]} /></mesh></group>;
+    case "bed": return <Model name="bed" />;
+    case "desk": return <Model name="desk" />;
+    case "closet": return <Model name="closet" />;
+    case "trash": return <Model name="trash" />;
+    case "lamp": return <Model name="lamp" />;
   }
 }
 

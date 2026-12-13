@@ -21,7 +21,8 @@ import { flushSync } from "react-dom";
 import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { roomShadowsFailed, wallShadowPass } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
-import { allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
+import { allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady, setModelsProgress } from "./loading";
+import { modelsLoaded, modelsProgress } from "./models";
 import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
 import { Button } from "@/components/ui/button";
@@ -236,7 +237,8 @@ function ReadyWatch({ state }: { state: GameState }) {
     // (Never more than 40 s behind the sign, whatever happens.)
     if (now - m.start > 40000) { m.phase = 3; setWorldReady(); return; }
     if (m.phase === 0) {
-      if (!nearPartsLoaded() || !allCompiled() || !cityGrown()) return;
+      setModelsProgress(modelsProgress());
+      if (!nearPartsLoaded() || !allCompiled() || !cityGrown() || !modelsLoaded()) return;
       m.phase = 1;
       const done = () => { m.phase = 2; m.from = performance.now(); setFinishing(0.4); };
       const timer = window.setTimeout(done, 8000);
