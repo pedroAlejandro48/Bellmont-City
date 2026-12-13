@@ -637,7 +637,8 @@ def crate():
     join(apples, "apples")
     export("fruit_crate")
 
-for f in [globals()[n] for n in (sys.argv[sys.argv.index('--') + 2:] or ['car','scooter','tree','traffic_light','bench','trash_bin','door','bed','fridge','crate'])]:
+if __name__ == '__main__':
+  for f in [globals()[n] for n in (sys.argv[sys.argv.index('--') + 2:] or ['car','scooter','tree','traffic_light','bench','trash_bin','door','bed','fridge','crate'])]:
     try:
         f()
     except Exception as e:
