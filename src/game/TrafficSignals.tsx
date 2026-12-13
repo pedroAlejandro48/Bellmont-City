@@ -15,6 +15,8 @@ const place = (x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1,
   return tmp.matrix.clone();
 };
 
+const DETAIL_REACH = 90;
+
 function Instances({ geometry, material, items, refOut }: { geometry: THREE.BufferGeometry; material: THREE.Material; items: THREE.Matrix4[]; refOut?: (m: THREE.InstancedMesh | null) => void }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
@@ -143,14 +145,28 @@ export function TrafficSignals({ state }: { state: GameState }) {
   const pole = usePartGeometry("street", "signalPole") ?? geo.pole, arm = usePartGeometry("street", "signalArm") ?? geo.arm;
   const lens = usePartGeometry("street", "signalLamp", "lamp") ?? geo.lamp, hood = usePartGeometry("street", "signalLamp", "housing");
   const housing = usePartGeometry("street", "signalHousing") ?? geo.housing, hanger = usePartGeometry("street", "signalHanger") ?? geo.hanger;
+  // The Blender parts (detailed) only within DETAIL_REACH of the character's block; farther ones are the light
+  // code-built shapes, which look the same at that distance — signals stand all over the city.
+  const split = useMemo(() => {
+    const cx = blockCenter(block[0]), cz = blockCenter(block[1]);
+    const cut = (items: THREE.Matrix4[]) => {
+      const near: THREE.Matrix4[] = [], far: THREE.Matrix4[] = [];
+      for (const m of items) (Math.hypot(m.elements[12]! - cx, m.elements[14]! - cz) < DETAIL_REACH ? near : far).push(m);
+      return { near, far };
+    };
+    return { poles: cut(placed.poles), arms: cut(placed.arms), lamps: cut(placed.lamps), housings: cut(placed.housings), hangers: cut(placed.hangers) };
+  }, [placed, block]);
+  const two = (fine: THREE.BufferGeometry, rough: THREE.BufferGeometry, material: THREE.Material, s: { near: THREE.Matrix4[]; far: THREE.Matrix4[] }) => fine === rough
+    ? <Instances geometry={fine} material={material} items={[...s.near, ...s.far]} />
+    : <><Instances geometry={fine} material={material} items={s.near} /><Instances geometry={rough} material={material} items={s.far} /></>;
   return <>
-    <Instances geometry={pole} material={assets.iron} items={placed.poles} />
-    <Instances geometry={arm} material={assets.iron} items={placed.arms} />
-    <Instances geometry={lens} material={assets.lamp} items={placed.lamps} />
-    {hood && <Instances geometry={hood} material={assets.housing} items={placed.lamps} />}
+    {two(pole, geo.pole, assets.iron, split.poles)}
+    {two(arm, geo.arm, assets.iron, split.arms)}
+    {two(lens, geo.lamp, assets.lamp, split.lamps)}
+    {hood && <Instances geometry={hood} material={assets.housing} items={split.lamps.near} />}
     <Instances geometry={geo.plane} material={assets.glow} items={placed.glows} />
-    <Instances geometry={housing} material={assets.housing} items={placed.housings} />
-    <Instances geometry={hanger} material={assets.iron} items={placed.hangers} />
+    {two(housing, geo.housing, assets.housing, split.housings)}
+    {two(hanger, geo.hanger, assets.iron, split.hangers)}
     {(["red", "yellow", "green"] as const).map((c) => <Instances key={c} geometry={geo.bulb} material={assets.bulb} items={placed.bulbs[c]} refOut={(m) => { bulbs.current[c] = m; }} />)}
     {(["red", "yellow", "green"] as const).map((c) => <Instances key={`halo${c}`} geometry={geo.halo} material={assets.halo} items={placed.halos[c]} refOut={(m) => { halos.current[c] = m; }} />)}
     <Instances geometry={geo.paint} material={assets.paint} items={placed.stripes} />

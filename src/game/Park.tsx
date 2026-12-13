@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { makeNoise, makeText } from "./textures";
 import { useModelParts } from "./models";
+import { ModelPart } from "./Model";
 import { rng, PARK_SEED, PARK_CORNERS, PARK_BENCHES, PARK_RING_RADIUS, PARK_PATH_WIDTH, PARK_OBELISK_HEIGHT, PARK_ARCH, SIDEWALK_H } from "./config";
 
 function path(a: [number, number], b: [number, number], width: number) {
@@ -55,6 +56,15 @@ export function Park() {
     const merge = (g: THREE.BufferGeometry[]) => { const normalized = g.map((v) => v.index ? v.toNonIndexed() : v); const result = mergeGeometries(normalized); normalized.forEach((v) => v.dispose()); g.forEach((v) => v.dispose()); return result; };
     return { trail: merge(trails), rocks: merge(rocks), stone: makeNoise("#a0a49b", "#4e5954", 2), gravel: makeNoise("#a8a49c", "#5a5650", 1, "#8c887f"), bark: makeNoise("#79664b", "#383e31", 3), sign: makeText("Bellmont City", "#a0a49b", "#242f2c", 1024, 192) };
   }, []);
+  // The arch with its carved plaque, the obelisk on its stepped plinth and the gravel paths are park.glb (Blender);
+  // the code-built ones below only show until it has loaded.
+  const glb = useModelParts("park", "arch") !== null;
+  if (glb) return <group>
+    <ModelPart file="park" node="parkPaths" shadow={false} />
+    {benches.map((p, i) => <mesh key={i} geometry={p.geometry} material={p.material} castShadow receiveShadow />)}
+    <ModelPart file="park" node="arch" />
+    <ModelPart file="park" node="obelisk" />
+  </group>;
   return <group>
     {assets.trail && <mesh geometry={assets.trail} receiveShadow><meshStandardMaterial map={assets.gravel} roughness={0.9} /></mesh>}
     {/* The benches: street.glb's bench (Blender), one merged mesh per material for all of them. */}
