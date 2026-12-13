@@ -5,6 +5,7 @@ import { PantryShelf } from "./PantryModels";
 import { landingOpening, stairPlan } from "./stairs";
 import { useFrame } from "@react-three/fiber";
 import { Baked } from "./Baked";
+import { ModelPart } from "./Model";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ExitSign } from "./Signs";
@@ -212,92 +213,69 @@ function muralTexture() {
 }
 
 /** One fixture, drawn by its type, in its own frame (front toward +z). */
+/** The fixtures made in Blender (venues.glb, blender/venues.py; node = fixture type unless named here), at the size
+ * they were made (scaled to the fixture's own w × d), with the venue's colours swapped in by material name. */
+const VENUE_SIZES: Record<string, [number, number]> = {
+  chairOffice: [0.55, 0.55],
+  bench: [2.6, 0.5],
+  bed: [1.0, 2.05],
+  treadmill: [0.8, 1.8],
+  weightBench: [0.5, 1.4],
+  pullupBar: [1.4, 0.9],
+  dumbbells: [2.4, 0.5],
+  sofa: [2.2, 0.85],
+  armchair: [0.85, 0.8],
+  coffeeTable: [1.1, 0.6],
+  cooler: [0.36, 0.36],
+  salonStation: [1.3, 0.45],
+  salonChair: [0.62, 0.62],
+  washBasin: [0.7, 0.75],
+  salonCart: [0.36, 0.4],
+  hoodDryer: [0.66, 0.8],
+  productShelf: [1.4, 0.34],
+  plant: [0.44, 0.44],
+  coatRack: [0.4, 0.4],
+  sideTable: [0.5, 0.5],
+  nailTable: [1.5, 0.6],
+  cabinet: [0.9, 0.45],
+  workbench: [2.2, 0.7],
+  tireRack: [1.6, 0.5],
+};
+const VENUE_NODE: Record<string, string> = { bed: "hospitalBed" };
+function BlenderFixture({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind }) {
+  const { w, d } = f, look = LOOK[kind];
+  const t = f.type;
+  if (t === "desk") {
+    const front = kind === "police" ? m.solid("#2c3e66", 0.6) : kind === "hospital" ? m.white : kind === "gym" ? m.black : m.wood;
+    return <group>
+      <ModelPart file="venues" node="desk" scale={[w / 2.4, 1, d / 0.8]} mats={{ front, top: kind === "police" ? m.grey : m.darkWood, accent: m.solid(look.accent, 0.5) }} />
+      <ModelPart file="venues" node="deskComputer" position={[-w * 0.18, 1.085, -0.08]} />
+      {kind !== "police" && <ModelPart file="venues" node="deskTray" position={[w * 0.28, 1.07, 0]} />}
+    </group>;
+  }
+  if (t === "waitChair") return <ModelPart file="venues" node="waitChair" />;
+  if (t === "mailboxes") return <ModelPart file="venues" node="mailboxes" scale={[w / 1.6, 1, 1]} />;
+  if (t === "flag") return <group>
+    <ModelPart file="venues" node="flagPole" />
+    <mesh position={[0.36, 1.95, 0]} material={f.tag === "us" ? m.flagUs : m.flagCity}>{box([0.7, 0.44, 0.01])}</mesh>
+  </group>;
+  const size = VENUE_SIZES[t];
+  if (!size) return null;
+  const mats: Record<string, THREE.Material> = {};
+  if (t === "sofa") { const [c1, c2] = f.tag === "teal" ? ["#2f7f86", "#3b9aa1"] : ["#5a4a6e", "#6d5a85"]; mats["fab1"] = m.solid(c1!, 0.85); mats["fab2"] = m.solid(c2!, 0.9); mats["pillow"] = m.solid("#e0c36a", 0.9); }
+  return <ModelPart file="venues" node={VENUE_NODE[t] ?? t} scale={[w / size[0], 1, d / size[1]]} mats={mats} />;
+}
+
 function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind }) {
   const { w, d } = f, look = LOOK[kind];
+  const blender = BlenderFixture({ f, m, kind });
+  if (blender) return blender;
   switch (f.type) {
-    case "desk": {
-      const front = kind === "police" ? m.solid("#2c3e66", 0.6) : kind === "hospital" ? m.white : kind === "gym" ? m.black : m.wood;
-      return <group>
-        <mesh position={[0, 0.52, 0]} material={front} castShadow receiveShadow>{box([w, 1.04, d])}</mesh>
-        <mesh position={[0, 1.06, 0]} material={kind === "police" ? m.grey : m.darkWood} castShadow>{box([w + 0.06, 0.05, d + 0.06])}</mesh>
-        <mesh position={[0, 0.6, d / 2 + 0.005]} material={m.solid(look.accent, 0.5)}>{box([w, 0.12, 0.01])}</mesh>
-        {/* The computer, facing the staff side. */}
-        <group position={[-w * 0.18, 1.085, -0.08]} rotation-y={Math.PI}>
-          <mesh position={[0, 0.03, 0]} material={m.black}>{box([0.2, 0.02, 0.16])}</mesh>
-          <mesh position={[0, 0.14, 0]} material={m.black}>{box([0.04, 0.22, 0.04])}</mesh>
-          <mesh position={[0, 0.33, 0.02]} material={m.black}>{box([0.52, 0.32, 0.03])}</mesh>
-          <mesh position={[0, 0.33, 0.036]} material={m.screen}><planeGeometry args={[0.48, 0.28]} /></mesh>
-          <mesh position={[0, 0.012, 0.3]} material={m.grey}>{box([0.42, 0.02, 0.14])}</mesh>
-        </group>
-        {kind !== "police" && <mesh position={[w * 0.28, 1.12, 0]} material={m.black}>{box([0.36, 0.1, 0.3])}</mesh>}
-      </group>;
-    }
-    case "chairOffice": return <group>
-      <mesh position={[0, 0.47, 0]} material={m.black}>{box([0.48, 0.07, 0.46])}</mesh>
-      <mesh position={[0, 0.82, -0.21]} material={m.black}>{box([0.46, 0.55, 0.06])}</mesh>
-      <mesh position={[0, 0.24, 0]} material={m.steel}><cylinderGeometry args={[0.03, 0.03, 0.42, 8]} /></mesh>
-      {[0, 1, 2, 3, 4].map((k) => <mesh key={k} position={[Math.sin(k * 1.256) * 0.2, 0.04, Math.cos(k * 1.256) * 0.2]} rotation-y={k * 1.256} material={m.black}>{box([0.04, 0.04, 0.4])}</mesh>)}
-    </group>;
-    case "bench": return <group>
-      {/* A long grey waiting bench: slatted seat and back on steel legs. */}
-      {[-0.12, 0, 0.12].map((z) => <mesh key={z} position={[0, 0.45, z + 0.02]} material={m.bench} castShadow receiveShadow>{box([w, 0.04, 0.1])}</mesh>)}
-      {[0.62, 0.78].map((y) => <mesh key={y} position={[0, y, -0.2]} material={m.bench} castShadow>{box([w, 0.1, 0.035])}</mesh>)}
-      {[-w / 2 + 0.15, 0, w / 2 - 0.15].map((x) => <group key={x} position={[x, 0, 0]}>
-        <mesh position={[0, 0.22, 0.12]} material={m.steel}>{box([0.05, 0.44, 0.05])}</mesh>
-        <mesh position={[0, 0.45, -0.2]} material={m.steel}>{box([0.05, 0.9, 0.05])}</mesh>
-        <mesh position={[0, 0.43, -0.04]} material={m.steel}>{box([0.05, 0.04, 0.34])}</mesh>
-      </group>)}
-    </group>;
-    case "waitChair": return <group>
-      <mesh position={[0, 0.45, 0]} material={m.solid("#3a8fb7", 0.5)} castShadow>{box([0.46, 0.05, 0.44])}</mesh>
-      <mesh position={[0, 0.75, -0.2]} material={m.solid("#3a8fb7", 0.5)} castShadow>{box([0.46, 0.5, 0.05])}</mesh>
-      {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * 0.19, 0.22, b * 0.18]} material={m.steel}>{box([0.03, 0.44, 0.03])}</mesh>))}
-    </group>;
-    case "flag": return <group>
-      <mesh position={[0, 1.15, 0]} material={m.badge}><cylinderGeometry args={[0.02, 0.02, 2.3, 8]} /></mesh>
-      <mesh position={[0, 2.33, 0]} material={m.badge}><sphereGeometry args={[0.04, 8, 6]} /></mesh>
-      <mesh position={[0, 0.03, 0]} material={m.black}><cylinderGeometry args={[0.16, 0.18, 0.06, 12]} /></mesh>
-      <mesh position={[0.36, 1.95, 0]} material={f.tag === "us" ? m.flagUs : m.flagCity}>{box([0.7, 0.44, 0.01])}</mesh>
-    </group>;
     case "board": return <mesh position={[0, 1.7, 0.03]} material={m.board}>{box([w, w * 0.62, 0.04])}</mesh>;
     case "redCross": return <mesh position={[0, 2.9, 0.03]} material={m.redCross}>{box([w, w, 0.04])}</mesh>;
-    case "bed": return <group>
-      <mesh position={[0, 0.35, 0]} material={m.steel}>{box([w, 0.1, d])}</mesh>
-      <mesh position={[0, 0.5, 0]} material={m.white} castShadow>{box([w - 0.08, 0.2, d - 0.08])}</mesh>
-      <mesh position={[0, 0.65, -d / 2 + 0.3]} material={m.white}>{box([w - 0.3, 0.12, 0.35])}</mesh>
-      <mesh position={[0, 0.62, 0.25]} material={m.curtain}>{box([w - 0.06, 0.04, d * 0.6])}</mesh>
-      {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * (w / 2 - 0.05), 0.15, b * (d / 2 - 0.05)]} material={m.steel}>{box([0.04, 0.3, 0.04])}</mesh>))}
-      <mesh position={[0, 0.8, -d / 2 + 0.03]} material={m.steel}>{box([w, 0.6, 0.04])}</mesh>
-    </group>;
     case "curtain": return <group>
       <mesh position={[0, 2.5, 0]} material={m.steel}>{box([w, 0.03, 0.03])}</mesh>
       {Array.from({ length: 8 }, (_, k) => <mesh key={k} position={[-w / 2 + (k + 0.5) * w / 8, 1.45, Math.sin(k * 1.7) * 0.05]} rotation-y={k % 2 ? 0.25 : -0.25} material={m.curtain}><planeGeometry args={[w / 7.2, 2.0]} /></mesh>)}
-    </group>;
-    case "treadmill": return <Treadmill w={w} d={d} m={m} />;
-    case "weightBench": return <group>
-      <mesh position={[0, 0.45, 0]} material={m.black} castShadow>{box([0.32, 0.1, d])}</mesh>
-      {[-d / 2 + 0.1, d / 2 - 0.1].map((z) => <mesh key={z} position={[0, 0.22, z]} material={m.steel}>{box([0.28, 0.44, 0.05])}</mesh>)}
-      {[-1, 1].map((s) => <group key={s} position={[s * 0.3, 0, -d / 2 + 0.2]}>
-        <mesh position={[0, 0.65, 0]} material={m.steel}>{box([0.05, 1.3, 0.05])}</mesh>
-        {/* (The rack's hooks the bar rests on; the bar itself is drawn by GymGear, in the rack or in the hands.) */}
-        <mesh position={[0, 1.12, 0.04]} material={m.steel}>{box([0.05, 0.03, 0.08])}</mesh>
-        <mesh position={[0, 0.02, 0]} material={m.steel}>{box([0.12, 0.04, 0.4])}</mesh>
-      </group>)}
-    </group>;
-    case "pullupBar": return <group>
-      {/* Two posts on wide feet, braced to the wall behind, with the bar across the top. */}
-      {[-1, 1].map((s) => <group key={s} position={[s * (w / 2 - 0.04), 0, 0]}>
-        <mesh position={[0, 1.22, 0]} material={m.black} castShadow>{box([0.07, 2.44, 0.07])}</mesh>
-        <mesh position={[0, 0.025, 0]} material={m.black}>{box([0.1, 0.05, d])}</mesh>
-        <mesh position={[0, 2.38, -d / 4]} material={m.black}>{box([0.06, 0.06, d / 2])}</mesh>
-      </group>)}
-      <mesh position={[0, PULLUP.barY, 0]} rotation-z={Math.PI / 2} material={m.steel} castShadow><cylinderGeometry args={[0.017, 0.017, w - 0.02, 12]} /></mesh>
-      {[-1, 1].map((s) => <mesh key={s} position={[s * PULLUP.grip, PULLUP.barY, 0]} rotation-z={Math.PI / 2} material={m.rubber}><cylinderGeometry args={[0.022, 0.022, 0.16, 12]} /></mesh>)}
-    </group>;
-    case "dumbbells": return <group>
-      {/* Two flat shelves between steel ends; the dumbbells on them are drawn by Gym (some are taken off). */}
-      {[0.3, 0.65].map((y) => <mesh key={y} position={[0, y, 0]} material={m.black}>{box([w - 0.08, 0.04, d - 0.1])}</mesh>)}
-      {[-1, 1].map((s) => <mesh key={s} position={[s * (w / 2 - 0.02), 0.4, 0]} material={m.steel}>{box([0.04, 0.8, d - 0.1])}</mesh>)}
     </group>;
     case "mirror": return <group>
       <mesh position={[0, 1.4, 0.02]} material={m.steel}>{box([w + 0.08, 2.08, 0.03])}</mesh>
@@ -326,17 +304,6 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
     </group>;
     case "bikeDisplay": return <BikeDisplay paint={f.tag ?? "#27877b"} m={m} />;
     case "toolWall": return <mesh position={[0, 1.6, 0.03]} material={m.toolWall}>{box([w, w * 0.5, 0.03])}</mesh>;
-    case "tireRack": return <group>
-      {[-1, 1].map((s) => <mesh key={s} position={[s * w / 2, 0.55, 0]} material={m.steel}>{box([0.04, 1.1, d])}</mesh>)}
-      <mesh position={[0, 0.9, 0]} rotation-z={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.015, 0.015, w, 8]} /></mesh>
-      {[-0.55, -0.18, 0.18, 0.55].map((x) => <mesh key={x} position={[x, 0.66, 0]} rotation-y={Math.PI / 2} material={m.tire}><torusGeometry args={[0.24, 0.06, 10, 22]} /></mesh>)}
-    </group>;
-    case "workbench": return <group>
-      <mesh position={[0, 0.9, 0]} material={m.darkWood} castShadow>{box([w, 0.06, d])}</mesh>
-      {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * (w / 2 - 0.06), 0.44, b * (d / 2 - 0.06)]} material={m.steel}>{box([0.05, 0.88, 0.05])}</mesh>))}
-      <mesh position={[-w / 2 + 0.3, 1.0, 0.1]} material={m.solid("#3a5a8a", 0.4, 0.5)}>{box([0.2, 0.14, 0.16])}</mesh>
-      <mesh position={[w / 2 - 0.45, 1.05, 0]} material={m.solid("#d62f3a", 0.5, 0.3)}>{box([0.5, 0.24, 0.26])}</mesh>
-    </group>;
     case "shelf": if (f.tag === "bottles") return <DrinkShelf f={f} m={m} />;
     if (f.tag === "pantry" || f.tag === "kitchenware") return <PantryShelf tag={f.tag} w={w} d={d} frame={m.white} />;
     return <group>
@@ -371,120 +338,10 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
         {/* (Its call button is drawn by Apartments, lit while the car's been called.) */}
       </group>;
     }
-    case "sofa": { const [c1, c2] = f.tag === "teal" ? ["#2f7f86", "#3b9aa1"] : ["#5a4a6e", "#6d5a85"]; return <group>
-      <mesh position={[0, 0.22, 0.05]} material={m.solid(c1, 0.85)} castShadow>{box([w, 0.28, d - 0.1])}</mesh>
-      <mesh position={[0, 0.42, 0.08]} material={m.solid(c2, 0.9)}>{box([w - 0.3, 0.14, d - 0.25])}</mesh>
-      <mesh position={[0, 0.62, -d / 2 + 0.12]} material={m.solid(c1, 0.85)} castShadow>{box([w, 0.6, 0.22])}</mesh>
-      {[-1, 1].map((s) => <mesh key={s} position={[s * (w / 2 - 0.1), 0.45, 0.02]} material={m.solid(c1, 0.85)}>{box([0.2, 0.36, d - 0.1])}</mesh>)}
-      {[-0.5, 0.5].map((x) => <mesh key={x} position={[x, 0.62, -d / 2 + 0.3]} rotation-x={-0.3} material={m.solid("#e0c36a", 0.9)}>{box([0.4, 0.36, 0.1])}</mesh>)}
-    </group>; }
-    case "armchair": return <group>
-      <mesh position={[0, 0.22, 0.03]} material={m.solid("#8a6f5a", 0.85)} castShadow>{box([w, 0.3, d - 0.06])}</mesh>
-      <mesh position={[0, 0.42, 0.06]} material={m.solid("#a3876f", 0.9)}>{box([w - 0.25, 0.12, d - 0.25])}</mesh>
-      <mesh position={[0, 0.66, -d / 2 + 0.1]} material={m.solid("#8a6f5a", 0.85)}>{box([w, 0.62, 0.18])}</mesh>
-      {[-1, 1].map((s) => <mesh key={s} position={[s * (w / 2 - 0.08), 0.46, 0.02]} material={m.solid("#8a6f5a", 0.85)}>{box([0.16, 0.34, d - 0.1])}</mesh>)}
-    </group>;
-    case "coffeeTable": return <group>
-      <mesh position={[0, 0.42, 0]} material={m.darkWood} castShadow>{box([w, 0.05, d])}</mesh>
-      {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * (w / 2 - 0.05), 0.2, b * (d / 2 - 0.05)]} material={m.darkWood}>{box([0.05, 0.4, 0.05])}</mesh>))}
-      <mesh position={[0.1, 0.46, -0.2]} material={m.cloth[3]!}>{box([0.22, 0.03, 0.3])}</mesh>
-      <mesh position={[-0.05, 0.5, 0.25]} material={m.white}><cylinderGeometry args={[0.05, 0.04, 0.1, 12]} /></mesh>
-    </group>;
     case "rug": return <mesh position={[0, 0.01, 0]} rotation-x={-Math.PI / 2} material={m.solid(f.tag ?? "#7a3f4f", 0.95)} receiveShadow><planeGeometry args={[w, d]} /></mesh>;
-    case "mailboxes": return <group position={[0, 1.2, 0.08]}>
-      <mesh material={m.solid("#8f8a80", 0.4, 0.6)}>{box([w, 0.9, 0.16])}</mesh>
-      {Array.from({ length: 15 }, (_, k) => <mesh key={k} position={[-w / 2 + 0.18 + (k % 5) * (w - 0.36) / 4, 0.28 - Math.floor(k / 5) * 0.28, 0.085]} material={m.solid("#b9b3a8", 0.35, 0.7)}>{box([0.24, 0.2, 0.01])}</mesh>)}
-    </group>;
     case "mural": return <group position={[0, 1.95, 0.03]}>
       <mesh material={m.white}>{box([w + 0.08, 1.58, 0.03])}</mesh>
       <mesh position-z={0.02}><planeGeometry args={[w, 1.5]} /><meshStandardMaterial map={muralTexture()} roughness={0.85} /></mesh>
-    </group>;
-    case "cooler": return <group>
-      <mesh position={[0, 0.5, 0]} material={m.white} castShadow>{box([w, 1.0, d])}</mesh>
-      <mesh position={[0, 1.02, 0]} material={m.grey}>{box([w * 0.9, 0.04, d * 0.9])}</mesh>
-      <mesh position={[0, 1.27, 0]}><cylinderGeometry args={[0.13, 0.13, 0.46, 16]} /><meshStandardMaterial color="#7fc4ec" transparent opacity={0.6} roughness={0.1} /></mesh>
-      <mesh position={[0, 0.75, d / 2 + 0.02]} material={m.solid("#2b6fd6", 0.4)}>{box([0.05, 0.05, 0.05])}</mesh>
-      <mesh position={[0.07, 0.75, d / 2 + 0.02]} material={m.solid("#d62f3a", 0.4)}>{box([0.05, 0.05, 0.05])}</mesh>
-    </group>;
-    case "salonStation": return <group>
-      {/* A styling station on the wall: a white counter with a drawer front, a tall mirror in a black frame over it,
-          a few bottles, a hair dryer and a lamp strip along the mirror's top. */}
-      <mesh position={[0, 0.82, 0]} material={m.white} castShadow>{box([w, 0.06, d])}</mesh>
-      <mesh position={[0, 0.5, -d / 2 + 0.1]} material={m.solid("#2b2d33", 0.5)}>{box([w - 0.1, 0.6, 0.2])}</mesh>
-      <mesh position={[0, 1.55, -d / 2 + 0.02]} material={m.black}>{box([0.95, 1.25, 0.03])}</mesh>
-      <mesh position={[0, 1.55, -d / 2 + 0.04]} material={m.mirror}><planeGeometry args={[0.85, 1.15]} /></mesh>
-      <mesh position={[0, 2.22, -d / 2 + 0.06]} material={m.solid("#fff6e0", 0.3)}>{box([0.95, 0.05, 0.05])}</mesh>
-      {[-0.42, -0.34, 0.38].map((x, k) => <mesh key={x} position={[x, 0.92, 0.05]} material={m.solid(["#b0478f", "#3a8fb7", "#f2c94c"][k]!, 0.3)} castShadow><cylinderGeometry args={[0.028, 0.028, 0.14 + k * 0.03, 12]} /></mesh>)}
-      <mesh position={[0.15, 0.88, 0.08]} rotation-z={Math.PI / 2} material={m.black}><cylinderGeometry args={[0.035, 0.03, 0.18, 12]} /></mesh>
-      {/* A pendant lamp hanging over the chair in front: a cord from the ceiling and a brass dome with a glowing bulb. */}
-      <mesh position={[0, (CEILING + 2.75) / 2, 0.9]} material={m.black}><cylinderGeometry args={[0.006, 0.006, CEILING - 2.75, 6]} /></mesh>
-      <mesh position={[0, 2.68, 0.9]} material={m.solid("#c9a24a", 0.35, 0.7)}><cylinderGeometry args={[0.05, 0.2, 0.16, 20, 1, true]} /></mesh>
-      <mesh position={[0, 2.62, 0.9]} material={m.lamp}><sphereGeometry args={[0.055, 12, 8]} /></mesh>
-    </group>;
-    case "salonChair": return <group>
-      {/* A barber's chair: a round chrome foot, a pump column, a deep padded seat with arm rests, a tall back with a
-          head rest, and a footrest bar in front. */}
-      <mesh position={[0, 0.02, 0]} material={m.steel}><cylinderGeometry args={[0.28, 0.3, 0.04, 24]} /></mesh>
-      <mesh position={[0, 0.2, 0]} material={m.steel}><cylinderGeometry args={[0.05, 0.06, 0.34, 14]} /></mesh>
-      <mesh position={[0, 0.42, 0]} material={m.solid("#1f1f24", 0.45)} castShadow>{box([0.56, 0.12, 0.52])}</mesh>
-      <mesh position={[0, 0.85, -0.24]} rotation-x={-0.12} material={m.solid("#1f1f24", 0.45)} castShadow>{box([0.52, 0.8, 0.1])}</mesh>
-      <mesh position={[0, 1.33, -0.29]} material={m.solid("#1f1f24", 0.45)}>{box([0.26, 0.14, 0.08])}</mesh>
-      {[-1, 1].map((s) => <group key={s}>
-        <mesh position={[s * 0.3, 0.62, 0.02]} material={m.solid("#1f1f24", 0.45)}>{box([0.08, 0.06, 0.46])}</mesh>
-        <mesh position={[s * 0.3, 0.53, 0.2]} material={m.steel}>{box([0.03, 0.14, 0.03])}</mesh>
-      </group>)}
-      <mesh position={[0, 0.16, 0.34]} rotation-z={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.018, 0.018, 0.4, 10]} /></mesh>
-    </group>;
-    case "washBasin": return <group>
-      {/* A wash point: a cabinet with a deep black basin and a tap, a reclining chair in front of it. */}
-      <mesh position={[0, 0.42, -0.2]} material={m.white} castShadow>{box([w, 0.84, 0.35])}</mesh>
-      <mesh position={[0, 0.9, -0.18]} material={m.black}><cylinderGeometry args={[0.24, 0.17, 0.14, 20]} /></mesh>
-      <mesh position={[0, 1.05, -0.33]} material={m.steel}><cylinderGeometry args={[0.015, 0.015, 0.16, 8]} /></mesh>
-      <mesh position={[0, 0.45, 0.15]} material={m.solid("#1f1f24", 0.45)} castShadow>{box([0.55, 0.1, 0.5])}</mesh>
-      <mesh position={[0, 0.72, -0.05]} rotation-x={0.5} material={m.solid("#1f1f24", 0.45)}>{box([0.52, 0.55, 0.08])}</mesh>
-      <mesh position={[0, 0.2, 0.15]} material={m.steel}>{box([0.3, 0.4, 0.3])}</mesh>
-    </group>;
-    case "salonCart": return <group>
-      {/* A rolling tool trolley: three black trays on chrome posts, on castors, with combs, brushes and clippers. */}
-      {[0.22, 0.52, 0.82].map((y) => <mesh key={y} position={[0, y, 0]} material={m.black} castShadow>{box([w, 0.03, d])}</mesh>)}
-      {[-1, 1].flatMap((a) => [-1, 1].map((b) => <group key={`${a}${b}`} position={[a * (w / 2 - 0.02), 0, b * (d / 2 - 0.02)]}>
-        <mesh position={[0, 0.48, 0]} material={m.steel}><cylinderGeometry args={[0.01, 0.01, 0.8, 6]} /></mesh>
-        <mesh position={[0, 0.035, 0]} rotation-z={Math.PI / 2} material={m.black}><cylinderGeometry args={[0.03, 0.03, 0.025, 10]} /></mesh>
-      </group>))}
-      <mesh position={[-0.06, 0.85, 0.05]} material={m.solid("#b0478f", 0.4)}>{box([0.18, 0.025, 0.04])}</mesh>
-      <mesh position={[0.08, 0.86, -0.06]} rotation-y={0.4} material={m.solid("#2b2d33", 0.5)}>{box([0.05, 0.04, 0.14])}</mesh>
-      <mesh position={[0.06, 0.88, 0.08]} rotation-x={Math.PI / 2} material={m.solid("#8a5a3a", 0.6)}><cylinderGeometry args={[0.03, 0.03, 0.2, 10]} /></mesh>
-      {[-0.08, 0.0, 0.08].map((x, k) => <mesh key={x} position={[x, 0.6, 0]} material={m.solid(["#f2c94c", "#3a8fb7", "#f2f3f7"][k]!, 0.35)}><cylinderGeometry args={[0.025, 0.025, 0.13, 10]} /></mesh>)}
-    </group>;
-    case "hoodDryer": return <group>
-      {/* A hood dryer: a padded chair with a tall stand behind it holding a big white dome over the seat. */}
-      <mesh position={[0, 0.22, 0.05]} material={m.steel}>{box([0.5, 0.04, 0.5])}</mesh>
-      {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * 0.22, 0.11, 0.05 + b * 0.2]} material={m.steel}>{box([0.03, 0.22, 0.03])}</mesh>))}
-      <mesh position={[0, 0.34, 0.06]} material={m.solid("#b0478f", 0.6)} castShadow>{box([0.58, 0.16, 0.52])}</mesh>
-      <mesh position={[0, 0.72, -0.22]} rotation-x={-0.1} material={m.solid("#b0478f", 0.6)} castShadow>{box([0.58, 0.66, 0.12])}</mesh>
-      {[-1, 1].map((s) => <mesh key={s} position={[s * 0.3, 0.52, 0.04]} material={m.solid("#8f3673", 0.6)}>{box([0.07, 0.06, 0.46])}</mesh>)}
-      <mesh position={[0, 0.75, -0.34]} material={m.steel}><cylinderGeometry args={[0.025, 0.025, 1.5, 10]} /></mesh>
-      <mesh position={[0, 1.42, -0.2]} rotation-x={0.6} material={m.steel}>{box([0.04, 0.04, 0.32])}</mesh>
-      <mesh position={[0, 1.38, 0.0]} rotation-x={0.45} material={m.white} castShadow><sphereGeometry args={[0.24, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
-      <mesh position={[0, 1.38, 0.0]} rotation-x={0.45} material={m.solid("#d8d8dc", 0.4)}><cylinderGeometry args={[0.245, 0.245, 0.05, 24, 1, true]} /></mesh>
-    </group>;
-    case "productShelf": return <group>
-      {/* A white shelving unit of hair products: four shelves of bottles and tubs in the salon's colours. */}
-      {[-1, 1].map((s) => <mesh key={s} position={[s * (w / 2 - 0.02), 0.9, 0]} material={m.white}>{box([0.04, 1.8, d])}</mesh>)}
-      <mesh position={[0, 0.9, -d / 2 + 0.01]} material={m.solid("#efe4ea", 0.8)}>{box([w - 0.08, 1.8, 0.02])}</mesh>
-      {[0.08, 0.5, 0.92, 1.34, 1.76].map((y) => <mesh key={y} position={[0, y, 0.01]} material={m.white} castShadow>{box([w - 0.08, 0.03, d - 0.02])}</mesh>)}
-      {[0.5, 0.92, 1.34].flatMap((y, r) => Array.from({ length: 8 }, (_, k) => {
-        const x = -w / 2 + 0.16 + k * (w - 0.32) / 7, tall = 0.1 + ((k * 7 + r * 3) % 5) * 0.03, col = ["#b0478f", "#f2f3f7", "#2b2d33", "#f2c94c", "#3a8fb7", "#d9b8c8"][(k + r * 2) % 6]!;
-        return <mesh key={`${r}${k}`} position={[x, y + 0.015 + tall / 2, 0.03]} material={m.solid(col, 0.35)}><cylinderGeometry args={[k % 3 === 0 ? 0.045 : 0.03, k % 3 === 0 ? 0.045 : 0.032, tall, 12]} /></mesh>;
-      }))}
-    </group>;
-    case "plant": return <group>
-      {/* A tall leafy plant in a white pot. */}
-      <mesh position={[0, 0.22, 0]} material={m.white} castShadow><cylinderGeometry args={[0.2, 0.15, 0.44, 18]} /></mesh>
-      <mesh position={[0, 0.43, 0]} material={m.solid("#4a3526", 0.95)}><cylinderGeometry args={[0.18, 0.18, 0.02, 18]} /></mesh>
-      <mesh position={[0, 0.75, 0]} material={m.solid("#5a4030", 0.9)}><cylinderGeometry args={[0.02, 0.025, 0.65, 6]} /></mesh>
-      {Array.from({ length: 9 }, (_, k) => { const a = k * 2.4, y = 0.75 + (k % 3) * 0.22, r = 0.16 + (k % 2) * 0.05;
-        return <mesh key={k} position={[Math.cos(a) * r, y, Math.sin(a) * r]} rotation={[Math.sin(a) * 0.7, -a, Math.cos(a) * 0.7]} material={m.solid(k % 2 ? "#2e7d4a" : "#3d9a5a", 0.7)} castShadow><sphereGeometry args={[0.16, 10, 6]} /></mesh>; })}
     </group>;
     case "salonSign": return <group position={[0, 2.55, 0.03]}>
       <mesh material={m.solid("#2b2d33", 0.5)}>{box([w + 0.1, 0.62, 0.04])}</mesh>
@@ -493,37 +350,6 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
     case "hairPoster": return <group position={[0, 2.55, 0.03]}>
       <mesh material={m.solid("#c9a24a", 0.4, 0.6)}>{box([w + 0.06, w * 1.25 + 0.06, 0.03])}</mesh>
       <mesh position-z={0.017}><planeGeometry args={[w, w * 1.25]} /><meshStandardMaterial map={hairPosterTexture(f.tag === "m")} roughness={0.6} /></mesh>
-    </group>;
-    case "coatRack": return <group>
-      {/* A coat stand: a round base, a tall pole and hooks at the top, a coat and a bag hanging from them. */}
-      <mesh position={[0, 0.02, 0]} material={m.darkWood}><cylinderGeometry args={[0.2, 0.22, 0.04, 18]} /></mesh>
-      <mesh position={[0, 0.9, 0]} material={m.darkWood}><cylinderGeometry args={[0.022, 0.026, 1.76, 10]} /></mesh>
-      <mesh position={[0, 1.8, 0]} material={m.darkWood}><sphereGeometry args={[0.04, 10, 8]} /></mesh>
-      {[0, 1, 2, 3].map((k) => <mesh key={k} position={[Math.cos(k * Math.PI / 2) * 0.08, 1.68, Math.sin(k * Math.PI / 2) * 0.08]} rotation={[Math.sin(k * Math.PI / 2) * 0.8, 0, -Math.cos(k * Math.PI / 2) * 0.8]} material={m.darkWood}><cylinderGeometry args={[0.01, 0.01, 0.18, 6]} /></mesh>)}
-      <mesh position={[0.13, 1.3, 0]} material={m.solid("#6d6446", 0.9)} castShadow>{box([0.08, 0.7, 0.36])}</mesh>
-      <mesh position={[-0.12, 1.42, 0]} material={m.solid("#b0478f", 0.6)}>{box([0.06, 0.26, 0.22])}</mesh>
-    </group>;
-    case "sideTable": return <group>
-      {/* A round side table with a pile of magazines and a little vase. */}
-      <mesh position={[0, 0.55, 0]} material={m.white} castShadow><cylinderGeometry args={[w / 2, w / 2, 0.03, 24]} /></mesh>
-      <mesh position={[0, 0.27, 0]} material={m.solid("#c9a24a", 0.35, 0.7)}><cylinderGeometry args={[0.025, 0.025, 0.54, 8]} /></mesh>
-      <mesh position={[0, 0.015, 0]} material={m.solid("#c9a24a", 0.35, 0.7)}><cylinderGeometry args={[0.16, 0.17, 0.03, 18]} /></mesh>
-      {[0, 1, 2].map((k) => <mesh key={k} position={[-0.05 + k * 0.01, 0.575 + k * 0.012, 0.03]} rotation-y={k * 0.35} material={m.cloth[[0, 3, 4][k]!]!}>{box([0.2, 0.01, 0.27])}</mesh>)}
-      <mesh position={[0.13, 0.63, -0.1]} material={m.solid("#3a8fb7", 0.2)}><cylinderGeometry args={[0.035, 0.03, 0.13, 12]} /></mesh>
-    </group>;
-    case "nailTable": return <group>
-      {/* A manicure table: a white top on a cabinet, a lamp and polish bottles, a padded stool either side. */}
-      <mesh position={[0, 0.74, 0]} material={m.white} castShadow>{box([0.62, 0.04, d])}</mesh>
-      <mesh position={[0, 0.36, 0]} material={m.solid("#d9b8c8", 0.7)}>{box([0.5, 0.72, d - 0.1])}</mesh>
-      {[-0.12, -0.06, 0, 0.06].map((x, k) => <mesh key={x} position={[x, 0.79, 0.15]} material={m.solid(["#d62f3a", "#b0478f", "#f2c94c", "#3a8fb7"][k]!, 0.25)}><cylinderGeometry args={[0.018, 0.02, 0.06, 10]} /></mesh>)}
-      <mesh position={[0.18, 0.95, -0.15]} material={m.black}><cylinderGeometry args={[0.01, 0.01, 0.38, 6]} /></mesh>
-      <mesh position={[0.18, 1.12, -0.06]} rotation-x={0.8} material={m.white}><coneGeometry args={[0.07, 0.1, 14, 1, true]} /></mesh>
-      <mesh position={[-0.1, 0.77, -0.12]} material={m.solid("#f2f3f7", 0.9)}>{box([0.22, 0.02, 0.16])}</mesh>
-      {[-1, 1].map((s) => <group key={s} position={[s * (w / 2 - 0.22), 0, 0]}>
-        <mesh position={[0, 0.25, 0]} material={m.steel}><cylinderGeometry args={[0.03, 0.03, 0.42, 10]} /></mesh>
-        <mesh position={[0, 0.02, 0]} material={m.steel}><cylinderGeometry args={[0.18, 0.2, 0.03, 18]} /></mesh>
-        <mesh position={[0, 0.5, 0]} material={m.solid("#b0478f", 0.6)} castShadow><cylinderGeometry args={[0.2, 0.2, 0.12, 20]} /></mesh>
-      </group>)}
     </group>;
     case "roundRug": return <mesh position={[0, 0.01, 0]} rotation-x={-Math.PI / 2} material={m.solid("#e9c6d6", 0.95)} receiveShadow><circleGeometry args={[w / 2, 40]} /></mesh>;
     case "chandelier": return <group position={[0, CEILING, 0]}>
@@ -535,12 +361,6 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
         <mesh position={[0, -0.1, 0]} material={m.solid("#e8f4ff", 0.05, 0.2)}><octahedronGeometry args={[0.035, 0]} /></mesh>
       </group>; })}
       {[0.6, 0.85].map((y, k) => <mesh key={y} position={[0, -y - 0.1, 0]} rotation-x={Math.PI / 2} material={m.solid("#c9a24a", 0.35, 0.7)}><torusGeometry args={[w / 2 * (0.55 - k * 0.2), 0.012, 6, 28]} /></mesh>)}
-    </group>;
-    case "cabinet": return <group>
-      <mesh position={[0, 0.9, 0]} material={m.white} castShadow>{box([w, 1.8, d])}</mesh>
-      {[-1, 1].map((s) => <mesh key={s} position={[s * w / 4, 1.2, d / 2 + 0.005]}><planeGeometry args={[w / 2 - 0.06, 1.0]} /><meshStandardMaterial color="#b9d7e6" transparent opacity={0.55} roughness={0.1} /></mesh>)}
-      <mesh position={[0, 1.2, d / 2 + 0.012]} material={m.solid("#d62f3a", 0.4)}>{box([0.16, 0.04, 0.005])}</mesh>
-      <mesh position={[0, 1.2, d / 2 + 0.013]} material={m.solid("#d62f3a", 0.4)}>{box([0.04, 0.16, 0.005])}</mesh>
     </group>;
     case "painting": return <group position={[0, 2.3, 0.03]}>
       <mesh material={m.darkWood}>{box([w + 0.1, 1.1, 0.04])}</mesh>
@@ -642,6 +462,7 @@ function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind })
       </group>
       <mesh position={[-w / 2 + 0.35, 0.95, 0.22]} material={m.black}>{box([0.24, 0.02, 0.2])}</mesh>
     </group>;
+   default: return null;
   }
 }
 

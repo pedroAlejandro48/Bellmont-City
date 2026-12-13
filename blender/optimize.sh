@@ -5,11 +5,11 @@
 set -e
 IN=$1; shift
 GT=${GT:-npx -y @gltf-transform/cli@4}
-KEEP=" lamp street doors fixtures car_* bike_* door_* fridge_door "
+KEEP=" lamp street doors fixtures venues restaurant store items car_* bike_* door_* fridge_door "
 for n in "$@"; do
   extra=""
   case "$KEEP" in *" $n "*) extra="--join false --flatten false";; esac
   for k in $KEEP; do case "$n" in $k) extra="--join false --flatten false";; esac; done
-  $GT optimize "$IN/$n.glb" "public/models/$n.glb" --compress meshopt --texture-compress webp --texture-size 512 --simplify false --instance false $extra > /dev/null
+  $GT optimize "$IN/$n.glb" "public/models/$n.glb" --compress meshopt --texture-compress webp --texture-size 512 --simplify false --instance false --palette false $extra > /dev/null
   echo "$n $(($(stat -c %s public/models/$n.glb) / 1024)) KB"
 done

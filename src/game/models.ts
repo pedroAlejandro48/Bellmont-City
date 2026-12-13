@@ -14,7 +14,9 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /** Every model the game uses (file names in public/models, without .glb). */
-export const MODELS = ["street", "doors", "fixtures", "bed", "counter", "oven", "table", "chair", "couch", "tvTable", "tv", "desk", "closet", "trash", "lamp"] as const;
+export const MODELS = ["street", "doors", "fixtures", "bed", "counter", "oven", "table", "chair", "couch", "tvTable", "tv", "desk", "closet", "trash", "lamp", "venues", "restaurant",
+  "car_metro", "car_avenue", "car_brisa", "car_dune", "car_haul", "car_regent", "car_summit", "car_trailhawk", "car_vento", "car_apex",
+  "bike_corsa", "bike_ridge", "bike_vandal", "bike_strada"] as const;
 export type ModelName = (typeof MODELS)[number];
 
 type Loaded = { scene: THREE.Group; clips: THREE.AnimationClip[] };
@@ -106,6 +108,14 @@ function floatCopy(src: THREE.BufferGeometry) {
     g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
   }
   if (src.index) g.setIndex(Array.from(src.index.array));
+  return g;
+}
+
+const floats = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+/** A model's geometry as plain floats (cached per source): for parts code moves into its own groups, merges or bakes. */
+export function plainGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = floats.get(src);
+  if (!g) { g = floatCopy(src); g.computeBoundingSphere(); g.computeBoundingBox(); g.userData["shared"] = true; floats.set(src, g); }
   return g;
 }
 

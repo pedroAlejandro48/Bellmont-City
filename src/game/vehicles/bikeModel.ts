@@ -5,6 +5,7 @@
 
 import * as THREE from "three";
 import { bakeStatic } from "../bake";
+import { cloneModel, modelReady, plainGeometry } from "../models";
 import { paintOf, vehicleMats } from "./carModel";
 import { SCOOTER_SEATS, type BikeSeats } from "./bikeMount";
 
@@ -36,6 +37,7 @@ const geoCache = new Map<string, BuiltBike>();
 export function bikeModel(id: string, color: string): BuiltBike {
   const key = `${id}:${color}`;
   let t = geoCache.get(key);
+  if (t && !t.group.userData["blender"] && modelReady(`bike_${id}`)) t = undefined;
   if (!t) {
     t = buildBike(id, color);
     // Everything but the wheels and the steered front fused into one mesh per material (clones share it).
@@ -162,11 +164,40 @@ function buildBike(id: string, color: string): BuiltBike {
   if (front) fork.add(front);
   fork.position.set(0, 0, P.hz);
   for (const o of fork.children) o.position.z -= P.hz;
+  g.userData["blender"] = blenderBike(id, g, fork, inner, { paint: p, headlight: head, taillight: tail, glass: M.glass });
   // (Bikes cast no shadows at all; noShadow keeps the shadow passes from turning it back on.)
   g.traverse((o) => { o.castShadow = false; o.userData["noShadow"] = true; });
   const box3 = new THREE.Box3().setFromObject(g);
   const size = box3.getSize(new THREE.Vector3());
   return { group: g, wheels: [], steer: null, tail, head, rider: bikeRider(id), length: size.x, width: size.z, height: size.y };
+}
+
+/**
+ * The bike's shapes from its Blender model (public/models/bike_<id>.glb, blender/vehicles.py, same measurements):
+ * the code meshes go and the model's go into the same groups — the steered front (fork) and each spinning wheel —
+ * so steering and wheel spin are unchanged. Paint and lamps stay the game's (per colour / per bike).
+ */
+function blenderBike(id: string, g: THREE.Group, fork: THREE.Group, inner: THREE.Group, swap: Record<string, THREE.Material>) {
+  const src = cloneModel(`bike_${id}`);
+  if (!src) return false;
+  const old: THREE.Object3D[] = [];
+  g.traverse((x) => { if ((x as THREE.Mesh).isMesh) old.push(x); });
+  for (const x of old) x.removeFromParent();
+  g.updateMatrixWorld(true); src.updateMatrixWorld(true);
+  const wheel = (front: boolean) => { let w: THREE.Object3D | null = null; g.traverse((o) => { if (o.userData["wheel"] === (front ? "front" : "rear")) w = o; }); return w as THREE.Object3D | null; };
+  const into = (from: THREE.Object3D | undefined, to: THREE.Object3D | null) => { if (from && to) for (const k of [...from.children]) if (!/Spin$/.test(k.name)) to.attach(k); };
+  into(src.getObjectByName("wheelFSpin"), wheel(true));
+  into(src.getObjectByName("wheelRSpin"), wheel(false));
+  into(src.getObjectByName("fork"), fork);
+  for (const k of [...src.children]) if (!/Spin$/.test(k.name)) inner.attach(k);
+  g.traverse((x) => {
+    const m = x as THREE.Mesh;
+    if (!m.isMesh) return;
+    const name = (m.material as THREE.Material).name.replace(/\.\d+$/, "");
+    m.geometry = plainGeometry(m.geometry);
+    if (swap[name]) m.material = swap[name]!;
+  });
+  return true;
 }
 
 /** A bike's seats, pegs, grips and steering pivot for the mount and riding poses (bikeMount). */
