@@ -148,7 +148,7 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     {built && <group rotation-y={-Math.PI / 2}><primitive object={built.group} /></group>}
     {!built && blender && <>
       <ModelPart file="scooter" node="scooter" mats={{ paint: materials.paint, rubber: materials.rubber, chrome: materials.chrome, light: materials.light, taillight: tailMat }} shadow={false} />
-      <group ref={(el) => { if (el) { front.current = el; frontRef?.(el); } }} position={[0, 0.28, 0.65]}><ModelPart file="scooter" node="scooterFront" mats={{ rubber: materials.rubber, chrome: materials.chrome }} shadow={false} /></group>
+      <group ref={(el) => { if (el) { front.current = el; frontRef?.(el); } }} position={[0, 0.28, 0.65]}><ModelPart file="scooter" node="scooterFront" mats={{ paint: materials.paint, rubber: materials.rubber, chrome: materials.chrome, light: materials.light }} shadow={false} /></group>
     </>}
     <group visible={!built && !blender}>
     {!blender && [-0.65].map((z) => <group key={z} position={[0, 0.28, z]} rotation-y={Math.PI / 2}>

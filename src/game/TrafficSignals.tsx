@@ -30,8 +30,8 @@ function Instances({ geometry, material, items, refOut }: { geometry: THREE.Buff
 /** Each light's colour when lit and when dark. */
 /** A light that is on: a bright, vibrant colour, as bright at night as by day (like a lit window). */
 const LIT = { red: new THREE.Color("#ff2414"), yellow: new THREE.Color("#ffc414"), green: new THREE.Color("#1dff64") };
-/** A light that is off: its coloured plastic still shows, but dark and greyed. */
-const DARK = { red: new THREE.Color("#4a2c2a"), yellow: new THREE.Color("#4a4430"), green: new THREE.Color("#2c4434") };
+/** A light that is off: dark grey glass with only a hint of its colour. */
+const DARK = { red: new THREE.Color("#2b2222"), yellow: new THREE.Color("#2b2920"), green: new THREE.Color("#202824") };
 const NO_HALO = new THREE.Color("#000000");
 
 /** The soft glow around a lit signal light: a bright centre fading to nothing. */
@@ -40,7 +40,7 @@ function makeHalo() {
   const g = c.getContext("2d");
   if (g) {
     const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    r.addColorStop(0, "rgba(255,255,255,0.9)"); r.addColorStop(0.25, "rgba(255,255,255,0.5)"); r.addColorStop(0.6, "rgba(255,255,255,0.12)"); r.addColorStop(1, "rgba(255,255,255,0)");
+    r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.14, "rgba(255,255,255,0.85)"); r.addColorStop(0.32, "rgba(255,255,255,0.4)"); r.addColorStop(0.6, "rgba(255,255,255,0.12)"); r.addColorStop(1, "rgba(255,255,255,0)");
     g.fillStyle = r; g.fillRect(0, 0, 128, 128);
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
@@ -66,7 +66,7 @@ export function TrafficSignals({ state }: { state: GameState }) {
       geo: {
         pole: new THREE.CylinderGeometry(0.11, 0.15, SIGNAL_POLE.height, 10), arm: new THREE.BoxGeometry(0.12, 0.12, 1),
         lamp: new THREE.BoxGeometry(0.6, 0.18, 0.35), plane: new THREE.PlaneGeometry(1, 1), housing: new THREE.BoxGeometry(1.15, 0.42, 0.34),
-        hanger: new THREE.BoxGeometry(0.05, SIGNAL_POLE.height - SIGNAL_POLE.head - 0.25, 0.05), bulb: new THREE.CircleGeometry(0.13, 20), halo: new THREE.PlaneGeometry(0.75, 0.75), paint: new THREE.BoxGeometry(1, 0.02, 1),
+        hanger: new THREE.BoxGeometry(0.05, SIGNAL_POLE.height - SIGNAL_POLE.head - 0.25, 0.05), bulb: new THREE.CircleGeometry(0.13, 20), halo: new THREE.PlaneGeometry(1.05, 1.05), paint: new THREE.BoxGeometry(1, 0.02, 1),
       },
     };
   }, []);
@@ -121,7 +121,7 @@ export function TrafficSignals({ state }: { state: GameState }) {
     assets.lamp.emissiveIntensity = d * 4;
     assets.glow.opacity = d * 0.5;
     // The glow round a lit light is always there, and shows more at night.
-    assets.halo.opacity = 0.35 + d * 0.6;
+    assets.halo.opacity = 0.75 + d * 0.25;
     const x = signalState("x", state.elapsed), z = signalState("z", state.elapsed), key = `${x}${z}`;
     if (key + shownPoles.length === shown.current && bulbs.current.red?.instanceColor && halos.current.red?.instanceColor) return;
     shown.current = key + shownPoles.length;

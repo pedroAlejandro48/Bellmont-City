@@ -6,7 +6,7 @@ import { rng, floorHeight, type Building, type Prop } from "./config";
 import { makeNoise } from "./textures";
 import { isSolidNear, useSolidBlock } from "./nearPhysics";
 import type { GameState } from "./state";
-import { usePartGeometry } from "./models";
+import { partMaterial, usePartGeometry } from "./models";
 
 function segment(a: THREE.Vector3, b: THREE.Vector3, radius: number, sides = 9) {
   const g = new THREE.CylinderGeometry(radius * 0.65, radius, a.distanceTo(b), sides, 1, true);
@@ -94,11 +94,19 @@ export function Trees({ trees, horizon = NO_TREES, state, buildings = [] }: { tr
   const nearTrees = useMemo(() => trees.filter((t) => isSolidNear(block, t.x, t.z)), [trees, block]);
   // (Beyond the streamed blocks, the rest of the city's trees — `horizon` — in the same light 3-blob model.)
   const farTrees = useMemo(() => [...trees.filter((t) => !isSolidNear(block, t.x, t.z)), ...horizon], [trees, horizon, block]);
-  const materials = useMemo(() => [
-    new THREE.MeshStandardMaterial({ map: makeNoise("#574b3a", "#272a20", 1), roughness: 1 }),
-    new THREE.MeshStandardMaterial({ map: makeNoise("#417b42", "#a0b65a", 1), roughness: 0.95 }),
-    new THREE.MeshStandardMaterial({ map: makeNoise("#b9b6ad", "#8d8a83", 1), roughness: 0.92 }),
-  ], []);
+  // Blender's bark and leaf-cluster materials (copies: the clipping below is the trees' own), the leaves cut out
+  // where the picture is see-through and lit from both sides; the code-made ones until street.glb is in.
+  const glb = usePartGeometry("street", "tree0", "leaves");
+  const materials = useMemo(() => {
+    const bark = partMaterial("street", "tree0", "bark") as THREE.MeshStandardMaterial | null, leaf = partMaterial("street", "tree0", "leaves") as THREE.MeshStandardMaterial | null;
+    const leaves = leaf ? leaf.clone() : new THREE.MeshStandardMaterial({ map: makeNoise("#417b42", "#a0b65a", 1), roughness: 0.95 });
+    if (leaf) { leaves.transparent = false; leaves.alphaTest = 0.5; leaves.depthWrite = true; leaves.side = THREE.DoubleSide; leaves.alphaToCoverage = false; }
+    return [
+      bark ? bark.clone() : new THREE.MeshStandardMaterial({ map: makeNoise("#574b3a", "#272a20", 1), roughness: 1 }),
+      leaves,
+      new THREE.MeshStandardMaterial({ map: makeNoise("#b9b6ad", "#8d8a83", 1), roughness: 0.92 }),
+    ];
+  }, [glb]);
   // Inside a building, no part of a tree is ever inside it (the branches reaching over the sidewalk stop at its
   // walls): its footprint as four planes clipping only what's inside all four. Always four (moved far away when
   // not inside anything), so the trees' shaders never change.

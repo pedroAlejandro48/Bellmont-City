@@ -185,6 +185,10 @@ export function partGeometry(file: string, node: string, material?: string): THR
   return g;
 }
 const geoCache = new Map<string, THREE.BufferGeometry>();
+/** A part's Blender material by name (shared: clone it before changing anything). */
+export function partMaterial(file: string, node: string, material: string): THREE.Material | null {
+  return modelParts(file, node)?.find((p) => p.name === material)?.material ?? null;
+}
 
 /** React: modelParts, once the file is in. */
 export function useModelParts(file: string, node?: string) {
