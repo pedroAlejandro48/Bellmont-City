@@ -37,3 +37,39 @@ export function mergeColored(root: THREE.Object3D): THREE.BufferGeometry | null 
   parts.forEach((p) => p.dispose());
   return merged;
 }
+
+/** Starts loading meshoptimizer's simplifier (a little WebAssembly); farShape uses it once it's in. */
+let simplifier: typeof import("meshoptimizer").MeshoptSimplifier | null = null;
+export const simplifierReady = import("meshoptimizer").then(async (m) => { await m.MeshoptSimplifier.ready; simplifier = m.MeshoptSimplifier; }).catch(() => undefined);
+
+/**
+ * A mergeColored shape thinned for distance: vertices with the same place and colour are joined, then
+ * meshoptimizer collapses edges until the shape is within `error` × its size of the original (or `keep` of the
+ * triangles are left), and flat normals are worked out again. Seen from past ~60 m it looks the same; a detailed
+ * Blender car goes from ~15k triangles to a few hundred. Without the simplifier (not loaded) the shape is as given.
+ */
+export function farShape(g: THREE.BufferGeometry, error = 0.012, keep = 0.04): THREE.BufferGeometry {
+  if (!simplifier) return g;
+  const pos = g.getAttribute("position"), col = g.getAttribute("color");
+  const n = pos.count, map = new Map<string, number>(), index = new Uint32Array(n);
+  const P: number[] = [], C: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), r = col ? col.getX(i) : 1, gg = col ? col.getY(i) : 1, b = col ? col.getZ(i) : 1;
+    const k = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)},${Math.round(r * 255)},${Math.round(gg * 255)},${Math.round(b * 255)}`;
+    let v = map.get(k);
+    if (v === undefined) { v = P.length / 3; map.set(k, v); P.push(x, y, z); C.push(r, gg, b); }
+    index[i] = v;
+  }
+  const positions = new Float32Array(P), colours = new Float32Array(C);
+  const [kept] = simplifier.simplifyWithAttributes(index, positions, 3, colours, 3, [0.4, 0.4, 0.4], null,
+    Math.max(36, Math.floor(index.length * keep / 3) * 3), error, ["Prune"]);
+  const out = new THREE.BufferGeometry();
+  const fp = new Float32Array(kept.length * 3), fc = new Float32Array(kept.length * 3);
+  for (let i = 0; i < kept.length; i++) for (let a = 0; a < 3; a++) { fp[i * 3 + a] = positions[kept[i]! * 3 + a]!; fc[i * 3 + a] = colours[kept[i]! * 3 + a]!; }
+  out.setAttribute("position", new THREE.BufferAttribute(fp, 3));
+  out.setAttribute("color", new THREE.BufferAttribute(fc, 3));
+  out.computeVertexNormals();
+  out.computeBoundingSphere(); out.computeBoundingBox();
+  g.dispose();
+  return out;
+}

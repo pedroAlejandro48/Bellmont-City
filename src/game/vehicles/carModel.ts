@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 import { bakeStatic } from "../bake";
+import { cloneModel, modelReady, plainGeometry } from "../models";
 
 export type CarSpec = {
   id: string; name: string; cls: string; color: string; price: number; mph: number; z60: number; hp: number; acc: number;
@@ -411,12 +412,74 @@ export function buildCar(spec: CarSpec): BuiltCar {
   if (c.lip) box(0.3, 0.04, c.W - 0.1, M.trim, L2 - 0.12, c.sill + 0.02, 0);
   if (c.scoop) box(0.5, 0.08, 0.5, M.trim, c.wsB + 0.55, c.hood + 0.03, 0);
   if (c.lightbar) { box(0.08, 0.08, c.W - 0.5, M.trim, c.rf - 0.05, c.roof + 0.08, 0); for (let i = -3; i <= 3; i++) box(0.02, 0.05, 0.1, head, c.rf, c.roof + 0.08, i * 0.2); }
+  blenderBody(c.id, g, { doors: byOrder, wheels, lid, turn, keep: [gaugeG, ...mirrorGlass], body, head, tail, rev, glass: M.glass2 });
   return {
     spec: c, group: g, doors: byOrder, wheels, wheelTurn: turn, seats, head, tail, rev, glow: glowM, wheelCenter: wc.clone(),
     box: { hx: L2 + 0.05, hy: (c.roof + 0.04) / 2, hz: hw, cx: 0, cy: (c.roof + 0.04) / 2 },
     trunk: tk, lid, items, mirrors: { mat: mirrorMat, glass: mirrorGlass }, needle,
     dispose() { for (const geo of geos) geo.dispose(); head.dispose(); tail.dispose(); rev.dispose(); glowM.dispose(); mirrorMat.dispose(); },
   };
+}
+
+/**
+ * The car's shapes from its Blender model (public/models/car_<id>.glb, blender/vehicles.py — the same measurements
+ * as above): the code-built meshes are taken out and the model's put in their place, each into the group that moves
+ * it (doors, wheels, steering wheel, boot lid), so everything that drives the model is unchanged. Kept from code:
+ * the little speedometer (its needle turns), the mirrors' glass (the rear view) and the brake glows. The paint, the
+ * lamps (each car's own) and the glass are the game's materials. Without the model (not loaded) the code shapes stay.
+ */
+function blenderBody(id: string, g: THREE.Group, o: {
+  doors: CarDoor[]; wheels: CarWheel[]; lid: THREE.Group | null; turn: THREE.Group; keep: THREE.Object3D[];
+  body: THREE.Material; head: THREE.Material; tail: THREE.Material; rev: THREE.Material; glass: THREE.Material;
+}) {
+  const src = cloneModel(`car_${id}`);
+  if (!src) return false;
+  const keep = new Set<THREE.Object3D>();
+  for (const k of o.keep) k.traverse((x) => keep.add(x));
+  const old: THREE.Object3D[] = [];
+  g.traverse((x) => { if ((x as THREE.Mesh).isMesh && !keep.has(x)) old.push(x); });
+  for (const x of old) x.removeFromParent();
+  src.updateMatrixWorld(true);
+  // Each part that moves on its own (a door, a wheel, the steering wheel, the lid) and the rest of the body become
+  // one mesh per material before they're moved into the game's groups: far fewer draws, the same shapes.
+  const moving = (x: THREE.Object3D) => /^(door(Lf|Rf|Lr|Rr)|wheel..(Spin|Steer)|steeringWheel|trunkLid)$/.test(x.name);
+  const loose = (x: THREE.Object3D) => moving(x) || /^(lid|plateR|mirrorglass)/.test(x.name);
+  const roots: THREE.Object3D[] = [src];
+  src.traverse((x) => { if (x !== src && moving(x)) roots.push(x); });
+  for (const r of roots) bakeStatic(r, { skip: loose, remove: true });
+  g.updateMatrixWorld(true); src.updateMatrixWorld(true);
+  const into = (from: THREE.Object3D, to: THREE.Object3D) => { for (const k of [...from.children]) if (!/^wheel..Spin$/.test(k.name)) to.attach(k); };
+  const door = { Lf: o.doors[0], Rf: o.doors[1], Lr: o.doors[2], Rr: o.doors[3] } as Record<string, CarDoor | undefined>;
+  for (const [k, d] of Object.entries(door)) { const n = src.getObjectByName("door" + k); if (n && d) into(n, d.piv); }
+  for (const w of o.wheels) {
+    const tag = (w.front ? "F" : "R") + (w.side < 0 ? "L" : "R");
+    const st = src.getObjectByName(`wheel${tag}Steer`), sp = src.getObjectByName(`wheel${tag}Spin`);
+    if (sp) into(sp, w.spin);
+    if (st) into(st, w.steer);
+  }
+  const sw = src.getObjectByName("steeringWheel");
+  if (sw) into(sw, o.turn);
+  const lid = src.getObjectByName("trunkLid");
+  if (lid && o.lid) into(lid, o.lid);
+  else if (o.lid) for (const n of ["lid", "plateR"]) { const m = src.getObjectByName(n); if (m && !m.parent?.name.startsWith("door")) o.lid.attach(m); }
+  // Everything else stands still with the body.
+  for (const k of [...src.children]) g.attach(k);
+  g.updateMatrixWorld(true);
+  const swap: Record<string, THREE.Material> = { paint: o.body, headlight: o.head, taillight: o.tail, reverse: o.rev, glass: o.glass };
+  const flag: Record<string, string> = { headlight: "headLight", taillight: "brakeLight", reverse: "reverseLight" };
+  const drop: THREE.Object3D[] = [];
+  g.traverse((x) => {
+    const m = x as THREE.Mesh;
+    if (!m.isMesh || keep.has(m)) return;
+    if (m.name.startsWith("mirrorglass")) { drop.push(m); return; }
+    const name = (m.material as THREE.Material).name.replace(/\.\d+$/, "");
+    m.geometry = plainGeometry(m.geometry);
+    if (swap[name]) m.material = swap[name]!;
+    if (flag[name]) m.userData[flag[name]!] = true;
+    m.castShadow = !(m.material as THREE.MeshStandardMaterial).transparent; m.receiveShadow = true;
+  });
+  for (const x of drop) x.removeFromParent();
+  return true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -437,11 +500,12 @@ export function taxiSignMaterial() {
   taxiSignMat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xfff3b0, emissiveMap: tex, emissiveIntensity: 0.1, roughness: 0.6 });
   return taxiSignMat;
 }
-const templates = new Map<string, { group: THREE.Group; size: [number, number, number] }>();
+const templates = new Map<string, { group: THREE.Group; size: [number, number, number]; blender: boolean }>();
 /** A traffic look: a dealership model in a colour, or the taxi (the Metro in yellow with checks and a roof sign). */
 export function trafficCar(specId: string, color: string, taxi: boolean): { group: THREE.Group; size: [number, number, number] } {
   const key = taxi ? "taxi" : `${specId}:${color}`;
   let t = templates.get(key);
+  if (t && !t.blender && modelReady(`car_${taxi ? "metro" : specId}`)) t = undefined;
   if (!t) {
     const spec = taxi ? { ...carSpec("metro"), color: TAXI_YELLOW } : { ...carSpec(specId), color };
     const built = buildCar(spec), c = built.spec, g = built.group;
@@ -458,7 +522,12 @@ export function trafficCar(specId: string, color: string, taxi: boolean): { grou
     // One mesh per material for everything that never moves on a traffic car (all but the wheels): every clone
     // shares the fused shapes, so a car is ~20 draws instead of ~100.
     bakeStatic(g, { skip: (o) => o.name === "wheelSteer" || o.name === "wheelSpin", remove: true });
-    t = { group: g, size: [c.L + 0.1, taxi ? c.roof + 0.3 : c.roof + 0.05, c.W] };
+    const spinGroups: THREE.Object3D[] = [], steerGroups: THREE.Object3D[] = [];
+    // Each wheel's parts too: they turn as one, so tyre, rim, spokes and nuts are one mesh per material.
+    g.traverse((o) => { if (o.name === "wheelSpin") spinGroups.push(o); else if (o.name === "wheelSteer") steerGroups.push(o); });
+    for (const o of spinGroups) bakeStatic(o, { remove: true });
+    for (const o of steerGroups) bakeStatic(o, { skip: (x) => x.name === "wheelSpin", remove: true });
+    t = { group: g, size: [c.L + 0.1, taxi ? c.roof + 0.3 : c.roof + 0.05, c.W], blender: modelReady(`car_${c.id}`) };
     templates.set(key, t);
   }
   return { group: t.group.clone(true), size: t.size };

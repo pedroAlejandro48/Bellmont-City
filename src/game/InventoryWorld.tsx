@@ -3,6 +3,7 @@ import { CANDIES, CANDY_INFO, CANS, WARES, isCandy, isWare } from "./pantry";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { ModelPart } from "./Model";
 import { handWorld } from "./arms";
 import { canInteractScooter, floorHeight, nearestBenchSeat } from "./config";
 import { InteractionPrompt } from "./InteractionPrompt";
@@ -79,93 +80,32 @@ export type Looks = ReturnType<typeof useLooks>;
 /** One thing, modelled at life size with its origin where a hand holds it (or where it rests on the ground). */
 export function ItemModel({ kind, looks, empty = false }: { kind: Thing; looks: Looks; empty?: boolean }) {
   switch (kind) {
-    case "phone": return <group>
-      <mesh material={looks.phone}><boxGeometry args={[0.072, 0.15, 0.009]} /></mesh>
-      <mesh material={looks.screen} position={[0, 0.004, 0.0048]}><planeGeometry args={[0.064, 0.13]} /></mesh>
-    </group>;
+    // (items.glb, blender/items.py: one bottle, one can… in the slots' own looks.)
+    case "phone": return <ModelPart file="items" node="phone" shadow={false} mats={{ phone: looks.phone, screen: looks.screen }} />;
     case "water": case "bottle": return <group>
-      <mesh material={looks.bottle} position={[0, 0.06, 0]}><cylinderGeometry args={[0.032, 0.032, 0.17, 14]} /></mesh>
-      <mesh material={looks.bottle} position={[0, 0.165, 0]}><cylinderGeometry args={[0.013, 0.032, 0.04, 14]} /></mesh>
-      <mesh material={looks.cap} position={[0, 0.192, 0]}><cylinderGeometry args={[0.014, 0.014, 0.018, 10]} /></mesh>
-      <mesh material={looks.label} position={[0, 0.06, 0]}><cylinderGeometry args={[0.0335, 0.0335, 0.06, 14, 1, true]} /></mesh>
-      {!empty && kind === "water" && <mesh material={looks.water} position={[0, 0.045, 0]}><cylinderGeometry args={[0.029, 0.029, 0.13, 12]} /></mesh>}
+      <ModelPart file="items" node="bottle" shadow={false} mats={{ bottle: looks.bottle, cap: looks.cap, label: looks.label, dot: looks.label }} />
+      {!empty && kind === "water" && <ModelPart file="items" node="bottleLiquid" shadow={false} mats={{ liquid: looks.water }} />}
     </group>;
     case "orangeJuice": case "appleJuice": case "empty:orangeJuice": case "empty:appleJuice": {
       const o = kind === "orangeJuice" || kind === "empty:orangeJuice", none = empty || kind.startsWith("empty:");
       return <group>
-        <mesh material={looks.bottle} position={[0, 0.06, 0]}><cylinderGeometry args={[0.032, 0.032, 0.17, 14]} /></mesh>
-        <mesh material={looks.bottle} position={[0, 0.165, 0]}><cylinderGeometry args={[0.015, 0.032, 0.04, 14]} /></mesh>
-        <mesh material={o ? looks.capOrange : looks.capApple} position={[0, 0.192, 0]}><cylinderGeometry args={[0.017, 0.017, 0.02, 10]} /></mesh>
-        {!none && <mesh material={o ? looks.juiceOrange : looks.juiceApple} position={[0, 0.055, 0]}><cylinderGeometry args={[0.029, 0.029, 0.15, 12]} /></mesh>}
-        <mesh material={o ? looks.labelOrange : looks.labelApple} position={[0, 0.06, 0]}><cylinderGeometry args={[0.0335, 0.0335, 0.07, 14, 1, true]} /></mesh>
-        <mesh material={o ? looks.orange : looks.apple} position={[0, 0.06, 0.034]}><sphereGeometry args={[0.012, 8, 6]} /></mesh>
+        <ModelPart file="items" node="bottle" shadow={false} mats={{ bottle: looks.bottle, cap: o ? looks.capOrange : looks.capApple, label: o ? looks.labelOrange : looks.labelApple, dot: o ? looks.orange : looks.apple }} />
+        {!none && <ModelPart file="items" node="bottleLiquid" shadow={false} mats={{ liquid: o ? looks.juiceOrange : looks.juiceApple }} />}
       </group>;
     }
     case "cola": case "lemonSoda": case "energy": case "can": {
       const body = kind === "cola" ? looks.cola : kind === "lemonSoda" ? looks.sodaLemon : kind === "energy" ? looks.energyCan : looks.canTop;
       const band = kind === "cola" ? looks.bandWhite : kind === "lemonSoda" ? looks.bandGreen : kind === "energy" ? looks.bandVolt : looks.canTop;
-      return <group>
-        <mesh material={body} position={[0, 0.06, 0]}><cylinderGeometry args={[0.033, 0.033, 0.11, 16]} /></mesh>
-        <mesh material={band} position={[0, 0.055, 0]}><cylinderGeometry args={[0.0336, 0.0336, kind === "energy" ? 0.018 : 0.03, 16, 1, true]} /></mesh>
-        <mesh material={looks.canTop} position={[0, 0.12, 0]}><cylinderGeometry args={[0.027, 0.033, 0.012, 16]} /></mesh>
-        <mesh material={looks.canTop} position={[0, 0.0, 0]}><cylinderGeometry args={[0.033, 0.028, 0.01, 16]} /></mesh>
-      </group>;
+      return <ModelPart file="items" node="can" shadow={false} mats={{ canbody: body, band, cantop: looks.canTop }} />;
     }
-    case "apple": return <group>
-      <mesh material={looks.apple} position={[0, 0.04, 0]} scale={[1, 0.92, 1]}><sphereGeometry args={[0.042, 16, 12]} /></mesh>
-      <mesh material={looks.stem} position={[0, 0.083, 0]} rotation-z={0.25}><cylinderGeometry args={[0.003, 0.003, 0.022, 5]} /></mesh>
-      <mesh material={looks.leaf} position={[0.012, 0.086, 0]} rotation-z={-0.9} scale={[1, 0.4, 0.6]}><sphereGeometry args={[0.012, 8, 6]} /></mesh>
-    </group>;
-    case "banana": return <group rotation-z={Math.PI / 2}>
-      <mesh material={looks.banana} position={[0.07, 0, 0]} rotation-z={Math.PI / 2}><torusGeometry args={[0.07, 0.018, 8, 16, Math.PI * 0.7]} /></mesh>
-      <mesh material={looks.stem} position={[0.07 + 0.07 * Math.cos(Math.PI * 0.7 + Math.PI / 2), 0.07 * Math.sin(Math.PI * 0.7 + Math.PI / 2), 0]}><sphereGeometry args={[0.009, 6, 6]} /></mesh>
-    </group>;
-    case "pear": return <group>
-      <mesh material={looks.pear} position={[0, 0.035, 0]}><sphereGeometry args={[0.04, 14, 10]} /></mesh>
-      <mesh material={looks.pear} position={[0, 0.08, 0]}><sphereGeometry args={[0.026, 12, 8]} /></mesh>
-      <mesh material={looks.stem} position={[0, 0.112, 0]} rotation-z={0.3}><cylinderGeometry args={[0.003, 0.003, 0.02, 5]} /></mesh>
-    </group>;
-    case "kiwi": return <group>
-      <mesh material={looks.kiwi} position={[0, 0.03, 0]} rotation-z={Math.PI / 2} scale={[1.2, 0.88, 0.88]}><sphereGeometry args={[0.032, 14, 10]} /></mesh>
-    </group>;
-    case "plum": return <group>
-      <mesh material={looks.plum} position={[0, 0.032, 0]} scale={[1, 1.05, 0.95]}><sphereGeometry args={[0.032, 14, 10]} /></mesh>
-      <mesh material={looks.stem} position={[0, 0.067, 0]} rotation-z={0.2}><cylinderGeometry args={[0.002, 0.002, 0.014, 4]} /></mesh>
-    </group>;
-    case "grape": return <group>
-      {[[0, 0.1, 0], [-0.018, 0.08, 0.01], [0.018, 0.08, -0.008], [0, 0.075, 0.02], [-0.01, 0.055, -0.012], [0.012, 0.052, 0.01], [0, 0.032, 0]].map(([x, y, z], i) => <mesh key={i} material={looks.grape} position={[x!, y!, z!]}><sphereGeometry args={[0.014, 8, 6]} /></mesh>)}
-      <mesh material={looks.stem} position={[0, 0.118, 0]}><cylinderGeometry args={[0.002, 0.002, 0.02, 4]} /></mesh>
-    </group>;
-    case "peach": return <group>
-      <mesh material={looks.peach} position={[0, 0.038, 0]}><sphereGeometry args={[0.04, 14, 10]} /></mesh>
-    </group>;
-    case "orange": return <group>
-      <mesh material={looks.orange} position={[0, 0.04, 0]}><icosahedronGeometry args={[0.04, 2]} /></mesh>
-      <mesh material={looks.leaf} position={[0, 0.079, 0]}><sphereGeometry args={[0.006, 6, 6]} /></mesh>
-    </group>;
-    case "mealFood": return <group>
-      <mesh position={[0, 0.045, 0]}><boxGeometry args={[0.13, 0.08, 0.1]} /><meshStandardMaterial color="#d8c39a" roughness={0.8} /></mesh>
-      <mesh position={[0, 0.087, 0]}><boxGeometry args={[0.132, 0.006, 0.102]} /><meshStandardMaterial color="#c4ab7c" roughness={0.8} /></mesh>
-    </group>;
-    case "mealDrink": return <group>
-      <mesh position={[0, 0.07, 0]}><cylinderGeometry args={[0.04, 0.032, 0.14, 14]} /><meshStandardMaterial color="#f2efe8" roughness={0.6} /></mesh>
-      <mesh position={[0, 0.143, 0]}><cylinderGeometry args={[0.042, 0.042, 0.008, 14]} /><meshStandardMaterial color="#c8202a" roughness={0.5} /></mesh>
-      <mesh position={[0.012, 0.19, 0]} rotation-z={0.15}><cylinderGeometry args={[0.004, 0.004, 0.09, 6]} /><meshStandardMaterial color="#ffffff" /></mesh>
-    </group>;
-    case "key": return <group rotation-z={Math.PI / 2}>
-      <mesh material={looks.key}><torusGeometry args={[0.016, 0.005, 8, 16]} /></mesh>
-      <mesh material={looks.key} position={[0.045, 0, 0]}><boxGeometry args={[0.06, 0.008, 0.004]} /></mesh>
-      <mesh material={looks.key} position={[0.068, -0.007, 0]}><boxGeometry args={[0.008, 0.012, 0.004]} /></mesh>
-    </group>;
-    case "carKey": return <group rotation-z={Math.PI / 2}>
-      <mesh position={[0.004, 0, 0]}><boxGeometry args={[0.034, 0.05, 0.013]} /><meshStandardMaterial color="#1f2226" roughness={0.45} /></mesh>
-      <mesh position={[0.004, 0.008, 0.007]}><cylinderGeometry args={[0.006, 0.006, 0.002, 12]} /><meshStandardMaterial color="#8d959e" metalness={0.5} roughness={0.4} /></mesh>
-      <mesh material={looks.key} position={[0.045, 0, 0]}><boxGeometry args={[0.05, 0.009, 0.003]} /></mesh>
-    </group>;
-    case "bikeKey": return <group rotation-z={Math.PI / 2}>
-      <mesh position={[0.004, 0, 0]}><boxGeometry args={[0.03, 0.042, 0.012]} /><meshStandardMaterial color="#b3261e" roughness={0.45} /></mesh>
-      <mesh material={looks.key} position={[0.042, 0, 0]}><boxGeometry args={[0.045, 0.009, 0.003]} /></mesh>
-    </group>;
+    case "apple": case "pear": case "kiwi": case "plum": case "grape": case "peach": case "orange":
+      return <ModelPart file="items" node={kind} shadow={false} mats={{ fruit: looks[kind], stem: looks.stem, leaf: looks.leaf }} />;
+    case "banana": return <group rotation-z={Math.PI / 2}><ModelPart file="items" node="banana" shadow={false} mats={{ fruit: looks.banana, stem: looks.stem }} /></group>;
+    case "mealFood": return <ModelPart file="items" node="mealFood" shadow={false} />;
+    case "mealDrink": return <ModelPart file="items" node="mealDrink" shadow={false} />;
+    case "key": return <group rotation-z={Math.PI / 2}><ModelPart file="items" node="key" shadow={false} mats={{ key: looks.key }} /></group>;
+    case "carKey": return <group rotation-z={Math.PI / 2}><ModelPart file="items" node="carKey" shadow={false} mats={{ key: looks.key }} /></group>;
+    case "bikeKey": return <group rotation-z={Math.PI / 2}><ModelPart file="items" node="bikeKey" shadow={false} mats={{ key: looks.key }} /></group>;
     default: return <PantryItem kind={kind} />;
   }
 }

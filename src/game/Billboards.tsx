@@ -1,3 +1,4 @@
+import { ModelPart } from "./Model";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -56,10 +57,8 @@ export function Billboards({ state }: { state: GameState }) {
   });
   return <group>
     {spots.map((s, i) => <group key={i} position={[s.x, s.y, s.z]} rotation-y={s.yaw}>
-      {[-W / 3, W / 3].map((x) => <mesh key={x} material={frame} position={[x, 1, -0.3]}><boxGeometry args={[0.18, 2, 0.18]} /></mesh>)}
-      <mesh material={frame} position={[0, 2 + H / 2, -0.08]}><boxGeometry args={[W + 0.4, H + 0.4, 0.15]} /></mesh>
+      <ModelPart file="streetprops" node="billboardFrame" mats={{ frame }} />
       <mesh ref={(m) => { faces.current[i] = m; }} material={mats[0]!} position={[0, 2 + H / 2, 0.01]}><planeGeometry args={[W, H]} /></mesh>
-      <mesh material={frame} position={[0, 2, 0.35]}><boxGeometry args={[W, 0.08, 0.6]} /></mesh>
     </group>)}
   </group>;
 }

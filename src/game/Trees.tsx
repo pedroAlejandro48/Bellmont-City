@@ -6,6 +6,7 @@ import { rng, floorHeight, type Building, type Prop } from "./config";
 import { makeNoise } from "./textures";
 import { isSolidNear, useSolidBlock } from "./nearPhysics";
 import type { GameState } from "./state";
+import { usePartGeometry } from "./models";
 
 function segment(a: THREE.Vector3, b: THREE.Vector3, radius: number, sides = 9) {
   const g = new THREE.CylinderGeometry(radius * 0.65, radius, a.distanceTo(b), sides, 1, true);
@@ -58,7 +59,11 @@ function treeGeometry(seed: number, far = false) {
 const FAR_TREES = 8192;
 function TreeBatch({ trees, variant, materials, far = false }: { trees: Prop[]; variant: number; materials: THREE.Material[]; far?: boolean }) {
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
-  const geos = useMemo(() => treeGeometry(variant * 173 + 22, far), [variant, far]);
+  const code = useMemo(() => treeGeometry(variant * 173 + 22, far), [variant, far]);
+  // (The trunk, branches and leaves are street.glb's Blender trees once it's in; the bed's kerb stays as made here.)
+  const node = far ? "treeFar" : `tree${variant}`;
+  const bark = usePartGeometry("street", node, "bark"), leaf = usePartGeometry("street", node, "leaves");
+  const geos = useMemo(() => (bark && leaf ? { wood: bark, leaves: leaf, stones: code.stones } : code), [bark, leaf, code]);
   const beds = useMemo(() => (far ? [] : trees.filter((t) => t.sidewalk)), [trees, far]);
   const stoneRef = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
@@ -73,9 +78,9 @@ function TreeBatch({ trees, variant, materials, far = false }: { trees: Prop[]; 
     refs.current.forEach((m) => { if (m) { m.count = Math.min(trees.length, far ? FAR_TREES : 256); m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); } });
     beds.forEach((t, i) => { o.position.set(t.x, 0.15, t.z); o.rotation.set(0, t.rot, 0); o.scale.setScalar(t.s); o.updateMatrix(); stoneRef.current?.setMatrixAt(i, o.matrix); });
     if (stoneRef.current) { stoneRef.current.count = beds.length; stoneRef.current.instanceMatrix.needsUpdate = true; stoneRef.current.computeBoundingSphere(); }
-  }, [trees, beds, far]);
+  }, [trees, beds, far, geos]);
   // Far trees cast no shadow (the sun's shadows only reach ~50 m round the character anyway).
-  return <group>{[geos.wood, geos.leaves].map((geo, i) => geo && <instancedMesh key={i} ref={(m) => { refs.current[i] = m; }} args={[geo, materials[i], far ? FAR_TREES : 256]} castShadow={!far} receiveShadow={!far} />)}
+  return <group>{[geos.wood, geos.leaves].map((geo, i) => geo && <instancedMesh key={`${i}${geo.uuid}`} ref={(m) => { refs.current[i] = m; }} args={[geo, materials[i], far ? FAR_TREES : 256]} castShadow={!far} receiveShadow={!far} />)}
     {geos.stones && <instancedMesh ref={stoneRef} args={[geos.stones, materials[2], 256]} receiveShadow />}
   </group>;
 }

@@ -21,7 +21,8 @@ import { flushSync } from "react-dom";
 import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { roomShadowsFailed, wallShadowPass } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
-import { allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady } from "./loading";
+import { allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady, setModelsProgress } from "./loading";
+import { modelsLoaded, modelsProgress } from "./models";
 import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
 import { Button } from "@/components/ui/button";
@@ -210,6 +211,8 @@ function Later({ at, now = false, children }: { at: number; now?: boolean; child
     if (on) return;
     // (Someone tapping through a panel over the loading game: the next part waits for a pause.)
     if (uiBusy()) { t0.current += 16; return; }
+    // (The Blender models are fetched from the start; parts wait for them — up to 20 s — so nothing is built twice.)
+    if (!now && !modelsLoaded() && performance.now() - t0.current < 20000) return;
     if (++n.current >= at || performance.now() - t0.current >= at * 120) {
       setOn(true);
       if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") ((window as unknown as { __later?: Record<string, number> }).__later ??= {})[at] = Math.round(performance.now());
@@ -236,7 +239,8 @@ function ReadyWatch({ state }: { state: GameState }) {
     // (Never more than 40 s behind the sign, whatever happens.)
     if (now - m.start > 40000) { m.phase = 3; setWorldReady(); return; }
     if (m.phase === 0) {
-      if (!nearPartsLoaded() || !allCompiled() || !cityGrown()) return;
+      setModelsProgress(modelsProgress());
+      if (!nearPartsLoaded() || !allCompiled() || !cityGrown() || !modelsLoaded()) return;
       m.phase = 1;
       const done = () => { m.phase = 2; m.from = performance.now(); setFinishing(0.4); };
       const timer = window.setTimeout(done, 8000);

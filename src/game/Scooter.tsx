@@ -16,6 +16,8 @@ import { BIKE_SHOVE_SPEED } from "./config";
 import { garageGround, GATE_Y, GARAGE, garages, garageWalls } from "./garage";
 import { wheelGround, spring, GRAVITY, CLIMB, SLOPE_ROLLS } from "./vehicles/carDrive";
 import { bikeWheels } from "./vehicles/bikeModel";
+import { ModelPart } from "./Model";
+import { useModelParts } from "./models";
 
 type BikeState = GameState["scooter"];
 /** The ground under a bike: the garage's ramp and hall where it's in one, else the city's floor (kerbs, ramps, lots). */
@@ -127,6 +129,10 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     if (beam.current) { beam.current.intensity = on ? 10 + state.darkness * 70 : 0; beam.current.visible = state.darkness > 0.03; }
     materials.paint.color.set(state.life?.bikePaint ?? "#27877b");
     materials.light.emissiveIntensity = on ? 0.65 + state.darkness * 2.5 : 0; if (front.current) front.current.rotation.y = state.scooter.steering; if (tail.current) tail.current.emissiveIntensity = state.scooter.braking ? 5 : 0.65; });
+  // The Blender Vespetta (public/models/scooter.glb) once it's loaded; the code-built one stands in until then.
+  const blender = useModelParts("scooter", "scooter") !== null;
+  const tailMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#b93429", emissive: "#b93429", emissiveIntensity: 0.8 }), []);
+  useEffect(() => { if (blender) (tail as React.MutableRefObject<THREE.MeshStandardMaterial | null>).current = tailMat; }, [blender, tailMat]);
   const materials = useMemo(() => ({
     paint: new THREE.MeshStandardMaterial({ color: "#27877b", metalness: 0.45, roughness: 0.3 }),
     rubber: new THREE.MeshStandardMaterial({ color: "#202622", roughness: 0.95 }),
@@ -135,15 +141,21 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     light: new THREE.MeshStandardMaterial({ color: "#fff0cb", emissive: "#fff0cb", emissiveIntensity: 0.65 }),
   }), []);
   // (Bikes cast no shadows at all; noShadow keeps the shadow passes from turning it back on.)
-  const noShadow = (g: THREE.Group | null) => { g?.traverse((o) => { o.castShadow = false; o.userData["noShadow"] = true; }); };
+  const rootG = useRef<THREE.Group | null>(null);
+  const noShadow = (g: THREE.Group | null) => { rootG.current = g; g?.traverse((o) => { o.castShadow = false; o.userData["noShadow"] = true; }); };
+  useEffect(() => { const t = setTimeout(() => noShadow(rootG.current), 0); return () => clearTimeout(t); });
   return <group ref={noShadow}>
     {built && <group rotation-y={-Math.PI / 2}><primitive object={built.group} /></group>}
-    <group visible={!built}>
-    {[-0.65].map((z) => <group key={z} position={[0, 0.28, z]} rotation-y={Math.PI / 2}>
+    {!built && blender && <>
+      <ModelPart file="scooter" node="scooter" mats={{ paint: materials.paint, rubber: materials.rubber, chrome: materials.chrome, light: materials.light, taillight: tailMat }} shadow={false} />
+      <group ref={(el) => { if (el) { front.current = el; frontRef?.(el); } }} position={[0, 0.28, 0.65]}><ModelPart file="scooter" node="scooterFront" mats={{ rubber: materials.rubber, chrome: materials.chrome }} shadow={false} /></group>
+    </>}
+    <group visible={!built && !blender}>
+    {!blender && [-0.65].map((z) => <group key={z} position={[0, 0.28, z]} rotation-y={Math.PI / 2}>
       <mesh material={materials.rubber}><torusGeometry args={[0.21, 0.065, 10, 24]} /></mesh>
       <mesh material={materials.chrome} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.16, 0.16, 0.12, 20]} /></mesh>
     </group>)}
-    <group ref={(el) => { front.current = el; frontRef?.(el); }} position={[0, 0.28, 0.65]}><group rotation-y={Math.PI / 2}><mesh material={materials.rubber}><torusGeometry args={[0.21, 0.065, 10, 24]} /></mesh><mesh material={materials.chrome} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.16, 0.16, 0.12, 20]} /></mesh></group></group>
+    {!blender && <group ref={(el) => { front.current = el; frontRef?.(el); }} position={[0, 0.28, 0.65]}><group rotation-y={Math.PI / 2}><mesh material={materials.rubber}><torusGeometry args={[0.21, 0.065, 10, 24]} /></mesh><mesh material={materials.chrome} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.16, 0.16, 0.12, 20]} /></mesh></group></group>}
     <mesh material={materials.paint} position={[0, 0.47, -0.42]} scale={[0.3, 0.26, 0.5]}><sphereGeometry args={[1, 20, 12]} /></mesh>
     <mesh material={materials.paint} position={[0, 0.36, 0]}><boxGeometry args={[0.48, 0.1, 0.95]} /></mesh>
     <mesh material={materials.seat} position={[0, 0.78, -0.27]} scale={[0.29, 0.09, 0.46]}><sphereGeometry args={[1, 20, 12]} /></mesh>

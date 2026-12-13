@@ -1,3 +1,4 @@
+import { ModelPart } from "./Model";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -236,12 +237,9 @@ export function BathroomThings({ fl, state, link, m, lightOn = () => true }: { l
     <mesh ref={showerStream} visible={false} position={[headX, 0.99, headZ]} material={water}><cylinderGeometry args={[0.07, 0.24, 1.94, 24, 1, true]} /></mesh>
     {/* The toilet: tank against the bedroom wall, the bowl, the seat; the paper on the wall to the right. */}
     <group position={[to.x, 0, to.z]}>
-      <mesh position={[-0.24, 0.66, 0]} material={mats.porcelain} castShadow receiveShadow>{B([0.18, 0.4, 0.44])}</mesh>
-      <mesh position={[-0.24, 0.87, 0]} material={mats.seat}>{B([0.2, 0.03, 0.46])}</mesh>
-      <mesh position={[0.04, 0.2, 0]} scale={[1.25, 1, 1]} material={mats.porcelain} castShadow receiveShadow><cylinderGeometry args={[0.17, 0.12, 0.4, 20]} /></mesh>
-      <mesh position={[0.06, 0.42, 0]} scale={[1.3, 1, 1]} rotation-x={Math.PI / 2} material={mats.seat}><torusGeometry args={[0.15, 0.03, 8, 24]} /></mesh>
+      <ModelPart file="fixtures" node="toilet" mats={{ porcelain: mats.porcelain, seat: mats.seat, chrome: mats.chrome }} />
       <mesh ref={swirl} visible={false} position={[0.06, 0.37, 0]} scale={[1.25, 1, 1]} rotation-x={-Math.PI / 2} material={swirlMat}><circleGeometry args={[0.12, 24]} /></mesh>
-      <mesh position={[0.06, 0.36, 0]} scale={[1.25, 1, 1]} rotation-x={-Math.PI / 2} material={mats.bowlWater}><circleGeometry args={[0.12, 24]} /></mesh>
+      <mesh position={[0.06, 0.366, 0]} scale={[1.25, 1, 1]} rotation-x={-Math.PI / 2} material={mats.bowlWater}><circleGeometry args={[0.12, 24]} /></mesh>
     </group>
     <mesh position={[to.flush[0], to.flush[1], to.flush[2]]} rotation-z={Math.PI / 2} material={mats.chrome}><cylinderGeometry args={[0.012, 0.012, 0.07, 8]} /></mesh>
     <group position={[to.paper[0], to.paper[1], to.paper[2]]}>
@@ -253,16 +251,8 @@ export function BathroomThings({ fl, state, link, m, lightOn = () => true }: { l
     {/* The sink: a cabinet, the basin, the tap with its knob; the water and its splash. */}
     <group position={[si.x, 0, si.z]} rotation-y={si.rot}>
       {/* A wooden vanity: plinth, two doors with handles; a stone top with the basin set in it. */}
-      <mesh position={[0, 0.05, 0.03]} material={mats.trim}>{B([0.56, 0.1, 0.42])}</mesh>
-      <mesh position={[0, 0.44, 0.02]} material={mats.wood} castShadow receiveShadow>{B([0.6, 0.7, 0.46])}</mesh>
-      <mesh position={[0, 0.44, 0.252]} material={mats.trim}>{B([0.006, 0.62, 0.004])}</mesh>
-      {[-1, 1].map((sd) => <mesh key={sd} position={[sd * 0.05, 0.66, 0.26]} material={mats.chrome}>{B([0.015, 0.1, 0.02])}</mesh>)}
-      <mesh position={[0, 0.815, 0.02]} material={mats.counter} castShadow receiveShadow>{B([0.64, 0.03, 0.5])}</mesh>
-      {/* The basin on the top: a porcelain rim round a bowl, the drain in its middle — each a few mm above the
-          last (the top's own face is at 0.83), so no two share a plane. */}
-      <mesh position={[0, 0.834, 0.05]} rotation-x={-Math.PI / 2} material={mats.porcelain} receiveShadow><ringGeometry args={[0.15, 0.19, 32]} /></mesh>
-      <mesh position={[0, 0.836, 0.05]} rotation-x={-Math.PI / 2} material={mats.porcelain} receiveShadow><circleGeometry args={[0.15, 32]} /></mesh>
-      <mesh position={[0, 0.839, 0.05]} rotation-x={-Math.PI / 2} material={mats.chrome}><circleGeometry args={[0.022, 16]} /></mesh>
+      {/* A wooden vanity with a stone top and a porcelain vessel basin (fixtures.glb). */}
+      <ModelPart file="fixtures" node="vanity" mats={{ porcelain: mats.porcelain, chrome: mats.chrome, stone: mats.counter, trim: mats.trim }} />
       {/* The mirror above, in a thin dark frame. */}
       <mesh position={[0, 1.55, -0.225]} material={mats.trim}>{B([0.58, 0.72, 0.02])}</mesh>
       <mesh position={[0, 1.55, -0.213]} material={mats.mirror}>{B([0.54, 0.68, 0.006])}</mesh>

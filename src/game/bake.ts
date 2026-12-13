@@ -24,7 +24,7 @@ export type BakeOptions = {
  * (wallKey, wallLike: per mesh, and worked out again for the baked one). */
 function flags(u: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
-  for (const k of Object.keys(u).sort()) if (k !== "wallKey" && k !== "wallLike" && k !== "baked" && k !== "bakedWall") out[k] = u[k];
+  for (const k of Object.keys(u).sort()) if (k !== "wallKey" && k !== "wallLike" && k !== "baked" && k !== "bakedWall" && k !== "name") out[k] = u[k]; // (name: glTF parts carry their Blender name — not a flag)
   return JSON.stringify(out);
 }
 
@@ -66,8 +66,17 @@ export function bakeStatic(root: THREE.Object3D, options: BakeOptions = {}): () 
     let ok = true;
     for (const m of parts) {
       const src = m.geometry, g = new THREE.BufferGeometry();
-      for (const a of ["position", "normal", "uv"]) { const at = src.getAttribute(a); if (at) g.setAttribute(a, at.clone()); }
-      if (src.index) g.setIndex(src.index.clone());
+      for (const a of ["position", "normal", "uv"]) {
+        const at = src.getAttribute(a) as THREE.BufferAttribute | undefined;
+        if (!at) continue;
+        // (Blender models' compressed attributes — normalized integers — become plain floats, which can take a transform.)
+        if (at.normalized || !(at.array instanceof Float32Array) || (at as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) {
+          const out = new Float32Array(at.count * at.itemSize);
+          for (let i = 0; i < at.count; i++) for (let k = 0; k < at.itemSize; k++) out[i * at.itemSize + k] = at.getComponent(i, k);
+          g.setAttribute(a, new THREE.BufferAttribute(out, at.itemSize));
+        } else g.setAttribute(a, at.clone());
+      }
+      if (src.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from(src.index.array as ArrayLike<number>), 1));
       else { const n = src.getAttribute("position").count, idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i; g.setIndex(new THREE.BufferAttribute(idx, 1)); }
       // (A part drawing only some of its triangles keeps only those.)
       const { start, count } = src.drawRange;

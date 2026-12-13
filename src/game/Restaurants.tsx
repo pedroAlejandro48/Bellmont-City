@@ -1,3 +1,4 @@
+import { ModelPart } from "./Model";
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -489,37 +490,22 @@ export function WindowOpening({ a0, a1, kind, frame, glass }: { a0: number; a1: 
 }
 
 function Table({ material, legs, at }: { material: THREE.Material; legs: THREE.Material; at: (g: THREE.Group | null) => void }) {
-  // (Each piece moves as a whole, so its parts are baked together: one mesh per material.)
-  return <group ref={at}><Baked deps={[material, legs]}>
-    <mesh position-y={0.76} material={material} castShadow receiveShadow><boxGeometry args={[0.9, 0.04, 0.9]} /></mesh>
-    {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * 0.39, 0.37, b * 0.39]} material={legs} castShadow><boxGeometry args={[0.05, 0.74, 0.05]} /></mesh>))}
-  </Baked></group>;
+  // (restaurant.glb's table, in the place's own colours; it moves as a whole.)
+  return <group ref={at}><ModelPart file="restaurant" node="table" mats={{ top: material, legs }} /></group>;
 }
 
 function Chair({ frame, seat, at }: { frame: THREE.Material; seat: THREE.Material; at: (g: THREE.Group | null) => void }) {
-  return <group ref={at}><Baked deps={[frame, seat]}>
-    <mesh position-y={0.435} material={seat} castShadow receiveShadow><boxGeometry args={[0.44, 0.05, 0.44]} /></mesh>
-    {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`${a}${b}`} position={[a * 0.19, 0.205, b * 0.19]} material={frame} castShadow><boxGeometry args={[0.035, 0.41, 0.035]} /></mesh>))}
-    {[-1, 1].map((a) => <mesh key={a} position={[a * 0.19, 0.69, -0.2]} material={frame} castShadow><boxGeometry args={[0.035, 0.5, 0.035]} /></mesh>)}
-    <mesh position={[0, 0.83, -0.2]} material={frame} castShadow><boxGeometry args={[0.44, 0.22, 0.035]} /></mesh>
-  </Baked></group>;
+  return <group ref={at}><ModelPart file="restaurant" node="chair" mats={{ frame, seat }} /></group>;
 }
 
 /** One glass door leaf, hinged at its outer edge (`side` 1 = right, seen from the street). */
 export function Leaf({ side, frame, mats, at }: { side: 1 | -1; frame: THREE.Material; mats: Materials; at: (g: THREE.Group | null) => void }) {
   const mid = -side * LEAF / 2;
-  return <group ref={at} position={[side * LEAF, 0, 0]}><Baked deps={[frame, mats]}>
-    {[0.03, LEAF - 0.03].map((x) => <mesh key={x} position={[-side * x, DOOR_H / 2, 0]} material={frame} castShadow><boxGeometry args={[0.06, DOOR_H, 0.05]} /></mesh>)}
-    <mesh position={[mid, DOOR_H - 0.04, 0]} material={frame}><boxGeometry args={[LEAF, 0.08, 0.05]} /></mesh>
-    <mesh position={[mid, 0.08, 0]} material={frame}><boxGeometry args={[LEAF, 0.16, 0.05]} /></mesh>
-    <mesh position={[mid, DOOR_H / 2 + 0.04, 0]} material={mats.doorGlass}><planeGeometry args={[LEAF - 0.12, DOOR_H - 0.24]} /></mesh>
-    {/* Pull handle outside, push bar inside. */}
-    <mesh position={[-side * HANDLE.r, HANDLE.y, HANDLE.out]} material={mats.closer}><boxGeometry args={[0.03, 0.4, 0.03]} /></mesh>
-    {[-0.15, 0.15].map((y) => <mesh key={y} position={[-side * HANDLE.r, HANDLE.y + y, 0.045]} material={mats.closer}><boxGeometry args={[0.02, 0.02, 0.05]} /></mesh>)}
-    <mesh position={[mid, 1.05, -0.06]} material={mats.closer}><boxGeometry args={[LEAF * 0.7, 0.035, 0.035]} /></mesh>
-    {/* The door closer's body, near the hinge on top of the leaf. */}
-    <mesh position={[-side * 0.27, DOOR_H - 0.08, 0.065]} material={mats.closer} castShadow><boxGeometry args={[0.32, 0.07, 0.07]} /></mesh>
-  </Baked></group>;
+  void mid;
+  // (doors.glb's glassLeaf, made for the right leaf; the left one is its mirror image.)
+  return <group ref={at} position={[side * LEAF, 0, 0]}>
+    <ModelPart file="doors" node="glassLeaf" scale={[side, 1, 1]} mats={{ frame, glass: mats.doorGlass, closer: mats.closer }} />
+  </group>;
 }
 
 export const CLOSER_ARM = 0.3, ARM_Y = DOOR_H - 0.02;
@@ -537,15 +523,7 @@ export function closerArms(side: 1 | -1, angle: number) {
 
 /** A potted plant (each place its own: leafy, olive, bonsai, or a tall palm). */
 export function Plant({ x, z, kind, mats, pot }: { x: number; z: number; kind: RestaurantKind; mats: Materials; pot: THREE.Material }) {
-  const bonsai = kind === "fine";
-  return <group position={[x, 0, z]}>
-    <mesh position-y={bonsai ? 0.2 : 0.3} material={pot} castShadow><cylinderGeometry args={[0.26, 0.2, bonsai ? 0.4 : 0.6, 16]} /></mesh>
-    <mesh position-y={bonsai ? 0.41 : 0.61} rotation-x={-Math.PI / 2} material={mats.soil}><circleGeometry args={[0.24, 16]} /></mesh>
-    <mesh position-y={bonsai ? 0.75 : 1.0} material={mats.soil}><cylinderGeometry args={[0.04, 0.05, bonsai ? 0.7 : 0.8, 8]} /></mesh>
-    {(bonsai ? [[0, 1.1, 0, 0.32], [0.2, 0.95, 0.1, 0.2]] : [[0, 1.55, 0, 0.45], [0.18, 1.3, 0.1, 0.3], [-0.16, 1.35, -0.12, 0.3]]).map(([px, py, pz, r], i) => (
-      <mesh key={i} position={[px!, py!, pz!]} material={mats.leaves} castShadow><icosahedronGeometry args={[r!, 1]} /></mesh>
-    ))}
-  </group>;
+  return <ModelPart file="restaurant" node={kind === "fine" ? "bonsai" : "plant"} position={[x, 0, z]} mats={{ pot, soil: mats.soil, leaves: mats.leaves }} />;
 }
 
 function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; state: GameState; ready: boolean }) {
