@@ -30,6 +30,8 @@ def run():
     o.append(gb("mudguard", 0.16, 0.05, 0.36, 0, 0.53, 0.64, M['paint'], 0.02, rx=0.25))
     o.append(sp("seatpad", 1, 0, 0.78, -0.27, M['seat'], 24, 12, (0.29, 0.09, 0.46)))
     o.append(sp("seatbase", 1, 0, 0.74, -0.27, M['rubber'], 24, 8, (0.27, 0.04, 0.44)))
+    o0 = len(o)  # from here on: the steering parts (fork, mudguard, headset, lamp, bar, grips, mirrors, levers)
+    o.insert(o0, o.pop([p.name for p in o].index("mudguard")))
     for x in (-0.1, 0.1):
         o.append(cy("forkleg", 0.025, 0.67, x, 0.59, 0.64, M['chrome'], 10, rx=-0.18))
     # headset with the round lamp, the bar, grips, mirrors
@@ -42,13 +44,16 @@ def run():
         o.append(cy("mirrorstem", 0.012, 0.3, x, 1.25, 0.48, M['chrome'], 8, rz=-0.4 if x > 0 else 0.4))
         o.append(sp("mirror", 1, x * 1.2, 1.39, 0.48, M['chrome'], 16, 8, (0.1, 0.075, 0.025)))
         o.append(cy("lever", 0.008, 0.16, x * 0.78, 1.09, 0.52, M['chrome'], 6, rz=math.pi / 2))
+    steer = o[o0 - 1:]; o = o[:o0 - 1]
     o.append(cy("exhaust", 0.06, 0.65, 0.22, 0.3, -0.48, M['chrome'], 16, rx=math.pi / 2))
     o.append(cy("exhausttip", 0.045, 0.05, 0.22, 0.3, -0.82, M['rubber'], 14, rx=math.pi / 2))
     o.append(gb("taillamp", 0.19, 0.08, 0.025, 0, 0.6, -0.85, M['tail'], 0.01))
     o.append(gb("plate", 0.16, 0.1, 0.01, 0, 0.48, -0.86, col('#f2f0e6', 0.4, name="plate"), 0.004))
     o.append(gb("stand", 0.3, 0.03, 0.05, 0, 0.12, -0.2, M['chrome'], 0.01))
     node("scooter", o)
-    node("scooterFront", wheel("fw", M))
+    # the steering parts go in the front wheel's frame (its axle 0.28 up, 0.65 ahead), so they turn with it
+    for p in steer: p.location = (p.location[0], p.location[1] + 0.65, p.location[2] - 0.28)
+    node("scooterFront", wheel("fw", M) + steer)
     export("scooter")
 
 if __name__ == "__main__": run()
