@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { blockCenter, CROSSWALK, SIGNALLED, SIGNAL_POLE, SIGNAL_POLES, crosswalks, signalState, stopLineFrom, streetHalfWidth } from "./config";
 import { makeGlow } from "./textures";
 import type { GameState } from "./state";
+import { usePartGeometry } from "./models";
 
 const tmp = new THREE.Object3D();
 const place = (x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1, flat = false) => {
@@ -22,8 +23,8 @@ function Instances({ geometry, material, items, refOut }: { geometry: THREE.Buff
     items.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [items]);
-  return <instancedMesh ref={(m) => { ref.current = m; refOut?.(m); }} args={[geometry, material, items.length]} />;
+  }, [items, geometry]);
+  return <instancedMesh key={geometry.uuid} ref={(m) => { ref.current = m; refOut?.(m); }} args={[geometry, material, items.length]} />;
 }
 
 /** Each light's colour when lit and when dark. */
@@ -138,13 +139,18 @@ export function TrafficSignals({ state }: { state: GameState }) {
     }
   });
   const { geo } = assets;
+  // (The shapes are street.glb's Blender parts once it's in; the lit lens keeps its animated material.)
+  const pole = usePartGeometry("street", "signalPole") ?? geo.pole, arm = usePartGeometry("street", "signalArm") ?? geo.arm;
+  const lens = usePartGeometry("street", "signalLamp", "lamp") ?? geo.lamp, hood = usePartGeometry("street", "signalLamp", "housing");
+  const housing = usePartGeometry("street", "signalHousing") ?? geo.housing, hanger = usePartGeometry("street", "signalHanger") ?? geo.hanger;
   return <>
-    <Instances geometry={geo.pole} material={assets.iron} items={placed.poles} />
-    <Instances geometry={geo.arm} material={assets.iron} items={placed.arms} />
-    <Instances geometry={geo.lamp} material={assets.lamp} items={placed.lamps} />
+    <Instances geometry={pole} material={assets.iron} items={placed.poles} />
+    <Instances geometry={arm} material={assets.iron} items={placed.arms} />
+    <Instances geometry={lens} material={assets.lamp} items={placed.lamps} />
+    {hood && <Instances geometry={hood} material={assets.housing} items={placed.lamps} />}
     <Instances geometry={geo.plane} material={assets.glow} items={placed.glows} />
-    <Instances geometry={geo.housing} material={assets.housing} items={placed.housings} />
-    <Instances geometry={geo.hanger} material={assets.iron} items={placed.hangers} />
+    <Instances geometry={housing} material={assets.housing} items={placed.housings} />
+    <Instances geometry={hanger} material={assets.iron} items={placed.hangers} />
     {(["red", "yellow", "green"] as const).map((c) => <Instances key={c} geometry={geo.bulb} material={assets.bulb} items={placed.bulbs[c]} refOut={(m) => { bulbs.current[c] = m; }} />)}
     {(["red", "yellow", "green"] as const).map((c) => <Instances key={`halo${c}`} geometry={geo.halo} material={assets.halo} items={placed.halos[c]} refOut={(m) => { halos.current[c] = m; }} />)}
     <Instances geometry={geo.paint} material={assets.paint} items={placed.stripes} />

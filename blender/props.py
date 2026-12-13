@@ -152,7 +152,7 @@ def clip(name, objs_keys, interp='BEZIER'):
 
 def export(name):
     bpy.ops.export_scene.gltf(filepath=f"{OUT}/{name}.glb", export_format='GLB', export_animation_mode='NLA_TRACKS',
-                              export_image_format='JPEG', export_image_quality=85, export_apply=True, export_yup=True)
+                              export_image_format='JPEG', export_image_quality=85, export_apply=True, export_yup=True, export_extras=True)
     print("exported", name, os.path.getsize(f"{OUT}/{name}.glb") // 1024, "KB")
 
 # ---------------------------------------------------------------- textures

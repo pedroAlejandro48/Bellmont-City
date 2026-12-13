@@ -13,8 +13,9 @@ import { Restaurants } from "./Restaurants";
 import { Lots, RampedBlocks, lotLightHeads, rampedBlock } from "./Lots";
 import { Garages, cityGroundGeo } from "./Garage";
 import { DEALER, PARKING_LOTS } from "./config";
+import { usePartGeometry } from "./models";
 
-function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, mats: THREE.Matrix4[]) {
+function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, mats: THREE.Matrix4[], again?: unknown) {
   useLayoutEffect(() => {
     const m = ref.current;
     if (!m) return;
@@ -22,7 +23,7 @@ function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, mats: TH
     m.instanceMatrix.needsUpdate = true;
     m.count = mats.length;
     m.computeBoundingSphere();
-  }, [ref, mats]);
+  }, [ref, mats, again]);
 }
 
 const tmp = new THREE.Object3D();
@@ -143,6 +144,13 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   const armRef = useRef<THREE.InstancedMesh>(null);
   const headRef = useRef<THREE.InstancedMesh>(null);
   const glowRef = useRef<THREE.InstancedMesh>(null);
+  const hoodRef = useRef<THREE.InstancedMesh>(null);
+  const lampGeo = {
+    pole: usePartGeometry("street", "streetPole"), arm: usePartGeometry("street", "streetArm"),
+    lens: usePartGeometry("street", "streetHead", "lamp"), hood: usePartGeometry("street", "streetHead", "housing"),
+  };
+  const ironMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#2b2f33", metalness: 0.6, roughness: 0.4 }), []);
+  const hoodMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#151719", roughness: 0.6, fog: false }), []);
   const laneDashRef = useRef<THREE.InstancedMesh>(null);
   const solidLineRef = useRef<THREE.InstancedMesh>(null);
   const dashRef = useRef<THREE.InstancedMesh>(null);
@@ -178,9 +186,10 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
     return { poles, arms, heads, glows, dashes, laneDashes, solids };
   }, [city, far]);
 
-  useInstances(poleRef, m.poles);
-  useInstances(armRef, m.arms);
-  useInstances(headRef, m.heads);
+  useInstances(poleRef, m.poles, lampGeo.pole);
+  useInstances(armRef, m.arms, lampGeo.arm);
+  useInstances(headRef, m.heads, lampGeo.lens);
+  useInstances(hoodRef, m.heads, lampGeo.hood);
   useInstances(glowRef, m.glows);
   useInstances(dashRef, m.dashes);
   useInstances(laneDashRef, m.laneDashes);
@@ -229,17 +238,11 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
       {city.blocks.some((b) => b.x === 0 && b.z === 0) && <group name="perf:parkprops"><Park /></group>}
 
       {/* street lights */}
-      <instancedMesh ref={poleRef} args={[undefined, undefined, 4096]} castShadow>
-        <cylinderGeometry args={[0.08, 0.12, 6, 8]} />
-        <meshStandardMaterial color="#2b2f33" metalness={0.6} roughness={0.4} />
-      </instancedMesh>
-      <instancedMesh ref={armRef} args={[undefined, undefined, 4096]}>
-        <boxGeometry args={[0.08, 0.08, 1.5]} />
-        <meshStandardMaterial color="#2b2f33" metalness={0.6} roughness={0.4} />
-      </instancedMesh>
-      <instancedMesh ref={headRef} args={[undefined, undefined, 4096]} material={lampHeadMat}>
-        <boxGeometry args={[0.35, 0.18, 0.6]} />
-      </instancedMesh>
+      {/* (Blender models: street.glb's streetPole / streetArm / streetHead; the head's lens keeps the lit material.) */}
+      {lampGeo.pole && <instancedMesh key={lampGeo.pole.uuid} ref={poleRef} args={[lampGeo.pole, ironMat, 4096]} castShadow />}
+      {lampGeo.arm && <instancedMesh key={lampGeo.arm.uuid} ref={armRef} args={[lampGeo.arm, ironMat, 4096]} />}
+      {lampGeo.lens && <instancedMesh key={lampGeo.lens.uuid} ref={headRef} args={[lampGeo.lens, lampHeadMat, 4096]} />}
+      {lampGeo.hood && <instancedMesh key={lampGeo.hood.uuid} ref={hoodRef} args={[lampGeo.hood, hoodMat, 4096]} />}
       <instancedMesh ref={glowRef} args={[undefined, undefined, 4096]} material={glowMat}>
         <planeGeometry args={[1, 1]} />
       </instancedMesh>

@@ -1,4 +1,4 @@
-import { Model } from "./Model";
+import { Model, ModelPart } from "./Model";
 import { LIGHTS_OFF } from "./life";
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
@@ -914,11 +914,9 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     <DoorCasing at={[fl.door.x - 0.5, wallZ + INNER_WALL / 2]} rot={0} m={m} />
     <group position={[fl.door.x - 1, 0, wallZ + INNER_WALL]}>
       <group ref={leaf}>
-        <mesh position={[0.5, 1.05, -0.024]} material={m.door} castShadow>{B([0.996, 2.096, 0.045])}</mesh>
+        <ModelPart file="doors" node="aptDoor" />
         {/* (A shadow-only plate a little bigger than the leaf: the slit round a shut door lets no lamp light through.) */}
         <mesh position={[0.5, 1.065, -0.024]} material={SHADOW_ONLY} castShadow userData={NO_AUTO_SHADOW}>{B([1.04, 2.13, 0.03])}</mesh>
-        {[-1, 1].map((s) => <mesh key={s} position={[0.88, 1.02, -0.024 + s * 0.04]} material={m.brass}>{B([0.12, 0.025, 0.025])}</mesh>)}
-        <mesh position={[0.88, 1.12, -0.07]} material={m.brass}><cylinderGeometry args={[0.018, 0.018, 0.01, 10]} /></mesh>
       </group>
     </group>
     {/* The door's number plate on the hallway side. */}
@@ -931,11 +929,9 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     {/* The bedroom door (white, panelled, a round knob): hinged at the doorway's back edge, opening into the bedroom. */}
     <group position={[fl.hinged.bedroom.ox, 0, bedroomDoor[0]]} rotation-y={fl.hinged.bedroom.theta}>
       <group ref={bedLeaf}>
-        <mesh position={[0.5, 1.05, -0.024]} material={m.doorWhite} castShadow>{B([0.996, 2.096, 0.04])}</mesh>
+        <ModelPart file="doors" node="intDoor" />
         {/* (A shadow-only plate a little bigger than the leaf: the slit round a shut door lets no lamp light through.) */}
         <mesh position={[0.5, 1.065, -0.024]} material={SHADOW_ONLY} castShadow userData={NO_AUTO_SHADOW}>{B([1.04, 2.13, 0.03])}</mesh>
-        {[-1, 1].flatMap((s) => [0.6, 1.5].map((y) => <mesh key={`${s}${y}`} position={[0.5, y, -0.024 + s * 0.022]} material={m.s("#e6e1d7", 0.5)}>{B([0.66, 0.7, 0.006])}</mesh>))}
-        {[-1, 1].map((s) => <mesh key={s} position={[0.88, 1.02, -0.024 + s * 0.045]} material={m.steel}><sphereGeometry args={[0.03, 10, 8]} /></mesh>)}
       </group>
     </group>
     {/* The bathroom: its wall where the TV is (tiles inside), the short wall with its door (white, like the bedroom's),
@@ -946,11 +942,9 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     <DoorCasing at={[(fl.bath.door[0] + fl.bath.door[1]) / 2, fl.bath.wallZ + INNER_WALL / 2]} rot={0} m={m} white />
     <group position={[fl.bath.door[0], 0, fl.bath.z0]}>
       <group ref={bathLeaf}>
-        <mesh position={[0.5, 1.05, -0.024]} material={m.doorWhite} castShadow>{B([0.996, 2.096, 0.04])}</mesh>
+        <ModelPart file="doors" node="intDoor" />
         {/* (A shadow-only plate a little bigger than the leaf: the slit round a shut door lets no lamp light through.) */}
         <mesh position={[0.5, 1.065, -0.024]} material={SHADOW_ONLY} castShadow userData={NO_AUTO_SHADOW}>{B([1.04, 2.13, 0.03])}</mesh>
-        {[-1, 1].flatMap((s) => [0.6, 1.5].map((y) => <mesh key={`${s}${y}`} position={[0.5, y, -0.024 + s * 0.022]} material={m.s("#e6e1d7", 0.5)}>{B([0.66, 0.7, 0.006])}</mesh>))}
-        {[-1, 1].map((s) => <mesh key={s} position={[0.88, 1.02, -0.024 + s * 0.045]} material={m.steel}><sphereGeometry args={[0.03, 10, 8]} /></mesh>)}
       </group>
     </group>
     <group userData={{ noBake: true }}>

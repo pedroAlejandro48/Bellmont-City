@@ -1,3 +1,4 @@
+import { ModelPart } from "./Model";
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -508,18 +509,11 @@ function Chair({ frame, seat, at }: { frame: THREE.Material; seat: THREE.Materia
 /** One glass door leaf, hinged at its outer edge (`side` 1 = right, seen from the street). */
 export function Leaf({ side, frame, mats, at }: { side: 1 | -1; frame: THREE.Material; mats: Materials; at: (g: THREE.Group | null) => void }) {
   const mid = -side * LEAF / 2;
-  return <group ref={at} position={[side * LEAF, 0, 0]}><Baked deps={[frame, mats]}>
-    {[0.03, LEAF - 0.03].map((x) => <mesh key={x} position={[-side * x, DOOR_H / 2, 0]} material={frame} castShadow><boxGeometry args={[0.06, DOOR_H, 0.05]} /></mesh>)}
-    <mesh position={[mid, DOOR_H - 0.04, 0]} material={frame}><boxGeometry args={[LEAF, 0.08, 0.05]} /></mesh>
-    <mesh position={[mid, 0.08, 0]} material={frame}><boxGeometry args={[LEAF, 0.16, 0.05]} /></mesh>
-    <mesh position={[mid, DOOR_H / 2 + 0.04, 0]} material={mats.doorGlass}><planeGeometry args={[LEAF - 0.12, DOOR_H - 0.24]} /></mesh>
-    {/* Pull handle outside, push bar inside. */}
-    <mesh position={[-side * HANDLE.r, HANDLE.y, HANDLE.out]} material={mats.closer}><boxGeometry args={[0.03, 0.4, 0.03]} /></mesh>
-    {[-0.15, 0.15].map((y) => <mesh key={y} position={[-side * HANDLE.r, HANDLE.y + y, 0.045]} material={mats.closer}><boxGeometry args={[0.02, 0.02, 0.05]} /></mesh>)}
-    <mesh position={[mid, 1.05, -0.06]} material={mats.closer}><boxGeometry args={[LEAF * 0.7, 0.035, 0.035]} /></mesh>
-    {/* The door closer's body, near the hinge on top of the leaf. */}
-    <mesh position={[-side * 0.27, DOOR_H - 0.08, 0.065]} material={mats.closer} castShadow><boxGeometry args={[0.32, 0.07, 0.07]} /></mesh>
-  </Baked></group>;
+  void mid;
+  // (doors.glb's glassLeaf, made for the right leaf; the left one is its mirror image.)
+  return <group ref={at} position={[side * LEAF, 0, 0]}>
+    <ModelPart file="doors" node="glassLeaf" scale={[side, 1, 1]} mats={{ frame, glass: mats.doorGlass, closer: mats.closer }} />
+  </group>;
 }
 
 export const CLOSER_ARM = 0.3, ARM_Y = DOOR_H - 0.02;

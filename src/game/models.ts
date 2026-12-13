@@ -14,7 +14,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /** Every model the game uses (file names in public/models, without .glb). */
-export const MODELS = ["bed", "counter", "oven", "table", "chair", "couch", "tvTable", "tv", "desk", "closet", "trash", "lamp"] as const;
+export const MODELS = ["street", "doors", "fixtures", "bed", "counter", "oven", "table", "chair", "couch", "tvTable", "tv", "desk", "closet", "trash", "lamp"] as const;
 export type ModelName = (typeof MODELS)[number];
 
 type Loaded = { scene: THREE.Group; clips: THREE.AnimationClip[] };
@@ -109,36 +109,64 @@ function floatCopy(src: THREE.BufferGeometry) {
   return g;
 }
 
-const partsCache = new Map<string, { geometry: THREE.BufferGeometry; material: THREE.Material }[]>();
+export type ModelPart = { geometry: THREE.BufferGeometry; material: THREE.Material; name: string };
+const partsCache = new Map<string, ModelPart[]>();
 /**
- * A loaded model as one geometry per material, every node's transform baked in (the model's own frame) — for
- * InstancedMesh scenery (trees, benches, lamp posts…): one draw per material for every copy in the city.
+ * A loaded model — or one named part of a group file (`node`) — as one geometry per material, every transform
+ * below it baked in (in the part's own frame) — for InstancedMesh scenery (trees, benches, lamp posts…): one draw
+ * per material for every copy in the city. `name` is the Blender material's name, so code can swap its own
+ * (animated) material in for one part.
  */
-export function modelParts(name: string): { geometry: THREE.BufferGeometry; material: THREE.Material }[] | null {
-  const have = partsCache.get(name);
+export function modelParts(file: string, node?: string): ModelPart[] | null {
+  const key = node ? `${file}#${node}` : file;
+  const have = partsCache.get(key);
   if (have) return have;
-  const l = loaded.get(name);
+  const l = loaded.get(file);
   if (!l) return null;
   l.scene.updateMatrixWorld(true);
+  const root = node ? l.scene.getObjectByName(node) : l.scene;
+  if (!root) { console.warn("no part", key); return null; }
+  const inv = root.matrixWorld.clone().invert();
   const by = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  l.scene.traverse((o) => {
+  root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || Array.isArray(m.material)) return;
-    const g = floatCopy(m.geometry).applyMatrix4(m.matrixWorld);
+    const g = floatCopy(m.geometry).applyMatrix4(inv.clone().multiply(m.matrixWorld));
     if (!g.getAttribute("uv")) g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(g.getAttribute("position").count * 2), 2));
     const list = by.get(m.material) ?? [];
     list.push(g.index ? g.toNonIndexed() : g);
     by.set(m.material, list);
   });
-  const out = [...by].map(([material, gs]) => ({ geometry: mergeGeometries(gs) ?? gs[0]!, material }));
+  const out = [...by].map(([material, gs]) => ({ geometry: mergeGeometries(gs) ?? gs[0]!, material, name: material.name }));
   for (const p of out) { p.geometry.computeBoundingSphere(); p.geometry.userData["shared"] = true; }
-  partsCache.set(name, out);
+  partsCache.set(key, out);
   return out;
 }
+/** All of a part's shapes as one geometry (whatever their materials), or only those of one material. */
+export function partGeometry(file: string, node: string, material?: string): THREE.BufferGeometry | null {
+  const parts = modelParts(file, node);
+  if (!parts) return null;
+  const key = `${file}#${node}@${material ?? "*"}`;
+  const have = geoCache.get(key);
+  if (have) return have;
+  const pick = parts.filter((p) => !material || p.name === material);
+  if (!pick.length) return null;
+  const g = pick.length === 1 ? pick[0]!.geometry : mergeGeometries(pick.map((p) => p.geometry))!;
+  g.userData["shared"] = true;
+  geoCache.set(key, g);
+  return g;
+}
+const geoCache = new Map<string, THREE.BufferGeometry>();
 
-/** React: modelParts, once the model is in. */
-export function useModelParts(name: string) {
+/** React: modelParts, once the file is in. */
+export function useModelParts(file: string, node?: string) {
   const v = useSyncExternalStore(onModels, () => version);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => modelParts(name), [name, loaded.has(name) ? 1 : v]);
+  return useMemo(() => modelParts(file, node), [file, node, loaded.has(file) ? 1 : v]);
+}
+/** React: partGeometry, once the file is in. */
+export function usePartGeometry(file: string, node: string, material?: string) {
+  const v = useSyncExternalStore(onModels, () => version);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => partGeometry(file, node, material), [file, node, material, loaded.has(file) ? 1 : v]);
 }

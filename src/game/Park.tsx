@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { makeNoise, makeText } from "./textures";
+import { useModelParts } from "./models";
 import { rng, PARK_SEED, PARK_CORNERS, PARK_BENCHES, PARK_RING_RADIUS, PARK_PATH_WIDTH, PARK_OBELISK_HEIGHT, PARK_ARCH, SIDEWALK_H } from "./config";
 
 function path(a: [number, number], b: [number, number], width: number) {
@@ -13,8 +14,14 @@ function path(a: [number, number], b: [number, number], width: number) {
   return g;
 }
 export function Park() {
+  const bench = useModelParts("street", "bench");
+  const benches = useMemo(() => (bench ?? []).map((p) => {
+    const m = new THREE.Matrix4();
+    const geometry = mergeGeometries(PARK_BENCHES.map(({ x, z, rot }) => p.geometry.clone().applyMatrix4(m.makeRotationY(rot).setPosition(x, 0, z))))!;
+    return { geometry, material: p.material };
+  }), [bench]);
   const assets = useMemo(() => {
-    const trails: THREE.BufferGeometry[] = [], wood: THREE.BufferGeometry[] = [], metal: THREE.BufferGeometry[] = [], rocks: THREE.BufferGeometry[] = [];
+    const trails: THREE.BufferGeometry[] = [], rocks: THREE.BufferGeometry[] = [];
     const addBox = (list: THREE.BufferGeometry[], dims: [number, number, number], p: [number, number, number], yaw = 0) => { const g = new THREE.BoxGeometry(...dims); g.rotateY(yaw); g.translate(...p); list.push(g); };
     for (const corner of PARK_CORNERS) {
       const length = Math.hypot(...corner);
@@ -24,22 +31,6 @@ export function Park() {
     const ring = new THREE.Shape(); ring.absarc(0, 0, PARK_RING_RADIUS + PARK_PATH_WIDTH / 2, 0, Math.PI * 2, false);
     const hole = new THREE.Path(); hole.absarc(0, 0, PARK_RING_RADIUS - PARK_PATH_WIDTH / 2, 0, Math.PI * 2, true); ring.holes.push(hole);
     const circle = new THREE.ShapeGeometry(ring, 80); circle.rotateX(-Math.PI / 2); circle.translate(0, SIDEWALK_H + 0.001, 0); trails.push(circle);
-    for (const { x, z, rot: yaw } of PARK_BENCHES) {
-      // Rotate the whole assembled bench, not individual slats around world axes.
-      const benchBox = (list: THREE.BufferGeometry[], dims: [number, number, number], local: [number, number, number]) => {
-        const p = new THREE.Vector3(...local).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-        addBox(list, dims, [x + p.x, p.y, z + p.z], yaw);
-      };
-      for (let slat = 0; slat < 5; slat++) benchBox(wood, [2.5, 0.085, 0.11], [0, 0.7, (slat - 2) * 0.13]);
-      for (let slat = 0; slat < 4; slat++) benchBox(wood, [2.5, 0.12, 0.085], [0, 0.93 + slat * 0.15, -0.32]);
-      // The 26cm standable backrest top is invisible (defined in config), so no cap board is drawn.
-      for (const side of [-1, 1]) {
-        benchBox(metal, [0.085, 0.54, 0.56], [side * 0.98, 0.43, 0]);
-        benchBox(metal, [0.085, 1.04, 0.085], [side * 0.98, 0.81, -0.32]);
-        benchBox(metal, [0.085, 0.085, 0.62], [side * 1.14, 0.98, 0]);
-        benchBox(metal, [0.085, 0.25, 0.085], [side * 1.14, 0.85, 0.22]);
-      }
-    }
     // Fitted voussoirs: shared angular boundaries leave a clear walk-through opening.
     const fixed = rng(PARK_SEED);
     for (const side of [-1, 1]) for (let row = 0; row < 3; row++) {
@@ -62,12 +53,12 @@ export function Park() {
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (position.getX(i) + 20) / 2, (20 - position.getZ(i)) / 2);
     }
     const merge = (g: THREE.BufferGeometry[]) => { const normalized = g.map((v) => v.index ? v.toNonIndexed() : v); const result = mergeGeometries(normalized); normalized.forEach((v) => v.dispose()); g.forEach((v) => v.dispose()); return result; };
-    return { trail: merge(trails), wood: merge(wood), metal: merge(metal), rocks: merge(rocks), stone: makeNoise("#a0a49b", "#4e5954", 2), gravel: makeNoise("#a8a49c", "#5a5650", 1, "#8c887f"), bark: makeNoise("#79664b", "#383e31", 3), sign: makeText("Bellmont City", "#a0a49b", "#242f2c", 1024, 192) };
+    return { trail: merge(trails), rocks: merge(rocks), stone: makeNoise("#a0a49b", "#4e5954", 2), gravel: makeNoise("#a8a49c", "#5a5650", 1, "#8c887f"), bark: makeNoise("#79664b", "#383e31", 3), sign: makeText("Bellmont City", "#a0a49b", "#242f2c", 1024, 192) };
   }, []);
   return <group>
     {assets.trail && <mesh geometry={assets.trail} receiveShadow><meshStandardMaterial map={assets.gravel} roughness={0.9} /></mesh>}
-    {assets.wood && <mesh geometry={assets.wood} castShadow><meshStandardMaterial map={assets.bark} roughness={0.85} /></mesh>}
-    {assets.metal && <mesh geometry={assets.metal} castShadow><meshStandardMaterial color="#323c35" roughness={0.75} /></mesh>}
+    {/* The benches: street.glb's bench (Blender), one merged mesh per material for all of them. */}
+    {benches.map((p, i) => <mesh key={i} geometry={p.geometry} material={p.material} castShadow receiveShadow />)}
     {assets.rocks && <mesh geometry={assets.rocks} castShadow receiveShadow><meshStandardMaterial map={assets.stone} roughness={1} /></mesh>}
     <mesh position={[0, 0.35, 0]} castShadow receiveShadow><boxGeometry args={[2.5, 0.4, 2.5]} /><meshStandardMaterial map={assets.stone} roughness={0.9} /></mesh>
     <mesh position={[0, 0.55 + (PARK_OBELISK_HEIGHT - 1) / 2, 0]} rotation-y={Math.PI / 4} castShadow receiveShadow><cylinderGeometry args={[0.5, 0.85, PARK_OBELISK_HEIGHT - 1, 4]} /><meshStandardMaterial map={assets.stone} bumpMap={assets.stone} bumpScale={0.08} roughness={0.8} /></mesh>
