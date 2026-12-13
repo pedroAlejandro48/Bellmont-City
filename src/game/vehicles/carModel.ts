@@ -514,6 +514,11 @@ export function trafficCar(specId: string, color: string, taxi: boolean): { grou
     // One mesh per material for everything that never moves on a traffic car (all but the wheels): every clone
     // shares the fused shapes, so a car is ~20 draws instead of ~100.
     bakeStatic(g, { skip: (o) => o.name === "wheelSteer" || o.name === "wheelSpin", remove: true });
+    const spinGroups: THREE.Object3D[] = [], steerGroups: THREE.Object3D[] = [];
+    // Each wheel's parts too: they turn as one, so tyre, rim, spokes and nuts are one mesh per material.
+    g.traverse((o) => { if (o.name === "wheelSpin") spinGroups.push(o); else if (o.name === "wheelSteer") steerGroups.push(o); });
+    for (const o of spinGroups) bakeStatic(o, { remove: true });
+    for (const o of steerGroups) bakeStatic(o, { skip: (x) => x.name === "wheelSpin", remove: true });
     t = { group: g, size: [c.L + 0.1, taxi ? c.roof + 0.3 : c.roof + 0.05, c.W], blender: modelReady(`car_${c.id}`) };
     templates.set(key, t);
   }
