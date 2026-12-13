@@ -1,7 +1,8 @@
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useSolidBlock } from "./nearPhysics";
+import { isSolidNear, useSolidBlock } from "./nearPhysics";
+import { NearBuildings, isNearBuilding } from "./NearBuildings";
 import { blockCenter, openGroundFloor } from "./config";
 import * as THREE from "three";
 import { BLOCK, CITY_GROUND_SIZE, SIGNAL_POLE, SIGNAL_POLES, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, type Building, type Prop, WORLD_HALF, cityRoadDashes, BUILDING_ENTRANCE, FACADE_STYLES, buildingLayout, type City as CityT } from "./config";
@@ -13,8 +14,14 @@ import { Restaurants } from "./Restaurants";
 import { Lots, RampedBlocks, lotLightHeads, rampedBlock } from "./Lots";
 import { Garages, cityGroundGeo } from "./Garage";
 import { DEALER, PARKING_LOTS } from "./config";
-import { usePartGeometry } from "./models";
+import { partMaterial, useModelParts, usePartGeometry } from "./models";
 
+/** One instanced mesh of a Blender part, placed by the given matrices. */
+function InstancedPart({ geometry, material, matrices }: { geometry: THREE.BufferGeometry; material: THREE.Material; matrices: THREE.Matrix4[] }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useInstances(ref, matrices);
+  return <instancedMesh ref={ref} args={[geometry, material, 64]} receiveShadow />;
+}
 function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, mats: THREE.Matrix4[], again?: unknown) {
   useLayoutEffect(() => {
     const m = ref.current;
@@ -52,16 +59,25 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   }, [allFar, block, reach]);
   // Far away, a restaurant is just a building with a lit ground floor (its own storefront is only drawn nearby).
   const farBuildings = useMemo(() => far.buildings.map(({ restaurant: _r, venue: _v, ...b }): Building => b), [far]);
+  // The buildings' looks are city.glb's (Blender): near ones its models (NearBuildings), the rest boxes with its
+  // painted pictures of the same faces; the code-painted ones only until the file is in.
+  const cityGlb = useModelParts("city", "backDoor") !== null;
+  const blender = (node: string) => { const m = partMaterial("city", node, node) as THREE.MeshStandardMaterial | null; return m ? m.clone() : null; };
   const facadeMats = useMemo(
     () =>
       Array.from({ length: 4 * FACADE_STYLES }, (_, i) => {
+        const b = cityGlb ? blender(`far${i % 4}${Math.floor(i / 4)}`) : null;
+        if (b) { b.emissive.set("#ffffff"); b.emissiveIntensity = 0; return b; }
         const { map, emissiveMap } = makeFacade(i % 4, Math.floor(i / 4));
         return new THREE.MeshStandardMaterial({ map, emissiveMap, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0, roughness: 0.85 });
       }),
-    [],
+    [cityGlb],
   );
-  const blankMats = useMemo(() => [0, 1, 2, 3].map((v) => new THREE.MeshStandardMaterial({ map: makeBlankWall(v), roughness: 0.9 })), []);
-  const roofMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#4a4a4c", roughness: 1 }), []);
+  const blankMats = useMemo(() => [0, 1, 2, 3].map((v) => (cityGlb && blender(`blank${v}`)) || new THREE.MeshStandardMaterial({ map: makeBlankWall(v), roughness: 0.9 })), [cityGlb]);
+  const roofMat = useMemo(() => (cityGlb && blender("farroof")) || new THREE.MeshStandardMaterial({ color: "#4a4a4c", roughness: 1 }), [cityGlb]);
+  // Near the character (its block and the eight round it) buildings are the Blender models.
+  const nearSet = useMemo(() => new Set(cityGlb ? city.buildings.filter((b) => isNearBuilding(b) && isSolidNear(block, b.x, b.z)) : []), [city, block, cityGlb]);
+  const nearList = useMemo(() => [...nearSet], [nearSet]);
   // Box groups: +X, -X, +Y, -Y, +Z, -Z. Instances are rotated so local +X/+Z face the streets; interior sides stay windowless.
   const facadeSets = useMemo(() => facadeMats.map((street, i) => { const blank = blankMats[i % 4] ?? street; return [street, blank, roofMat, roofMat, street, blank]; }), [facadeMats, blankMats, roofMat]);
   const asphalt = useMemo(() => cityAsphalt(), []);
@@ -69,7 +85,10 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   const concrete = useMemo(() => makeNoise("#a8a49c", "#5a5650", 20, "#8c887f"), []);
   const grass = useMemo(() => makeNoise("#4f7a3a", "#2e4d22", 12), []);
   const glowTex = useMemo(() => makeGlow(), []);
-  const groundMats = useMemo(() => [0, 1, 2, 3].flatMap((v) => [true, false].flatMap((door) => [false, true].map((lit) => { const { map, emissiveMap } = makeGroundFloor(v, door); return new THREE.MeshStandardMaterial({ map, emissiveMap: lit ? emissiveMap : null, emissive: new THREE.Color(lit ? "#ffd48a" : "#000000"), emissiveIntensity: 0, roughness: 0.55, metalness: 0.1 }); }))), []);
+  const groundMats = useMemo(() => [0, 1, 2, 3].flatMap((v) => [true, false].flatMap((door) => [false, true].map((lit) => {
+    const b = cityGlb ? blender(`farground${v}${door ? 1 : 0}`) : null;
+    if (b) { if (!lit) { b.emissiveMap = null; b.emissive.set("#000000"); } b.emissiveIntensity = 0; return b; }
+    const { map, emissiveMap } = makeGroundFloor(v, door); return new THREE.MeshStandardMaterial({ map, emissiveMap: lit ? emissiveMap : null, emissive: new THREE.Color(lit ? "#ffd48a" : "#000000"), emissiveIntensity: 0, roughness: 0.55, metalness: 0.1 }); }))), [cityGlb]);
   const backDoorMat = useMemo(() => new THREE.MeshStandardMaterial({ map: makeBackDoor(), roughness: 0.8 }), []);
   const groundRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
   const backDoorRef = useRef<THREE.InstancedMesh>(null);
@@ -82,8 +101,8 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
     const nearCount = city.buildings.length;
     [...city.buildings, ...farBuildings].forEach((b, index) => {
       const L = buildingLayout(b);
-      // Restaurants draw their own ground floor, inside and out.
-      if (openGroundFloor(b)) return;
+      // Restaurants draw their own ground floor, inside and out; the Blender buildings near have theirs.
+      if (openGroundFloor(b) || nearSet.has(b)) return;
       // Back doors are only drawn nearby (too small to see from afar).
       const near = index < nearCount;
       if (near && L.backDoor === "x") backDoors.push(mat4(b.x - L.sx * (b.w / 2 + 0.025), SIDEWALK_H + 1.05, b.z + L.sz * b.d * 0.25, -L.sx * Math.PI / 2, 1.1, 2.1, 1));
@@ -95,7 +114,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
       groundMatrices[b.variant * 4 + (L.door === "z" ? 0 : 2) + lit]?.push(zFace);
     });
     return { groundMatrices, backDoors };
-  }, [city, farBuildings, groundMats]);
+  }, [city, farBuildings, groundMats, nearSet]);
   useLayoutEffect(() => {
     groundMatrices.forEach((mats, i) => { const mesh = groundRefs.current[i]; if (!mesh) return; mats.forEach((m, j) => mesh.setMatrixAt(j, m)); mesh.count = mats.length; mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); });
   }, [groundMatrices]);
@@ -103,8 +122,15 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   // Blocks beside a main road are narrower than BLOCK; their lawns keep the same pavement margin.
   const blockMatrices = useMemo(() => city.blocks.filter((b) => !rampedBlock(b)).map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H / 2 - 0.016 : SIDEWALK_H / 2, b.z, 0, b.w / BLOCK, 1, b.d / BLOCK)), [city]);
   const grassMatrices = useMemo(() => city.blocks.filter((b) => b.park).map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H - 0.0075 : SIDEWALK_H + 0.01, b.z, 0, (b.w - 7) / 33, 1, (b.d - 7) / 33)), [city]);
-  useInstances(blockRef, blockMatrices);
-  useInstances(grassRef, grassMatrices);
+  const blockParts = useModelParts("park", "sidewalkBlock"), lawnParts = useModelParts("park", "lawn");
+  // The ramped blocks' UVs run 0..1 over the block: the Blender paving picture is 2 m, so it repeats 20 times.
+  const paveMap = useMemo(() => {
+    const m = blockParts?.find((p) => p.name === "paving")?.material as THREE.MeshStandardMaterial | undefined;
+    if (!m?.map) return null;
+    const t = m.map.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(BLOCK / 2, BLOCK / 2); t.needsUpdate = true; return t;
+  }, [blockParts]);
+  useInstances(blockRef, blockMatrices, blockParts);
+  useInstances(grassRef, grassMatrices, lawnParts);
   const lampHeadMat = useMemo(
     // Light sources are not hidden by the night haze, so lamps show all the way to the horizon.
     () => new THREE.MeshStandardMaterial({ color: "#fff3d6", emissive: "#ffcf80", emissiveIntensity: 0, fog: false }),
@@ -123,17 +149,17 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
     [glowTex],
   );
 
-  const buildings = useMemo(() => facadeMats.map((_, i) => [...city.buildings, ...farBuildings].filter((b) => b.venue !== "apartments" && b.variant === i % 4 && buildingLayout(b).style === Math.floor(i / 4)).map((b) => {
+  const buildings = useMemo(() => facadeMats.map((_, i) => [...city.buildings, ...farBuildings].filter((b) => b.venue !== "apartments" && !nearSet.has(b) && b.variant === i % 4 && buildingLayout(b).style === Math.floor(i / 4)).map((b) => {
     const L = buildingLayout(b);
     // Above a restaurant the building starts at its first floor: the restaurant itself is open inside.
     const base = openGroundFloor(b) ? BUILDING_ENTRANCE.floorHeight : 0, h = b.h - base;
     return mat4(b.x, SIDEWALK_H + base + h / 2, b.z, L.rot, (L.swap ? b.d : b.w) / 13, h / 24, (L.swap ? b.w : b.d) / 13);
-  })), [city, farBuildings, facadeMats]);
+  })), [city, farBuildings, facadeMats, nearSet]);
   const facadeGeo = useMemo(() => buildingGeo(13, 24, 13), []);
   const unitPlane = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
   const facadeRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
   const roofRef = useRef<THREE.InstancedMesh>(null);
-  const roofs = useMemo(() => [...city.buildings, ...farBuildings].filter((b) => b.venue !== "apartments").map((b) => mat4(b.x, SIDEWALK_H + b.h + 0.25, b.z, 0, b.w + 0.4, 0.5, b.d + 0.4)), [city, farBuildings]);
+  const roofs = useMemo(() => [...city.buildings, ...farBuildings].filter((b) => b.venue !== "apartments" && !nearSet.has(b)).map((b) => mat4(b.x, SIDEWALK_H + b.h + 0.25, b.z, 0, b.w + 0.4, 0.5, b.d + 0.4)), [city, farBuildings, nearSet]);
   useLayoutEffect(() => {
     buildings.forEach((matrices, variant) => { const mesh = facadeRefs.current[variant]; if (!mesh) return; matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix)); mesh.count = matrices.length; mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); });
   }, [buildings]);
@@ -221,15 +247,20 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
       <instancedMesh ref={solidLineRef} args={[undefined, undefined, 2048]} receiveShadow><boxGeometry args={[6.04, 0.02, 0.12]} /><meshStandardMaterial color="#e8c547" roughness={0.8} /></instancedMesh>
       <instancedMesh ref={laneDashRef} args={[undefined, undefined, 2048]} receiveShadow><boxGeometry args={[2.5, 0.02, 0.12]} /><meshStandardMaterial color="#d8dcd7" roughness={0.8} /></instancedMesh>
       {/* blocks */}
-      <instancedMesh ref={blockRef} args={[undefined, undefined, 64]} receiveShadow><boxGeometry args={[BLOCK, SIDEWALK_H, BLOCK]} /><meshStandardMaterial map={concrete} roughness={0.9} /></instancedMesh>
+      {/* The sidewalk blocks and park lawns are park.glb's (Blender: paving slabs and a granite kerb; grass), one
+          instanced mesh per material; the code-built box and texture only until it has loaded. */}
+      {blockParts ? blockParts.map((p, i) => <InstancedPart key={p.material.uuid + i} geometry={p.geometry} material={p.material} matrices={blockMatrices} />)
+        : <instancedMesh ref={blockRef} args={[undefined, undefined, 64]} receiveShadow><boxGeometry args={[BLOCK, SIDEWALK_H, BLOCK]} /><meshStandardMaterial map={concrete} roughness={0.9} /></instancedMesh>}
       {/* (Blocks with a driveway's ramp cut into their sidewalk.) */}
-      <RampedBlocks city={city} map={concrete} />
-      <instancedMesh ref={grassRef} args={[undefined, undefined, 64]} receiveShadow><boxGeometry args={[33, 0.015, 33]} /><meshStandardMaterial map={grass} roughness={1} /></instancedMesh>
+      <RampedBlocks city={city} map={paveMap ?? concrete} />
+      {lawnParts ? lawnParts.map((p, i) => <InstancedPart key={p.material.uuid + i} geometry={p.geometry} material={p.material} matrices={grassMatrices} />)
+        : <instancedMesh ref={grassRef} args={[undefined, undefined, 64]} receiveShadow><boxGeometry args={[33, 0.015, 33]} /><meshStandardMaterial map={grass} roughness={1} /></instancedMesh>}
 
       {/* Instanced downtown facades keep streamed blocks affordable. */}
-      {buildings.map((_, i) => <instancedMesh key={i} ref={(mesh) => { facadeRefs.current[i] = mesh; }} args={[facadeGeo, facadeSets[i], 1024]} castShadow receiveShadow />)}
-      <instancedMesh ref={roofRef} args={[undefined, roofMat, 2048]} castShadow><boxGeometry args={[1, 1, 1]} /></instancedMesh>
-      {groundMats.map((mat, i) => <instancedMesh key={`g${i}`} ref={(mesh) => { groundRefs.current[i] = mesh; }} args={[unitPlane, mat, 1024]} receiveShadow />)}
+      {buildings.map((_, i) => <instancedMesh key={`${i}${facadeSets[i]?.[0]?.uuid}`} ref={(mesh) => { facadeRefs.current[i] = mesh; }} args={[facadeGeo, facadeSets[i], 1024]} castShadow receiveShadow />)}
+      <instancedMesh key={roofMat.uuid} ref={roofRef} args={[undefined, roofMat, 2048]} castShadow><boxGeometry args={[1, 1, 1]} /></instancedMesh>
+      <NearBuildings buildings={nearList} state={state} />
+      {groundMats.map((mat, i) => <instancedMesh key={`g${i}${mat.uuid}`} ref={(mesh) => { groundRefs.current[i] = mesh; }} args={[unitPlane, mat, 1024]} receiveShadow />)}
       <instancedMesh ref={backDoorRef} args={[unitPlane, backDoorMat, 128]} receiveShadow />
       <group name="perf:restaurants"><Restaurants city={city} state={state} /></group>
       <Lots city={city} state={state} />

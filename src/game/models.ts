@@ -15,7 +15,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { simplifierReady } from "./mergeModel";
 
 /** Every model the game uses (file names in public/models, without .glb). */
-export const MODELS = ["street", "doors", "fixtures", "bed", "counter", "oven", "table", "chair", "couch", "tvTable", "tv", "desk", "closet", "trash", "lamp", "venues", "restaurant", "items", "streetprops", "bus", "truck", "scooter", "kitchen", "shop",
+export const MODELS = ["street", "city", "park", "doors", "fixtures", "bed", "counter", "oven", "table", "chair", "couch", "tvTable", "tv", "desk", "closet", "trash", "lamp", "venues", "restaurant", "items", "streetprops", "bus", "truck", "scooter", "kitchen", "shop",
   "car_metro", "car_avenue", "car_brisa", "car_dune", "car_haul", "car_regent", "car_summit", "car_trailhawk", "car_vento", "car_apex",
   "bike_corsa", "bike_ridge", "bike_vandal", "bike_strada"] as const;
 export type ModelName = (typeof MODELS)[number];

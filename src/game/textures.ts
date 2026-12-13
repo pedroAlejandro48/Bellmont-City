@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { rng } from "./config";
+import { partMaterial } from "./models";
 
 export function canvas(w: number, h: number) {
   const c = document.createElement("canvas");
@@ -131,6 +132,9 @@ export function makeBackDoor() {
 
 /** The streets' asphalt, mapped once across CITY_GROUND_SIZE (shared by city streets and countryside roads). */
 export function cityAsphalt() {
+  // park.glb's asphalt (Blender: binder, aggregate stones) once loaded, at the same repeat; the code picture before.
+  const m = partMaterial("park", "asphaltRef", "asphalt") as THREE.MeshStandardMaterial | null;
+  if (m?.map) { const t = m.map.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(90, 90); t.needsUpdate = true; return t; }
   return makeNoise("#2f3134", "#8a8a8a", 90);
 }
 

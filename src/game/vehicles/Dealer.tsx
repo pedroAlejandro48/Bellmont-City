@@ -18,6 +18,8 @@ import { toast, type GameState } from "../state";
 import { carHulls, carSpec, trafficCar } from "./carModel";
 import { bikeModel } from "./bikeModel";
 import { Baked } from "../Baked";
+import { farShape, mergeColored } from "../mergeModel";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { FOR_SALE, HAND, dealerShow, financePlan, forSale, handOver } from "./dealer";
 
 const CAR_GROUPS = (0x0008 << 16) | (0xffff & ~0x0004);
@@ -64,6 +66,8 @@ export function Dealer({ city, state }: { city: City; state: GameState }) {
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
 const at = (x: number, y: number, z: number, sx: number, sz: number) => m4.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(0, 0, 0)), new THREE.Vector3(sx, 1, sz)).clone();
 
+const FAR_LOT = 55;
+
 function DealerLot({ state }: { state: GameState }) {
   const mats = useMemo(() => makeLotMats(), []);
   const pylon = useMemo(() => new THREE.MeshStandardMaterial({ map: pylonTexture(), roughness: 0.5, emissive: "#ffffff", emissiveMap: null, emissiveIntensity: 0 }), []);
@@ -84,6 +88,24 @@ function DealerLot({ state }: { state: GameState }) {
     ...bikes.map((v, i) => ({ v, spot: DEALER.bikes[i]!, group: bikeModel(v.id, v.color).group, front: 1.35 })),
   ], []);
   const cards = useMemo(() => models.map((m) => new THREE.MeshStandardMaterial({ map: cardTexture(m.v), roughness: 0.6 })), [models]);
+  // From afar the display vehicles are one thinned vertex-coloured mesh (like far traffic): the full Blender
+  // models are only drawn within FAR_LOT of the lot's middle.
+  const far = useMemo(() => {
+    const parts: THREE.BufferGeometry[] = [], m4 = new THREE.Matrix4();
+    for (const m of models) {
+      const g = mergeColored(m.group); if (!g) continue;
+      const thin = farShape(g); thin.applyMatrix4(m4.makeRotationY(m.spot.yaw - Math.PI / 2).setPosition(m.spot.x, SIDEWALK_H, m.spot.z)); parts.push(thin);
+    }
+    const geometry = parts.length ? mergeGeometries(parts) : null; parts.forEach((p) => p.dispose());
+    const all = [...DEALER.cars, ...DEALER.bikes], mid = new THREE.Vector3(all.reduce((a, p) => a + p.x, 0) / all.length, 0, all.reduce((a, p) => a + p.z, 0) / all.length);
+    return { geometry, mid, mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }) };
+  }, [models]);
+  const nearRef = useRef<THREE.Group>(null), farRef = useRef<THREE.Mesh>(null);
+  useFrame(({ camera }) => {
+    const close = camera.position.distanceTo(far.mid) < FAR_LOT || !far.geometry;
+    if (nearRef.current) nearRef.current.visible = close;
+    if (farRef.current) farRef.current.visible = !close;
+  });
   useFrame(() => { const d = state.darkness; mats.led.emissiveIntensity = d * 5; mats.glow.opacity = d * 0.85; pylon.emissiveIntensity = d * 0.5; pylon.emissiveMap = pylon.map; });
   const sx = DEALER.drive.x1 + 1.2, sz = DEALER.drive.z0 - 0.6;
   return <group name="perf:dealer">
@@ -92,7 +114,8 @@ function DealerLot({ state }: { state: GameState }) {
     <mesh geometry={built.ramp} material={mats.ramp} receiveShadow />
     <Instances geo={unit} mat={mats.paint} list={built.lines} />
     {DEALER.poles.map((p, i) => <LotPole key={i} x={p.x} z={p.z} face={p.face} mats={mats} />)}
-    <Baked deps={[models, cards]}>{models.map((m, i) => {
+    {far.geometry && <mesh ref={farRef} geometry={far.geometry} material={far.mat} castShadow receiveShadow visible={false} />}
+    <group ref={nearRef}><Baked deps={[models, cards]}>{models.map((m, i) => {
       const fx = Math.sin(m.spot.yaw), fz = Math.cos(m.spot.yaw);
       return <group key={m.v.id}>
         <group position={[m.spot.x, SIDEWALK_H, m.spot.z]} rotation-y={m.spot.yaw - Math.PI / 2}><primitive object={m.group} /></group>
@@ -103,7 +126,7 @@ function DealerLot({ state }: { state: GameState }) {
           <mesh position={[0, 0.98 + 0.0026, 0.0071]} rotation-x={-0.35} material={cards[i]!}><planeGeometry args={[0.48, 0.3]} /></mesh>
         </group>
       </group>;
-    })}</Baked>
+    })}</Baked></group>
     {/* The pylon by the driveway: BELLMONT MOTORS on both faces, read from either way along the street. */}
     <group position={[sx, SIDEWALK_H, sz]}>
       <mesh position={[0, 2.2, 0]} material={mats.pole} castShadow><boxGeometry args={[0.24, 4.4, 0.24]} /></mesh>
