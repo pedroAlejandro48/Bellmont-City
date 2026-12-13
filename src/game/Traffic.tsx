@@ -1,6 +1,8 @@
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
 import { mergeColored } from "./mergeModel";
+import { cloneModel, modelReady, plainGeometry } from "./models";
+import { bakeStatic } from "./bake";
 import { SOLID_VEHICLE_REACH } from "./nearPhysics";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { TrafficOccupants } from "./vehicles/TrafficOccupants";
@@ -118,15 +120,45 @@ function Lights({ front, back, y, z, mats }: { front: number; back: number; y: n
   );
 }
 
-function SignFace({ z, rot, mats }: { z: number; rot: number; mats: Mats }) {
+function SignFace({ z, rot, mats, y = 1.55, w = 6.4, h = 0.8 }: { z: number; rot: number; mats: Mats; y?: number; w?: number; h?: number }) {
   return (
-    <mesh material={mats.sign} position={[0.2, 1.55, z]} rotation-y={rot}>
-      <planeGeometry args={[6.4, 0.8]} />
+    <mesh material={mats.sign} position={[0.2, y, z]} rotation-y={rot}>
+      <planeGeometry args={[w, h]} />
     </mesh>
   );
 }
 
+/** The Blender bus/truck (public/models bus.glb, truck.glb), materials swapped for traffic's own lights and paint and
+ * baked into a mesh per material; one template per kind and paint, cloned per vehicle. Null until the model loads. */
+const heavyTemplates = new Map<string, THREE.Object3D>();
+function heavyModel(name: "bus" | "truck", mats: Mats, paint?: { body: string; cargo: string }) {
+  if (!modelReady(name)) return null;
+  const key = `${name}|${paint?.body ?? ""}|${paint?.cargo ?? ""}`;
+  let t = heavyTemplates.get(key);
+  if (!t) {
+    const o = cloneModel(name);
+    if (!o) return null;
+    o.traverse((m) => {
+      if (!(m instanceof THREE.Mesh)) return;
+      m.geometry = plainGeometry(m.geometry);
+      const n = (m.material as THREE.Material).name;
+      if (n === "taillight") { m.material = mats.tail; m.userData["brakeLight"] = true; }
+      else if (n === "headlight") { m.material = mats.head; m.userData["headLight"] = true; }
+      else if (paint && n === "paint") m.material = mats.body(paint.body);
+      else if (paint && n === "cargo") m.material = mats.body(paint.cargo);
+      m.castShadow = n !== "glass"; m.receiveShadow = true;
+    });
+    bakeStatic(o, { remove: true });
+    // Baking merges by material: the lights keep their own meshes (their material is swapped per vehicle).
+    o.traverse((m) => { if (m instanceof THREE.Mesh) { if (m.material === mats.tail) m.userData["brakeLight"] = true; if (m.material === mats.head) m.userData["headLight"] = true; } });
+    heavyTemplates.set(key, t = o);
+  }
+  return t.clone(true);
+}
+
 function Bus({ mats }: { mats: Mats }) {
+  const model = useMemo(() => heavyModel("bus", mats), [mats]);
+  if (model) return <group><primitive object={model} /><SignFace z={1.27} rot={0} mats={mats} y={2.98} w={2.6} h={0.32} /><SignFace z={-1.27} rot={Math.PI} mats={mats} y={2.98} w={2.6} h={0.32} /></group>;
   return (
     <group>
       <mesh material={mats.busRed} position={[0, 1.85, 0]} castShadow>
@@ -156,7 +188,9 @@ function Bus({ mats }: { mats: Mats }) {
 }
 
 function Truck({ color, cargo, mats }: { color: string; cargo: string; mats: Mats }) {
+  const model = useMemo(() => heavyModel("truck", mats, { body: color, cargo }), [mats, color, cargo]);
   const cab = mats.body(color);
+  if (model) return <primitive object={model} />;
   return (
     <group>
       <mesh material={cab} position={[3.3, 1.5, 0]} castShadow>

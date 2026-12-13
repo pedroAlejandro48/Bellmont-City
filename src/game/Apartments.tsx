@@ -432,49 +432,14 @@ function Furniture({ f, m }: { f: AptFurniture; m: FMats }) {
   const { w, d } = f;
   switch (f.type) {
     case "counter": return <Model name="counter" />;
-    case "sink": {
-      // The cabinet (its doors drawn by the kitchen: they open), a worktop with a hole cut for the basin, the steel
-      // basin sunk in it with its drain, and a chrome gooseneck tap at the back with its lever.
-      const hw = 0.25, hd = 0.19, cz = 0.03, top = 0.9;
-      return <group>
-        {/* A hollow cabinet (open at the front, behind its doors): back, sides, floor, a shelf, the plinth. */}
-        <mesh position={[0, 0.44, -d / 2 + 0.01]} material={m.white} castShadow receiveShadow>{B([w, 0.88, 0.02])}</mesh>
-        {[-1, 1].map((sd) => <mesh key={sd} position={[sd * (w / 2 - 0.01), 0.44, -0.02]} material={m.white} castShadow receiveShadow>{B([0.02, 0.88, d - 0.04])}</mesh>)}
-        <mesh position={[0, 0.06, -0.02]} material={m.s("#d9d3c8", 0.85)} receiveShadow>{B([w - 0.04, 0.02, d - 0.04])}</mesh>
-        <mesh position={[0, 0.4, -0.02]} material={m.s("#d9d3c8", 0.85)} receiveShadow>{B([w - 0.04, 0.02, d - 0.08])}</mesh>
-        <mesh position={[0, 0.025, d / 2 - 0.06]} material={m.s("#2a2724", 0.9)}>{B([w, 0.05, 0.02])}</mesh>
-        {[[-(w / 2 + hw) / 2 - 0.0, (w / 2 - hw), d + 0.02, 0], [(w / 2 + hw) / 2, (w / 2 - hw), d + 0.02, 0]].map(([x, ww], k) => <mesh key={k} position={[x!, top, 0]} material={m.darkWood} castShadow receiveShadow>{B([ww!, 0.04, d + 0.02])}</mesh>)}
-        <mesh position={[0, top, (cz - hd + -d / 2 - 0.01) / 2]} material={m.darkWood}>{B([hw * 2, 0.04, (cz - hd) - (-d / 2 - 0.01)])}</mesh>
-        <mesh position={[0, top, (cz + hd + d / 2 + 0.01) / 2]} material={m.darkWood}>{B([hw * 2, 0.04, (d / 2 + 0.01) - (cz + hd)])}</mesh>
-        {/* The basin: a floor and four sides, open on top. */}
-        <mesh position={[0, top - 0.17, cz]} material={m.steel} receiveShadow>{B([hw * 2, 0.01, hd * 2])}</mesh>
-        {[-1, 1].map((sd) => <mesh key={`x${sd}`} position={[sd * (hw - 0.005), top - 0.085, cz]} material={m.steel} receiveShadow>{B([0.01, 0.17, hd * 2])}</mesh>)}
-        {[-1, 1].map((sd) => <mesh key={`z${sd}`} position={[0, top - 0.085, cz + sd * (hd - 0.005)]} material={m.steel} receiveShadow>{B([hw * 2, 0.17, 0.01])}</mesh>)}
-        <mesh position={[0, top - 0.164, cz]} rotation-x={-Math.PI / 2} material={m.black}><ringGeometry args={[0.012, 0.03, 18]} /></mesh>
-        {/* The tap: a column up from the worktop's back, curving over and down toward the middle of the basin. */}
-        <mesh position={[0, top + 0.13, -d / 2 + 0.07]} material={m.steel} castShadow><cylinderGeometry args={[0.016, 0.02, 0.26, 12]} /></mesh>
-        <mesh position={[0, top + 0.26, -d / 2 + 0.07 + 0.08]} rotation-y={Math.PI / 2} material={m.steel} castShadow><torusGeometry args={[0.08, 0.014, 8, 20, Math.PI]} /></mesh>
-        <mesh position={[0, top + 0.235, -d / 2 + 0.07 + 0.16]} material={m.steel}><cylinderGeometry args={[0.016, 0.014, 0.05, 12]} /></mesh>
-        <mesh position={[0.05, top + 0.2, -d / 2 + 0.07]} rotation-z={-0.5} material={m.steel}>{B([0.09, 0.012, 0.016])}</mesh>
-      </group>;
-    }
+    // The cabinet (its doors drawn by the kitchen: they open), the worktop round the basin, the steel basin and the
+    // gooseneck tap: kitchen.glb (blender/kitchen.py).
+    case "sink": return <ModelPart file="kitchen" node="sink" mats={{ white: m.white, worktop: m.darkWood, steel: m.steel, black: m.black }} />;
     case "oven": return <Model name="oven" />;
-    case "microwave": return <group position={[0, 1.55, 0]}><mesh material={m.white} castShadow>{B([w, 0.3, d])}</mesh><mesh position={[-0.05, 0, d / 2 + 0.005]} material={m.screen}>{B([w * 0.6, 0.22, 0.01])}</mesh></group>;
-    case "fridge": {
-      // The cabinet: hollow, lit white inside, with four glass shelves (the door, hinged on the right, is drawn by
-      // FloorInterior). Walls 4 cm thick; the opening is at the front, 6 cm behind the closed door's face.
-      const t = 0.04, front = d / 2 - 0.06, back = -d / 2, inner = front - back - t;
-      return <group>
-        {/* (The pieces meet edge to edge, never overlapping: no two faces in one plane, so nothing flickers.) The back:
-            white outside, lit inside. */}
-        <mesh position={[0, 0.93, back + t / 2]} material={[m.white, m.white, m.white, m.white, m.fridgeLight, m.white]} castShadow>{B([w, 1.86, t])}</mesh>
-        {[-1, 1].map((sd) => <mesh key={sd} position={[sd * (w / 2 - t / 2), 0.93, (front + back + t) / 2]} material={[m.white, m.white, m.white, m.white, m.white, m.white].map((x, i) => (i === (sd > 0 ? 1 : 0) ? m.fridgeLight : x))} castShadow>{B([t, 1.86, front - back - t])}</mesh>)}
-        <mesh position={[0, 0.03, (front + back + t) / 2]} material={m.white}>{B([w - 2 * t, 0.06, front - back - t])}</mesh>
-        <mesh position={[0, 1.86 - 0.03, (front + back + t) / 2]} material={m.white} castShadow>{B([w - 2 * t, 0.06, front - back - t])}</mesh>
-        {FRIDGE_SHELVES.map((y) => <mesh key={y} position={[0, y, back + t + inner / 2]} material={m.glass}>{B([w - 2 * t, 0.012, inner])}</mesh>)}
-        <mesh position={[0, 0.2, back + t + inner / 2]} material={m.s("#dfe7ea", 0.4)}>{B([w - 2 * t - 0.02, 0.26, inner - 0.04])}</mesh>
-      </group>;
-    }
+    case "microwave": return <ModelPart file="kitchen" node="microwave" mats={{ white: m.white, steel: m.steel, black: m.black }} scale={[w / 0.5, 1, d / 0.36]} />;
+    // The cabinet: hollow, lit white inside, four glass shelves and the crisper (the door, hinged on the right, is drawn
+    // by FloorInterior): kitchen.glb.
+    case "fridge": return <ModelPart file="kitchen" node="fridge" mats={{ white: m.white, inside: m.fridgeLight, glass: m.glass, steel: m.steel }} />;
     case "table": return <Model name="table" />;
     case "chair": case "deskChair": return <Model name="chair" />;
     case "couch": return <Model name="couch" />;
