@@ -64,10 +64,10 @@ def street():
     for x in (-0.36, 0, 0.36):
         # a visor: the top 2/3 of a circle (r 0.16) round the light, reaching 0.18 forward, sloping a little down
         bm = bmesh.new(); vs = []
-        for k in range(15):
-            ang = math.radians(-30 + k * 240 / 14)
+        for k in range(9):
+            ang = math.radians(-30 + k * 240 / 8)
             vs.append(bm.verts.new((math.cos(ang) * 0.16, 0, math.sin(ang) * 0.16)))
-        es = [bm.edges.new((vs[k], vs[k + 1])) for k in range(14)]
+        es = [bm.edges.new((vs[k], vs[k + 1])) for k in range(8)]
         r = bmesh.ops.extrude_edge_only(bm, edges=es)
         for e in r['geom']:
             if isinstance(e, bmesh.types.BMVert): e.co = Vector((e.co.x, -0.18, e.co.z - 0.03 * (e.co.z > 0)))
@@ -75,7 +75,7 @@ def street():
         md = v.modifiers.new("s", 'SOLIDIFY'); md.thickness = 0.01; apply_mods(v)
         v.location = G(x, 0, 0.17)
         hs.append(v)
-        hs.append(cyl("rim", 0.15, 0.02, G(x, 0, 0.155), housing, 20, rot=(math.pi / 2, 0, 0)))
+        hs.append(cyl("rim", 0.15, 0.02, G(x, 0, 0.155), housing, 12, rot=(math.pi / 2, 0, 0)))
     parent_all("signalHousing", hs)
     # --- hanger (old box 0.05 x (H - head - 0.25) x 0.05)
     hh = H - 5.75 - 0.25

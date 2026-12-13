@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { simplifierReady } from "./mergeModel";
 
 /** Every model the game uses (file names in public/models, without .glb). */
 export const MODELS = ["street", "doors", "fixtures", "bed", "counter", "oven", "table", "chair", "couch", "tvTable", "tv", "desk", "closet", "trash", "lamp", "venues", "restaurant", "items", "streetprops", "bus", "truck", "scooter", "kitchen", "shop",
@@ -83,10 +84,11 @@ export function loadModel(name: string): Promise<Loaded | null> {
 
 let all: Promise<unknown> | null = null;
 /** Starts (once) fetching every model; resolves when all are in (or failed). */
-export function preloadModels() { return all ??= Promise.all(MODELS.map((n) => loadModel(n))); }
+export function preloadModels() { return all ??= Promise.all([...MODELS.map((n) => loadModel(n)), simplifierReady.then(() => { simplifierIn = true; version++; listeners.forEach((f) => f()); })]); }
+let simplifierIn = false;
 /** How many of the models are in, 0..1 (the loading bar). */
 export function modelsProgress() { return loaded.size / MODELS.length; }
-export function modelsLoaded() { return MODELS.every((n) => loaded.has(n)); }
+export function modelsLoaded() { return simplifierIn && MODELS.every((n) => loaded.has(n)); }
 export function modelReady(name: string) { return loaded.has(name); }
 export function onModels(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; }
 

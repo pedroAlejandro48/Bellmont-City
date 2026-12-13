@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
-import { mergeColored } from "./mergeModel";
+import { farShape, mergeColored } from "./mergeModel";
 import { cloneModel, modelReady, plainGeometry } from "./models";
 import { bakeStatic } from "./bake";
 import { SOLID_VEHICLE_REACH } from "./nearPhysics";
@@ -339,7 +339,7 @@ export function Traffic({ state }: { state: GameState }) {
       const from = detail.current[i], into = farBox.current[i];
       if (!from || !into) return;
       const key = `${v.kind}:${v.color}:${"cargo" in v ? String(v.cargo) : ""}`;
-      if (!baked.has(key)) baked.set(key, mergeColored(from));
+      if (!baked.has(key)) { const m = mergeColored(from); baked.set(key, m && farShape(m)); }
       const geometry = baked.get(key);
       if (!geometry) return;
       const mesh = new THREE.Mesh(geometry, farMat);
