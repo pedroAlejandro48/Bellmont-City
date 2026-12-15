@@ -10,6 +10,7 @@ import { quality } from "./quality";
 import { useFrame } from "@react-three/fiber";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { modelParts } from "./models";
 import { BENCH_SEATS, BENCH_SEAT_TOP, BIN, GAME_MINUTE, PARK_BINS, RESTAURANTS, SIDEWALK_H, businessHours, floorHeight, generateCity, timeInfo, type RestaurantKind } from "./config";
 import { commutePath, commutePose, shiftAt, shiftWindow } from "./staffShift";
 import { OPENER_PASS } from "./doors";
@@ -776,8 +777,19 @@ function usePackLooks() {
 }
 type Looks = ReturnType<typeof usePackLooks>;
 
+/** A foodpack.glb part as meshes, its materials swapped for the game's own by name (null until loaded). */
+function packPart(node: string, mats: Record<string, THREE.Material>) {
+  const parts = modelParts("foodpack", node);
+  if (!parts) return null;
+  const g = new THREE.Group();
+  for (const p of parts) { const m = new THREE.Mesh(p.geometry, mats[p.name] ?? p.material); m.castShadow = true; m.receiveShadow = true; g.add(m); }
+  return g;
+}
+
 /** A to-go cup: tapered, a printed sleeve, and a snap-on lid with a raised sip lip. Its base at the origin. */
 function cupModel(looks: Looks, kind: RestaurantKind) {
+  const kit = packPart("cup", { cup: looks.cup[kind], sticker: looks.sticker[kind], lid: looks.lid });
+  if (kit) return kit;
   const g = new THREE.Group(), G = looks.geo;
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number, extra?: (m: THREE.Mesh) => void) => { const mesh = new THREE.Mesh(geo, mat); mesh.position.y = y; mesh.castShadow = true; extra?.(mesh); g.add(mesh); return mesh; };
   add(G.cup, looks.cup[kind], 0.075);
@@ -790,6 +802,8 @@ function cupModel(looks: Looks, kind: RestaurantKind) {
 
 /** A bottle of water: clear plastic with water inside, a printed label, a narrowing neck and a blue cap. */
 function bottleModel(looks: Looks) {
+  const kit = packPart("bottle", { bottlePlastic: looks.bottlePlastic, water: looks.water, bottleLabel: looks.bottleLabel, bottleCap: looks.bottleCap });
+  if (kit) return kit;
   const g = new THREE.Group(), add = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = true; g.add(m); return m; };
   add(looks.geo.bottleBody, looks.bottlePlastic, 0.075);
   add(looks.geo.bottleWater, looks.water, 0.06);
@@ -804,7 +818,11 @@ function bottleModel(looks: Looks) {
 function packModel(looks: Looks, p: FoodPack, kind: RestaurantKind) {
   const g = new THREE.Group(), G = looks.geo;
   const box = (mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => { const mesh = new THREE.Mesh(G.box, mat); mesh.scale.set(w, h, d); mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; g.add(mesh); return mesh; };
+  const kitMats = { kraft: looks.kraft, kraftDark: looks.kraftDark, sticker: looks.sticker[kind], signBase: looks.signBase, signCard: looks.signCard, number: p.kind === "sign" ? looks.number(p.sign) : looks.signCard, trayTop: looks.trayTop[kind], brand: looks.brand[kind], handle: looks.handle, tray: looks.tray } as Record<string, THREE.Material>;
+  const kitPart = p.kind === "bag" || p.kind === "sign" || p.kind === "tray" || p.kind === "big" ? packPart(p.kind, kitMats) : null;
+  if (kitPart) g.add(kitPart);
   if (p.kind === "bag") {
+    if (kitPart) return g;
     const s = PACK_SIZE.bag;
     box(looks.kraft, s.w, s.h - 0.05, s.d, 0, (s.h - 0.05) / 2, 0);
     // The top folded over twice, and the place's sticker sealing it.
@@ -813,13 +831,14 @@ function packModel(looks: Looks, p: FoodPack, kind: RestaurantKind) {
   } else if (p.kind === "cup") {
     g.add(p.bottle || p.items[0] === "Bottled Water" ? bottleModel(looks) : cupModel(looks, kind));
   } else if (p.kind === "sign") {
+    if (kitPart) return g;
     // A white plastic table number: a little upright card on a base, the number big on both sides.
     box(looks.signBase, 0.09, 0.012, 0.06, 0, 0.006, 0);
     box(looks.signCard, 0.085, 0.12, 0.006, 0, 0.072, 0);
     for (const side of [1, -1]) { const face = new THREE.Mesh(G.plane, looks.number(p.sign)); face.scale.set(0.08, 0.08, 1); face.position.set(0, 0.075, side * 0.0035); face.rotation.y = side === 1 ? 0 : Math.PI; g.add(face); }
   } else if (p.kind === "tray") {
     // A tray with the order on it (what is left of it), laid out in rows.
-    box(looks.trayTop[kind], PACK_SIZE.tray.w, 0.016, PACK_SIZE.tray.d, 0, 0.008, 0);
+    if (!kitPart) box(looks.trayTop[kind], PACK_SIZE.tray.w, 0.016, PACK_SIZE.tray.d, 0, 0.008, 0);
     // Up to four at a time, two by two, as it came; whatever has been picked up to eat (or eaten) leaves its
     // plate behind while there's room, and the next item takes a place once one is free (trayLayout).
     const shown = trayLayout(p.orig ?? p.items, p.items, p.eating?.item ?? null);
@@ -835,20 +854,27 @@ function packModel(looks: Looks, p: FoodPack, kind: RestaurantKind) {
     });
   } else {
     const s = PACK_SIZE.big;
+    if (!kitPart) {
     box(looks.kraft, s.w, s.h, s.d, 0, s.h / 2, 0);
     // The printed side faces whoever it is for.
     const print = new THREE.Mesh(G.plane, looks.brand[kind]); print.scale.set(0.28, 0.28, 1); print.position.set(0, s.h * 0.5, s.d / 2 + 0.002); g.add(print);
     // Two twisted-paper handles over the top.
     for (const z of [-0.06, 0.06]) { const h = new THREE.Mesh(G.handle, looks.handle); h.position.set(0, s.h, z); h.scale.set(1.1, 1.45, 1); g.add(h); }
+    }
     // Inside: the cups in their holder, lids peeking over the top; the small bags beside them.
     if (p.cups > 0) {
-      const tray = box(looks.tray, 0.2, 0.05, 0.2 * 0 + s.d - 0.03, -0.08, s.h - 0.2, 0);
-      tray.castShadow = false;
+      const holder = packPart("holder", kitMats);
+      if (holder) { holder.position.set(-0.08, s.h - 0.2, 0); holder.scale.set(1, 1, (s.d - 0.03) / 0.19); holder.traverse((o) => { o.castShadow = false; }); g.add(holder); }
+      else box(looks.tray, 0.2, 0.05, 0.2 * 0 + s.d - 0.03, -0.08, s.h - 0.2, 0).castShadow = false;
       [[-0.045, -0.045], [0.045, -0.045], [-0.045, 0.045], [0.045, 0.045]].slice(0, Math.min(4, p.cups)).forEach(([cx, cz]) => {
         const cup = cupModel(looks, kind); cup.position.set(-0.08 + cx!, s.h - 0.175, cz! * 0.85); g.add(cup);
       });
     }
-    for (let i = 0; i < p.bags; i++) box(looks.kraftDark, 0.1, 0.04, s.d - 0.05, p.cups ? 0.1 : -0.12 + i * 0.12, s.h - 0.01 - i * 0.004, 0);
+    for (let i = 0; i < p.bags; i++) {
+      const x = p.cups ? 0.1 : -0.12 + i * 0.12, y = s.h - 0.01 - i * 0.004, flat = packPart("flatBag", kitMats);
+      if (flat) { flat.position.set(x, y, 0); flat.scale.set(1, 1, s.d - 0.05); g.add(flat); }
+      else box(looks.kraftDark, 0.1, 0.04, s.d - 0.05, x, y, 0);
+    }
   }
   return g;
 }

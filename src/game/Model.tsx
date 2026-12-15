@@ -11,8 +11,8 @@ export const Model = forwardRef<THREE.Object3D, { name: string } & Omit<JSX.Intr
 
 /** One named part of a group file (doors.glb's "aptDoor"…), drawn as one mesh per material in its own frame.
  * `mats` swaps the game's own materials in by Blender material name (lit lenses, a place's frame colour…). */
-export function ModelPart({ file, node, mats, shadow = true, ...rest }: { file: string; node: string; mats?: Record<string, THREE.Material | undefined>; shadow?: boolean } & Omit<JSX.IntrinsicElements["group"], "ref">) {
+export function ModelPart({ file, node, mats, shadow = true, order, ...rest }: { file: string; node: string; mats?: Record<string, THREE.Material | undefined>; shadow?: boolean; order?: number } & Omit<JSX.IntrinsicElements["group"], "ref">) {
   const parts = useModelParts(file, node);
   if (!parts) return null;
-  return <group {...rest}>{parts.map((p, i) => <mesh key={i} geometry={p.geometry} material={mats?.[p.name] ?? p.material} castShadow={shadow} receiveShadow />)}</group>;
+  return <group {...rest}>{parts.map((p, i) => <mesh key={i} geometry={p.geometry} material={mats?.[p.name] ?? p.material} castShadow={shadow} receiveShadow renderOrder={order ?? 0} />)}</group>;
 }

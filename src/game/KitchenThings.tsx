@@ -13,18 +13,15 @@ import { CAN_INFO, CAPACITY, type CanKind, type WareKind } from "./pantry";
 import { CanModel, FoodFill, WareModel } from "./PantryModels";
 import { toLocal } from "./restaurantRoom";
 import type { GameState } from "./state";
+import { ModelPart } from "./Model";
 
 type V3 = [number, number, number];
 const PUFFS = 6;
 const smoothstep = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
 /** A fork, a knife or a spoon (origin at the grip, pointing +z out of the hand). */
 function Utensil({ kind, m }: { kind: "fork" | "knife" | "spoon"; m: { steel: THREE.Material } }) {
-  return <group>
-    <mesh position={[0, 0, 0.03]} material={m.steel}><boxGeometry args={[0.012, 0.004, 0.11]} /></mesh>
-    {kind === "fork" && [-1, -0.33, 0.33, 1].map((x) => <mesh key={x} position={[x * 0.006, 0, 0.1]} material={m.steel}><boxGeometry args={[0.0022, 0.003, 0.035]} /></mesh>)}
-    {kind === "knife" && <mesh position={[0.002, 0, 0.11]} material={m.steel}><boxGeometry args={[0.016, 0.002, 0.07]} /></mesh>}
-    {kind === "spoon" && <mesh position={[0, 0.004, 0.1]} scale={[1, 0.35, 1.35]} material={m.steel}><sphereGeometry args={[0.016, 12, 8]} /></mesh>}
-  </group>;
+  // (kitkit.glb's fork, knife and spoon.)
+  return <ModelPart file="kitkit" node={kind} shadow={false} mats={{ steel: m.steel }} />;
 }
 /**
  * The kitchen's things in your own apartment (floor frame): the cupboard's doors and the pots and pans in it (to
@@ -33,6 +30,7 @@ function Utensil({ kind, m }: { kind: "fork" | "knife" | "spoon"; m: { steel: TH
  * in each hand.
  */
 export function KitchenThings({ fl, state, view: ownView, m, actor, others }: { fl: AptFloor; state: GameState; view: KView; actor?: () => KitchenActor | null; others?: () => KView[]; m: { white: THREE.Material; steel: THREE.Material; s: (c: string, r?: number, mt?: number) => THREE.MeshStandardMaterial } }) {
+  const lidMat = useMemo(() => m.s("#dde1e5", 0.28, 0.42), [m]);
   // (Read anew each time it's drawn: yours, the one you're a guest in, or nothing.)
   const K = fl.kitchen, cb = K.cupboard, k = kitchenAt(state, fl.key) ?? NO_KITCHEN;
   // Another player's doings here (`actor`): only what's theirs is drawn — what's in their hands, what they pour,
@@ -226,12 +224,10 @@ export function KitchenThings({ fl, state, view: ownView, m, actor, others }: { 
   return <group>
     {/* The cupboard's doors: hinged at its sides, handles by the middle. */}
     <group ref={doorL} position={[cb.x - cb.w / 2, 0.08, cb.z]}>
-      <mesh position={[cb.w / 4, 0.38, -0.01]} material={mats.door} castShadow>{B([cb.w / 2 - 0.006, 0.76, 0.02])}</mesh>
-      <mesh position={[cb.w / 2 - 0.05, 0.62, -0.03]} material={m.steel}>{B([0.012, 0.12, 0.02])}</mesh>
+      <ModelPart file="kitkit" node="cupDoor" mats={{ door: mats.door, steel: m.steel }} scale={[cb.w / 0.7, 1, 1]} />
     </group>
     <group ref={doorR} position={[cb.x + cb.w / 2, 0.08, cb.z]}>
-      <mesh position={[-cb.w / 4, 0.38, -0.01]} material={mats.door} castShadow>{B([cb.w / 2 - 0.006, 0.76, 0.02])}</mesh>
-      <mesh position={[-cb.w / 2 + 0.05, 0.62, -0.03]} material={m.steel}>{B([0.012, 0.12, 0.02])}</mesh>
+      <ModelPart file="kitkit" node="cupDoor" mats={{ door: mats.door, steel: m.steel }} scale={[-cb.w / 0.7, 1, 1]} />
     </group>
     {/* In the cupboard: the pots and pans (click one while choosing). */}
     {k.cupboard.map((w, i) => {
@@ -251,8 +247,8 @@ export function KitchenThings({ fl, state, view: ownView, m, actor, others }: { 
       if (!n) return null;
       if (w === "plate" || w === "bowl") return Array.from({ length: n }, (_, j) => <group key={`${w}${j}`} position={[at[0], at[1] + j * (w === "plate" ? 0.017 : 0.045), at[2]]}><WareModel kind={w} /></group>);
       if (w === "silverware") return <group key={w} position={at}>
-        <mesh position={[0, 0.06, 0]} material={m.steel}><cylinderGeometry args={[0.04, 0.035, 0.12, 14, 1, true]} /></mesh>
-        {Array.from({ length: Math.min(6, n * 3) }, (_, j) => <mesh key={j} position={[Math.cos(j * 2.1) * 0.015, 0.13, Math.sin(j * 2.1) * 0.015]} rotation-z={Math.cos(j) * 0.2} material={m.steel}><boxGeometry args={[0.008, 0.08, 0.004]} /></mesh>)}
+        <ModelPart file="kitkit" node="silverPot" mats={{ steel: m.steel }} />
+        {Array.from({ length: Math.min(6, n * 3) }, (_, j) => <group key={j} position={[Math.cos(j * 2.1) * 0.015, 0.13, Math.sin(j * 2.1) * 0.015]} rotation-z={Math.cos(j) * 0.2}><ModelPart file="kitkit" node="silverStick" shadow={false} mats={{ steel: m.steel }} /></group>)}
       </group>;
       return Array.from({ length: n }, (_, j) => <group key={`${w}${j}`} position={[at[0] - j * 0.09, at[1], at[2]]}><WareModel kind={w} /></group>);
     })}
@@ -284,7 +280,7 @@ export function KitchenThings({ fl, state, view: ownView, m, actor, others }: { 
     })}
     {/* The bin's lid, hinged at the back. */}
     <group ref={lid} position={[K.trash[0], 0.61, K.trash[2] + 0.165]}>
-      <mesh position={[0, 0.008, -0.165]} material={m.s("#dde1e5", 0.28, 0.42)} castShadow><cylinderGeometry args={[0.168, 0.168, 0.016, 28]} /></mesh>
+      <ModelPart file="kitkit" node="binLid" mats={{ lid: lidMat }} />
     </group>
     {/* The tap's water, from the spout into the basin. */}
     <mesh ref={tap} visible={false} position={[K.basin[0], (K.basin[1] + 1.1) / 2 - 0.02, K.basin[2] + 0.06]} material={mats.water}><cylinderGeometry args={[0.009, 0.012, 1.1 - K.basin[1], 10, 1, true]} /></mesh>

@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { ModelPart } from "./Model";
+import { useModelParts } from "./models";
 import { handWorld } from "./arms";
 import { canInteractScooter, floorHeight, nearestBenchSeat } from "./config";
 import { InteractionPrompt } from "./InteractionPrompt";
@@ -30,6 +31,10 @@ const bagBody = new THREE.LatheGeometry(BAG_PROFILE.map(([x, y]) => new THREE.Ve
 const bagLoop = new THREE.TorusGeometry(0.072, 0.014, 8, 28);
 export function GroceryBagModel({ items, looks }: { items: number; looks: Looks }) {
   const fill = Math.min(1, items / 8), wide = 0.86 + 0.16 * fill;
+  if (useModelParts("gearkit", "plasticBag")) return <group>
+    <ModelPart file="gearkit" node="plasticBag" mats={{ bag: looks.bag }} position={[0, -0.01 * fill, 0]} scale={[wide, 1 + 0.03 * fill, wide * 0.78]} />
+    <ModelPart file="gearkit" node="bagLoop" mats={{ bag: looks.bag }} position={[0, -0.075, 0]} scale={[0.95, 1.05, 1]} />
+  </group>;
   return <group>
     {/* The body (squashed front to back like a real bag), sagging a little lower when full. */}
     <mesh material={looks.bag} geometry={bagBody} position={[0, -0.01 * fill, 0]} scale={[wide, 1 + 0.03 * fill, wide * 0.78]} castShadow />

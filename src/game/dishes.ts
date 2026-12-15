@@ -1,6 +1,7 @@
 // Every menu item as a small 3D model (base on the origin, front toward +z), built from simple shapes so each
 // reads as what it is: a burger, fries in their carton, a pizza, nigiri on rice, a latte, a bottle of water.
 import * as THREE from "three";
+import { modelParts } from "./models";
 
 type Part = { tag?: string; dish?: boolean; geo: THREE.BufferGeometry; color: string; pos?: [number, number, number]; rot?: [number, number, number]; scale?: [number, number, number]; rough?: number; metal?: number; opacity?: number };
 
@@ -183,11 +184,35 @@ export function dishModel(name: string, part: DishPart = "all"): THREE.Group {
   building = part;
   try {
     // The item, scaled up inside an outer group (callers set the outer group's own scale and position).
-    const inner = dishOf(name), outer = new THREE.Group();
+    const inner = fromBlender(name) ?? dishOf(name), outer = new THREE.Group();
     inner.scale.setScalar(FOOD_SCALE);
     outer.add(inner);
     return outer;
   } finally { building = "all"; }
+}
+/** The item from dishes.glb (made in Blender from these same parts), once it has loaded: a mesh per material, whose
+ * name "color|rough|metal|opacity|dish|tag" says how to draw it and whether it's the plate (or a piece, by tag). */
+const KNOWN = new Set<string>();
+function fromBlender(name: string): THREE.Group | null {
+  let node = "dish_" + name.replace(/[^A-Za-z0-9]/g, "_");
+  if (!KNOWN.has(name)) {
+    if (!modelParts("dishes", "dish_Classic_Bell")) return null;
+    // (Anything not on the menus when the file was made draws as the covered plate, like the code's default.)
+    if (!modelParts("dishes", node)) node = "dish___default";
+    else KNOWN.add(name);
+  }
+  const parts = modelParts("dishes", node);
+  if (!parts) return null;
+  const group = new THREE.Group();
+  for (const p of parts) {
+    const [color, rough, metal, opacity, dish, tag] = p.name.split("|");
+    if ((building === "food" && dish === "1") || (building === "plate" && dish !== "1")) continue;
+    const mesh = new THREE.Mesh(p.geometry, mat(color!, Number(rough), Number(metal), Number(opacity)));
+    mesh.castShadow = true;
+    if (tag) mesh.userData["tag"] = tag.split("#")[0];
+    group.add(mesh);
+  }
+  return group;
 }
 /** Whether an item comes on a plate (or saucer, board) that stays behind when it is picked up. */
 export function hasPlate(name: string) { return (dishModel(name, "plate").children[0]?.children.length ?? 0) > 0; }

@@ -21,6 +21,8 @@ import { INTERIOR_REACH } from "./Restaurants";
 import { toLocal, toWorld, worldYaw } from "./restaurantRoom";
 import { toast, type GameState } from "./state";
 import { venueLayout, type Fixture } from "./venueRoom";
+import { ModelPart } from "./Model";
+import { useModelParts } from "./models";
 
 /** Starts a workout here now, in a free slot (the panel closes). False if all three are taken. */
 export function startWorkout(state: GameState, key: string) {
@@ -265,6 +267,7 @@ function gearMats() {
 /** An Olympic bar with one plate each side (its axis along x, centred). */
 function Barbell() {
   const m = gearMats();
+  if (useModelParts("gearkit", "barbell")) return <ModelPart file="gearkit" node="barbell" mats={{ steel: m.steel, plate: m.plate }} />;
   return <group>
     <mesh rotation-z={Math.PI / 2} material={m.steel} castShadow><cylinderGeometry args={[0.014, 0.014, 1.3, 10]} /></mesh>
     {[-1, 1].map((s) => <group key={s}>
@@ -278,6 +281,7 @@ function Barbell() {
 /** A dumbbell as held: the handle across the hand (its forearm's x), a plate either side (radius 0.052 at scale 1). */
 function Dumbbell() {
   const m = gearMats();
+  if (useModelParts("gearkit", "dumbbell")) return <ModelPart file="gearkit" node="dumbbell" mats={{ steel: m.steel, plate: m.plate, grip: m.grip }} />;
   return <group>
     <mesh rotation-z={Math.PI / 2} material={m.grip}><cylinderGeometry args={[0.016, 0.016, 0.13, 10]} /></mesh>
     {[-1, 1].map((s) => <mesh key={s} position={[s * 0.1, 0, 0]} rotation-z={Math.PI / 2} material={m.plate} castShadow><cylinderGeometry args={[0.052, 0.052, 0.07, 14]} /></mesh>)}

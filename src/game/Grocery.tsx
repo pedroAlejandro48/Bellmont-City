@@ -1,4 +1,6 @@
 import { NpcOutfit } from "./Outfit";
+import { ModelPart } from "./Model";
+import { useModelParts } from "./models";
 import { aimBox, rayBox, type AimBox } from "./aim";
 import { npcGender } from "./pedestrians";
 import { SIGN_NAME } from "./InteractionPrompt";
@@ -41,6 +43,10 @@ const money = (n: number) => `$${n.toFixed(2)}`;
 
 /** The red plastic shopping basket (origin at the middle of its handles, where it's held; floor 0.24 below). */
 export function Basket({ looks, items }: { looks: Looks & { basket: THREE.Material }; items: InBasket[] }) {
+  if (useModelParts("gearkit", "basket")) return <group>
+    <ModelPart file="gearkit" node="basket" mats={{ basket: looks.basket }} />
+    <group position={[0, -0.26, 0]}>{items.map((it, i) => <group key={i} position={[it.x, 0.02 + it.y, it.z]} rotation-y={it.rot}><ItemModel kind={it.kind} looks={looks} /></group>)}</group>
+  </group>;
   return <group>
     <group position={[0, -0.26, 0]}>
       <mesh position={[0, 0.01, 0]} material={looks.basket} castShadow>{<boxGeometry args={[0.42, 0.02, 0.28]} />}</mesh>

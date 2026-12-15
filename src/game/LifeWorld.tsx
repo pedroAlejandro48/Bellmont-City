@@ -188,8 +188,7 @@ function BuskSpot() {
   return <group position={[BUSK_SPOT.x, SIDEWALK_H + 0.012, BUSK_SPOT.z]}>
     <mesh material={m.paint} rotation-x={-Math.PI / 2}><ringGeometry args={[BUSK_SPOT.r - 0.08, BUSK_SPOT.r, 48]} /></mesh>
     <group position={[BUSK_SPOT.r + 0.5, 0, 0]} rotation-y={-Math.PI / 2}>
-      <mesh material={m.board} position-y={0.75}><boxGeometry args={[0.55, 0.7, 0.03]} /></mesh>
-      {[-0.22, 0.22].map((x) => <mesh key={x} material={m.wood} position={[x, 0.45, -0.04]} rotation-x={0.2}><boxGeometry args={[0.04, 0.9, 0.04]} /></mesh>)}
+      <ModelPart file="lifekit" node="buskSign" mats={{ board: m.board, wood: m.wood }} />
     </group>
   </group>;
 }
@@ -251,7 +250,7 @@ function Beacon({ state }: { state: GameState }) {
 
 /** The parcel (or take-out bag) in the right hand while delivering. */
 function Parcel({ state }: { state: GameState }) {
-  const box = useRef<THREE.Mesh>(null);
+  const box = useRef<THREE.Group>(null);
   const m = useMemo(() => ({ parcel: new THREE.MeshStandardMaterial({ color: "#b98a53", roughness: 0.9 }), bag: new THREE.MeshStandardMaterial({ color: "#c8a165", roughness: 0.9 }) }), []);
   const v = useMemo(() => new THREE.Vector3(), []);
   useFrame(() => {
@@ -262,10 +261,14 @@ function Parcel({ state }: { state: GameState }) {
     const fore = state.avatar.body[11];
     if (!fore) { el.visible = false; return; }
     fore.updateWorldMatrix(true, false); fore.localToWorld(v.set(0, -0.3, 0));
-    el.material = job.id === "delivery" ? m.bag : m.parcel;
+    const bag = job.id === "delivery";
+    el.children[0]!.visible = !bag; el.children[1]!.visible = bag;
     el.position.set(v.x, v.y - 0.12, v.z); el.rotation.set(0, state.rotY, 0);
   });
-  return <mesh ref={box} visible={false} castShadow><boxGeometry args={[0.3, 0.22, 0.24]} /></mesh>;
+  return <group ref={box} visible={false}>
+    <group><ModelPart file="lifekit" node="parcel" mats={{ cardboard: m.parcel }} /></group>
+    <group visible={false}><ModelPart file="lifekit" node="parcel" mats={{ cardboard: m.bag }} /></group>
+  </group>;
 }
 
 /** A guitar held across the body while busking. */
@@ -283,9 +286,7 @@ function Guitar({ state }: { state: GameState }) {
   });
   return <group ref={g} visible={false}>
     <group rotation-z={-0.9}>
-      <mesh material={m.body} scale={[0.22, 0.28, 0.08]}><sphereGeometry args={[1, 16, 12]} /></mesh>
-      <mesh material={m.hole} position={[0, 0.03, 0.081]}><circleGeometry args={[0.06, 16]} /></mesh>
-      <mesh material={m.neck} position={[0, 0.5, 0]}><boxGeometry args={[0.06, 0.55, 0.03]} /></mesh>
+      <ModelPart file="lifekit" node="guitar" mats={{ body: m.body, neck: m.neck, hole: m.hole }} />
     </group>
   </group>;
 }

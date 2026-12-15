@@ -1,4 +1,5 @@
 import { ModelPart } from "./Model";
+import { useModelParts } from "./models";
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -519,6 +520,20 @@ export function Leaf({ side, frame, mats, at }: { side: 1 | -1; frame: THREE.Mat
 }
 
 export const CLOSER_ARM = 0.3, ARM_Y = DOOR_H - 0.02;
+/** The glass doors' frame, the closers' bodies and their four arms (rkit.glb's doorway and closerArm once loaded). */
+export function DoorFrame({ metal, mats, arms }: { metal: THREE.Material; mats: Materials; arms: React.MutableRefObject<(THREE.Object3D | null)[]> }) {
+  const kit = useModelParts("rkit", "doorway") !== null;
+  if (kit) return <>
+    <ModelPart file="rkit" node="doorway" mats={{ metal, closer: mats.closer }} />
+    {[0, 1, 2, 3].map((i) => <group key={i} ref={(el) => { arms.current[i] = el; }}><ModelPart file="rkit" node="closerArm" mats={{ closer: mats.closer }} /></group>)}
+  </>;
+  return <>
+    {[-1, 1].map((s) => <mesh key={s} position={[s * (LEAF + 0.04), DOOR_H / 2, (SKIN - WALL) / 2]} material={metal} castShadow><boxGeometry args={[0.08, DOOR_H + 0.04, WALL + SKIN + 0.02]} /></mesh>)}
+    <mesh position={[0, DOOR_H + 0.04, (SKIN - WALL) / 2]} material={metal}><boxGeometry args={[2 * LEAF + 0.16, 0.08, WALL + SKIN + 0.02]} /></mesh>
+    {[1, -1].map((s) => <mesh key={s} position={[s * (LEAF - 0.48), DOOR_H - 0.01, 0.07]} material={mats.closer}><boxGeometry args={[0.06, 0.05, 0.06]} /></mesh>)}
+    {[0, 1, 2, 3].map((i) => <mesh key={i} ref={(el) => { arms.current[i] = el; }} material={mats.closer}><boxGeometry args={[CLOSER_ARM, 0.022, 0.03]} /></mesh>)}
+  </>;
+}
 /** The closer's two arms: from its body on the door to a bracket on the frame, folded into a V when shut. */
 export function closerArms(side: 1 | -1, angle: number) {
   const [ax, az] = onLeaf(side === 1 ? "right" : "left", angle, 0.22, 0.07);
@@ -544,6 +559,7 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
   // Where along each storefront the openings are, as fractions across its texture.
   const sideU = (z: number) => (ws === 1 ? -z / depth : (z + depth) / depth);
   const kitIn = useStorefrontKit();
+  const rkit = useModelParts("rkit", "register") !== null;
   const own = useMemo(() => {
     // (With Blender's storefront kit in, the walls are its finish over the real openings: nothing painted.)
     const kit = kitReady();
@@ -573,7 +589,7 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
   const initial = useMemo<Item[]>(() => furnish(layout), [layout]);
   const pieces = useRef<(THREE.Group | null)[]>([]);
   const leaves = useRef<{ left: THREE.Group | null; right: THREE.Group | null }>({ left: null, right: null });
-  const arms = useRef<(THREE.Mesh | null)[]>([]);
+  const arms = useRef<(THREE.Object3D | null)[]>([]);
   const inner = useRef<THREE.Group>(null), proxy = useRef<THREE.Mesh>(null);
   useFrame(() => {
     // The interior in full only near (or inside); a plain box behind the windows from further away.
@@ -680,19 +696,16 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
     <mesh position={[0, 0.03, 2.2]} rotation-x={-Math.PI / 2} material={m.spill}><planeGeometry args={[width + 2, 4.4]} /></mesh>
     <mesh position={[ws * (width / 2 + 2.2), 0.03, -depth / 2]} rotation={[-Math.PI / 2, 0, ws * Math.PI / 2]} material={m.spill}><planeGeometry args={[depth + 2, 4.4]} /></mesh>
     {/* The doorway: frame, two glass leaves opening outward, and their closers. */}
-    {[-1, 1].map((s) => <mesh key={s} position={[s * (LEAF + 0.04), DOOR_H / 2, (SKIN - WALL) / 2]} material={own.metal} castShadow><boxGeometry args={[0.08, DOOR_H + 0.04, WALL + SKIN + 0.02]} /></mesh>)}
-    <mesh position={[0, DOOR_H + 0.04, (SKIN - WALL) / 2]} material={own.metal}><boxGeometry args={[2 * LEAF + 0.16, 0.08, WALL + SKIN + 0.02]} /></mesh>
+    <DoorFrame metal={own.metal} mats={mats} arms={arms} />
     {/* Inside, over the way out: the lit red EXIT sign. */}
     <ExitSign position={[0, DOOR_H + 0.3, -WALL - 0.035]} rotationY={Math.PI} />
     <Leaf side={1} frame={own.metal} mats={mats} at={(g) => { leaves.current.right = g; }} />
     <Leaf side={-1} frame={own.metal} mats={mats} at={(g) => { leaves.current.left = g; }} />
-    {[1, -1].map((s) => <mesh key={s} position={[s * (LEAF - 0.48), DOOR_H - 0.01, 0.07]} material={mats.closer}><boxGeometry args={[0.06, 0.05, 0.06]} /></mesh>)}
-    {[0, 1, 2, 3].map((i) => <mesh key={i} ref={(el) => { arms.current[i] = el; }} material={mats.closer}><boxGeometry args={[CLOSER_ARM, 0.022, 0.03]} /></mesh>)}
 
     {/* From further than INTERIOR_REACH, the room behind the windows is just its walls' colour (one box); the
         whole interior (walls, kitchen, counter, furniture, decorations) is only drawn nearer than that. */}
     <mesh ref={proxy} position={[0, CEILING / 2, -depth / 2]} material={own.inside} visible={false}><boxGeometry args={[width - 0.3, CEILING - 0.05, depth - 0.3]} /></mesh>
-    <group ref={inner}><Baked deps={[own, mats, layout]}>
+    <group ref={inner}><Baked deps={[own, mats, layout, rkit]}>
     {/* Dining room. */}
     <mesh position={[0, 0.004, (divFace + 0) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[width, -divFace]} /></mesh>
     <mesh position={[0, CEILING, -depth / 2]} rotation-x={Math.PI / 2} material={own.ceiling}><planeGeometry args={[width, depth]} /></mesh>
@@ -715,26 +728,34 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
     <mesh position={[counter.x, 0.5, counter.z]} material={own.counter} castShadow receiveShadow><boxGeometry args={[counter.hx * 2, 1, counter.hz * 2]} /></mesh>
     <mesh position={[counter.x, COUNTER.height - 0.025, counter.z]} material={own.counterTop} castShadow receiveShadow><boxGeometry args={[counter.hx * 2 + 0.08, 0.05, counter.hz * 2 + 0.08]} /></mesh>
     <group position={[counter.x + ws * (counter.hx - 0.45), COUNTER.height, counter.z]} rotation-y={Math.PI}>
-      <mesh position-y={0.06} material={mats.register} castShadow><boxGeometry args={[0.42, 0.12, 0.36]} /></mesh>
-      <mesh position={[0, 0.2, -0.08]} rotation-x={-0.35} material={mats.register}><boxGeometry args={[0.34, 0.24, 0.04]} /></mesh>
-      <mesh position={[0, 0.2, -0.057]} rotation-x={-0.35} material={mats.screen}><planeGeometry args={[0.3, 0.2]} /></mesh>
+      {rkit ? <ModelPart file="rkit" node="register" mats={{ register: mats.register, screen: mats.screen }} /> : <>
+        <mesh position-y={0.06} material={mats.register} castShadow><boxGeometry args={[0.42, 0.12, 0.36]} /></mesh>
+        <mesh position={[0, 0.2, -0.08]} rotation-x={-0.35} material={mats.register}><boxGeometry args={[0.34, 0.24, 0.04]} /></mesh>
+        <mesh position={[0, 0.2, -0.057]} rotation-x={-0.35} material={mats.screen}><planeGeometry args={[0.3, 0.2]} /></mesh>
+      </>}
     </group>
-    <mesh position={[divider.doorX, KITCHEN_DOOR_H + 0.95, divFace + 0.025]} material={m.edge}><boxGeometry args={[3.3, 1.7, 0.04]} /></mesh>
-    <mesh position={[divider.doorX, KITCHEN_DOOR_H + 0.95, divFace + 0.046]} material={m.menu}><planeGeometry args={[3.2, 1.6]} /></mesh>
+    {rkit ? <ModelPart file="rkit" node="menuBoard" position={[divider.doorX, KITCHEN_DOOR_H + 0.95, divFace]} mats={{ edge: m.edge, menu: m.menu }} /> : <>
+      <mesh position={[divider.doorX, KITCHEN_DOOR_H + 0.95, divFace + 0.025]} material={m.edge}><boxGeometry args={[3.3, 1.7, 0.04]} /></mesh>
+      <mesh position={[divider.doorX, KITCHEN_DOOR_H + 0.95, divFace + 0.046]} material={m.menu}><planeGeometry args={[3.2, 1.6]} /></mesh>
+    </>}
 
     {/* Decorations: pictures along the plain wall, plants in the front corners, and each place's own touch. */}
     {[-1.5, -3.0, -4.5].map((z, i) => (kind === "burger" && i === 2
       ? <mesh key={z} position={[plainX + ws * 0.04, 2.2, z]} rotation-y={-plain * Math.PI / 2} material={mats.neon}><torusGeometry args={[0.38, 0.03, 8, 40]} /></mesh>
       : <group key={z} position={[plainX + ws * 0.03, 2.2, z]} rotation-y={-plain * Math.PI / 2}>
-          <mesh position-z={0.01} material={kind === "fine" || kind === "burger" ? mats.closer : m.edge}><boxGeometry args={[0.92, 1.12, 0.03]} /></mesh>
-          <mesh position-z={0.03} material={m.paintings[i]!}><planeGeometry args={[0.8, 1.0]} /></mesh>
+          {rkit ? <ModelPart file="rkit" node="pictureFrame" mats={{ edge: kind === "fine" || kind === "burger" ? mats.closer : m.edge, painting: m.paintings[i]! }} /> : <>
+            <mesh position-z={0.01} material={kind === "fine" || kind === "burger" ? mats.closer : m.edge}><boxGeometry args={[0.92, 1.12, 0.03]} /></mesh>
+            <mesh position-z={0.03} material={m.paintings[i]!}><planeGeometry args={[0.8, 1.0]} /></mesh>
+          </>}
         </group>))}
     {plants.map(([x, z]) => <Plant key={`${x}`} x={x} z={z} kind={kind} mats={mats} pot={own.pot} />)}
     {kind === "fine" && initial.filter((it) => it.kind === "table").map((t, i) => (
       // Paper lanterns hanging over the tables.
       <group key={i} position={[t.x, CEILING - 1.0, t.z]}>
-        <mesh material={mats.lanternCap} position-y={0.6}><cylinderGeometry args={[0.008, 0.008, 0.8, 4]} /></mesh>
-        <mesh material={mats.lantern} scale={[0.22, 0.3, 0.22]}><sphereGeometry args={[1, 14, 10]} /></mesh>
+        {rkit ? <ModelPart file="rkit" node="lantern" mats={{ lantern: mats.lantern, lanternCap: mats.lanternCap }} /> : <>
+          <mesh material={mats.lanternCap} position-y={0.6}><cylinderGeometry args={[0.008, 0.008, 0.8, 4]} /></mesh>
+          <mesh material={mats.lantern} scale={[0.22, 0.3, 0.22]}><sphereGeometry args={[1, 14, 10]} /></mesh>
+        </>}
       </group>
     ))}
 
