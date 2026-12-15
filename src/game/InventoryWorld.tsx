@@ -156,7 +156,7 @@ export function tipToMouth(g: THREE.Object3D, kind: string, head: THREE.Object3D
   const th = 1.15 * tip, fx = Math.sin(yaw), fz = Math.cos(yaw);
   g.quaternion.setFromEuler(new THREE.Euler(-th, yaw, 0, "YXZ"));
   head.updateWorldMatrix(true, false);
-  const mouth = head.localToWorld(new THREE.Vector3(0, -0.06, 0.15));
+  const mouth = head.localToWorld(new THREE.Vector3(0, -0.055, 0.105));
   const top = new THREE.Vector3(0, h * Math.cos(th), -h * Math.sin(th)).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
   const atMouth = mouth.add(new THREE.Vector3(fx * 0.015, 0, fz * 0.015)).sub(top);
   g.position.lerp(atMouth, tip);

@@ -10,6 +10,7 @@ import { hairSway, type HairSway } from "./hair3d";
 import { heightOf } from "./bodyHeight";
 import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, type Dressed, type SegKey } from "./clothes3d";
 import { ankleOf, levelFeet } from "./feet";
+import { WOMAN_COLOR } from "./bodyShape";
 
 type Worn = { dressed: Dressed; holders: THREE.Object3D[]; sway?: HairSway | null };
 
@@ -38,6 +39,11 @@ function detach(w: Worn | null) {
 }
 
 /** The body's own material (the first mesh found on that part). */
+/** A woman's body (pink) wears the clothes cut for her. */
+function femaleSkin(m: THREE.Material | undefined) {
+  const c = (m as THREE.MeshStandardMaterial | undefined)?.color;
+  return !!c && "#" + c.getHexString() === WOMAN_COLOR;
+}
 function skinOf(o: THREE.Object3D | null): THREE.Material | undefined {
   let m: THREE.Material | undefined;
   o?.traverse((c) => { if (!m && (c as THREE.Mesh).isMesh && c.name !== "outfit" && !c.parent?.name.includes("outfit")) m = (c as THREE.Mesh).material as THREE.Material; });
@@ -55,7 +61,7 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
     if (rig.root.current.scale.x !== sc) rig.root.current.scale.setScalar(sc);
     if (k !== key.current) {
       key.current = k; detach(onBody.current); detach(onRagdoll.current); onRagdoll.current = null; ragdollKey.current = "";
-      const dressed = buildOutfit(list, skinOf(rig.torso.current), { low: lo });
+      const skin = skinOf(rig.torso.current), dressed = buildOutfit(list, skin, { low: lo, female: femaleSkin(skin) });
       onBody.current = { dressed, holders: attach(dressed, (s) => rig[s].current, () => 0), sway: hairSway(dressed.parts.head ?? []) };
       // In heels the body's own feet tip toe-down inside the shoes (Player lifts the body by the heel).
       const th = footPitch(list);
@@ -71,7 +77,7 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
     const rk = `${k}|${parts.length}`;
     if (parts.length && rk !== ragdollKey.current) {
       ragdollKey.current = rk; detach(onRagdoll.current);
-      const dressed = buildOutfit(list, skinOf(parts[1] ?? null), { low: lo });
+      const skin = skinOf(parts[1] ?? null), dressed = buildOutfit(list, skin, { low: lo, female: femaleSkin(skin) });
       onRagdoll.current = { dressed, holders: attach(dressed, (s) => parts[RAGDOLL_SEG[s].part], (s) => RAGDOLL_SEG[s].dy) };
     }
     const b = onBody.current;

@@ -167,7 +167,7 @@ export function KitchenThings({ fl, state, view: ownView, m, actor, others }: { 
       const e = view.eat, per = e.T / (meal.bites ?? 3), u = ((t - e.t0) % per) / per;
       const up = u < 0.35 ? smoothstep(u / 0.35) : u < 0.6 ? 1 : 1 - smoothstep((u - 0.6) / 0.4);
       headObj.updateWorldMatrix(true, false);
-      const mouth = headObj.localToWorld(tmp.a.set(0, -0.06, 0.1));
+      const mouth = headObj.localToWorld(tmp.a.set(0, -0.055, 0.06));
       const pl = K.places.find((x) => x.chair === e.chair), plate = pl ? toWorld3(fl, new THREE.Vector3(pl.at[0], pl.at[1] + 0.03, pl.at[2])) : mouth.clone();
       hr.updateWorldMatrix(true, false);
       const from = hr.getWorldPosition(tmp.b);

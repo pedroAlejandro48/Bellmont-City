@@ -19,7 +19,7 @@ function Bone({ len, mat, r = 0.075 }: { len: number; mat: THREE.Material; r?: n
   );
 }
 
-import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
+import { SHOULDER, TORSO_SHAPE, WOMAN_COLOR, shoulderOf } from "./bodyShape";
 export { SHOULDER, TORSO_SHAPE };
 
 export const BODY_PARTS = ["root", "hips", "torso", "head", "thighL", "shinL", "thighR", "shinR", "armL", "foreL", "armR", "foreR"] as const;
@@ -31,10 +31,9 @@ export function useBodyRig(): BodyRig {
 
 /** The animated character's meshes; the rig's groups are posed by Player (or by a remote player's pose). */
 /** The women's body colour (bodyColor). */
-const WOMAN_COLOR = "#f5b3cc";
 
 export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?: string }) {
-  const lineMat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0 }), [color]);
+  const lineMat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0, flatShading: true }), [color]);
   const headMat = useMemo(
     () => new THREE.MeshStandardMaterial({ color, roughness: 0.4 }),
     [color],
@@ -44,7 +43,7 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
   // 6.5, and each leg turned in a little (a fixed parent turn, under whatever the animation sets), so knees and feet
   // come closer without touching.
   const woman = color.toLowerCase() === WOMAN_COLOR;
-  const hipX = woman ? 0.05 : 0.065, inward = woman ? 0.05 : 0;
+  const hipX = woman ? 0.05 : 0.065, inward = woman ? 0.05 : 0, sh = shoulderOf(woman);
   useEffect(() => { const r = rig.root.current; if (!r) return; BODY_ROOTS.add(r); return () => { BODY_ROOTS.delete(r); }; }, [rig]);
   // The Blender body (bodyMesh.ts) on these groups once its file is in; the old capsules until then.
   const ready = useSyncExternalStore(onModels, bodyReady);
@@ -91,11 +90,11 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
           </mesh>}
           <group position={[0, 0.55, 0]}>
             {!ready && <mesh material={lineMat} rotation-z={Math.PI / 2} castShadow receiveShadow userData={BODY}>
-              <capsuleGeometry args={[SHOULDER.r, SHOULDER.len, 6, 12]} />
+              <capsuleGeometry args={[sh.r, sh.len, 6, 12]} />
             </mesh>}
             {([
-              [rig.armL, rig.foreL, SHOULDER.arm],
-              [rig.armR, rig.foreR, -SHOULDER.arm],
+              [rig.armL, rig.foreL, sh.arm],
+              [rig.armR, rig.foreR, -sh.arm],
             ] as const).map(([arm, fore, x], i) => (
               <group key={i} ref={arm} position={[x, 0, 0]}>
                 {!ready && <Bone len={0.3} mat={lineMat} r={0.06} />}

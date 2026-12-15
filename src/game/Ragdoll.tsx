@@ -143,7 +143,7 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
   const standOrigin = useRef(new THREE.Vector3());
   const riseYaw = useRef(0);
   const stillSince = useRef<number | null>(null), nudgedAt = useRef(-Infinity);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), [color]);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72, flatShading: true }), [color]);
   const rotation = useMemo(() => new THREE.Quaternion(), []);
   const temp = useMemo(() => new THREE.Vector3(), []);
 

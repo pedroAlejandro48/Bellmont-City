@@ -10,6 +10,7 @@
  */
 import * as THREE from "three";
 import { modelScene } from "./models";
+import { SHOULDER, SHOULDER_F } from "./bodyShape";
 
 export type Gender = "m" | "f";
 /** The frames the body hangs on — the rig's groups, or offset frames on the ragdoll's parts — at their rest places
@@ -24,6 +25,7 @@ export type BodyFrames = {
 
 const HIP_X: Record<Gender, number> = { m: 0.065, f: 0.05 };
 const INWARD: Record<Gender, number> = { m: 0, f: 0.05 };
+const ARM_X: Record<Gender, number> = { m: SHOULDER.arm, f: SHOULDER_F.arm };
 
 const m4 = (x = 0, y = 0, z = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)), new THREE.Vector3(1, 1, 1));
 /** Each frame's rest place in the body root's space (CharacterBody's layout with every joint unturned). */
@@ -32,7 +34,7 @@ function restOf(g: Gender): Record<string, THREE.Matrix4> {
   for (const [s, k] of [[1, "L"], [-1, "R"]] as const) {
     const thigh = m4(s * HIP_X[g], 0.95, 0, -s * INWARD[g]);
     const shin = thigh.clone().multiply(m4(0, -0.46)), ankle = shin.clone().multiply(m4(0, -0.46));
-    const arm = m4(s * 0.18, 1.5), fore = arm.clone().multiply(m4(0, -0.3));
+    const arm = m4(s * ARM_X[g], 1.5), fore = arm.clone().multiply(m4(0, -0.3));
     Object.assign(r, { ["thigh" + k]: thigh, ["shin" + k]: shin, ["ankle" + k]: ankle, ["arm" + k]: arm, ["fore" + k]: fore });
   }
   return r;
