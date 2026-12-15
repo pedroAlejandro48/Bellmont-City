@@ -217,9 +217,10 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   useInstances(headRef, m.heads, lampGeo.lens);
   useInstances(hoodRef, m.heads, lampGeo.hood);
   useInstances(glowRef, m.glows);
-  useInstances(dashRef, m.dashes);
-  useInstances(laneDashRef, m.laneDashes);
-  useInstances(solidLineRef, m.solids);
+  const paint = useRoadPaint();
+  useInstances(dashRef, m.dashes, paint.dashY);
+  useInstances(laneDashRef, m.laneDashes, paint.dashW);
+  useInstances(solidLineRef, m.solids, paint.solidY);
 
   useFrame(() => {
     const d = state.darkness;
@@ -238,14 +239,18 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
       <mesh position={[0, 0, 0]} rotation-x={-Math.PI / 2} receiveShadow geometry={groundGeo}>
         <meshStandardMaterial map={asphalt} roughness={0.95} />
       </mesh>
+      {/* Road paint: roads.glb's worn painted pieces (code boxes until it has loaded). */}
+      {paint.dashY ? <instancedMesh key={paint.dashY.geometry.uuid} ref={dashRef} args={[paint.dashY.geometry, paint.dashY.material, 2048]} receiveShadow /> :
       <instancedMesh ref={dashRef} args={[undefined, undefined, 2048]} receiveShadow>
         <boxGeometry args={[2.5, 0.02, 0.18]} />
         <meshStandardMaterial color="#e8c547" roughness={0.8} />
-      </instancedMesh>
+      </instancedMesh>}
 
       {/* Double solid yellow centre lines of the main roads, laid end to end in 6 m pieces. */}
-      <instancedMesh ref={solidLineRef} args={[undefined, undefined, 2048]} receiveShadow><boxGeometry args={[6.04, 0.02, 0.12]} /><meshStandardMaterial color="#e8c547" roughness={0.8} /></instancedMesh>
-      <instancedMesh ref={laneDashRef} args={[undefined, undefined, 2048]} receiveShadow><boxGeometry args={[2.5, 0.02, 0.12]} /><meshStandardMaterial color="#d8dcd7" roughness={0.8} /></instancedMesh>
+      {paint.solidY ? <instancedMesh key={paint.solidY.geometry.uuid} ref={solidLineRef} args={[paint.solidY.geometry, paint.solidY.material, 2048]} receiveShadow />
+        : <instancedMesh ref={solidLineRef} args={[undefined, undefined, 2048]} receiveShadow><boxGeometry args={[6.04, 0.02, 0.12]} /><meshStandardMaterial color="#e8c547" roughness={0.8} /></instancedMesh>}
+      {paint.dashW ? <instancedMesh key={paint.dashW.geometry.uuid} ref={laneDashRef} args={[paint.dashW.geometry, paint.dashW.material, 2048]} receiveShadow />
+        : <instancedMesh ref={laneDashRef} args={[undefined, undefined, 2048]} receiveShadow><boxGeometry args={[2.5, 0.02, 0.12]} /><meshStandardMaterial color="#d8dcd7" roughness={0.8} /></instancedMesh>}
       {/* blocks */}
       {/* The sidewalk blocks and park lawns are park.glb's (Blender: paving slabs and a granite kerb; grass), one
           instanced mesh per material; the code-built box and texture only until it has loaded. */}
@@ -337,4 +342,17 @@ export function LampLights({ city, state }: { city: CityT; state: GameState }) {
       ))}
     </>
   );
+}
+
+/** roads.glb's painted pieces (worn paint: see-through where it's worn away), once loaded. */
+export function useRoadPaint() {
+  const dy = useModelParts("roads", "dashY"), sy = useModelParts("roads", "solidY"), dw = useModelParts("roads", "dashW"), pw = useModelParts("roads", "paintW");
+  return useMemo(() => {
+    const one = (p: ReturnType<typeof useModelParts>) => {
+      const q = p?.[0]; if (!q) return null;
+      const m = (q.material as THREE.MeshStandardMaterial).clone(); m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true;
+      return { geometry: q.geometry, material: m };
+    };
+    return { dashY: one(dy), solidY: one(sy), dashW: one(dw), paintW: one(pw) };
+  }, [dy, sy, dw, pw]);
 }

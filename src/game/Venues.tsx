@@ -17,6 +17,7 @@ import { LAMP, lightFixture } from "./roomLight";
 import { CEILING, DOOR_H, LEAF, WALL, WINDOW, toWorld } from "./restaurantRoom";
 import { reachArm, POLES } from "./arms";
 import { dealerShow, handOver } from "./vehicles/dealer";
+import { Facade, Trims, cityWall, kitReady, useStorefrontKit, wallFinish } from "./storefront";
 import { ARM_Y, CLOSER_ARM, INTERIOR_REACH, Leaf, Panel, Plant, SKIN, Wall, WindowOpening, closerArms, makeTiles, type Hole, type Materials } from "./Restaurants";
 import { ScooterModel, type ScooterLook } from "./Scooter";
 import type { GameState } from "./state";
@@ -627,22 +628,27 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
   // (The outside walls from the bounds — an apartment lobby's aren't centred on its door —, the front only as far as
   // the garage's well, whose own walls and the building's face over its portal the garage draws.)
   const ex0 = bounds.minX - WALL, ex1 = bounds.maxX + WALL, ecx = (ex0 + ex1) / 2, fx1 = well ? well.x0 + GARAGE_LANES.wallT + 0.03 : ex1;
+  const kitIn = useStorefrontKit();
   const own = useMemo(() => {
     const sideU = (z: number) => (ws === 1 ? -z / depth : (z + depth) / depth);
+    // (With Blender's storefront kit in, the outside walls are its stucco in the venue's colour: nothing painted.)
+    const kit = kitReady(), stucco = kit ? (wallFinish("sf_stucco") as THREE.MeshStandardMaterial | null)?.clone() : null;
+    if (stucco) stucco.color.set(look.front);
     const floorMap = makeTiles(look.floor[0], look.floor[1], kind === "clothing" ? 2 : 4); floorMap.repeat.set(width / 2, depth / 2);
     const solid = (color: string, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness });
     return {
-      front: new THREE.MeshStandardMaterial({ map: makeFront(kind, frontWindows.map(([a, c]) => [(a - ex0 + SKIN) / (fx1 - ex0 + SKIN), (c - ex0 + SKIN) / (fx1 - ex0 + SKIN)]), [(-LEAF - ex0 + SKIN) / (fx1 - ex0 + SKIN), (LEAF - ex0 + SKIN) / (fx1 - ex0 + SKIN)]), roughness: 0.7, alphaTest: 0.5 }),
-      side: new THREE.MeshStandardMaterial({ map: makeFront(kind, sideWindows.map(([z0, z1]) => [sideU(z0), sideU(z1)].sort((p, q) => p - q) as [number, number]), null), roughness: 0.7, alphaTest: 0.5 }),
-      blank: new THREE.MeshStandardMaterial({ map: makeBlankWall(b.variant), roughness: 0.9 }),
+      finish: stucco, casing: solid(look.frame, 0.55),
+      front: kit ? solid(look.front) : new THREE.MeshStandardMaterial({ map: makeFront(kind, frontWindows.map(([a, c]) => [(a - ex0 + SKIN) / (fx1 - ex0 + SKIN), (c - ex0 + SKIN) / (fx1 - ex0 + SKIN)]), [(-LEAF - ex0 + SKIN) / (fx1 - ex0 + SKIN), (LEAF - ex0 + SKIN) / (fx1 - ex0 + SKIN)]), roughness: 0.7, alphaTest: 0.5 }),
+      side: kit ? solid(look.front) : new THREE.MeshStandardMaterial({ map: makeFront(kind, sideWindows.map(([z0, z1]) => [sideU(z0), sideU(z1)].sort((p, q) => p - q) as [number, number]), null), roughness: 0.7, alphaTest: 0.5 }),
+      blank: new THREE.MeshStandardMaterial({ map: kit ? null : makeBlankWall(b.variant), roughness: 0.9 }),
       floor: new THREE.MeshStandardMaterial({ map: floorMap, roughness: 0.6 }),
       wall: solid(look.wall, 0.9), trim: solid(look.trim, 0.7), ceiling: solid(look.ceiling, 0.95), metal: new THREE.MeshStandardMaterial({ color: look.frame, roughness: 0.4, metalness: 0.5 }),
       glass: new THREE.MeshStandardMaterial({ color: "#a9c7d3", transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false, emissive: new THREE.Color("#fff3d6"), emissiveIntensity: 0 }),
       pot: solid(kind === "police" || kind === "gym" ? "#2b2d33" : "#f6ecd9", 0.7),
       inside: new THREE.MeshStandardMaterial({ color: look.wall, roughness: 0.9, side: THREE.BackSide, emissive: new THREE.Color("#fff3d6"), emissiveIntensity: 0 }),
     };
-  }, [kind, width, depth, b.variant, look, ws, frontWindows, sideWindows, ex0, fx1]);
-  useEffect(() => () => { for (const mm of Object.values(own)) { mm.map?.dispose(); mm.dispose(); } }, [own]);
+  }, [kind, width, depth, b.variant, look, ws, frontWindows, sideWindows, ex0, fx1, kitIn]);
+  useEffect(() => () => { for (const mm of Object.values(own)) { if (!mm) continue; if (mm !== own.finish) mm.map?.dispose(); mm.dispose(); } }, [own]);
 
   const leaves = useRef<{ left: THREE.Group | null; right: THREE.Group | null }>({ left: null, right: null });
   const arms = useRef<(THREE.Mesh | null)[]>([]);
@@ -685,10 +691,33 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
   const still = (o: THREE.Object3D) => o === inner.current || o === proxy.current || o === wardDoor.current || o === leaves.current.left || o === leaves.current.right || arms.current.includes(o as THREE.Mesh);
   return <group position={[frame.ox, SIDEWALK_H, frame.oz]} rotation-y={frame.rot}><Baked deps={[own, m, layout]} skip={still}>
     {/* Outside: the venue's front and side (with its windows), plain walls behind. */}
+    {kitIn && own.finish ? (() => {
+      // Blender's storefront kit: stucco in the venue's colour with the real openings cut out, casings in its frame
+      // colour, sills, the plinth and a band over the windows; plain walls behind in the building's Blender wall.
+      const fin = own.finish!, blank = cityWall(b.variant) ?? own.blank;
+      const sideA = sideWindows.map(([z0, z1]) => { const p = -ws * z0, q = -ws * z1; return { a0: Math.min(p, q), a1: Math.max(p, q), y0: WINDOW.y0, y1: WINDOW.y1 }; });
+      const sideRange: [number, number] = ws === 1 ? [-SKIN, depth + SKIN] : [-depth - SKIN, SKIN];
+      const band = WINDOW.y1 + 0.3, bandMats = { sf_sill: own.casing };
+      return <>
+        <group position-z={SKIN}>
+          <Facade a0={ex0 - SKIN} a1={fx1} h={FH} holes={frontHoles} material={fin} />
+          <Trims a0={ex0 - SKIN} a1={fx1} holes={frontHoles} frame={own.casing} />
+          <ModelPart file="storefront" node="sfBand" mats={bandMats} position={[(ex0 - SKIN + fx1) / 2, band, 0]} scale={[fx1 - ex0 + SKIN, 1, 1]} />
+        </group>
+        <group position={[ws === 1 ? ex1 : ex0, 0, 0]} rotation-y={ws * Math.PI / 2}><group position-z={SKIN}>
+          <Facade a0={sideRange[0]} a1={sideRange[1]} h={FH} holes={sideA} material={fin} />
+          <Trims a0={sideRange[0]} a1={sideRange[1]} holes={sideA} frame={own.casing} />
+          <ModelPart file="storefront" node="sfBand" mats={bandMats} position={[(sideRange[0] + sideRange[1]) / 2, band, 0]} scale={[sideRange[1] - sideRange[0], 1, 1]} />
+        </group></group>
+        <group position={[ecx, 0, -depth]} rotation-y={Math.PI}><Facade a0={-width / 2 - SKIN} a1={width / 2 + SKIN} h={FH} material={blank} z={SKIN} /></group>
+        {!well && <group position={[-ws === 1 ? ex1 : ex0, 0, -depth / 2]} rotation-y={-ws * Math.PI / 2}><Facade a0={-depth / 2 - SKIN} a1={depth / 2 + SKIN} h={FH} material={blank} z={SKIN} /></group>}
+      </>;
+    })() : <>
     <mesh position={[(ex0 - SKIN + fx1) / 2, FH / 2, SKIN]} material={own.front} castShadow receiveShadow><planeGeometry args={[fx1 - ex0 + SKIN, FH]} /></mesh>
     <mesh position={[ws === 1 ? ex1 + SKIN : ex0 - SKIN, FH / 2, -depth / 2]} rotation-y={ws * Math.PI / 2} material={own.side} castShadow receiveShadow><planeGeometry args={[depth + 2 * SKIN, FH]} /></mesh>
     <Panel x={ecx} y={FH / 2} z={-depth - SKIN} w={width + 2 * SKIN} h={FH} ry={Math.PI} material={own.blank} />
     {!well && <Panel x={-ws === 1 ? ex1 + SKIN : ex0 - SKIN} y={FH / 2} z={-depth / 2} w={depth + 2 * SKIN} h={FH} ry={-ws * Math.PI / 2} material={own.blank} />}
+    </>}
     {frontWindows.map(([a0, a1]) => <WindowOpening key={a0} a0={a0} a1={a1} kind="burger" frame={own.metal} glass={own.glass} />)}
     <group position={[ws === 1 ? ex1 : ex0, 0, 0]} rotation-y={ws * Math.PI / 2}>
       {sideWindows.map(([z0, z1]) => { const p = -ws * z0, q = -ws * z1; return <WindowOpening key={z0} a0={Math.min(p, q)} a1={Math.max(p, q)} kind="burger" frame={own.metal} glass={own.glass} />; })}

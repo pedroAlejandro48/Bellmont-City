@@ -3,6 +3,8 @@
 // from LampLights' pool (lotLightHeads); here the poles' lit heads and their pools of light on the ground.
 
 import { ModelPart } from "./Model";
+import { useModelParts } from "./models";
+import { blockCenter } from "./config";
 import { useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -154,21 +156,28 @@ export function Lots({ city, state }: { city: City; state: GameState }) {
     mats.led.emissiveIntensity = d * 5;
     mats.glow.opacity = d * 0.85;
   });
+  // Blender's lot (lot.glb): the lot's asphalt, bay lines, wheel stops and kerbs, mirrored into its block's corner;
+  // the city's asphalt swapped in. (The driveway's ramp stays the shared kerb-ramp surface.)
+  const glb = useModelParts("lot", "lot") !== null;
+  const lotMats = useMemo(() => ({ asphalt: mats.asphalt }), [mats]);
   return <group name="perf:lots">
     {built.map((b) => <group key={`${b.l.i},${b.l.j}`}>
+      {glb ? <ModelPart file="lot" node="lot" mats={lotMats} position={[blockCenter(b.l.i), 0, blockCenter(b.l.j)]} scale={[b.l.qx, 1, b.l.qz]} /> : <>
       <mesh geometry={b.lot} material={mats.asphalt} receiveShadow />
       <mesh geometry={b.drive} material={mats.ramp} receiveShadow />
-      <mesh geometry={b.ramp} material={mats.ramp} receiveShadow />
       <Instances geo={unit} mat={mats.paint} list={b.lines} />
       <Instances geo={stopGeo} mat={mats.stop} list={b.stops} cast />
       <Instances geo={kerbGeo} mat={mats.kerb} list={b.kerbs} />
+      </>}
+      <mesh geometry={b.ramp} material={mats.ramp} receiveShadow />
       {b.l.poles.map((p, i) => <LotPole key={i} x={p.x} z={p.z} face={p.face} mats={mats} />)}
+      {glb ? <ModelPart file="lot" node="lotSign" mats={{ psign: mats.sign }} position={[b.l.sign.x, SIDEWALK_H, b.l.sign.z]} rotation={[0, b.l.sign.yaw, 0]} /> :
       <group position={[b.l.sign.x, SIDEWALK_H, b.l.sign.z]} rotation={[0, b.l.sign.yaw, 0]}>
         <mesh position={[0, 0.93, 0]} material={mats.pole} castShadow><cylinderGeometry args={[0.04, 0.04, 1.86, 8]} /></mesh>
         {/* (One board, the P on both faces: read from either way along the street.) */}
         <mesh position={[0, 2.25, 0]} material={mats.edge} castShadow><boxGeometry args={[0.62, 0.78, 0.03]} /></mesh>
         {[0, Math.PI].map((r) => <mesh key={r} position={[0, 2.25, r ? -0.0155 : 0.0155]} rotation={[0, r, 0]} material={mats.sign}><planeGeometry args={[0.6, 0.76]} /></mesh>)}
-      </group>
+      </group>}
     </group>)}
   </group>;
 }

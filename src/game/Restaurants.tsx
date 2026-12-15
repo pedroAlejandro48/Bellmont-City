@@ -10,6 +10,7 @@ import { canvas, groundY, makeBlankWall, tex } from "./textures";
 import { Venue } from "./Venues";
 import { CEILING, COUNTER, DINING, DOOR_H, HANDLE, KITCHEN_DOOR, KITCHEN_DOOR_H, LEAF, WALL, WINDOW, furnish, onLeaf, roomLayout, toWorld, type Item, type RoomLayout } from "./restaurantRoom";
 import { MENU_BOARDS } from "./food";
+import { Facade, Trims, cityWall, kitReady, useStorefrontKit, wallFinish } from "./storefront";
 import type { GameState } from "./state";
 
 /** Each brand's own fonts (loaded in index.html); signs are painted once they are ready. */
@@ -99,6 +100,15 @@ function makeStorefront(kind: RestaurantKind, windows: [number, number][], door:
   g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(0, 0, 1024, 10);
   const map = tex(c); map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
   return map;
+}
+
+/** The opening hours on a small white plaque over the door. */
+function hoursPlaque(hours: string) {
+  const [c, g] = canvas(512, 62);
+  g.fillStyle = "rgba(255,255,255,0.94)"; g.fillRect(0, 0, 512, 62);
+  g.fillStyle = "#1b1b1b"; g.textAlign = "center"; g.textBaseline = "middle";
+  fitText(g, hours, (s) => `700 ${s}px Manrope, Arial, sans-serif`, 40, 480); g.fillText(hours, 256, 33);
+  return tex(c);
 }
 
 function coffeeCup(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
@@ -533,16 +543,21 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
   const m = mats[kind], look = INSIDE[kind];
   // Where along each storefront the openings are, as fractions across its texture.
   const sideU = (z: number) => (ws === 1 ? -z / depth : (z + depth) / depth);
+  const kitIn = useStorefrontKit();
   const own = useMemo(() => {
-    const frontMap = makeStorefront(kind, frontWindows.map(([a, c]) => [(a + width / 2) / width, (c + width / 2) / width]), [(-LEAF + width / 2) / width, (LEAF + width / 2) / width]);
-    const sideMap = makeStorefront(kind, sideWindows.map(([z0, z1]) => [sideU(z0), sideU(z1)].sort((p, q) => p - q) as [number, number]), null);
+    // (With Blender's storefront kit in, the walls are its finish over the real openings: nothing painted.)
+    const kit = kitReady();
+    const frontMap = kit ? null : makeStorefront(kind, frontWindows.map(([a, c]) => [(a + width / 2) / width, (c + width / 2) / width]), [(-LEAF + width / 2) / width, (LEAF + width / 2) / width]);
+    const sideMap = kit ? null : makeStorefront(kind, sideWindows.map(([z0, z1]) => [sideU(z0), sideU(z1)].sort((p, q) => p - q) as [number, number]), null);
     const floorMap = makeFloor(kind); floorMap.repeat.set(width, DINING);
     const solid = (color: string, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
     return {
       front: new THREE.MeshStandardMaterial({ map: frontMap, roughness: 0.6, alphaTest: 0.5 }),
       side: new THREE.MeshStandardMaterial({ map: sideMap, roughness: 0.6, alphaTest: 0.5 }),
       floor: new THREE.MeshStandardMaterial({ map: floorMap, roughness: 0.7 }),
-      blank: new THREE.MeshStandardMaterial({ map: makeBlankWall(b.variant), roughness: 0.9 }),
+      blank: new THREE.MeshStandardMaterial({ map: kit ? null : makeBlankWall(b.variant), roughness: 0.9 }),
+      casing: solid(BRAND[kind].frame, 0.55),
+      plaque: new THREE.MeshStandardMaterial({ map: kit ? hoursPlaque(BRAND[kind].hours) : null, roughness: 0.6 }),
       wall: solid(look.wall, 0.9), trim: solid(look.trim), ceiling: solid(look.ceiling, 0.95),
       counter: solid(look.counter, 0.6), counterTop: solid(look.counterTop, 0.35, kind === "burger" ? 0.6 : 0.1),
       table: solid(look.table, 0.45), leg: solid(look.leg, 0.5, 0.3), chair: solid(look.chair, 0.6), seat: solid(look.seat, 0.7),
@@ -552,7 +567,7 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
       inside: new THREE.MeshStandardMaterial({ color: look.wall, roughness: 0.9, side: THREE.BackSide, emissive: new THREE.Color(look.light), emissiveIntensity: 0 }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, width, depth, b.variant, ready, look, layout]);
+  }, [kind, width, depth, b.variant, ready, look, layout, kitIn]);
   useEffect(() => () => disposeAll(Object.values(own)), [own]);
 
   const initial = useMemo<Item[]>(() => furnish(layout), [layout]);
@@ -602,23 +617,46 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
   const still = (o: THREE.Object3D) => o === inner.current || o === proxy.current || o === leaves.current.left || o === leaves.current.right || arms.current.includes(o as THREE.Mesh);
   return <group position={[frame.ox, SIDEWALK_H, frame.oz]} rotation-y={frame.rot}><Baked deps={[own, mats, layout]} skip={still}>
     {/* Outside: storefronts on both streets and plain walls behind, each overlapping the next at the corners. */}
+    {kitIn ? (() => {
+      // Blender's storefront kit: the place's own wall finish with the real openings cut out, casings in its
+      // colour round them, sills, the plinth; plain walls behind in the building's own Blender wall.
+      const fin = wallFinish(`sf_${kind}`) ?? own.front, blank = cityWall(b.variant) ?? own.blank;
+      const sideA = sideWindows.map(([z0, z1]) => { const p = -ws * z0, q = -ws * z1; return { a0: Math.min(p, q), a1: Math.max(p, q), y0: WINDOW.y0, y1: WINDOW.y1 }; });
+      const sideRange: [number, number] = ws === 1 ? [-SKIN, depth + SKIN] : [-depth - SKIN, SKIN];
+      return <>
+        <group position-z={SKIN}>
+          <Facade a0={-width / 2 - SKIN} a1={width / 2 + SKIN} h={FH} holes={frontHoles} material={fin} />
+          <Trims a0={-width / 2 - SKIN} a1={width / 2 + SKIN} holes={frontHoles} frame={own.casing} />
+          <mesh position={[0, DOOR_H + 0.08 + 0.12 + 0.2, 0.034]} material={own.plaque}><planeGeometry args={[1.75, 0.21]} /></mesh>
+        </group>
+        <group position={[ws * width / 2, 0, 0]} rotation-y={ws * Math.PI / 2}><group position-z={SKIN}>
+          <Facade a0={sideRange[0]} a1={sideRange[1]} h={FH} holes={sideA} material={fin} />
+          <Trims a0={sideRange[0]} a1={sideRange[1]} holes={sideA} frame={own.casing} />
+        </group></group>
+        <group position={[0, 0, -depth]} rotation-y={Math.PI}><Facade a0={-width / 2 - SKIN} a1={width / 2 + SKIN} h={FH} material={blank} z={SKIN} /></group>
+        <group position={[-ws * width / 2, 0, -depth / 2]} rotation-y={-ws * Math.PI / 2}><Facade a0={-depth / 2 - SKIN} a1={depth / 2 + SKIN} h={FH} material={blank} z={SKIN} /></group>
+      </>;
+    })() : <>
     <mesh position={[0, FH / 2, SKIN]} material={own.front} castShadow receiveShadow><planeGeometry args={[width + 2 * SKIN, FH]} /></mesh>
     <mesh position={[ws * (width / 2 + SKIN), FH / 2, -depth / 2]} rotation-y={ws * Math.PI / 2} material={own.side} castShadow receiveShadow><planeGeometry args={[depth + 2 * SKIN, FH]} /></mesh>
     <Panel x={0} y={FH / 2} z={-depth - SKIN} w={width + 2 * SKIN} h={FH} ry={Math.PI} material={own.blank} />
     <Panel x={-ws * (width / 2 + SKIN)} y={FH / 2} z={-depth / 2} w={depth + 2 * SKIN} h={FH} ry={-ws * Math.PI / 2} material={own.blank} />
+    </>}
     {frontWindows.map(([a0, a1]) => <WindowOpening key={a0} a0={a0} a1={a1} kind={kind} frame={own.metal} glass={m.glass} />)}
     <group position={[ws * width / 2, 0, 0]} rotation-y={ws * Math.PI / 2}>
       {sideWindows.map(([z0, z1]) => { const p = -ws * z0, q = -ws * z1; return <WindowOpening key={z0} a0={Math.min(p, q)} a1={Math.max(p, q)} kind={kind} frame={own.metal} glass={m.glass} />; })}
     </group>
 
     <mesh position={[0, SIGN.y, SIGN.depth / 2 + 0.05]} material={m.sign} castShadow><boxGeometry args={[SIGN.w, SIGN.h, SIGN.depth]} /></mesh>
-    {(kind === "cafe" || kind === "pizza") && (
-      // A striped awning sloping out over the windows and door.
-      <mesh position={[0, 3.12, 0.65]} rotation-x={0.32} material={kind === "cafe" ? mats.cafeAwning : mats.pizzaAwning} castShadow>
+    {(kind === "cafe" || kind === "pizza") && (kitIn
+      // A striped awning sloping out over the windows and door (Blender's, stretched to the front's width).
+      ? <ModelPart file="storefront" node="awning" position={[0, 0, SKIN]} scale={[awning / 6, 1, 1]} mats={{ awning: kind === "cafe" ? mats.cafeAwning : mats.pizzaAwning }} />
+      : <mesh position={[0, 3.12, 0.65]} rotation-x={0.32} material={kind === "cafe" ? mats.cafeAwning : mats.pizzaAwning} castShadow>
         <boxGeometry args={[awning, 0.04, 1.3]} />
       </mesh>
     )}
-    {kind === "fine" && [-1.75, 1.75].map((x) => (
+    {kind === "fine" && kitIn && [-1.75, 1.75].map((x) => <ModelPart key={x} file="storefront" node="lantern" position={[x, 2.45, 0.45]} mats={{ lantern: mats.lantern, lanternCap: mats.lanternCap }} />)}
+    {kind === "fine" && !kitIn && [-1.75, 1.75].map((x) => (
       // Red paper lanterns either side of the door.
       <group key={x} position={[x, 2.45, 0.45]}>
         <mesh material={mats.lantern} scale={[0.26, 0.36, 0.26]}><sphereGeometry args={[1, 16, 12]} /></mesh>
@@ -627,7 +665,8 @@ function Restaurant({ b, mats, state, ready }: { b: Building; mats: Materials; s
         <mesh material={mats.lanternCap} position={[0, 0.5, -0.2]}><boxGeometry args={[0.04, 0.04, 0.44]} /></mesh>
       </group>
     ))}
-    {kind === "burger" && (
+    {kind === "burger" && kitIn && <ModelPart file="storefront" node="burgerSign" position={[width / 2 - 0.9, 3.95, 0.98]} mats={{ blade: mats.blade, edge: m.edge }} />}
+    {kind === "burger" && !kitIn && (
       <group position={[width / 2 - 0.9, 3.95, 0.98]}>
         <mesh material={m.edge} position={[0, 0.76, -0.5]}><boxGeometry args={[0.08, 0.08, 1]} /></mesh>
         <mesh material={m.edge} rotation-z={Math.PI / 2} castShadow><cylinderGeometry args={[0.72, 0.72, 0.1, 32]} /></mesh>
