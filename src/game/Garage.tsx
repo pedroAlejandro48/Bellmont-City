@@ -12,6 +12,8 @@ import { Panel, SKIN } from "./Restaurants";
 import { LIFT_DOOR } from "./venueRoom";
 import { cityAsphalt, makeBlankWall, makeNoise } from "./textures";
 import { LAMP, lightFixture } from "./roomLight";
+import { partMaterial, useModelParts } from "./models";
+import { ModelPart } from "./Model";
 import type { GameState } from "./state";
 
 const { G, CEIL, laneX0, laneX1, divX0, divX1, divH, wallT, tunnel, portal, hallZ0, laneEnd, gateZ, armY, wellZ } = GARAGE;
@@ -184,8 +186,28 @@ function cutGeo(f: Garage["frame"], kerb: number) {
   sides.setAttribute("uv", new THREE.Float32BufferAttribute(su, 2)); sides.computeVertexNormals();
   return { top, sides };
 }
+/** A box with real-size UVs (1 UV = 2 m on every face), so textured concrete keeps its scale on any wall. */
+const uvBoxes = new Map<string, THREE.BoxGeometry>();
+function uvBox(w: number, h: number, d: number) {
+  const key = `${w.toFixed(3)}|${h.toFixed(3)}|${d.toFixed(3)}`;
+  let b = uvBoxes.get(key);
+  if (b) return b;
+  b = new THREE.BoxGeometry(w, h, d);
+  const uv = b.attributes["uv"] as THREE.BufferAttribute, dims: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f]![0] / 2, uv.getY(i) * dims[f]![1] / 2); }
+  b.userData["shared"] = true; uvBoxes.set(key, b);
+  return b;
+}
 /** A garage, drawn in its building's frame. */
-function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: string) => number }) {
+function GarageView({ g, mats: base, gate }: { g: Garage; mats: Mats; gate: (key: string) => number }) {
+  // (Blender's garage kit: its concrete surfaces, pillars, wheel stops, LED battens, fences and gates once loaded.)
+  const kit = useModelParts("garage", "gPillar") !== null;
+  const mats = useMemo(() => !kit ? base : {
+    ...base,
+    wall: partMaterial("garage", "gMats", "gWall") ?? base.wall,
+    ceiling: partMaterial("garage", "gMats", "gCeiling") ?? base.ceiling,
+    concrete: partMaterial("garage", "gMats", "gConcrete") ?? base.concrete,
+  }, [kit, base]);
   const f = g.frame, floor = useMemo(() => floorTexture(g), [g]);
   const floorMat = useMemo(() => new THREE.MeshStandardMaterial({ map: floor, roughness: 0.85 }), [floor]);
   const ramp = useMemo(() => {
@@ -217,7 +239,7 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
   });
   const hw = (g.hall.x1 - g.hall.x0) / 2, hx = (g.hall.x0 + g.hall.x1) / 2, hd = (hallZ0 - GARAGE.hallZ1) / 2, hz = (hallZ0 + GARAGE.hallZ1) / 2;
   const box = (key: string, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, m: THREE.Material, cast = true) =>
-    <mesh key={key} position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]} material={m} castShadow={cast} receiveShadow><boxGeometry args={[x1 - x0, y1 - y0, z1 - z0]} /></mesh>;
+    <mesh key={key} position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]} material={m} castShadow={cast} receiveShadow geometry={uvBox(x1 - x0, y1 - y0, z1 - z0)} />;
   const lane0 = laneX0 - wallT, lane1 = laneX1 + wallT, outC = (laneX0 + divX0) / 2, inC = (divX1 + laneX1) / 2;
   // The ceiling's long LED lights: over both rows of bays and along both lanes (on the strip's ceiling, then the tunnel's).
   const leds: [number, number, number][] = [];
@@ -275,24 +297,32 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     {box("bandF", g.hall.x0, CORE.x0 - 0.2, G, G + 0.6, hallZ0 - 0.01, hallZ0 + 0.002 - 0.01, mats.stripe, false)}
     {box("bandF2", lane1, g.hall.x1, G, G + 0.6, hallZ0 - 0.01, hallZ0 + 0.002 - 0.01, mats.stripe, false)}
     {/* (A yellow wheel stop at the end of every bay: a block with a narrower top, so its edges look chamfered.) */}
-    {g.stops.map((r, i) => <group key={`ws${i}`}>
+    {kit ? g.stops.map((r, i) => <ModelPart key={`ws${i}`} file="garage" node="gStop" position={[(r.x0 + r.x1) / 2, G, (r.z0 + r.z1) / 2]} rotation-y={r.x1 - r.x0 < r.z1 - r.z0 ? Math.PI / 2 : 0} />) : g.stops.map((r, i) => <group key={`ws${i}`}>
       {box("ws", r.x0, r.x1, G, G + BUMPER_H - 0.02, r.z0, r.z1, mats.yellow)}
       {box("wt", r.x0 + 0.02, r.x1 - 0.02, G + BUMPER_H - 0.03, G + BUMPER_H, r.z0 + 0.03, r.z1 - 0.03, mats.yellow)}
     </group>)}
     {/* The sidewalk's little fences beside the cut: black posts every ~0.5 m, a top rail and a middle rail. */}
     {g.fences.map((r, i) => {
       const n = Math.max(2, Math.round((r.z1 - r.z0) / 0.5) + 1), y0 = SIDEWALK_H, h = GARAGE.fenceH, x0 = r.x0, x1 = r.x1;
+      if (kit) {
+        const xc = (x0 + x1) / 2, zc = (r.z0 + r.z1) / 2, len = r.z1 - r.z0;
+        return <group key={`fe${i}`}>
+          {Array.from({ length: n }, (_, k) => <ModelPart key={k} file="garage" node="gPost" position={[xc, y0, r.z0 + 0.03 + (len - 0.06) * k / (n - 1)]} scale={[1, h, 1]} />)}
+          <ModelPart file="garage" node="gRail" position={[xc, y0 + h - 0.035, zc]} scale={[1, 1, len]} />
+          <ModelPart file="garage" node="gRail" position={[xc, y0 + h * 0.5, zc]} scale={[1, 1, len - 0.01]} />
+        </group>;
+      }
       return <group key={`fe${i}`}>
         {Array.from({ length: n }, (_, k) => { const z = r.z0 + 0.03 + (r.z1 - r.z0 - 0.06) * k / (n - 1); return box(`fp${k}`, x0, x1, y0, y0 + h, z - 0.03, z + 0.03, mats.black); })}
         {box("ft", x0 - 0.005, x1 + 0.005, y0 + h - 0.06, y0 + h - 0.01, r.z0, r.z1, mats.black)}
         {box("fm", x0 + 0.01, x1 - 0.01, y0 + h * 0.5 - 0.025, y0 + h * 0.5 + 0.025, r.z0 + 0.005, r.z1 - 0.005, mats.black)}
       </group>;
     })}
-    {g.pillars.map(([x, z], i) => <group key={`p${i}`}>
+    {kit ? g.pillars.map(([x, z], i) => <ModelPart key={`p${i}`} file="garage" node="gPillar" position={[x, G, z]} scale={[1, (CEIL - G) / 4, 1]} />) : g.pillars.map(([x, z], i) => <group key={`p${i}`}>
       {box("c", x - 0.22, x + 0.22, G, CEIL, z - 0.22, z + 0.22, mats.concrete)}
       {box("y", x - 0.225, x + 0.225, G, G + 0.9, z - 0.225, z + 0.225, mats.yellow)}
     </group>)}
-    {leds.map(([x, z, r], i) => <group key={`l${i}`} position={[x, ledY(z), z]} rotation-y={r}>
+    {kit ? leds.map(([x, z, r], i) => <ModelPart key={`l${i}`} file="garage" node="gLed" position={[x, ledY(z), z]} rotation-y={r} shadow={false} />) : leds.map(([x, z, r], i) => <group key={`l${i}`} position={[x, ledY(z), z]} rotation-y={r}>
       <mesh material={mats.housing}><boxGeometry args={[2.4, 0.06, 0.16]} /></mesh>
       <mesh position={[0, -0.031, 0]} rotation-x={Math.PI / 2} material={mats.led}><planeGeometry args={[2.3, 0.1]} /></mesh>
     </group>)}
@@ -301,12 +331,15 @@ function GarageView({ g, mats, gate }: { g: Garage; mats: Mats; gate: (key: stri
     {(["in", "out"] as const).map((k) => {
       const gt = g.gates[k], len = gt.x1 - gt.x0 - 0.35;
       return <group key={k} position={[gt.x, GATE_Y, gateZ]} rotation-y={k === "in" ? 0 : Math.PI}>
-        {box("post", -0.16, 0.16, 0, armY + 0.12, -0.16, 0.16, mats.yellow)}
-        {box("cap", -0.17, 0.17, armY + 0.12, armY + 0.18, -0.17, 0.17, mats.black)}
+        {kit ? <ModelPart file="garage" node="gGatePost" /> : <>
+          {box("post", -0.16, 0.16, 0, armY + 0.12, -0.16, 0.16, mats.yellow)}
+          {box("cap", -0.17, 0.17, armY + 0.12, armY + 0.18, -0.17, 0.17, mats.black)}
+        </>}
         <group ref={(r) => { arms.current[k] = r; }} position={[0, armY, 0.22]}>
-          <mesh position={[-len / 2, 0, 0]} material={mats.arm} castShadow><boxGeometry args={[len, 0.09, 0.05]} /></mesh>
+          {kit ? <ModelPart file="garage" node="gArm" scale={[len / 5, 1, 1]} />
+            : <mesh position={[-len / 2, 0, 0]} material={mats.arm} castShadow><boxGeometry args={[len, 0.09, 0.05]} /></mesh>}
         </group>
-        <mesh position={[0, 0.7, 0.161]} material={mats.sign}><planeGeometry args={[0.28, 0.14]} /></mesh>
+        <mesh position={[0, 0.7, kit ? 0.172 : 0.161]} material={mats.sign}><planeGeometry args={[0.28, 0.14]} /></mesh>
       </group>;
     })}
   </Baked></group>
