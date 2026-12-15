@@ -886,9 +886,12 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
   // Everything that never moves is baked into one mesh per material (Baked); doors, lamps and switches (their
   // materials and places change), and the things with their own animation (elevator, kitchen, bathroom, fridge
   // and closet contents, chairs, the sheet) are left out.
+  // (Blender's small pieces — closet and fridge doors, switch plates, lamp rims, the number plate, the elevator's
+  // frame — once aptkit.glb has loaded.)
+  const ak = useModelParts("aptkit", "closetLeaf") !== null;
   const still = (o: THREE.Object3D) => o.name === "lampShade" || livLamps.current.includes(o as THREE.Mesh)
     || [leaf, bedLeaf, bathLeaf, fridgeLeaf, closetL, closetR, bedLamp, bedToggle, bathToggle, livToggle, liv2Toggle].some((r) => r.current === o);
-  return <group ref={interior} position={[frame.ox, fl.y, frame.oz]} rotation-y={frame.rot}><Baked deps={[m, fl, floorGeos, hallWallGeo]} skip={still}>
+  return <group ref={interior} position={[frame.ox, fl.y, frame.oz]} rotation-y={frame.rot}><Baked deps={[m, fl, floorGeos, hallWallGeo, ak]} skip={still}>
     {/* The floor's slab (whole, under everything, walls included) and the next floor's above the ceiling: no gap
         anywhere, at doorways or round the shaft. */}
     {/* Both are the same box (a floor's slab is the ceiling of the one below: its underside is the ceiling), so when
@@ -932,13 +935,15 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     <group position={[minX + SHAFT / 2, 0, hallZ[0]]}>
       {/* The steel frame lines the doorway right through the wall, overlapping it; a steel sill on the floor. */}
       {/* (The posts stop where the header starts: no two faces overlap.) */}
-      {[-1, 1].map((sd) => <mesh key={sd} position={[sd * (LIFT_DOOR / 2 + 0.04), 1.14, -0.06]} material={m.steel}>{B([0.1, 2.28, 0.18])}</mesh>)}
-      <mesh position={[0, 2.33, -0.06]} material={m.steel}>{B([LIFT_DOOR + 0.18, 0.1, 0.18])}</mesh>
-      <mesh position={[0, 0.006, -0.06]} material={m.steel}>{B([LIFT_DOOR, 0.012, 0.16])}</mesh>
+      {ak ? <ModelPart file="aptkit" node="liftFrame" /> : <>
+        {[-1, 1].map((sd) => <mesh key={sd} position={[sd * (LIFT_DOOR / 2 + 0.04), 1.14, -0.06]} material={m.steel}>{B([0.1, 2.28, 0.18])}</mesh>)}
+        <mesh position={[0, 2.33, -0.06]} material={m.steel}>{B([LIFT_DOOR + 0.18, 0.1, 0.18])}</mesh>
+        <mesh position={[0, 0.006, -0.06]} material={m.steel}>{B([LIFT_DOOR, 0.012, 0.16])}</mesh>
+      </>}
       <group userData={{ noBake: true }}><ElevatorDoors open={elevatorOpen} m={m} /></group>
       <group position={[LIFT_DOOR / 2 + 0.3, 1.15, 0]} userData={{ noBake: true }}><CallButton called={called} m={m} /></group>
       {/* Where the car is: a little screen above the doors. */}
-      <mesh position={[0, 2.58, 0.012]} material={m.black}>{B([0.44, 0.2, 0.025])}</mesh>
+      {!ak && <mesh position={[0, 2.58, 0.012]} material={m.black}>{B([0.44, 0.2, 0.025])}</mesh>}
       <group position={[0, 2.58, 0.026]} userData={{ noBake: true }}><LiftDisplay shown={lift} /></group>
     </group>
     {/* The wall between the hallway and the apartment, with the apartment's door (opens into the apartment). */}
@@ -953,7 +958,8 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
       </group>
     </group>
     {/* The door's number plate on the hallway side. */}
-    <mesh position={[fl.door.x + 0.15, 1.6, wallZ - 0.005]} rotation-y={Math.PI} material={m.brass}>{B([0.16, 0.1, 0.01])}</mesh>
+    {ak ? <ModelPart file="aptkit" node="numberPlate" mats={{ brass: m.brass }} position={[fl.door.x + 0.15, 1.6, wallZ - 0.005]} rotation-y={Math.PI} />
+      : <mesh position={[fl.door.x + 0.15, 1.6, wallZ - 0.005]} rotation-y={Math.PI} material={m.brass}>{B([0.16, 0.1, 0.01])}</mesh>}
     {/* The bedroom wall and its doorway; the white bedroom door stands open against it. */}
     <mesh position={[divX, HT / 2, (bedroomDoor[1] + maxZ) / 2]} material={m.wall} castShadow>{B([INNER_WALL, HT, maxZ - bedroomDoor[1]])}</mesh>
     <mesh position={[divX, HT / 2, (inside0 + bedroomDoor[0]) / 2]} material={m.wall}>{B([INNER_WALL, HT, bedroomDoor[0] - inside0])}</mesh>
@@ -993,9 +999,11 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
       {state.life.home?.building === fl.key.split("#")[0] && state.life.home?.floor === fl.upper && <ClosetShoes state={state} closet={closet} />}
       </group>
       {([-1, 1] as const).map((sd) => <group key={sd} position={[sd * closet.w / 2, 0, closet.d / 2 - 0.015]} ref={sd < 0 ? closetL : closetR}>
-        <mesh position={[-sd * closet.w / 4, 1.0, 0]} material={m.wood} castShadow>{B([closet.w / 2 - 0.004, 1.96, 0.025])}</mesh>
-        <mesh position={[-sd * closet.w / 4, 1.0, 0.014]} material={m.darkWood}>{B([closet.w / 2 - 0.12, 1.7, 0.004])}</mesh>
-        <mesh position={[-sd * (closet.w / 2 - 0.07), 1.1, 0.03]} material={m.brass}>{B([0.02, 0.22, 0.02])}</mesh>
+        {ak ? <ModelPart file="aptkit" node="closetLeaf" mats={{ wood: m.wood, darkWood: m.darkWood, brass: m.brass }} scale={[-sd * closet.w / 1.6, 1, 1]} /> : <>
+          <mesh position={[-sd * closet.w / 4, 1.0, 0]} material={m.wood} castShadow>{B([closet.w / 2 - 0.004, 1.96, 0.025])}</mesh>
+          <mesh position={[-sd * closet.w / 4, 1.0, 0.014]} material={m.darkWood}>{B([closet.w / 2 - 0.12, 1.7, 0.004])}</mesh>
+          <mesh position={[-sd * (closet.w / 2 - 0.07), 1.1, 0.03]} material={m.brass}>{B([0.02, 0.22, 0.02])}</mesh>
+        </>}
       </group>)}
     </group>
     {/* The fridge's door, hinged on its right: the right hand pulls it open by the handle and pushes it shut. */}
@@ -1004,18 +1012,24 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
       <group position={[fridge.w / 2, 0, fridge.d / 2 - 0.06]}>
         <group ref={fridgeLeaf}>
           {/* The door: white outside, its inside liner lit by the fridge's light; its handle by the left edge. */}
-          <mesh position={[-fridge.w / 2, 0.93, 0.03]} material={[m.white, m.white, m.white, m.white, m.white, m.fridgeLight]} castShadow>{B([fridge.w, 1.86, 0.06])}</mesh>
-          <mesh position={[-fridge.w / 2, 1.2, 0.061]} material={m.s("#e8e8e6", 0.4)}>{B([fridge.w - 0.02, 0.01, 0.01])}</mesh>
-          {[0.7, 1.45].map((y) => <mesh key={y} position={[-(fridge.w - 0.08), y, 0.09]} material={m.steel}>{B([0.03, 0.3, 0.03])}</mesh>)}
-          {FRIDGE_BINS.map((y) => <mesh key={y} position={[-fridge.w / 2, y, -0.05]} material={m.s("#eef3f5", 0.4)}>{B([fridge.w - 0.14, 0.04, 0.08])}</mesh>)}
-          {FRIDGE_BINS.map((y) => <mesh key={`f${y}`} position={[-fridge.w / 2, y + 0.06, -0.088]} material={m.glass}>{B([fridge.w - 0.14, 0.1, 0.006])}</mesh>)}
+          {ak ? <ModelPart file="aptkit" node="fridgeDoor" mats={{ white: m.white, fridgeLight: m.fridgeLight, steel: m.steel, glass: m.glass }} scale={[fridge.w / 0.78, 1, 1]} /> : <>
+            <mesh position={[-fridge.w / 2, 0.93, 0.03]} material={[m.white, m.white, m.white, m.white, m.white, m.fridgeLight]} castShadow>{B([fridge.w, 1.86, 0.06])}</mesh>
+            <mesh position={[-fridge.w / 2, 1.2, 0.061]} material={m.s("#e8e8e6", 0.4)}>{B([fridge.w - 0.02, 0.01, 0.01])}</mesh>
+            {[0.7, 1.45].map((y) => <mesh key={y} position={[-(fridge.w - 0.08), y, 0.09]} material={m.steel}>{B([0.03, 0.3, 0.03])}</mesh>)}
+            {FRIDGE_BINS.map((y) => <mesh key={y} position={[-fridge.w / 2, y, -0.05]} material={m.s("#eef3f5", 0.4)}>{B([fridge.w - 0.14, 0.04, 0.08])}</mesh>)}
+            {FRIDGE_BINS.map((y) => <mesh key={`f${y}`} position={[-fridge.w / 2, y + 0.06, -0.088]} material={m.glass}>{B([fridge.w - 0.14, 0.1, 0.006])}</mesh>)}
+          </>}
           <DoorDrinks state={state} fridge={fridge} aptKey={fl.key} />
         </group>
       </group>
     </group>
     {/* Hallway: lights, a plant at the far end, a runner of carpet. */}
     {hallLamps(minX, maxX).map((x) => <mesh key={x} position={[x, H - 0.02, (hallZ[0] + hallZ[1]) / 2]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[0.18, 18]} /></mesh>)}
-    <group position={[maxX - 0.35, 0, hallZ[0] + 0.35]}><mesh position-y={0.25} material={m.pot}><cylinderGeometry args={[0.2, 0.16, 0.5, 14]} /></mesh><mesh position-y={0.85} material={m.plant}><icosahedronGeometry args={[0.38, 1]} /></mesh></group>
+    {ak && hallLamps(minX, maxX).map((x) => <ModelPart key={`r${x}`} file="aptkit" node="lampRim" position={[x, H, (hallZ[0] + hallZ[1]) / 2]} scale={[0.18, 1, 0.18]} shadow={false} />)}
+    {ak && livingLamps(fl).map(([x, z], i) => <ModelPart key={`lr${i}`} file="aptkit" node="lampRim" position={[x, H, z]} scale={[i === 0 ? 0.25 : 0.2, 1, i === 0 ? 0.25 : 0.2]} shadow={false} />)}
+    {ak && <ModelPart file="aptkit" node="lampRim" position={[(minX + divX) / 2, H, (inside0 + maxZ) / 2]} scale={[0.25, 1, 0.25]} shadow={false} />}
+    {ak ? <ModelPart file="restaurant" node="plant" position={[maxX - 0.35, 0, hallZ[0] + 0.35]} />
+      : <group position={[maxX - 0.35, 0, hallZ[0] + 0.35]}><mesh position-y={0.25} material={m.pot}><cylinderGeometry args={[0.2, 0.16, 0.5, 14]} /></mesh><mesh position-y={0.85} material={m.plant}><icosahedronGeometry args={[0.38, 1]} /></mesh></group>}
     {/* The apartment's ceiling lights. */}
     {livingLamps(fl).map(([x, z], i) => <mesh key={i} ref={(el) => { livLamps.current[i] = el; }} position={[x, H - 0.02, z]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[i === 0 ? 0.25 : 0.2, 20]} /></mesh>)}
     <mesh ref={bedLamp} position={[(minX + divX) / 2, H - 0.02, (inside0 + maxZ) / 2]} rotation-x={Math.PI / 2} material={m.lamp}><circleGeometry args={[0.25, 20]} /></mesh>
@@ -1023,7 +1037,7 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     {[[lightSwitches(fl).bedroom, "bedroom"], [lightSwitches(fl).bathroom, "bathroom"], [lightSwitches(fl).living, "living"], [lightSwitches(fl).living2, "living2"]].map(([sw, which]) => {
       const w = sw as ReturnType<typeof lightSwitches>["bedroom"];
       return <group key={which as string} position={[w.x, 1.2, w.z]} rotation-y={w.rot}>
-        <mesh material={m.white}>{B([0.08, 0.12, 0.012])}</mesh>
+        {ak ? <ModelPart file="aptkit" node="switchPlate" mats={{ white: m.white }} /> : <mesh material={m.white}>{B([0.08, 0.12, 0.012])}</mesh>}
         <mesh ref={which === "bedroom" ? bedToggle : which === "living" ? livToggle : which === "living2" ? liv2Toggle : bathToggle} position={[0, 0, 0.01]} material={m.s("#e8e4dc", 0.4)}>{B([0.022, 0.04, 0.014])}</mesh>
       </group>;
     })}
