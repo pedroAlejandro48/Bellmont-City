@@ -15,6 +15,8 @@ import { LAMP, lightFixture } from "./roomLight";
 import { LAND_W, SW, TREAD, flightUnder, floorAtHeight, footNow, footReach, legsToFeet, legsToFeetAt, stairGround, stairPlan, stepFeet, treadMiddle, type Feet, type StairPlan } from "./stairs";
 import type { GameState } from "./state";
 import { venueLayout, type VenueLayout } from "./venueRoom";
+import { useModelParts } from "./models";
+import { ModelPart } from "./Model";
 
 /** Heights on the stairs down to P where you change between the lobby and the garage (a gap between, so no flicker). */
 const LOBBY_UP = -1.2, LOBBY_DOWN = -1.6;
@@ -124,11 +126,16 @@ function Stairwell({ b }: { b: Building }) {
   }), []);
   useEffect(() => () => { Object.values(geo).forEach((g) => g.dispose()); Object.values(mats).forEach((m) => m.dispose()); }, [geo, mats]);
   const f = layout.frame;
+  // (Blender's stairwell — the same plan in every apartment building: terrazzo treads with rubber nosings, round
+  // handrails — once loaded; its walls keep the hallway's paint.)
+  const kit = useModelParts("stairs", "stairwell") !== null;
   return <group position={[f.ox, 0, f.oz]} rotation-y={f.rot}>
-    <mesh geometry={geo.steps} material={mats.steps} castShadow receiveShadow />
-    <mesh geometry={geo.walls} material={mats.walls} castShadow receiveShadow />
-    <mesh geometry={geo.rails} material={mats.rails} />
-    <mesh geometry={geo.lights} material={mats.lights} />
+    {kit ? <ModelPart file="stairs" node="stairwell" mats={{ stWall: mats.walls, stLight: mats.lights }} /> : <>
+      <mesh geometry={geo.steps} material={mats.steps} castShadow receiveShadow />
+      <mesh geometry={geo.walls} material={mats.walls} castShadow receiveShadow />
+      <mesh geometry={geo.rails} material={mats.rails} />
+      <mesh geometry={geo.lights} material={mats.lights} />
+    </>}
     {/* Over the doorway onto the stairs, on the hallway's side of floors 2–15: the green stairs sign. */}
     {Array.from({ length: APT_FLOORS - 1 }, (_, i) => <mesh key={`s${i}`} position={[plan.x0 + LAND_W / 2, floorY(i + 2) + 2.56, plan.z1 + SW + 0.011]}>
       <planeGeometry args={[0.54, 0.36]} /><meshBasicMaterial map={stairsTexture()} toneMapped={false} />

@@ -378,7 +378,10 @@ function RoofTop({ b, mat, y, state }: { b: Building; mat: THREE.Material; y: nu
   ];
   // Everything up here casts and takes shadows, so the little room's lamp lights the roof only through its doorway.
   const root = useRef<THREE.Group>(null);
-  useEffect(() => { if (root.current) shadowEverything(root.current); }, []);
+  // (Blender's little room and roof coping once loaded: the same walls box for box, a cap with a drip edge, a steel
+  // door frame.)
+  const roofKit = useModelParts("roof", "roofBulk") !== null;
+  useEffect(() => { if (root.current) shadowEverything(root.current); }, [roofKit]);
   const lampMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#fffaf0", emissive: new THREE.Color("#fff3d8"), emissiveIntensity: 1.2 }), []);
   useEffect(() => () => lampMat.dispose(), [lampMat]);
   // From outside, the lamp's light on the roof is this glow in front of the doorway (the real light is on only
@@ -415,8 +418,10 @@ function RoofTop({ b, mat, y, state }: { b: Building; mat: THREE.Material; y: nu
     {/* The ceiling lamp (its light is the light pool's), reaching up into the roof's slab: no shared faces. */}
     <mesh position={[(K.x0 + K.x1) / 2, y + 0.5 + wallH - 0.01, (K.z0 + K.z1) / 2]} material={lampMat}><boxGeometry args={[0.36, 0.04, 0.36]} /></mesh>
     <HoledSlab x0={-L.width / 2 - 0.2} x1={L.width / 2 + 0.2} z0={-L.depth - 0.2} z1={0.2} y0={y} y1={y + 0.5} holes={[plan.hatch]} mat={slabMat} />
-    {walls.map(([a, c, d, e, y0, y1], i) => <mesh key={i} position={[(a + c) / 2, y + 0.5 + (y0 + y1) / 2, (d + e) / 2]} material={mat} castShadow receiveShadow><boxGeometry args={[c - a, y1 - y0, e - d]} /></mesh>)}
-    <mesh position={[(K.x0 + K.x1) / 2, y + 0.5 + wallH + 0.06, (K.z0 + K.z1) / 2]} material={mat} castShadow><boxGeometry args={[K.x1 - K.x0 + 0.1, 0.12, K.z1 - K.z0 + 0.1]} /></mesh>
+    {roofKit ? <group position-y={y + 0.5}><ModelPart file="roof" node="roofBulk" /><ModelPart file="roof" node="roofEdge" /></group> : <>
+      {walls.map(([a, c, d, e, y0, y1], i) => <mesh key={i} position={[(a + c) / 2, y + 0.5 + (y0 + y1) / 2, (d + e) / 2]} material={mat} castShadow receiveShadow><boxGeometry args={[c - a, y1 - y0, e - d]} /></mesh>)}
+      <mesh position={[(K.x0 + K.x1) / 2, y + 0.5 + wallH + 0.06, (K.z0 + K.z1) / 2]} material={mat} castShadow><boxGeometry args={[K.x1 - K.x0 + 0.1, 0.12, K.z1 - K.z0 + 0.1]} /></mesh>
+    </>}
   </group>;
 }
 
@@ -511,6 +516,7 @@ const PRESS_T = 0.9;
  * car's been called to this floor, grey otherwise (back to grey when it gets here). */
 const RING_GOLD = new THREE.Color("#f2b33d"), RING_GREY = new THREE.Color("#8d9096");
 function CallButton({ called, m }: { called: () => boolean; m: FMats }) {
+  const liftKit = useModelParts("lift", "liftCall") !== null;
   const ring = useRef<THREE.MeshStandardMaterial>(null);
   useFrame(() => {
     const r = ring.current; if (!r) return;
@@ -518,7 +524,7 @@ function CallButton({ called, m }: { called: () => boolean; m: FMats }) {
     r.color.copy(on ? RING_GOLD : RING_GREY); r.emissive.copy(on ? RING_GOLD : RING_GREY); r.emissiveIntensity = on ? 0.9 : 0;
   });
   return <group>
-    <mesh position={[0, 0, 0.01]}>{B([0.12, 0.2, 0.03])}<meshStandardMaterial color="#7d8289" roughness={0.45} metalness={0.5} /></mesh>
+    {liftKit ? <ModelPart file="lift" node="liftCall" /> : <mesh position={[0, 0, 0.01]}>{B([0.12, 0.2, 0.03])}<meshStandardMaterial color="#7d8289" roughness={0.45} metalness={0.5} /></mesh>}
     <mesh position={[0, 0, 0.0255]}><ringGeometry args={[0.026, 0.036, 28]} /><meshStandardMaterial ref={ring} color="#8d9096" roughness={0.4} /></mesh>
     <mesh position={[0, 0, 0.026]}><circleGeometry args={[0.026, 28]} /><meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.15} roughness={0.35} /></mesh>
   </group>;
@@ -535,7 +541,8 @@ function ElevatorDoors({ open, m, inside = false }: { open: () => number; m: FMa
     if (r.current) { r.current.position.x = half + k * slide; r.current.visible = k < 0.999; }
   });
   void inside;
-  const panel = (side: number) => <>
+  const kit = useModelParts("lift", "liftPanel") !== null;
+  const panel = (side: number) => kit ? <ModelPart file="lift" node="liftPanel" scale={[side, 1, 1]} /> : <>
     <mesh position={[side * half / 2, 1.15, 0]} material={m.liftDoor}>{B([half, 2.3, T])}</mesh>
     <mesh position={[side * (half - 0.004), 1.15, 0]} material={m.black}>{B([0.008, 2.3, T + 0.012])}</mesh>
     {[0.35, 2.0].map((y) => [1, -1].map((zf) => <mesh key={`${y}${zf}`} position={[side * half / 2 - side * 0.01, y, zf * (T / 2 + 0.003)]} material={m.steel}>{B([half - 0.06, 0.03, 0.004])}</mesh>))}
@@ -599,6 +606,21 @@ function ElevatorCar({ m, state, open, openBack, shown }: { m: FMats; state: Gam
     g.fillText(label, 64, 34);
     screen.t.needsUpdate = true;
   });
+  const kit = useModelParts("lift", "liftCar") !== null;
+  if (kit) return <group>
+    {/* (Blender's car shell — walls, window frame, doorways, sills, plate, handrail — at the code's exact sizes; the
+        lamp, bulb, window glass, buttons, screen and the doors stay here.) */}
+    <ModelPart file="lift" node="liftCar" />
+    <mesh position={[0, 2.38, 0]} rotation-x={Math.PI / 2} material={m.lamp} userData={{ noShadow: true }}><planeGeometry args={[s * 0.7, s * 0.7]} /></mesh>
+    <mesh position={[0, 2.375, 0]} rotation-x={Math.PI} material={m.lamp} userData={{ noShadow: true }}><sphereGeometry args={[0.09, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+    <mesh position={[-s / 2 + 0.02, 1.5, 0]} rotation-y={Math.PI / 2} material={carGlass}><planeGeometry args={[SLOT, 1.0]} /></mesh>
+    <group position={[0, 0, s / 2 + 0.07]}><ElevatorDoors open={open} m={m} inside /></group>
+    <group rotation-y={Math.PI}><group position={[0, 0, s / 2 + 0.07]}><ElevatorDoors open={openBack} m={m} inside /></group></group>
+    <group position={[-s / 2 + 0.05, 0, s / 2 - 0.35]} rotation-y={Math.PI / 2}>
+      {Array.from({ length: 15 }, (_, k) => <mesh key={k} position={[-0.05 + (k % 2) * 0.1, 1.0 + Math.floor(k / 2) * 0.065, 0.012]} material={m.lamp}><circleGeometry args={[0.017, 10]} /></mesh>)}
+      <mesh position={[0, 1.67, 0.0135]} material={screen.mat}><planeGeometry args={[0.22, 0.11]} /></mesh>
+    </group>
+  </group>;
   return <group>
     {/* (Its front edge stays behind the floors' own doors: passing a floor, no line of it shows in front of them.) */}
     <mesh position={[0, 0.01, 0]} rotation-x={-Math.PI / 2} material={m.s("#3a3d44", 0.8)}><planeGeometry args={[s, s + 0.13]} /></mesh>
