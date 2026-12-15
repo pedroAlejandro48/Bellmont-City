@@ -7,6 +7,7 @@
 // held well away from straight down (lying in bed, legs up on the bike's seat) keeps its foot in line with it.
 
 import * as THREE from "three";
+import { wornBySlot } from "./clothes";
 import type { BodyRig } from "./CharacterBody";
 
 const SHIN = 0.46;
@@ -38,3 +39,34 @@ export function levelFeet(rig: BodyRig) {
   }
 }
 
+/** The shoes were made for the old, smaller foot: widened and lengthened (never shrunk, never taller) round the
+ * body's own foot so its toes and sides never poke out of them. */
+export function shoesOverFoot(ankle: THREE.Object3D, f: THREE.Group) {
+  const foot = ankle.children.find((c) => c.name === "foot") as THREE.Mesh | undefined;
+  if (!foot?.geometry || !f.children.length) return;
+  const g = foot.geometry; if (!g.boundingBox) g.computeBoundingBox();
+  foot.updateMatrix();
+  const fb = g.boundingBox!.clone().applyMatrix4(foot.matrix);
+  const sb = new THREE.Box3(), m = new THREE.Matrix4(), b = new THREE.Box3();
+  f.updateMatrix(); f.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(f.matrixWorld).invert();
+  f.traverse((o) => {
+    const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
+    const gg = mesh.geometry; if (!gg.boundingBox) gg.computeBoundingBox();
+    m.multiplyMatrices(inv, mesh.matrixWorld).premultiply(f.matrix);
+    sb.union(b.copy(gg.boundingBox!).applyMatrix4(m));
+  });
+  if (sb.isEmpty()) return;
+  const sx = Math.max(1, (fb.max.x - fb.min.x + 0.014) / (sb.max.x - sb.min.x)), sz = Math.max(1, (fb.max.z - fb.min.z + 0.018) / (sb.max.z - sb.min.z));
+  if (sx === 1 && sz === 1) return;
+  const cx = (sb.min.x + sb.max.x) / 2, cz = (sb.min.z + sb.max.z) / 2, fx = (fb.min.x + fb.max.x) / 2, fz = (fb.min.z + fb.max.z) / 2;
+  f.scale.set(sx, 1, sz);
+  f.position.x += (sx > 1 ? fx : cx) - cx * sx; f.position.z += (sz > 1 ? fz : cz) - cz * sz;
+}
+
+/** Whether the body's own foot is hidden in this outfit: closed shoes and socks are drawn foot-shaped themselves
+ * (the real foot, a different shape, would poke through them); sandals and bare feet show it. */
+export function footHidden(worn: readonly number[]) {
+  const by = wornBySlot(worn);
+  return (!!by.shoes && by.shoes.kind !== "sandals") || (!by.shoes && !!by.socks);
+}

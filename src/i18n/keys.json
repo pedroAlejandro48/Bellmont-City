@@ -1445,5 +1445,6 @@
   "Paid {0}'s request",
   "Received from {0}",
   "Received from {0} (your request)",
-  "Delete"
+  "Delete",
+  "Credits"
 ]

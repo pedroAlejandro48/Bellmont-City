@@ -10,8 +10,8 @@
 // Under a hat only what shows below its band is built. Every mesh is named "hair" (the raised hood hides them).
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { HAIR_COLORS, type Hair } from "./hair";
-import { HEAD_AT, HEAD_FIT, SHOULDER, TORSO_SHAPE } from "./bodyShape";
+import { HAIR_COLORS, hairStyle, type Hair } from "./hair";
+import { HEAD_AT, HEAD_FIT, SHOULDER, TORSO_SHAPE, headFitOf } from "./bodyShape";
 import { hairTex, type HairTexKind } from "./hairTex";
 
 const HEAD = 0.14;
@@ -610,15 +610,16 @@ const fitBlend = (y: number) => smooth((-0.05 - y) / 0.15);
 /** The hair was built round a 0.14 ball; the head is a real-sized one (bodyShape HEAD_FIT). Fits it on: on the head
  * squeezed to the head's shape (and moved to its middle), easing back to its built size and place below the jaw, so
  * hair hanging onto the shoulders and back still reaches them as built. */
-export function fitHairY(y: number) {
-  return y >= 0 ? HEAD_AT[1] + y * HEAD_FIT.sy : y + HEAD_AT[1] * (1 - smooth(-y / 0.14));
+export function fitHairY(y: number, sy: number = HEAD_FIT.sy) {
+  return y >= 0 ? HEAD_AT[1] + y * sy : y + HEAD_AT[1] * (1 - smooth(-y / 0.14));
 }
-function fitHair(g: THREE.BufferGeometry) {
+function fitHair(g: THREE.BufferGeometry, female: boolean) {
   const p = g.getAttribute("position") as THREE.BufferAttribute, n = g.getAttribute("normal") as THREE.BufferAttribute | undefined, v = new THREE.Vector3();
+  const F = headFitOf(female);
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), b = fitBlend(y), kx = HEAD_FIT.sx + (1 - HEAD_FIT.sx) * b, kz = HEAD_FIT.sz + (1 - HEAD_FIT.sz) * b;
-    const ky = (fitHairY(y + 0.001) - fitHairY(y - 0.001)) / 0.002;
-    p.setXYZ(i, x * kx, fitHairY(y), z * kz + HEAD_AT[2] * (1 - b));
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), b = fitBlend(y), kx = F.sx + (1 - F.sx) * b, kz = F.sz + (1 - F.sz) * b;
+    const ky = (fitHairY(y + 0.001, F.sy) - fitHairY(y - 0.001, F.sy)) / 0.002;
+    p.setXYZ(i, x * kx, fitHairY(y, F.sy), z * kz + HEAD_AT[2] * (1 - b));
     // (Normals the other way round: a squeezed direction's normal leans toward it.)
     if (n) { v.set(n.getX(i) / kx, n.getY(i) / ky, n.getZ(i) / kz).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
   }
@@ -633,7 +634,8 @@ export function buildHair(h: Hair, hatted: boolean): THREE.Mesh[] {
   let ps = geos.get(key);
   if (!ps) {
     ps = def.parts(hatted).filter((p): p is Part => !!p);
-    for (const p of ps) { fitHair(p.g); if (p.sway !== undefined) p.sway = fitHairY(p.sway); }
+    const female = hairStyle(h.style)?.gender === "female";
+    for (const p of ps) { fitHair(p.g, female); if (p.sway !== undefined) p.sway = fitHairY(p.sway); }
     for (const p of ps) p.g.userData["shared"] = true;
     geos.set(key, ps);
   }

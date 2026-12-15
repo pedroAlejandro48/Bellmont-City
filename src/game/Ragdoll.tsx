@@ -143,7 +143,7 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
   const standOrigin = useRef(new THREE.Vector3());
   const riseYaw = useRef(0);
   const stillSince = useRef<number | null>(null), nudgedAt = useRef(-Infinity);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72, flatShading: true }), [color]);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), [color]);
   const rotation = useMemo(() => new THREE.Quaternion(), []);
   const temp = useMemo(() => new THREE.Vector3(), []);
 
@@ -407,9 +407,9 @@ export function RagdollMeshes({ mat, groupRef }: { mat: THREE.Material; groupRef
       armL: off(7, 0.15), foreL: off(8, 0.14), armR: off(9, 0.15), foreR: off(10, 0.14) };
     const color = (mat as THREE.MeshStandardMaterial).color?.getHexString();
     const b = makeBody(color === "f5b3cc" ? "f" : "m", frames, mat, p[1]!);
-    if (b) b.mesh.frustumCulled = false;
+    if (b) { b.mesh.frustumCulled = false; p[1]!.userData["body"] = b; }
     body.current = b;
-    return () => { b?.dispose(); body.current = null; for (const f of new Set(Object.values(frames))) if (f.name === "bodyFrame") f.removeFromParent(); };
+    return () => { b?.dispose(); body.current = null; delete p[1]!.userData["body"]; for (const f of new Set(Object.values(frames))) if (f.name === "bodyFrame") f.removeFromParent(); };
   }, [ready, mat, held]);
   useFrame(() => { if (body.current && held[1]?.visible) body.current.update(); }, 0.7);
   return <>{PARTS.map((part, i) => <group key={i} ref={(el) => { const old = held[i]; if (old && old !== el) BODY_ROOTS.delete(old); held[i] = el; if (el) BODY_ROOTS.add(el); groupRef(i, el); }} visible={false}>

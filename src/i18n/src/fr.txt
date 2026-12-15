@@ -1392,3 +1392,4 @@
 1444|Reçu de {0}
 1445|Reçu de {0} (ta demande)
 1446|Effacer
+1447|Crédits

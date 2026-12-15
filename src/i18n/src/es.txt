@@ -1445,3 +1445,4 @@
 1444|Recibido de {0}
 1445|Recibido de {0} (tu solicitud)
 1446|Borrar
+1447|Créditos

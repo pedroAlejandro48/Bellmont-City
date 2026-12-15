@@ -19,7 +19,7 @@ function Bone({ len, mat, r = 0.075 }: { len: number; mat: THREE.Material; r?: n
   );
 }
 
-import { SHOULDER, TORSO_SHAPE, WOMAN_COLOR, shoulderOf } from "./bodyShape";
+import { SHOULDER, TORSO_SHAPE, WOMAN_COLOR, shoulderOf, hipsOf } from "./bodyShape";
 export { SHOULDER, TORSO_SHAPE };
 
 export const BODY_PARTS = ["root", "hips", "torso", "head", "thighL", "shinL", "thighR", "shinR", "armL", "foreL", "armR", "foreR"] as const;
@@ -33,17 +33,17 @@ export function useBodyRig(): BodyRig {
 /** The women's body colour (bodyColor). */
 
 export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?: string }) {
-  const lineMat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0, flatShading: true }), [color]);
+  const lineMat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0 }), [color]);
   const headMat = useMemo(
     () => new THREE.MeshStandardMaterial({ color, roughness: 0.4 }),
     [color],
   );
 
-  // Women (pink) stand with their legs closer together than men and guests: the hips 5 cm from the middle instead of
-  // 6.5, and each leg turned in a little (a fixed parent turn, under whatever the animation sets), so knees and feet
+  // Each body hangs its legs from HIPS (bodyShape: from the body models); a woman's legs are also
+  // turned in a little (a fixed parent turn, under whatever the animation sets), so knees and feet
   // come closer without touching.
   const woman = color.toLowerCase() === WOMAN_COLOR;
-  const hipX = woman ? 0.05 : 0.065, inward = woman ? 0.05 : 0, sh = shoulderOf(woman);
+  const { x: hipX, inward } = hipsOf(woman), sh = shoulderOf(woman);
   useEffect(() => { const r = rig.root.current; if (!r) return; BODY_ROOTS.add(r); return () => { BODY_ROOTS.delete(r); }; }, [rig]);
   // The Blender body (bodyMesh.ts) on these groups once its file is in; the old capsules until then.
   const ready = useSyncExternalStore(onModels, bodyReady);
@@ -56,7 +56,8 @@ export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?
     if (!root || !hips || !torso || !head || !thighL || !thighR || !shinL || !shinR || !ankleL || !ankleR || !armL || !foreL || !armR || !foreR) return;
     const b = makeBody(woman ? "f" : "m", { root, hips, torso, head, thighL, shinL, ankleL, thighR, shinR, ankleR, armL, foreL, armR, foreR }, lineMat);
     body.current = b;
-    return () => { b?.dispose(); body.current = null; };
+    if (b) root.userData["body"] = b;
+    return () => { b?.dispose(); body.current = null; delete root.userData["body"]; };
   }, [ready, rig, lineMat, woman]);
   // (After everything that poses the rig: Player, Outfit's feet, the hood's arms.)
   useFrame(() => body.current?.update(), 0.7);

@@ -9,10 +9,11 @@ import { genderOfColor, npcOutfit } from "./npcOutfits";
 import { hairSway, type HairSway } from "./hair3d";
 import { heightOf } from "./bodyHeight";
 import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, type Dressed, type SegKey } from "./clothes3d";
-import { ankleOf, levelFeet } from "./feet";
+import { ankleOf, footHidden, levelFeet, shoesOverFoot } from "./feet";
 import { WOMAN_COLOR } from "./bodyShape";
+import { bodyOn, fitOutfit, type Fitted } from "./clothFit";
 
-type Worn = { dressed: Dressed; holders: THREE.Object3D[]; sway?: HairSway | null };
+type Worn = { dressed: Dressed; holders: THREE.Object3D[]; sway?: HairSway | null; fitted?: Fitted | null };
 
 function attach(dressed: Dressed, target: (k: SegKey) => THREE.Object3D | null | undefined, dy: (k: SegKey) => number): THREE.Object3D[] {
   const holders: THREE.Object3D[] = [];
@@ -26,13 +27,15 @@ function attach(dressed: Dressed, target: (k: SegKey) => THREE.Object3D | null |
     if (f) { f.position.y = 0.46; f.name = "outfit"; }
     for (const o of objs) (f && o.userData["foot"] ? f : h).add(o);
     parent.add(h); holders.push(h);
-    if (f && ankle) { ankle.add(f); holders.push(f); }
+    if (f && ankle) { ankle.add(f); holders.push(f); shoesOverFoot(ankle, f); }
   }
   return holders;
 }
+
 function detach(w: Worn | null) {
   if (!w) return;
   for (const h of w.holders) h.parent?.remove(h);
+  w.fitted?.dispose();
   w.sway?.dispose();
   for (const s of w.dressed.skirts) s.mesh.geometry.dispose();
   w.dressed.dispose();
@@ -54,31 +57,38 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
   const key = useRef<string | null>(null), onBody = useRef<Worn | null>(null), onRagdoll = useRef<Worn | null>(null), ragdollKey = useRef<string>("");
   useEffect(() => () => { detach(onBody.current); detach(onRagdoll.current); onBody.current = onRagdoll.current = null; key.current = null; }, []);
   useFrame((_, dt) => {
-    const lo = !!low?.(), list = worn(), k = `${list.join(",")}|${lo ? "low" : "full"}`;
     if (!rig.root.current) return;
+    // (Rebuilt once the Blender body is on the rig: the clothes are laid on its shape, clothFit.ts.)
+    const body = bodyOn(rig.root.current);
+    const lo = !!low?.(), list = worn(), k = `${list.join(",")}|${lo ? "low" : "full"}|${body ? "b" : ""}`;
     // (The character's height: the whole body scaled, from the worn list's height number.)
     const sc = heightOf(list);
     if (rig.root.current.scale.x !== sc) rig.root.current.scale.setScalar(sc);
     if (k !== key.current) {
       key.current = k; detach(onBody.current); detach(onRagdoll.current); onRagdoll.current = null; ragdollKey.current = "";
-      const skin = skinOf(rig.torso.current), dressed = buildOutfit(list, skin, { low: lo, female: femaleSkin(skin) });
-      onBody.current = { dressed, holders: attach(dressed, (s) => rig[s].current, () => 0), sway: hairSway(dressed.parts.head ?? []) };
+      const skin = skinOf(rig.torso.current), dressed = buildOutfit(list, skin, { low: lo, female: body ? body.gender === "f" : femaleSkin(skin) });
+      const fitted = body ? fitOutfit(dressed, body) : null;
+      onBody.current = { dressed, holders: attach(dressed, (s) => rig[s].current, () => 0), sway: hairSway(dressed.parts.head ?? []), fitted };
       // In heels the body's own feet tip toe-down inside the shoes (Player lifts the body by the heel).
-      const th = footPitch(list);
+      const th = footPitch(list), hide = footHidden(list);
       for (const shin of [rig.shinL.current, rig.shinR.current]) {
         const f = ankleOf(shin)?.children.find((c) => c.name === "foot");
-        if (f) f.rotation.x = th;
+        if (f) { f.rotation.x = th; f.visible = !hide; }
       }
+      body?.setShod(hide);
     }
     // Feet flat on the floor (feet.ts).
     levelFeet(rig);
     // The same outfit on the ragdoll (built once its parts exist).
     const parts = ragdoll?.() ?? [];
-    const rk = `${k}|${parts.length}`;
+    const rBody = bodyOn(parts[1]);
+    const rk = `${k}|${parts.length}|${rBody ? "b" : ""}`;
     if (parts.length && rk !== ragdollKey.current) {
       ragdollKey.current = rk; detach(onRagdoll.current);
-      const skin = skinOf(parts[1] ?? null), dressed = buildOutfit(list, skin, { low: lo, female: femaleSkin(skin) });
-      onRagdoll.current = { dressed, holders: attach(dressed, (s) => parts[RAGDOLL_SEG[s].part], (s) => RAGDOLL_SEG[s].dy) };
+      const skin = skinOf(parts[1] ?? null), dressed = buildOutfit(list, skin, { low: lo, female: rBody ? rBody.gender === "f" : femaleSkin(skin) });
+      const fitted = rBody ? fitOutfit(dressed, rBody) : null;
+      rBody?.setShod(footHidden(list));
+      onRagdoll.current = { dressed, holders: attach(dressed, (s) => parts[RAGDOLL_SEG[s].part], (s) => RAGDOLL_SEG[s].dy), fitted };
     }
     const b = onBody.current;
     // Long hair swings with the head.

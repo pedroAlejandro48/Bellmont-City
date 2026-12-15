@@ -1,10 +1,12 @@
 // A plain three.js copy of the game's character (CharacterBody's proportions), dressed with the game's own clothes —
 // for the clothes catalog's pictures and 3D viewer, outside the game.
 import * as THREE from "three";
-import { TORSO_SHAPE, WOMAN_COLOR, shoulderOf } from "../game/bodyShape";
+import { TORSO_SHAPE, WOMAN_COLOR, shoulderOf, hipsOf } from "../game/bodyShape";
+import { footHidden, shoesOverFoot } from "../game/feet";
 import { buildOutfit, fitSkirt, heelLift, footPitch, soleContacts, type SegKey } from "../game/clothes3d";
 import { heightOf } from "../game/bodyHeight";
 import { bodyReady, makeBody, type BodyMesh } from "../game/bodyMesh";
+import { fitOutfit } from "../game/clothFit";
 
 export type Figure = { root: THREE.Group; seg: Record<SegKey, THREE.Group>; body?: BodyMesh | null; dispose(): void };
 
@@ -12,7 +14,7 @@ export type Figure = { root: THREE.Group; seg: Record<SegKey, THREE.Group>; body
  * shoes' soles on the floor) — the starter panel's preview; without it, the catalog's plain upright figure. */
 export function makeFigure(worn: readonly number[], colorIn?: string, stance = false): Figure {
   const color = colorIn ?? (globalThis as { __body?: string }).__body ?? "#8fa6c4";
-  const body = new THREE.MeshStandardMaterial({ color, roughness: 0.72, flatShading: true }), headMat = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
+  const body = new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), headMat = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
   const cap = (r: number, len: number) => new THREE.CapsuleGeometry(r, Math.max(0.01, len), 6, 14);
   // (The game's Blender body once its file is in — in the game; the catalog keeps the capsules.)
   const blender = bodyReady();
@@ -21,10 +23,10 @@ export function makeFigure(worn: readonly number[], colorIn?: string, stance = f
   const root = new THREE.Group(), hips = grp(root, 0, 0.95);
   const seg = { hips } as Record<SegKey, THREE.Group>, ankles = {} as Record<"L" | "R", THREE.Group>;
   const female = color.toLowerCase() === WOMAN_COLOR, SH = shoulderOf(female);
-  const woman = stance && female, hx = woman ? 0.05 : 0.065, splay = !stance ? 0 : woman ? 0.08 : 0.13;
+  const woman = stance && female, { x: hx, inward } = hipsOf(female), splay = 0.13;
   for (const [s, x] of [["L", hx], ["R", -hx]] as const) {
     const thigh = grp(hips, x), shin = grp(thigh, 0, -0.46);
-    thigh.rotation.z = x > 0 ? splay : -splay;
+    thigh.rotation.z = x > 0 ? splay - inward : inward - splay;
     bone(thigh, 0.46, 0.075); bone(shin, 0.46, 0.075);
     const ankle = grp(shin, 0, -0.46); ankle.name = "ankle";
     if (!blender) { const foot = new THREE.Mesh(cap(0.07, 0.1), body); foot.name = "foot"; foot.position.set(0, 0, 0.06); foot.rotation.x = Math.PI / 2; const fg = grp(ankle); fg.name = "foot"; fg.add(foot); }
@@ -50,11 +52,20 @@ export function makeFigure(worn: readonly number[], colorIn?: string, stance = f
   const bm = blender ? makeBody(female ? "f" : "m", { root, hips, torso, head, thighL: seg.thighL, shinL: seg.shinL, ankleL: ankles.L, thighR: seg.thighR, shinR: seg.shinR, ankleR: ankles.R, armL: seg.armL, foreL: seg.foreL, armR: seg.armR, foreR: seg.foreR }, body) : null;
   // The clothes.
   const dressed = buildOutfit(worn, body, { female });
-  for (const [k, objs] of Object.entries(dressed.parts) as [SegKey, THREE.Object3D[]][]) for (const o of objs) seg[k].add(o);
+  // (On the Blender body, the layers are laid on its own shape and skinned with it: clothFit.ts.)
+  const fitted = bm ? fitOutfit(dressed, bm) : null;
+  for (const [k, objs] of Object.entries(dressed.parts) as [SegKey, THREE.Object3D[]][]) {
+    // (What's on the foot hangs from the ankle, as on the game's bodies, and is fitted round the body's foot.)
+    const ank = bm && (k === "shinL" || k === "shinR") ? ankles[k === "shinL" ? "L" : "R"] : null, f = ank ? new THREE.Group() : null;
+    if (f) f.position.y = 0.46;
+    for (const o of objs) (f && o.userData["foot"] ? f : seg[k]).add(o);
+    if (f && ank) { ank.add(f); shoesOverFoot(ank, f); }
+  }
   const lift = heelLift(worn), th = footPitch(worn);
   root.position.y = stance ? 0 : lift;
   if (stance) root.scale.setScalar(heightOf(worn));
-  for (const s of ["L", "R"] as const) { const f = ankles[s].children.find((c) => c.name === "foot"); if (f) f.rotation.x = th; }
+  for (const s of ["L", "R"] as const) { const f = ankles[s].children.find((c) => c.name === "foot"); if (f) { f.rotation.x = th; f.visible = !footHidden(worn); } }
+  bm?.setShod(footHidden(worn));
   root.updateMatrixWorld(true); bm?.update();
   if (stance) {
     // (Shoes on the floor, as Player puts them.)
@@ -64,5 +75,5 @@ export function makeFigure(worn: readonly number[], colorIn?: string, stance = f
   }
   for (const sk of dressed.skirts) fitSkirt(sk, hips, [{ thigh: seg.thighL, shin: seg.shinL }, { thigh: seg.thighR, shin: seg.shinR }]);
   root.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return { root, seg, body: bm, dispose: () => { bm?.dispose(); dressed.dispose(); body.dispose(); headMat.dispose(); } };
+  return { root, seg, body: bm, dispose: () => { fitted?.dispose(); bm?.dispose(); dressed.dispose(); body.dispose(); headMat.dispose(); } };
 }

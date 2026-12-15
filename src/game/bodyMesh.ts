@@ -10,7 +10,7 @@
  */
 import * as THREE from "three";
 import { modelScene } from "./models";
-import { SHOULDER, SHOULDER_F } from "./bodyShape";
+import { SHOULDER, SHOULDER_F, HIPS } from "./bodyShape";
 
 export type Gender = "m" | "f";
 /** The frames the body hangs on — the rig's groups, or offset frames on the ragdoll's parts — at their rest places
@@ -23,13 +23,13 @@ export type BodyFrames = {
   armL: THREE.Object3D; foreL: THREE.Object3D; armR: THREE.Object3D; foreR: THREE.Object3D;
 };
 
-const HIP_X: Record<Gender, number> = { m: 0.065, f: 0.05 };
-const INWARD: Record<Gender, number> = { m: 0, f: 0.05 };
+const HIP_X: Record<Gender, number> = { m: HIPS.m.x, f: HIPS.f.x };
+const INWARD: Record<Gender, number> = { m: HIPS.m.inward, f: HIPS.f.inward };
 const ARM_X: Record<Gender, number> = { m: SHOULDER.arm, f: SHOULDER_F.arm };
 
 const m4 = (x = 0, y = 0, z = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rz)), new THREE.Vector3(1, 1, 1));
 /** Each frame's rest place in the body root's space (CharacterBody's layout with every joint unturned). */
-function restOf(g: Gender): Record<string, THREE.Matrix4> {
+export function restOf(g: Gender): Record<string, THREE.Matrix4> {
   const r: Record<string, THREE.Matrix4> = { hips: m4(0, 0.95), torso: m4(0, 0.95), head: m4(0, 1.75) };
   for (const [s, k] of [[1, "L"], [-1, "R"]] as const) {
     const thigh = m4(s * HIP_X[g], 0.95, 0, -s * INWARD[g]);
@@ -48,7 +48,7 @@ const HELPERS: [string, keyof BodyFrames, keyof BodyFrames, boolean?][] = [
   ["bicepsL", "armL", "foreL", true], ["bicepsR", "armR", "foreR", true],
 ];
 
-type Source = { geometry: THREE.BufferGeometry; joints: string[] };
+export type Source = { geometry: THREE.BufferGeometry; joints: string[] };
 const skinCache = new Map<Gender, Source>();
 const rigidCache = new Map<string, THREE.BufferGeometry>();
 
@@ -74,7 +74,7 @@ function floats(src: THREE.BufferGeometry, m: THREE.Matrix4, skin: boolean) {
   return g;
 }
 
-function skinSource(g: Gender): Source | null {
+export function skinSource(g: Gender): Source | null {
   const have = skinCache.get(g);
   if (have) return have;
   const scene = modelScene("body");
@@ -163,6 +163,14 @@ export class BodyMesh {
     rigid("handL", frames.foreL); rigid("handR", frames.foreR);
     rigid("footL", frames.ankleL, "foot"); rigid("footR", frames.ankleR, "foot");
   }
+  private bare: THREE.BufferGeometry | null = null;
+  /** In closed shoes or socks the body's own feet are left out (the shoes are drawn foot-shaped themselves, and the
+   * real foot, a different shape, would poke through them). */
+  setShod(shod: boolean) {
+    this.bare ??= this.mesh.geometry;
+    const g = shod ? shodGeometry(this.gender, this.bare) : this.bare;
+    if (this.mesh.geometry !== g) this.mesh.geometry = g;
+  }
   /** The helpers follow the rig (after it's posed, before drawing). */
   update() {
     const f = this.frames as Record<string, THREE.Object3D>;
@@ -188,6 +196,27 @@ export class BodyMesh {
     this.mesh.removeFromParent(); this.mesh.skeleton.dispose();
     for (const p of this.parts) p.removeFromParent();
   }
+}
+
+const shodCache = new Map<Gender, THREE.BufferGeometry>(), FOOT_TOP = 0.075;
+/** The body without its feet: every triangle wholly on an ankle below the FOOT_TOP dropped (inside any shoe) (the same vertices,
+ * so it skins exactly the same). */
+function shodGeometry(g: Gender, bare: THREE.BufferGeometry) {
+  const have = shodCache.get(g);
+  if (have) return have;
+  const src = skinSource(g)!, P = bare.getAttribute("position"), SI = bare.getAttribute("skinIndex"), SW = bare.getAttribute("skinWeight");
+  const ankles = ["ankleL", "ankleR"].map((n) => src.joints.indexOf(n));
+  const foot = (i: number) => {
+    let best = -1, bw = -1; for (let k = 0; k < 4; k++) { const w = SW.getComponent(i, k); if (w > bw) { bw = w; best = SI.getComponent(i, k); } }
+    return ankles.includes(best) && P.getY(i) < FOOT_TOP;
+  };
+  const ix = bare.index!.array as ArrayLike<number>, keep: number[] = [];
+  for (let t = 0; t < ix.length; t += 3) if (!(foot(ix[t]!) && foot(ix[t + 1]!) && foot(ix[t + 2]!))) keep.push(ix[t]!, ix[t + 1]!, ix[t + 2]!);
+  const out = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(bare.attributes)) out.setAttribute(k, a);
+  out.setIndex(keep); out.boundingSphere = bare.boundingSphere?.clone() ?? null;
+  shodCache.set(g, out);
+  return out;
 }
 
 /** The body on a rig (or on the ragdoll's parts: `holder` is the part the skinned mesh hangs under, so it shows
