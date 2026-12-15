@@ -8,7 +8,7 @@
 // starts at the hips and runs up) and the ragdoll (each part's group sits at the part's middle). `SEG` gives every
 // segment's length, so the same garment goes on either.
 import * as THREE from "three";
-import { HEAD_AT, HEAD_FIT, TORSO_SHAPE, shoulderOf } from "./bodyShape";
+import { HEAD_AT, TORSO_SHAPE, headFitOf, shoulderOf } from "./bodyShape";
 import { ARM_SEG, LEG_MAP, LEG_SEG, SLEEVE_MAP, TIE_BAND, TORSO_MAP, neckStripY, outerHemOf, outerGap, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
 import { GLASSES_ON, glassesByN, glassesModel } from "./glasses";
 import { HAIR_BASE, hairOf } from "./hair";
@@ -169,7 +169,14 @@ const mtx = (pos: [number, number, number], rot: [number, number, number] = [0, 
 const HEM_FLARE = 0.028;
 const tuckedIn = (p: { kind: string }) => p.kind === "dressShirt" || p.kind === "blouse";
 function torsoShell(r: number, grow: number, y0: number, flare = 0) {
-  const pts = shellProfile(r, y0, grow, flare).map(([x, y]) => new THREE.Vector2(x, y));
+  // (Rows every 2 cm at most: laid on the body (clothFit), the layer follows its shape between them.)
+  const prof = shellProfile(r, y0, grow, flare), pts: THREE.Vector2[] = [];
+  for (let i = 0; i < prof.length; i++) {
+    const [x, y] = prof[i]!; pts.push(new THREE.Vector2(x, y));
+    const nx = prof[i + 1]; if (!nx) continue;
+    const n = Math.ceil(Math.hypot(nx[0] - x, nx[1] - y) / 0.02);
+    for (let k = 1; k < n; k++) pts.push(new THREE.Vector2(x + ((nx[0] - x) * k) / n, y + ((nx[1] - y) * k) / n));
+  }
   return mapped(new THREE.LatheGeometry(pts, 40), torsoUV);
 }
 /** The band round the neck (collars, turtlenecks, the hood's rim) on its own strip of the drawing. */
@@ -182,6 +189,10 @@ function layerMat(cv: HTMLCanvasElement, rough: number) {
   return new THREE.MeshStandardMaterial({ map: t, roughness: rough, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
 }
 const asMesh = (g: THREE.BufferGeometry, m: THREE.Material) => { const o = new THREE.Mesh(g, m); o.castShadow = true; o.receiveShadow = true; return o; };
+/** A layer that's fitted onto the body's own shape and skinned with it (clothFit.ts) once the body is there. */
+const fitted = <T extends THREE.Object3D>(o: T): T => { o.userData["fit"] = true; return o; };
+/** …and hangs a little off it (trouser legs, sleeves) instead of hugging every curve. */
+const hanging = <T extends THREE.Object3D>(o: T): T => { o.userData["hang"] = true; return fitted(o); };
 
 /** `skin`: the body's own material — a smooth layer of it lies just under the clothes on the trunk, so whatever
  * shows through an opening (an open jacket, a V-neck) is an even chest, not the body's joints and creases. */
@@ -236,17 +247,17 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
     // (A top worn loose over trousers or shorts flares at its hem, over the tops of the legs: HEM_FLARE.)
     const loose = !!bottom && bottom.kind !== "skirt" && ((!!top && top.slot !== "dress" && !tuckedIn(top) && !top.shape.crop) || (!!outer && outerHemOf(outer) < 0.05));
     const flare = loose ? HEM_FLARE : 0;
-    const shell = torsoShell(r, grow, y0, flare); owned.push(shell); putS(asMesh(shell, mat));
+    const shell = torsoShell(r, grow, y0, flare); owned.push(shell); putS(fitted(asMesh(shell, mat)));
     // (The skin under it stops at a skirt's or dress's top — below that it's inside the skirt, and seen in the gap
     // between the two when a leg pushes the skirt out.)
     const skirted = !!by.dress || bottom?.kind === "skirt", skinY0 = skirted ? Math.max(y0, by.dress ? 0.035 : 0.045) : y0;
-    if (skin && (top || outer)) { const under = torsoShell(r - 0.004, grow, skinY0, flare); owned.push(under); putS(asMesh(under, skin)); }
-    if (painted.neck) { const n = neckTube(grow); owned.push(n); put("torso", asMesh(n, mat)); }
+    if (skin && (top || outer)) { const under = torsoShell(r - 0.004, grow, skinY0, flare); owned.push(under); const um = asMesh(under, skin); um.userData["skin"] = true; putS(fitted(um)); }
+    if (painted.neck) { const n = neckTube(grow); owned.push(n); put("torso", fitted(asMesh(n, mat))); }
     // A tie off a dress shirt: its band round the neck, pressed on the neck itself (the neck is 0.07 round), in its
     // own cloth, running into the knot.
     if (by.tie && top?.kind !== "dressShirt") {
       const g = new THREE.CylinderGeometry(0.0712, 0.0712, TIE_BAND[1] - TIE_BAND[0], 32, 1, true), m = solid(by.tie.color, 0.6);
-      owned.push(g); const band = asMesh(g, m); band.position.y = (TIE_BAND[0] + TIE_BAND[1]) / 2; put("torso", band);
+      owned.push(g); const band = fitted(asMesh(g, m)); band.position.y = (TIE_BAND[0] + TIE_BAND[1]) / 2; put("torso", band);
     }
     // A skirt or a dress: a flat platform right under the trunk's layer, in its colour, closing the bottom of the
     // trunk so nothing shows up under it.
@@ -254,24 +265,24 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
     if (over) {
       const g = new THREE.CircleGeometry(r + 0.002, 36), m = solid(over.color, 0.8);
       g.rotateX(Math.PI / 2); g.translate(0, y0 + 0.002, 0); owned.push(g);
-      const plat = asMesh(g, m); plat.material = m; putS(plat);
+      const plat = fitted(asMesh(g, m)); plat.material = m; putS(plat);
     }
     // Trousers: their seat closed underneath at the crotch (between the legs, where the shell stops).
-    if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002 + flare, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(asMesh(g, mat)); }
+    if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002 + flare, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(fitted(asMesh(g, mat))); }
     // With nothing worn over the waist, the waistband's top edge is closed in to the body, so you never see down
     // inside trousers or a skirt.
     if (bottom && !top && !outer) {
       const ring = new THREE.Mesh(new THREE.RingGeometry(R.torso - 0.006, r + 0.004, 40, 1), solid(shadeHex(bottom.color, -0.12), 0.85));
-      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.094; ring.castShadow = true; owned.push(ring.geometry); putS(ring);
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.094; ring.castShadow = true; owned.push(ring.geometry); putS(fitted(ring));
     }
     const bareShoulders = !outer && !!top && (top.shape.sleeve ?? (top.slot === "dress" ? "none" : "short")) === "none";
     if ((top || outer) && !bareShoulders) {
-      const sr = SHOULDER.r + 0.006 + grow * 0.5;
+      const SH = shoulderOf(!!opts.female), sr = SH.r + 0.006 + grow * 0.5;
       // (Exactly the bits that would show through a see-through part of the drawing — a V-neck, a scoop, an open
       // front — are left out, so nothing of it shows inside the opening; everywhere else it covers the shoulders.)
-      const caps = mapped(new THREE.CapsuleGeometry(sr, SHOULDER.len, 12, 40, 12), torsoUV, mtx([0, 0.53, 0], [0, 0, Math.PI / 2], [0.62, 1, 0.9]));
+      const caps = mapped(new THREE.CapsuleGeometry(sr, SH.len, 12, 40, 12), torsoUV, mtx([0, 0.53, 0], [0, 0, Math.PI / 2], [0.62, 1, 0.9]));
       const g = dropSeeThrough(caps, theSet.torsoPx ??= painted.torso.getContext("2d")!.getImageData(0, 0, painted.torso.width, painted.torso.height)); owned.push(g);
-      put("torso", asMesh(g, mat));
+      const caps2 = fitted(asMesh(g, mat)); caps2.userData["shoulders"] = true; put("torso", caps2);
     }
   }
   // ---- sleeves: a ball over the shoulder, down the upper arm, over the elbow to the wrist ----
@@ -282,14 +293,14 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       const right = s === "R", up = limbUV(SLEEVE_MAP, 0, right), fo = limbUV(SLEEVE_MAP, ARM_SEG, right), armR = opts.female ? 0.056 : 0.062;
       const ga = [
         mapped(new THREE.SphereGeometry(armR + 0.006 + grow, 20, 14), up),
-        mapped(new THREE.CapsuleGeometry(armR + 0.003 + grow, ARM_SEG - 0.03, 6, 18), up, mtx([0, -ARM_SEG / 2, 0])),
+        mapped(new THREE.CapsuleGeometry(armR + 0.003 + grow, ARM_SEG - 0.03, 6, 18, 12), up, mtx([0, -ARM_SEG / 2, 0])),
       ], gf = [
         mapped(new THREE.SphereGeometry(SLEEVE_FORE + grow, 20, 14), fo),
-        mapped(new THREE.CylinderGeometry(SLEEVE_FORE + grow, SLEEVE_FORE - 0.006 + grow, SEG.fore - 0.07, 20, 4, true), fo, mtx([0, -(SEG.fore - 0.07) / 2, 0])),
+        mapped(new THREE.CylinderGeometry(SLEEVE_FORE + grow, SLEEVE_FORE - 0.006 + grow, SEG.fore - 0.07, 20, 10, true), fo, mtx([0, -(SEG.fore - 0.07) / 2, 0])),
       ];
       owned.push(...ga, ...gf);
-      for (const g of ga) put(`arm${s}`, asMesh(g, mat));
-      for (const g of gf) put(`fore${s}`, asMesh(g, mat));
+      for (const g of ga) put(`arm${s}`, hanging(asMesh(g, mat)));
+      for (const g of gf) put(`fore${s}`, hanging(asMesh(g, mat)));
     }
   }
   // ---- legs: down the thigh, over the knee, down the shin ----
@@ -306,15 +317,15 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       const rTop = bottom && bottom.kind !== "skirt" ? Math.max(rt + 0.008, opts.female ? 0.11 : 0.098) : rt;
       const gt = [
         mapped(new THREE.SphereGeometry(rTop, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), th, mtx([0, 0, 0], [0, 0, 0], [1, 0.75, 1])),
-        mapped(new THREE.CylinderGeometry(rTop, rt, LEG_SEG, 20, 6, true), th, mtx([0, -LEG_SEG / 2, 0])),
+        mapped(new THREE.CylinderGeometry(rTop, rt, LEG_SEG, 20, 20, true), th, mtx([0, -LEG_SEG / 2, 0])),
       ];
       const gs = [
         mapped(new THREE.SphereGeometry(rs + 0.002, 20, 14), sh),
-        mapped(new THREE.CylinderGeometry(rs, rs + 0.002 + flare, SEG.shin - 0.02, 20, 6, true), sh, mtx([0, -(SEG.shin - 0.02) / 2, 0])),
+        mapped(new THREE.CylinderGeometry(rs, rs + 0.002 + flare, SEG.shin - 0.02, 20, 20, true), sh, mtx([0, -(SEG.shin - 0.02) / 2, 0])),
       ];
       owned.push(...gt, ...gs);
-      for (const g of gt) put(`thigh${s}`, asMesh(g, mat));
-      for (const g of gs) put(`shin${s}`, asMesh(g, mat));
+      for (const g of gt) put(`thigh${s}`, hanging(asMesh(g, mat)));
+      for (const g of gs) put(`shin${s}`, hanging(asMesh(g, mat)));
     }
   }
   // ---- under a skirt or a dress: a slip over the top of each thigh ----
@@ -328,12 +339,12 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
     const sl = skirtPiece.shape.length, len = by.dress ? (sl === "maxi" ? 0.87 : 0.37) : sl === "maxi" ? 0.78 : sl === "midi" ? 0.6 : 0.28;
     const reach = len - (by.dress ? 0.03 : 0.04) - 0.06, thighL = Math.min(0.46, Math.max(0.12, reach)), shinL = Math.max(0, reach - 0.46);
     for (const s of ["L", "R"] as const) {
-      const g1 = new THREE.CylinderGeometry(0.0775, 0.0775, thighL, 20, 1, true); g1.translate(0, -thighL / 2, 0);
+      const g1 = new THREE.CylinderGeometry(0.0775, 0.0775, thighL, 20, 16, true); g1.translate(0, -thighL / 2, 0);
       const g2 = new THREE.SphereGeometry(0.0775, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2);
       owned.push(g1, g2);
-      put(`thigh${s}`, asMesh(g1, m)); put(`thigh${s}`, asMesh(g2, m));
-      if (thighL >= 0.46) { const gk = new THREE.SphereGeometry(0.0775, 20, 12); gk.translate(0, -0.46, 0); owned.push(gk); put(`thigh${s}`, asMesh(gk, m)); }
-      if (shinL > 0.01) { const g3 = new THREE.CylinderGeometry(0.0775, 0.0775, shinL, 20, 1, true); g3.translate(0, -shinL / 2, 0); owned.push(g3); put(`shin${s}`, asMesh(g3, m)); }
+      put(`thigh${s}`, fitted(asMesh(g1, m))); put(`thigh${s}`, fitted(asMesh(g2, m)));
+      if (thighL >= 0.46) { const gk = new THREE.SphereGeometry(0.0775, 20, 12); gk.translate(0, -0.46, 0); owned.push(gk); put(`thigh${s}`, fitted(asMesh(gk, m))); }
+      if (shinL > 0.01) { const g3 = new THREE.CylinderGeometry(0.0775, 0.0775, shinL, 20, 12, true); g3.translate(0, -shinL / 2, 0); owned.push(g3); put(`shin${s}`, fitted(asMesh(g3, m))); }
     }
   }
   // ---- skirts, a dress's skirt, a long coat's tail ----
@@ -363,11 +374,11 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
     const high = by.socks.shape.height === "thigh";
     for (const s of ["L", "R"] as const) {
       const right = s === "R", sh = limbUV(LEG_MAP, LEG_SEG, right), tg = limbUV(LEG_MAP, 0, right);
-      const gs = mapped(new THREE.CylinderGeometry(skin, skin, -ANKLE_Y + 0.004, 20, 4, true), sh, mtx([0, ANKLE_Y / 2 - 0.002, 0]));
-      owned.push(gs); put(`shin${s}`, asMesh(gs, mat));
+      const gs = mapped(new THREE.CylinderGeometry(skin, skin, -ANKLE_Y + 0.004, 20, 14, true), sh, mtx([0, ANKLE_Y / 2 - 0.002, 0]));
+      owned.push(gs); put(`shin${s}`, fitted(asMesh(gs, mat)));
       // (The ankle's round end, so no skin shows between the leg and the foot.)
       put(`shin${s}`, mesh(G("ankleCup", () => new THREE.SphereGeometry(SOCK_R, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), footMat, [0, ANKLE_Y, 0]));
-      if (high) { const gt = mapped(new THREE.CylinderGeometry(0.094, SOCK_R, LEG_SEG, 20, 4, true), tg, mtx([0, -LEG_SEG / 2, 0])); owned.push(gt); put(`thigh${s}`, asMesh(gt, mat)); }
+      if (high) { const gt = mapped(new THREE.CylinderGeometry(0.094, SOCK_R, LEG_SEG, 20, 16, true), tg, mtx([0, -LEG_SEG / 2, 0])); owned.push(gt); put(`thigh${s}`, fitted(asMesh(gt, mat))); }
       const foot = fitShoe([mesh(capsule(0.0715, 0.1), footMat, [0, -SEG.shin - 0.06 * Math.sin(th), 0.06 * Math.cos(th)], [Math.PI / 2 + th, 0, 0])])[0]!;
       foot.userData["foot"] = true; put(`shin${s}`, foot);
     }
@@ -375,14 +386,16 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
   if (by.shoes) for (const L of ["L", "R"] as const) for (const o of shoe(by.shoes)) put(`shin${L}`, o);
   // (Hats and glasses were made for a round 0.14 head: they're fitted to the real-sized one by HEAD_FIT; the hair
   // fits itself, hair3d fitHair.)
-  const onHead = (o: THREE.Object3D) => { const g = new THREE.Group(); g.scale.set(HEAD_FIT.sx, HEAD_FIT.sy, HEAD_FIT.sz); g.position.set(...HEAD_AT); g.add(o); put("head", g); };
+  const hf = headFitOf(!!opts.female), onHead = (o: THREE.Object3D) => { const g = new THREE.Group(); g.scale.set(hf.sx, hf.sy, hf.sz); g.position.set(...HEAD_AT); g.add(o); put("head", g); };
   if (by.hat) for (const o of hat(by.hat)) onHead(o);
   // The haircut (hair.ts: a number in the worn list): under a hat only what shows below its band.
   const hairCut = hairOf(worn);
   if (hairCut) for (const o of buildHair(hairCut, !!by.hat)) put("head", o);
   // Glasses on the face (their own model: frames, tinted lenses, arms).
   const gd = by.glasses && glassesByN(by.glasses.n);
-  if (gd) { const g = glassesModel(gd); g.position.set(...GLASSES_ON); g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) owned.push(m.geometry, m.material as THREE.Material); }); onHead(g); }
+  if (gd) {
+    // (On the real head's eyes: level with them, a little over 1 cm in front of the brow — his face is deeper.)
+    const g = glassesModel(gd); g.position.set(GLASSES_ON[0], -0.014, opts.female ? 0.159 : 0.165); g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) owned.push(m.geometry, m.material as THREE.Material); }); onHead(g); }
   if (shaped.length) { const g = new THREE.Group(); g.scale.set(TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz); for (const o of shaped) g.add(o); put("torso", g); }
   void top;
   let gone = false;

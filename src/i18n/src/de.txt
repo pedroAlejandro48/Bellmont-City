@@ -1392,3 +1392,4 @@
 1444|Von {0} erhalten
 1445|Von {0} erhalten (deine Anfrage)
 1446|Löschen
+1447|Danksagungen

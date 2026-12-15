@@ -1392,3 +1392,4 @@
 1444|Ricevuto da {0}
 1445|Ricevuto da {0} (tua richiesta)
 1446|Cancella
+1447|Crediti
