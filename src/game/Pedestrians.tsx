@@ -641,7 +641,7 @@ const NpcView = memo(function NpcView({ npc, state }: { npc: Npc; state: GameSta
       else { const u = (t % (T / 3)) / (T / 3); up = u < 0.35 ? smoothT(u / 0.35) : u < 0.6 ? 1 : 1 - smoothT((u - 0.6) / 0.4); }
       if (drink) rig.head.current.rotation.x -= 0.3 * up;
       root.updateMatrixWorld(true);
-      const mouth = rig.head.current.localToWorld(target.set(0, -0.06, 0.16));
+      const mouth = rig.head.current.localToWorld(target.set(0, -0.055, 0.115));
       reachArm(rig.armR.current, rig.foreR.current, mouth, POLES.low(-1), up);
     }
     const r = npc.reach;

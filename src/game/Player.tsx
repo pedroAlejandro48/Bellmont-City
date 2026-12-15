@@ -1042,7 +1042,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       head.current.rotation.x -= 0.32 * tip;
       root.current.updateMatrixWorld(true);
       // (Eating a home meal with a fork or spoon the hand stops in front of the mouth: the utensil's tip goes in.)
-      const mouth = head.current.localToWorld(new THREE.Vector3(0, -0.07, 0.16 + 0.04 * tip + (state.meal && eat === mealEat ? 0.17 : 0)));
+      const mouth = head.current.localToWorld(new THREE.Vector3(0, -0.062, 0.115 + 0.04 * tip + (state.meal && eat === mealEat ? 0.17 : 0)));
       // A restaurant drink (a cup with a lid and straw, a glass…): the hand round the cup's middle, not at its top —
       // tipped up, the cup reaches forward and down from the lips (Food's EatenFood puts it there).
       if (eat.drink && (eat as { cup?: boolean }).cup) {
