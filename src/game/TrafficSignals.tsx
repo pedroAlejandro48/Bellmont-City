@@ -4,6 +4,7 @@ import { isSolidNear, useSolidBlock } from "./nearPhysics";
 import { useDrawReach } from "./drawReach";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useRoadPaint } from "./City";
 import { blockCenter, CROSSWALK, SIGNALLED, SIGNAL_POLE, SIGNAL_POLES, crosswalks, signalState, stopLineFrom, streetHalfWidth } from "./config";
 import { makeGlow } from "./textures";
 import type { GameState } from "./state";
@@ -55,6 +56,7 @@ function makeHalo() {
  * driver sees them; plus the zebra crossings and stop lines on the road. Drawn city-wide (they are few).
  */
 export function TrafficSignals({ state }: { state: GameState }) {
+  const paintW = useRoadPaint().paintW;
   const assets = useMemo(() => {
     const iron = new THREE.MeshStandardMaterial({ color: "#2b2f33", roughness: 0.45, metalness: 0.6 });
     const housing = new THREE.MeshStandardMaterial({ color: "#151719", roughness: 0.6 });
@@ -169,8 +171,9 @@ export function TrafficSignals({ state }: { state: GameState }) {
     {two(hanger, geo.hanger, assets.iron, split.hangers)}
     {(["red", "yellow", "green"] as const).map((c) => <Instances key={c} geometry={geo.bulb} material={assets.bulb} items={placed.bulbs[c]} refOut={(m) => { bulbs.current[c] = m; }} />)}
     {(["red", "yellow", "green"] as const).map((c) => <Instances key={`halo${c}`} geometry={geo.halo} material={assets.halo} items={placed.halos[c]} refOut={(m) => { halos.current[c] = m; }} />)}
-    <Instances geometry={geo.paint} material={assets.paint} items={placed.stripes} />
-    <Instances geometry={geo.paint} material={assets.paint} items={placed.stops} />
+    {/* (Worn white paint: roads.glb's paintW, stretched to each stripe and stop line.) */}
+    <Instances key={paintW ? "b" : "c"} geometry={paintW?.geometry ?? geo.paint} material={paintW?.material ?? assets.paint} items={placed.stripes} />
+    <Instances key={paintW ? "b2" : "c2"} geometry={paintW?.geometry ?? geo.paint} material={paintW?.material ?? assets.paint} items={placed.stops} />
     <SignalPoleColliders state={state} />
   </>;
 }
