@@ -1,4 +1,5 @@
 import { ModelPart } from "./Model";
+import { useModelParts } from "./models";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -211,6 +212,8 @@ export function BathroomThings({ fl, state, link, m, lightOn = () => true }: { l
   });
 
   const B = (a: [number, number, number]) => <boxGeometry args={a} />;
+  // (Blender's shower, paper holder, mirror frame and tap — aptkit.glb — once loaded.)
+  const kit = useModelParts("aptkit", "shower") !== null;
   const headX = (sh.x0 + sh.x1) / 2, headZ = sh.z1 - 0.1;
   return <group>
     {/* Tiles on the floor. */}
@@ -225,14 +228,16 @@ export function BathroomThings({ fl, state, link, m, lightOn = () => true }: { l
     {/* The ceiling light. */}
     <mesh ref={lamp} position={[(b.x0 + b.x1) / 2, FLOOR_CLEAR - 0.02, (b.z0 + b.z1) / 2]} rotation-x={Math.PI / 2} material={mats.lampOn}><circleGeometry args={[0.2, 20]} /></mesh>
     {/* The shower: tray, the curb along the curtain, a glass side, the head, the rod and the curtain. */}
-    <mesh position={[(sh.x0 + sh.x1) / 2, 0.03, (sh.z0 + sh.z1) / 2]} material={mats.tray} receiveShadow>{B([sh.x1 - sh.x0, 0.05, sh.z1 - sh.z0])}</mesh>
-    <mesh position={[(sh.x0 + sh.x1) / 2, 0.07, sh.curtainZ + 0.03]} material={mats.tray} castShadow>{B([sh.x1 - sh.x0, 0.14, 0.06])}</mesh>
-    <mesh position={[sh.x1 + 0.01, 1.05, (sh.z0 + sh.z1) / 2 + 0.03]} material={mats.glass}>{B([0.02, 2.0, sh.z1 - sh.z0 - 0.06])}</mesh>
-    <mesh position={[sh.x1 + 0.01, 1.05, sh.curtainZ + 0.04]} material={m.steel}>{B([0.03, 2.0, 0.03])}</mesh>
-    <mesh position={[headX, 2.0, sh.z1 - 0.06]} rotation-x={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.012, 0.012, 0.1, 8]} /></mesh>
-    <mesh position={[headX, 1.97, headZ]} material={m.steel}><cylinderGeometry args={[0.07, 0.05, 0.03, 16]} /></mesh>
-    <mesh position={[headX, 1.1, sh.z1 - 0.03]} material={m.steel}>{B([0.06, 0.1, 0.04])}</mesh>
-    <mesh position={[(sh.x0 + sh.x1) / 2, CURTAIN.rod, sh.curtainZ]} rotation-z={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.012, 0.012, sh.x1 - sh.x0, 8]} /></mesh>
+    {kit ? <ModelPart file="aptkit" node="shower" mats={{ tray: mats.tray, glass: mats.glass, steel: m.steel }} position={[sh.x0, 0, sh.z1]} scale={[(sh.x1 - sh.x0) / 0.95, 1, (sh.z1 - sh.z0) / 0.95]} /> : <>
+      <mesh position={[(sh.x0 + sh.x1) / 2, 0.03, (sh.z0 + sh.z1) / 2]} material={mats.tray} receiveShadow>{B([sh.x1 - sh.x0, 0.05, sh.z1 - sh.z0])}</mesh>
+      <mesh position={[(sh.x0 + sh.x1) / 2, 0.07, sh.curtainZ + 0.03]} material={mats.tray} castShadow>{B([sh.x1 - sh.x0, 0.14, 0.06])}</mesh>
+      <mesh position={[sh.x1 + 0.01, 1.05, (sh.z0 + sh.z1) / 2 + 0.03]} material={mats.glass}>{B([0.02, 2.0, sh.z1 - sh.z0 - 0.06])}</mesh>
+      <mesh position={[sh.x1 + 0.01, 1.05, sh.curtainZ + 0.04]} material={m.steel}>{B([0.03, 2.0, 0.03])}</mesh>
+      <mesh position={[headX, 2.0, sh.z1 - 0.06]} rotation-x={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.012, 0.012, 0.1, 8]} /></mesh>
+      <mesh position={[headX, 1.97, headZ]} material={m.steel}><cylinderGeometry args={[0.07, 0.05, 0.03, 16]} /></mesh>
+      <mesh position={[headX, 1.1, sh.z1 - 0.03]} material={m.steel}>{B([0.06, 0.1, 0.04])}</mesh>
+      <mesh position={[(sh.x0 + sh.x1) / 2, CURTAIN.rod, sh.curtainZ]} rotation-z={Math.PI / 2} material={m.steel}><cylinderGeometry args={[0.012, 0.012, sh.x1 - sh.x0, 8]} /></mesh>
+    </>}
     <mesh geometry={curtainGeo} material={mats.curtain} castShadow />
     <mesh ref={showerStream} visible={false} position={[headX, 0.99, headZ]} material={water}><cylinderGeometry args={[0.07, 0.24, 1.94, 24, 1, true]} /></mesh>
     {/* The toilet: tank against the bedroom wall, the bowl, the seat; the paper on the wall to the right. */}
@@ -243,8 +248,10 @@ export function BathroomThings({ fl, state, link, m, lightOn = () => true }: { l
     </group>
     <mesh position={[to.flush[0], to.flush[1], to.flush[2]]} rotation-z={Math.PI / 2} material={mats.chrome}><cylinderGeometry args={[0.012, 0.012, 0.07, 8]} /></mesh>
     <group position={[to.paper[0], to.paper[1], to.paper[2]]}>
-      <mesh position={[0.03, 0.05, 0]} material={m.steel}>{B([0.06, 0.02, 0.14])}</mesh>
-      <mesh position={[0.07, 0, 0]} rotation-x={Math.PI / 2} material={mats.paper}><cylinderGeometry args={[0.055, 0.055, 0.1, 16]} /></mesh>
+      {kit ? <ModelPart file="aptkit" node="paperHolder" mats={{ chrome: mats.chrome, paper: mats.paper }} /> : <>
+        <mesh position={[0.03, 0.05, 0]} material={m.steel}>{B([0.06, 0.02, 0.14])}</mesh>
+        <mesh position={[0.07, 0, 0]} rotation-x={Math.PI / 2} material={mats.paper}><cylinderGeometry args={[0.055, 0.055, 0.1, 16]} /></mesh>
+      </>}
     </group>
     <mesh ref={paperHand} visible={false} material={mats.paper}>{B([0.09, 0.012, 0.1])}</mesh>
     <mesh ref={paperDrop} visible={false} material={mats.paper}>{B([0.09, 0.012, 0.1])}</mesh>
@@ -254,14 +261,19 @@ export function BathroomThings({ fl, state, link, m, lightOn = () => true }: { l
       {/* A wooden vanity with a stone top and a porcelain vessel basin (fixtures.glb). */}
       <ModelPart file="fixtures" node="vanity" mats={{ porcelain: mats.porcelain, chrome: mats.chrome, stone: mats.counter, trim: mats.trim }} />
       {/* The mirror above, in a thin dark frame. */}
-      <mesh position={[0, 1.55, -0.225]} material={mats.trim}>{B([0.58, 0.72, 0.02])}</mesh>
+      {kit ? <ModelPart file="aptkit" node="mirrorFrame" mats={{ trim: mats.trim }} /> : <mesh position={[0, 1.55, -0.225]} material={mats.trim}>{B([0.58, 0.72, 0.02])}</mesh>}
       <mesh position={[0, 1.55, -0.213]} material={mats.mirror}>{B([0.54, 0.68, 0.006])}</mesh>
       {/* A real mirror on your own floor: it reflects the room and you in it (drawn only while in view). */}
       {reflect && <primitive object={reflector} position={[0, 1.55, -0.2095]} />}
     </group>
-    <mesh position={[si.tap[0], si.tap[1] - 0.1, si.tap[2]]} material={mats.chrome} castShadow><cylinderGeometry args={[0.018, 0.022, 0.2, 10]} /></mesh>
-    <mesh position={[(si.tap[0] + si.bowl[0]) / 2, si.tap[1], si.tap[2]]} rotation-z={Math.PI / 2} material={mats.chrome} castShadow><cylinderGeometry args={[0.015, 0.015, si.tap[0] - si.bowl[0] + 0.02, 10]} /></mesh>
-    <mesh position={[si.tap[0] + 0.01, si.tap[1] + 0.04, si.tap[2]]} material={mats.chrome}><cylinderGeometry args={[0.03, 0.03, 0.03, 12]} /></mesh>
+    {kit ? <>
+      <ModelPart file="aptkit" node="tapSet" mats={{ chrome: mats.chrome }} position={[si.tap[0], si.tap[1], si.tap[2]]} />
+      <ModelPart file="aptkit" node="tapSpout" mats={{ chrome: mats.chrome }} position={[si.tap[0] + 0.01, si.tap[1], si.tap[2]]} scale={[si.tap[0] - si.bowl[0] + 0.02, 1, 1]} />
+    </> : <>
+      <mesh position={[si.tap[0], si.tap[1] - 0.1, si.tap[2]]} material={mats.chrome} castShadow><cylinderGeometry args={[0.018, 0.022, 0.2, 10]} /></mesh>
+      <mesh position={[(si.tap[0] + si.bowl[0]) / 2, si.tap[1], si.tap[2]]} rotation-z={Math.PI / 2} material={mats.chrome} castShadow><cylinderGeometry args={[0.015, 0.015, si.tap[0] - si.bowl[0] + 0.02, 10]} /></mesh>
+      <mesh position={[si.tap[0] + 0.01, si.tap[1] + 0.04, si.tap[2]]} material={mats.chrome}><cylinderGeometry args={[0.03, 0.03, 0.03, 12]} /></mesh>
+    </>}
     <mesh ref={sinkStream} visible={false} position={[si.bowl[0], (si.tap[1] + si.bowl[1]) / 2 - 0.01, si.tap[2]]} material={water}><cylinderGeometry args={[0.011, 0.013, si.tap[1] - si.bowl[1], 12, 1, true]} /></mesh>
     <mesh ref={splash} visible={false} position={[si.bowl[0], si.bowl[1] - 0.02, si.bowl[2]]} rotation-x={-Math.PI / 2} material={water}><ringGeometry args={[0.02, 0.06, 20]} /></mesh>
   </group>;
