@@ -6,7 +6,7 @@ import { landingOpening, stairPlan } from "./stairs";
 import { useFrame } from "@react-three/fiber";
 import { Baked } from "./Baked";
 import { ModelPart } from "./Model";
-import { usePartGeometry } from "./models";
+import { modelParts, usePartGeometry } from "./models";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ExitSign } from "./Signs";
@@ -18,7 +18,7 @@ import { CEILING, DOOR_H, LEAF, WALL, WINDOW, toWorld } from "./restaurantRoom";
 import { reachArm, POLES } from "./arms";
 import { dealerShow, handOver } from "./vehicles/dealer";
 import { Facade, Trims, cityWall, kitReady, useStorefrontKit, wallFinish } from "./storefront";
-import { ARM_Y, CLOSER_ARM, INTERIOR_REACH, Leaf, Panel, Plant, SKIN, Wall, WindowOpening, closerArms, makeTiles, type Hole, type Materials } from "./Restaurants";
+import { ARM_Y, DoorFrame, INTERIOR_REACH, Leaf, Panel, Plant, SKIN, Wall, WindowOpening, closerArms, makeTiles, type Hole, type Materials } from "./Restaurants";
 import { ScooterModel, type ScooterLook } from "./Scooter";
 import type { GameState } from "./state";
 /** The apartment lobbies (room keys): the light pool's "lobby" room. */
@@ -131,6 +131,9 @@ function useVenueMaterials() {
 type VMats = ReturnType<typeof useVenueMaterials>;
 
 const box = (args: [number, number, number]) => <boxGeometry args={args} />;
+// Materials made once for the vkit.glb fixtures (by a key), so their ModelParts keep the same objects every render.
+const kitMats = new Map<string, THREE.Material>();
+const kitMat = (key: string, make: () => THREE.Material) => { let m = kitMats.get(key); if (!m) kitMats.set(key, m = make()); return m; };
 
 /** A small sign's lettering (white on the hospital's red), drawn once per text. */
 const signs = new Map<string, THREE.CanvasTexture>();
@@ -259,7 +262,8 @@ function BlenderFixture({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind 
   if (t === "mailboxes") return <ModelPart file="venues" node="mailboxes" scale={[w / 1.6, 1, 1]} />;
   if (t === "flag") return <group>
     <ModelPart file="venues" node="flagPole" />
-    <mesh position={[0.36, 1.95, 0]} material={f.tag === "us" ? m.flagUs : m.flagCity}>{box([0.7, 0.44, 0.01])}</mesh>
+    {vkitReady() ? <ModelPart file="vkit" node="flag" mats={{ flag: f.tag === "us" ? m.flagUs : m.flagCity }} />
+      : <mesh position={[0.36, 1.95, 0]} material={f.tag === "us" ? m.flagUs : m.flagCity}>{box([0.7, 0.44, 0.01])}</mesh>}
   </group>;
   const size = VENUE_SIZES[t];
   if (!size) return null;
@@ -268,10 +272,33 @@ function BlenderFixture({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind 
   return <ModelPart file="venues" node={VENUE_NODE[t] ?? t} scale={[w / size[0], 1, d / size[1]]} mats={mats} />;
 }
 
+const vkitReady = () => modelParts("vkit", "shaft") !== null;
+/** The fixtures in vkit.glb (made at their exact sizes), with the game's pictures and colours swapped in. */
+function vkitFixture(f: Fixture, m: VMats) {
+  if (!vkitReady()) return null;
+  const P = (node: string, mats: Record<string, THREE.Material> = {}) => <ModelPart file="vkit" node={node} mats={mats} />;
+  switch (f.type) {
+    case "shaft": return f.w === 2.6 && f.d === 2.6 ? P("shaft", { steel: m.steel, black: m.black, screen: m.screen }) : null;
+    case "rug": return f.w === 3.4 || f.w === 2.8 ? P(f.w === 3.4 ? "rug34" : "rug28", { rug: kitMat(`rug${f.tag}`, () => m.solid(f.tag ?? "#7a3f4f", 0.95)) }) : null;
+    case "roundRug": return f.w === 2.8 ? P("roundRug") : null;
+    case "painting": return f.w === 1.6 ? P("painting", { darkWood: m.darkWood, board: m.board }) : null;
+    case "board": return f.w === 1.8 ? P("noticeBoard", { darkWood: m.darkWood, board: m.board }) : null;
+    case "redCross": return f.w === 1 ? P("redCross", { redCross: m.redCross, white: m.white }) : null;
+    case "toolWall": return f.w === 2.6 ? P("toolWall", { toolWall: m.toolWall, black: m.black }) : null;
+    case "mural": return f.w === 3.4 ? P("mural", { white: m.white, mural: kitMat("mural", () => new THREE.MeshStandardMaterial({ map: muralTexture(), roughness: 0.85 })) }) : null;
+    case "hairPoster": return f.w === 0.8 ? P("hairPoster", { poster: kitMat(`poster${f.tag}`, () => new THREE.MeshStandardMaterial({ map: hairPosterTexture(f.tag === "m"), roughness: 0.6 })) }) : null;
+    case "salonSign": return f.w === 2 ? P("salonSign", { sign: kitMat("salonSign", () => new THREE.MeshBasicMaterial({ map: salonSignTexture(), toneMapped: false })) }) : null;
+    case "mirror": return f.w === 4 ? P("gymMirror", { mirror: m.mirror, steel: m.steel }) : null;
+    default: return null;
+  }
+}
+
 function FixtureModel({ f, m, kind }: { f: Fixture; m: VMats; kind: VenueKind }) {
   const { w, d } = f, look = LOOK[kind];
   const blender = BlenderFixture({ f, m, kind });
   if (blender) return blender;
+  const kit = vkitFixture(f, m);
+  if (kit) return kit;
   switch (f.type) {
     case "board": return <mesh position={[0, 1.7, 0.03]} material={m.board}>{box([w, w * 0.62, 0.04])}</mesh>;
     case "redCross": return <mesh position={[0, 2.9, 0.03]} material={m.redCross}>{box([w, w, 0.04])}</mesh>;
@@ -391,6 +418,7 @@ function ThreadsCounter({ w, d, m }: { w: number; d: number; m: VMats }) {
     g.fillStyle = "#d6455d"; g.fillRect(0, 0, 512, 64); g.fillStyle = "#fff7f0"; g.font = "bold 40px Georgia, serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("T H R E A D S", 256, 34);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
   }, []);
+  if (vkitReady() && Math.abs(w - 2.4) < 1e-6 && Math.abs(d - 0.62) < 1e-6) return <ModelPart file="vkit" node="thrCounter" mats={{ thrSign: sign, screen: m.screen, steel: m.steel, black: m.black }} />;
   const white = m.solid("#f3efe8", 0.7), wood = m.solid("#6b4630", 0.45), red = m.solid("#d6455d", 0.55), dark = m.solid("#2a2a2e", 0.5);
   return <group>
     {/* Body, kick plate, walnut top with a lip. */}
@@ -545,7 +573,7 @@ function Treadmill({ w, d, m }: { w: number; d: number; m: VMats }) {
 function BikeDisplay({ paint, m }: { paint: string; m: VMats }) {
   const look = useMemo<ScooterLook>(() => ({ darkness: 0, scooter: { riding: false, steering: 0, braking: false }, life: { bikePaint: paint } }), [paint]);
   return <group>
-    <mesh position={[0, 0.05, 0]} material={m.grey} receiveShadow>{box([0.9, 0.1, 1.9])}</mesh>
+    {vkitReady() ? <ModelPart file="vkit" node="bikePlinth" mats={{ grey: m.grey }} /> : <mesh position={[0, 0.05, 0]} material={m.grey} receiveShadow>{box([0.9, 0.1, 1.9])}</mesh>}
     <group position={[0, 0.1, 0]}><ScooterModel state={look} headlight={false} /></group>
   </group>;
 }
@@ -651,7 +679,7 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
   useEffect(() => () => { for (const mm of Object.values(own)) { if (!mm) continue; if (mm !== own.finish) mm.map?.dispose(); mm.dispose(); } }, [own]);
 
   const leaves = useRef<{ left: THREE.Group | null; right: THREE.Group | null }>({ left: null, right: null });
-  const arms = useRef<(THREE.Mesh | null)[]>([]);
+  const arms = useRef<(THREE.Object3D | null)[]>([]);
   const inner = useRef<THREE.Group>(null), proxy = useRef<THREE.Mesh>(null), wardDoor = useRef<THREE.Group>(null);
   useFrame(() => {
     const near = state.interior?.key === layout.key || Math.hypot(state.pos.x - frame.ox, state.pos.z - frame.oz) < INTERIOR_REACH * quality().detail;
@@ -723,14 +751,11 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
       {sideWindows.map(([z0, z1]) => { const p = -ws * z0, q = -ws * z1; return <WindowOpening key={z0} a0={Math.min(p, q)} a1={Math.max(p, q)} kind="burger" frame={own.metal} glass={own.glass} />; })}
     </group>
     {/* The double glass door, opening out like the restaurants'. */}
-    {[-1, 1].map((s) => <mesh key={s} position={[s * (LEAF + 0.04), DOOR_H / 2, (SKIN - WALL) / 2]} material={own.metal} castShadow><boxGeometry args={[0.08, DOOR_H + 0.04, WALL + SKIN + 0.02]} /></mesh>)}
-    <mesh position={[0, DOOR_H + 0.04, (SKIN - WALL) / 2]} material={own.metal}><boxGeometry args={[2 * LEAF + 0.16, 0.08, WALL + SKIN + 0.02]} /></mesh>
+    <DoorFrame metal={own.metal} mats={mats} arms={arms} />
     {/* Inside, over the way out: the lit red EXIT sign. */}
     <ExitSign position={[0, DOOR_H + 0.3, -WALL - 0.035]} rotationY={Math.PI} />
     <Leaf side={1} frame={own.metal} mats={mats} at={(g) => { leaves.current.right = g; }} />
     <Leaf side={-1} frame={own.metal} mats={mats} at={(g) => { leaves.current.left = g; }} />
-    {[1, -1].map((s) => <mesh key={s} position={[s * (LEAF - 0.48), DOOR_H - 0.01, 0.07]} material={mats.closer}><boxGeometry args={[0.06, 0.05, 0.06]} /></mesh>)}
-    {[0, 1, 2, 3].map((i) => <mesh key={i} ref={(el) => { arms.current[i] = el; }} material={mats.closer}><boxGeometry args={[CLOSER_ARM, 0.022, 0.03]} /></mesh>)}
 
     <mesh ref={proxy} position={[well ? (ex0 + well.x0) / 2 : 0, CEILING / 2, -depth / 2]} material={own.inside} visible={false}><boxGeometry args={[(well ? well.x0 - ex0 : width) - 0.3, CEILING - 0.05, depth - 0.3]} /></mesh>
     <group ref={inner}><Baked deps={[own, m, layout]} skip={still}>

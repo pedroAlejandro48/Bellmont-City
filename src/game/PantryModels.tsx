@@ -2,6 +2,8 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { CANDIES, CANDY_INFO, CANS, CAN_INFO, WARES, isCan, isCandy, isWare, shelfSections, type CandyKind, type CanKind, type WareKind } from "./pantry";
 import { canvas } from "./textures";
+import { ModelPart } from "./Model";
+import { modelParts, useModelParts } from "./models";
 
 /**
  * How the pantry goods look: a can's label is a picture of what's inside (beans, a drumstick, a fish, sausages, a
@@ -126,12 +128,19 @@ function makeVessels() {
   };
 }
 export const vessels = () => (VES ??= makeVessels());
+/** ware.glb's materials by name → the looks here (so the Blender kitchenware and cans look exactly as before). */
+const wareMats = (L: PantryLooks): Record<string, THREE.Material> => ({ pot2: L.pot2, pot: L.pot, handle: L.handle, panDark: L.panDark, porcelain: L.porcelain, porcelain2: L.porcelain2, rim: L.rim, mug2: L.mug2, mug: L.mug, clear: L.clear, steel: L.steel, ring: L.ring });
+const wareReady = () => modelParts("ware", "pot") !== null;
 export type PantryLooks = ReturnType<typeof pantryLooks>;
 
 /** A can (origin at its bottom middle): its label round the side, steel top and bottom, the easy-open ring on top
  * (`open` 0..1: the lid peeled back by its tab). */
 export function CanModel({ kind, open = 0 }: { kind: CanKind; open?: number }) {
   const L = pantryLooks(), H = 0.105, R = 0.037;
+  if (wareReady()) return <group>
+    <ModelPart file="ware" node="can" mats={{ ...wareMats(L), canLabel: L.canLabels[kind] }} />
+    <group position={[0, H + 0.007, -R + 0.006]} rotation-x={-open * 2.2}><ModelPart file="ware" node="canLid" shadow={false} mats={wareMats(L)} /></group>
+  </group>;
   return <group>
     <mesh position={[0, H / 2, 0]} material={[L.canLabels[kind], L.steel, L.steel]} castShadow><cylinderGeometry args={[R, R, H, 20]} /></mesh>
     <mesh position={[0, H + 0.003, 0]} material={L.steel}><cylinderGeometry args={[R - 0.002, R, 0.006, 20]} /></mesh>
@@ -143,8 +152,12 @@ export function CanModel({ kind, open = 0 }: { kind: CanKind; open?: number }) {
   </group>;
 }
 /** A candy (origin at its bottom middle). */
+const CANDY_NODE = { pop: "candyPop", bag: "candyBag", tin: "candyTin", cups: "candyCups", bar: "candyBar" } as const;
+const candyMats = (L: ReturnType<typeof pantryLooks>, kind: CandyKind) => ({ wrapper: L.wrappers[kind], stick: L.stick, pop: L.pop[0]!, steel: L.steel }) as Record<string, THREE.Material>;
 export function CandyModel({ kind }: { kind: CandyKind }) {
   const L = pantryLooks(), info = CANDY_INFO[kind], w = L.wrappers[kind];
+  const node = CANDY_NODE[info.shape as keyof typeof CANDY_NODE] ?? "candyBar";
+  if (useModelParts("gearkit", node)) return <ModelPart file="gearkit" node={node} mats={candyMats(L, kind)} />;
   if (info.shape === "pop") return <group>
     <mesh position={[0, 0.05, 0]} material={L.stick}><cylinderGeometry args={[0.003, 0.003, 0.1, 6]} /></mesh>
     <mesh position={[0, 0.115, 0]} scale={[1, 1, 0.5]} material={L.pop[0]!}><sphereGeometry args={[0.024, 14, 10]} /></mesh>
@@ -157,6 +170,14 @@ export function CandyModel({ kind }: { kind: CandyKind }) {
 /** Kitchenware (origin at its bottom middle; a pot's and pan's handles along +x). `food` shows what's in it. */
 export function WareModel({ kind, food = null }: { kind: WareKind; food?: { a: string; b: string; level: number } | null }) {
   const L = pantryLooks(), V = vessels();
+  if (wareReady()) {
+    // (ware.glb's model, the food in it drawn as before.)
+    const fill = !food ? null : kind === "pot" ? <FoodFill r={0.1} y={0.016 + 0.11 * food.level} food={food} />
+      : kind === "pan" ? <FoodFill r={0.105} y={0.012 + 0.035 * food.level} food={food} />
+      : kind === "plate" ? <FoodFill r={0.025 + 0.06 * Math.min(1, food.level)} y={0.018 + 0.006 * food.level} food={food} mound />
+      : kind === "bowl" ? <FoodFill r={0.04 + 0.03 * food.level} y={0.014 + 0.045 * food.level} food={food} /> : null;
+    return <group><ModelPart file="ware" node={kind} mats={wareMats(L)} order={kind === "glass" ? 2 : 0} shadow={kind !== "glass"} />{fill}</group>;
+  }
   switch (kind) {
     case "pot": return <group>
       {/* A steel stock pot: hollow, walls with thickness and a rolled rim, a heavy base, two loop handles riveted to
@@ -229,10 +250,25 @@ type Part = { geo: THREE.BufferGeometry; mat: THREE.Material | THREE.Material[];
 const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 function partsOf(kind: string): Part[] {
   const L = pantryLooks();
+  // (With ware.glb in: its kitchenware and cans, every part one InstancedMesh as before.)
+  const node = isCan(kind) ? "can" : isWare(kind) ? kind : null;
+  if (node && wareReady()) {
+    const map = { ...wareMats(L), ...(isCan(kind) ? { canLabel: L.canLabels[kind] } : {}) } as Record<string, THREE.Material>;
+    const out: Part[] = modelParts("ware", node)!.map((p) => ({ geo: p.geometry, mat: map[p.name] ?? p.material, m: at(0, 0, 0) }));
+    if (isCan(kind)) for (const p of modelParts("ware", "canLid")!) out.push({ geo: p.geometry, mat: map[p.name] ?? p.material, m: at(0, 0.112, -0.031) });
+    return out;
+  }
   if (isCan(kind)) return [
     { geo: new THREE.CylinderGeometry(0.037, 0.037, 0.105, 16), mat: [L.canLabels[kind], L.steel, L.steel], m: at(0, 0.0525, 0) },
     { geo: new THREE.TorusGeometry(0.009, 0.0025, 5, 10), mat: L.ring, m: at(0, 0.109, 0.02, Math.PI / 2) },
   ];
+  if (isCandy(kind) && modelParts("gearkit", "candyBar")) {
+    // Lying ones as they are; bars, cups and tins stood up on an edge, their picture facing out (+z).
+    const info = CANDY_INFO[kind], map = candyMats(L, kind), node = CANDY_NODE[info.shape as keyof typeof CANDY_NODE] ?? "candyBar";
+    const [, bh, bd] = info.shape === "tin" ? [0.07, 0.024, 0.045] : info.shape === "cups" ? [0.1, 0.022, 0.06] : [0.14, 0.018, 0.05];
+    const m = info.shape === "pop" || info.shape === "bag" ? at(0, 0, 0) : at(0, bd / 2, -bh / 2, Math.PI / 2);
+    return modelParts("gearkit", node)!.map((p) => ({ geo: p.geometry, mat: map[p.name] ?? p.material, m }));
+  }
   if (isCandy(kind)) {
     const info = CANDY_INFO[kind], w = L.wrappers[kind];
     if (info.shape === "pop") return [{ geo: new THREE.CylinderGeometry(0.003, 0.003, 0.1, 5), mat: L.stick, m: at(0, 0.05, 0) }, { geo: new THREE.SphereGeometry(0.024, 12, 8), mat: L.pop[0]!, m: at(0, 0.115, 0, 0, 0, 0, 1, 1, 0.5) }];

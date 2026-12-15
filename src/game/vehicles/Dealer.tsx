@@ -17,6 +17,7 @@ import { addItem } from "../inventory";
 import { toast, type GameState } from "../state";
 import { carHulls, carSpec, trafficCar } from "./carModel";
 import { bikeModel } from "./bikeModel";
+import { ModelPart } from "../Model";
 import { Baked } from "../Baked";
 import { farShape, mergeColored } from "../mergeModel";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -121,17 +122,13 @@ function DealerLot({ state }: { state: GameState }) {
         <group position={[m.spot.x, SIDEWALK_H, m.spot.z]} rotation-y={m.spot.yaw - Math.PI / 2}><primitive object={m.group} /></group>
         {/* (The card on a little stand in front of the nose, facing the aisle.) */}
         <group position={[m.spot.x + fx * m.front, SIDEWALK_H, m.spot.z + fz * m.front]} rotation-y={m.spot.yaw}>
-          <mesh position={[0, 0.45, 0]} material={mats.pole} castShadow><cylinderGeometry args={[0.02, 0.02, 0.9, 8]} /></mesh>
-          <mesh position={[0, 0.98, 0]} rotation-x={-0.35} material={mats.edge} castShadow><boxGeometry args={[0.5, 0.32, 0.015]} /></mesh>
-          <mesh position={[0, 0.98 + 0.0026, 0.0071]} rotation-x={-0.35} material={cards[i]!}><planeGeometry args={[0.48, 0.3]} /></mesh>
+          <ModelPart file="lifekit" node="priceStand" mats={{ pole: mats.pole, edge: mats.edge, card: cards[i]! }} />
         </group>
       </group>;
     })}</Baked></group>
     {/* The pylon by the driveway: BELLMONT MOTORS on both faces, read from either way along the street. */}
     <group position={[sx, SIDEWALK_H, sz]}>
-      <mesh position={[0, 2.2, 0]} material={mats.pole} castShadow><boxGeometry args={[0.24, 4.4, 0.24]} /></mesh>
-      <mesh position={[0, 4.4, 0]} material={mats.edge} castShadow><boxGeometry args={[2.4, 1.25, 0.16]} /></mesh>
-      {[0, Math.PI].map((r) => <mesh key={r} position={[0, 4.4, r ? -0.081 : 0.081]} rotation-y={r} material={pylon}><planeGeometry args={[2.3, 1.15]} /></mesh>)}
+      <ModelPart file="lifekit" node="pylon" mats={{ pole: mats.pole, edge: mats.edge, pylon }} />
     </group>
   </group>;
 }
@@ -255,7 +252,6 @@ function HandedKey({ state }: { state: GameState }) {
     o.visible = true; o.position.set(kx, SIDEWALK_H + h.key[1], kz); o.rotation.set(0, worldYaw(room.frame, 0), 0);
   });
   return <group ref={g} visible={false}>
-    <mesh position={[0, 0, 0.004]}><boxGeometry args={[0.034, 0.013, 0.05]} /><meshStandardMaterial color="#1f2226" roughness={0.45} /></mesh>
-    <mesh position={[0, 0, -0.045]}><boxGeometry args={[0.009, 0.003, 0.05]} /><meshStandardMaterial color="#c9ced4" metalness={0.7} roughness={0.3} /></mesh>
+    <ModelPart file="lifekit" node="fobKey" shadow={false} />
   </group>;
 }
