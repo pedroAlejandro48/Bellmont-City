@@ -1,4 +1,5 @@
 import { Model, ModelPart } from "./Model";
+import { modelParts, useModelParts } from "./models";
 import { LIGHTS_OFF } from "./life";
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
@@ -97,8 +98,10 @@ function faceTexture(widthM: number, windows: { u0: number; u1: number; y0: numb
   return { map, emissive };
 }
 
-function useFaces(b: Building, layout: VenueLayout, litKey: string) {
+function useFaces(b: Building, layout: VenueLayout, litKey: string, glb: boolean) {
   return useMemo(() => {
+    // (With the Blender outside loaded only the roof's material is used: no pictures painted.)
+    if (glb) { const none = new THREE.MeshStandardMaterial(); return { front: none, side: none, blank: none, roof: new THREE.MeshStandardMaterial({ color: "#6d6660", roughness: 0.9 }) }; }
     const lit = new Set(litKey ? litKey.split(",").map(Number) : []);
     const floor = aptFloor(b, 2), { width, depth, windowSide: ws } = layout;
     const front = faceTexture(width, floor.front.map((w) => ({ u0: (w.a0 + width / 2) / width, u1: (w.a1 + width / 2) / width, y0: w.y0, y1: 2.35 })), Math.round(Math.abs(b.x * 7 + b.z * 3)) + 1, lit);
@@ -107,7 +110,7 @@ function useFaces(b: Building, layout: VenueLayout, litKey: string) {
     const blank = faceTexture(width, [], 3, lit);
     const mat = (t: { map: THREE.Texture; emissive: THREE.Texture }) => new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.emissive, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0, roughness: 0.85 });
     return { front: mat(front), side: mat(side), blank: mat(blank), roof: new THREE.MeshStandardMaterial({ color: "#6d6660", roughness: 0.9 }) };
-  }, [b, layout, litKey]);
+  }, [b, layout, glb ? "" : litKey, glb]);
 }
 
 /** A face's material showing only floors a..b (2..15) of its texture. */
@@ -182,7 +185,8 @@ function AptExterior({ b, state }: { b: Building; state: GameState }) {
   // The rented floors (not free to rent today, or yours): their lights are on at night.
   const litOf = () => { const free = freeFloors(state.worldSeed, key, timeInfo(state.elapsed).day), home = state.life.home; return Array.from({ length: APT_FLOORS - 1 }, (_, i) => i + 2).filter((f) => !free.includes(f) || (home?.building === key && home.floor === f)).join(","); };
   const [litKey, setLitKey] = useState(litOf);
-  const faces = useFaces(b, layout, litKey);
+  const glb = useModelParts("apt", "aptSlot") !== null;
+  const faces = useFaces(b, layout, litKey, glb);
   useEffect(() => () => [faces.front, faces.side, faces.blank].forEach((mm) => { mm.map?.dispose(); mm.emissiveMap?.dispose(); mm.dispose(); }), [faces]);
   const [cuts, setCuts] = useState<number[]>([]);
   useFrame(() => {
@@ -202,12 +206,54 @@ function AptExterior({ b, state }: { b: Building; state: GameState }) {
     let from = 2;
     for (const c of cuts) { if (c - 1 >= from) ranges.push([from, c - 1]); from = c + 1; }
     if (from <= APT_FLOORS) ranges.push([from, APT_FLOORS]);
-    return ranges.map(([a, c]) => ({ a, c, front: band(faces.front, a, c), side: band(faces.side, a, c), blank: band(faces.blank, a, c) }));
-  }, [cuts, faces]);
-  useEffect(() => () => parts.forEach((p) => [p.front, p.side, p.blank].forEach((m) => { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); })), [parts]);
+    return ranges.map(([a, c]) => glb ? { a, c, front: faces.front, side: faces.side, blank: faces.blank } : { a, c, front: band(faces.front, a, c), side: band(faces.side, a, c), blank: band(faces.blank, a, c) });
+  }, [cuts, faces, glb]);
+  useEffect(() => () => { if (!glb) parts.forEach((p) => [p.front, p.side, p.blank].forEach((m) => { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); })); }, [parts, glb]);
   // The bands are copies of the faces: their lights come on at night too.
   useFrame(() => { const lit = state.darkness * 0.9; for (const q of parts) { q.front.emissiveIntensity = lit; q.side.emissiveIntensity = lit; q.blank.emissiveIntensity = lit; } });
   const { frame, width, depth, windowSide: ws } = layout, H = (n: number) => n * STOREY;
+  // The Blender outside (apt.glb): a storey slice per floor not drawn from inside (lit or dark glass by the floor),
+  // the elevator's glass slot all the way up; merged into one mesh per material.
+  const blender = useMemo(() => {
+    if (!glb) return null;
+    const lit = new Set(litKey ? litKey.split(",").map(Number) : []);
+    const by = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
+    const add = (node: string, m: THREE.Matrix4, floor: number) => {
+      for (const p of modelParts("apt", node) ?? []) {
+        const key = p.name === "aptglass" ? (lit.has(floor) ? "aptglass" : "aptglass_off") : p.name;
+        let e = by.get(key); if (!e) by.set(key, e = { mat: p.material, geos: [] });
+        e.geos.push(p.geometry.clone().applyMatrix4(m));
+      }
+    };
+    const slice = ws === 1 ? "aptStorey_p" : "aptStorey_n";
+    for (const p of parts) {
+      const e0 = cuts.includes(p.a - 1) ? 0.08 : 0, e1 = cuts.includes(p.c + 1) ? 0.08 : 0;
+      for (let f = p.a; f <= p.c; f++) {
+        // (A band's first and last storeys stretch to reach over a floor drawn from inside.)
+        const lo = f === p.a ? e0 : 0, hi = f === p.c ? e1 : 0;
+        add(slice, new THREE.Matrix4().makeTranslation(0, H(f - 2) - lo, 0).multiply(new THREE.Matrix4().makeScale(1, (STOREY + lo + hi) / STOREY, 1)), f);
+      }
+    }
+    for (let f = 2; f <= APT_FLOORS; f++) add("aptSlot", new THREE.Matrix4().makeTranslation(0, H(f - 2), 0), f);
+    const out: { key: string; mat: THREE.Material; geometry: THREE.BufferGeometry }[] = [];
+    for (const [key, { mat, geos }] of by) { const g = mergeGeometries(geos); geos.forEach((x) => x.dispose()); if (g) { g.computeBoundingSphere(); out.push({ key, mat, geometry: g }); } }
+    return out;
+  }, [glb, parts, cuts, litKey, ws]);
+  useEffect(() => () => blender?.forEach((p) => p.geometry.dispose()), [blender]);
+  const aptMats = useMemo(() => {
+    const on = (modelParts("apt", "aptStorey_p")?.find((p) => p.name === "aptglass")?.material as THREE.MeshStandardMaterial | undefined)?.clone();
+    const off = on?.clone(); if (off) off.emissive.set("#000000");
+    return { on, off };
+  }, [glb]);
+  useFrame(() => { if (aptMats.on) aptMats.on.emissiveIntensity = state.darkness * 1.1; });
+  if (blender) return <group position={[frame.ox, SIDEWALK_H + FH, frame.oz]} rotation-y={frame.rot}>
+    {blender.map((p) => <mesh key={p.key + p.geometry.uuid} geometry={p.geometry} castShadow receiveShadow
+      material={p.key === "aptglass" ? aptMats.on! : p.key === "aptglass_off" ? aptMats.off! : p.key === "slotglass" ? slotMats.glass : p.key === "slotframe" ? slotMats.frame : p.mat} />)}
+    <RoofTop b={b} mat={faces.roof} y={H(UPPER)} state={state} />
+    <HoledSlab x0={-width / 2 + 0.01} x1={width / 2 - 0.01} z0={-depth + 0.01} z1={-0.01} y0={-0.12} y1={0} holes={[shaftHole(layout.bounds.minX, layout.bounds.minZ), slotHole(layout.bounds.minX, layout.bounds.minZ, -width / 2 + 0.01), stairHole(stairPlan(layout.bounds))]} mat={faces.roof} />
+    <ShaftLining cx={layout.bounds.minX + SHAFT / 2} cz={layout.bounds.minZ + SHAFT / 2} top={H(UPPER)} cuts={cuts} />
+    <mesh position={[-width / 2 - 0.075, H(UPPER), slotZ(layout.bounds.minZ)]} material={slotMats.frame}><boxGeometry args={[0.04, 0.06, SLOT + 0.07]} /></mesh>
+  </group>;
   return <group position={[frame.ox, SIDEWALK_H + FH, frame.oz]} rotation-y={frame.rot}>
     {parts.map((p) => {
       // (Next to a floor drawn from inside, the band reaches a little over that floor's outside wall, which is just
