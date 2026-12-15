@@ -15,7 +15,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { simplifierReady } from "./mergeModel";
 
 /** Every model the game uses (file names in public/models, without .glb). */
-export const MODELS = ["street", "city", "park", "apt", "storefront", "lot", "roads", "garage", "lift", "stairs", "roof", "aptkit", "rkit", "vkit", "lifekit", "kitkit", "ware", "gearkit", "foodpack", "dishes", "doors", "fixtures", "bed", "counter", "oven", "table", "chair", "couch", "tvTable", "tv", "desk", "closet", "trash", "lamp", "venues", "restaurant", "items", "streetprops", "bus", "truck", "scooter", "kitchen", "shop",
+export const MODELS = ["street", "city", "park", "apt", "storefront", "lot", "roads", "garage", "lift", "stairs", "roof", "aptkit", "rkit", "vkit", "lifekit", "kitkit", "ware", "gearkit", "foodpack", "dishes", "doors", "fixtures", "bed", "counter", "oven", "table", "chair", "couch", "tvTable", "tv", "desk", "closet", "trash", "lamp", "venues", "restaurant", "items", "streetprops", "bus", "truck", "scooter", "kitchen", "shop", "body",
   "car_metro", "car_avenue", "car_brisa", "car_dune", "car_haul", "car_regent", "car_summit", "car_trailhawk", "car_vento", "car_apex",
   "bike_corsa", "bike_ridge", "bike_vandal", "bike_strada"] as const;
 export type ModelName = (typeof MODELS)[number];
@@ -97,6 +97,8 @@ export function cloneModel(name: string): THREE.Object3D | null {
   const l = loaded.get(name);
   return l ? l.scene.clone(true) : null;
 }
+/** The loaded file itself (shared: never change it). */
+export function modelScene(name: string): THREE.Group | null { return loaded.get(name)?.scene ?? null; }
 export function modelClips(name: string) { return loaded.get(name)?.clips ?? []; }
 
 /** React: a copy of the model for this component, made once it's loaded. */

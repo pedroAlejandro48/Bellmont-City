@@ -61,7 +61,7 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
       const th = footPitch(list);
       for (const shin of [rig.shinL.current, rig.shinR.current]) {
         const f = ankleOf(shin)?.children.find((c) => c.name === "foot");
-        if (f) { f.position.set(0, -0.06 * Math.sin(th), 0.06 * Math.cos(th)); f.rotation.x = Math.PI / 2 + th; }
+        if (f) f.rotation.x = th;
       }
     }
     // Feet flat on the floor (feet.ts).
