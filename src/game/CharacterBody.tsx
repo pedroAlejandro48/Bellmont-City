@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { cullSubtree, inView } from "./viewCull";
 import { BODY_ROOTS } from "./bodyRegistry";
 import * as THREE from "three";
-import { stick, useStickReady, type StickName } from "./stickParts";
+import { skinMaterial, stick, useStickReady, type StickName } from "./stickParts";
 
 /** The body's own parts (marked as a body's). */
 const BODY = { body: true };
@@ -28,11 +28,8 @@ const WOMAN_COLOR = "#f5b3cc";
 
 export function CharacterBody({ rig, color = "#ffffff" }: { rig: BodyRig; color?: string }) {
   useStickReady();
-  const lineMat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72, metalness: 0 }), [color]);
-  const headMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color, roughness: 0.4 }),
-    [color],
-  );
+  const lineMat = useMemo(() => skinMaterial(color), [color]);
+  const headMat = lineMat;
 
   // Women (pink) stand with their legs closer together than men and guests: the hips 5 cm from the middle instead of
   // 6.5, and each leg turned in a little (a fixed parent turn, under whatever the animation sets), so knees and feet

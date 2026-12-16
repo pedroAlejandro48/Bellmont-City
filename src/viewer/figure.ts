@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { SHOULDER, TORSO_SHAPE } from "../game/bodyShape";
 import { buildOutfit, fitSkirt, heelLift, footPitch, soleContacts, type SegKey } from "../game/clothes3d";
 import { heightOf } from "../game/bodyHeight";
-import { stick, type StickName } from "../game/stickParts";
+import { skinMaterial, stick, type StickName } from "../game/stickParts";
 
 export type Figure = { root: THREE.Group; seg: Record<SegKey, THREE.Group>; dispose(): void };
 
@@ -12,7 +12,7 @@ export type Figure = { root: THREE.Group; seg: Record<SegKey, THREE.Group>; disp
  * shoes' soles on the floor) — the starter panel's preview; without it, the catalog's plain upright figure. */
 export function makeFigure(worn: readonly number[], colorIn?: string, stance = false): Figure {
   const color = colorIn ?? (globalThis as { __body?: string }).__body ?? "#8fa6c4";
-  const body = new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), headMat = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
+  const body = skinMaterial(color), headMat = body;
   const bone = (g: THREE.Group, len: number, part: StickName) => { const m = new THREE.Mesh(stick(part), body); m.position.y = -len / 2; m.castShadow = true; g.add(m); };
   const grp = (parent: THREE.Object3D, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
   const root = new THREE.Group(), hips = grp(root, 0, 0.95);
@@ -54,5 +54,5 @@ export function makeFigure(worn: readonly number[], colorIn?: string, stance = f
   }
   for (const sk of dressed.skirts) fitSkirt(sk, hips, [{ thigh: seg.thighL, shin: seg.shinL }, { thigh: seg.thighR, shin: seg.shinR }]);
   root.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return { root, seg, dispose: () => { dressed.dispose(); body.dispose(); headMat.dispose(); } };
+  return { root, seg, dispose: () => { dressed.dispose(); body.dispose(); } };
 }

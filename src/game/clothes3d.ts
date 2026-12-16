@@ -282,7 +282,8 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       const right = s === "R", up = limbUV(SLEEVE_MAP, 0, right), fo = limbUV(SLEEVE_MAP, ARM_SEG, right);
       const ga = [
         mapped(new THREE.SphereGeometry(R.arm + 0.022 + grow, 20, 14), up),
-        mapped(new THREE.CapsuleGeometry(R.arm + 0.014 + grow, ARM_SEG - 0.03, 6, 18), up, mtx([0, -ARM_SEG / 2, 0])),
+        // (Its rounded ends centred on the shoulder and the elbow, so a bent elbow stays round instead of poking out.)
+        mapped(new THREE.CapsuleGeometry(R.arm + 0.014 + grow, ARM_SEG, 6, 18), up, mtx([0, -ARM_SEG / 2, 0])),
       ], gf = [
         mapped(new THREE.SphereGeometry(R.fore + 0.016 + grow, 20, 14), fo),
         mapped(new THREE.CylinderGeometry(R.fore + 0.016 + grow, R.fore + 0.014 + grow, SEG.fore - 0.07, 20, 4, true), fo, mtx([0, -(SEG.fore - 0.07) / 2, 0])),

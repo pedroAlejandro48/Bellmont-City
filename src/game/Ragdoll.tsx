@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
-import { stick, useStickReady } from "./stickParts";
+import { skinMaterial, stick, useStickReady } from "./stickParts";
 import { circleBoxPush, floorHeight, GET_UP_SECONDS, KNOCKDOWN_SECONDS, rng, type SolidBox } from "./config";
 import { FOURS_END, getUpPose, STAND_FORWARD, type Joint } from "./getUpPose";
 
@@ -142,7 +142,7 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
   const standOrigin = useRef(new THREE.Vector3());
   const riseYaw = useRef(0);
   const stillSince = useRef<number | null>(null), nudgedAt = useRef(-Infinity);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), [color]);
+  const mat = useMemo(() => skinMaterial(color), [color]);
   const rotation = useMemo(() => new THREE.Quaternion(), []);
   const temp = useMemo(() => new THREE.Vector3(), []);
 

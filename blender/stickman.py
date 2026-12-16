@@ -6,20 +6,21 @@ own body colour on every part, so only the shapes come from here."""
 from props import *
 import bmesh
 
-# name: (radius, straight length) — the code's capsules.
+# name: (radius, straight length). Limbs' straight part is the whole bone, so each rounded end is centred on its
+# joint: a bent knee or elbow turns round the ball's middle and stays smooth (no corner sticking out).
 CAPS = {
-    "leg": (0.075, 0.46 - 0.075 * 0.5),
-    "arm": (0.06, 0.3 - 0.06 * 0.5),
-    "fore": (0.055, 0.28 - 0.055 * 0.5),
+    "leg": (0.075, 0.46),
+    "arm": (0.06, 0.3),
+    "fore": (0.055, 0.28),
     "foot": (0.07, 0.1),
     "torso": (0.16, 0.29),
     "shoulder": (0.07, 0.22),
     # the ragdoll's parts
     "rPelvis": (0.115, 0.26 - 0.08),
     "rTorso": (0.16, 0.56 - 0.22),
-    "rLeg": (0.075, 0.46 - 0.03),
-    "rArm": (0.06, 0.3 - 0.03),
-    "rFore": (0.06, 0.28 - 0.03),
+    "rLeg": (0.075, 0.46),
+    "rArm": (0.06, 0.3),
+    "rFore": (0.055, 0.28),
 }
 
 def G(x, y, z): return (x, -z, y)
