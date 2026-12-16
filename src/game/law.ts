@@ -1,14 +1,14 @@
 // Traffic law (pure): the speed limit and red lights for anyone riding, and what each ticket costs.
-import { MAIN_ROAD_CENTER, MAIN_ROAD_MPH, MAIN_ROAD_WIDTH, MPH_TO_MPS, SIGNALLED, signalState, streetHalfWidth } from "./config";
+import { COUNTRY_ROAD_MPH, MAIN_ROAD_CENTER, MAIN_ROAD_MPH, WORLD_HALF, MAIN_ROAD_WIDTH, MPH_TO_MPS, SIGNALLED, signalState, streetHalfWidth } from "./config";
 
 /** Tickets are written only when this is on (off for now: the rules are kept, ready). */
 export const LAW_ENABLED = false;
 export const SPEED_LIMIT_MPH = 30;
 /** A ticket only past this (a little grace over the limit), held for SPEEDING_HOLD seconds. */
 export const SPEEDING_MPH = 37;
-/** On the main roads (the avenues, and the country roads past the city) the limit is 45 mph. */
+/** On the main roads (the avenues) the limit is 55 mph; on the country roads past the city 70. */
 export const onMainRoad = (x: number, z: number) => Math.abs(Math.abs(x) - MAIN_ROAD_CENTER) < MAIN_ROAD_WIDTH / 2 || Math.abs(Math.abs(z) - MAIN_ROAD_CENTER) < MAIN_ROAD_WIDTH / 2;
-export const limitAt = (x: number, z: number) => onMainRoad(x, z) ? MAIN_ROAD_MPH : SPEED_LIMIT_MPH;
+export const limitAt = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF + 10 ? COUNTRY_ROAD_MPH : onMainRoad(x, z) ? MAIN_ROAD_MPH : SPEED_LIMIT_MPH;
 export const SPEEDING_HOLD = 1.5;
 /** At most one ticket of each kind this often (seconds). */
 export const TICKET_COOLDOWN = 45;

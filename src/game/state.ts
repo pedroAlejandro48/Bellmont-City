@@ -42,6 +42,8 @@ export type ScooterState = {
   fallSide: 1 | -1;
   /** Upright tilt (rad, + toward local +x) and its angular velocity while parked. */
   tip: number; tipVel: number;
+  /** The side stand (1 down, 0 up) and the stopped rider's right foot on the ground (0..1): Scooter.tsx sets both. */
+  stand?: number; footDown?: number;
   /** Nose-up tilt (rad) from the wheels' ground (kerbs, ramps), the suspended body height and its springs, and the fall speed off an edge. */
   pitch?: number; roll?: number; susp?: { h: number; hv: number; p: number; pv: number; vy: number; air: boolean };
   /** The engine (started with the key, Enter / the engine button) and Park (P), as on a car. */
@@ -275,6 +277,8 @@ export type GameState = {
   ladderPrompt: boolean;
   /** In an elevator's car: no jumping there. */
   noJump: boolean;
+  /** In deep water (the river): swimming — set by Player each frame; energy runs down twice as fast. */
+  swimming?: boolean;
   camLock: { pos: [number, number, number]; at: [number, number, number]; /** Put there at once (no easing). */ snap?: boolean; /** A field of view while held. */ fov?: number; /** Whose it is (only they let go of it). */ by?: string } | null;
   /** A kitchen panel's answer: a thing to take from the counter, or the cans to cook. */
   kitchenAsk: { rack?: import("./pantry").WareKind; cans?: import("./pantry").CanKind[]; burner?: number; /** Put away the new plates and cups from the bag. */ stow?: boolean } | null;
@@ -676,7 +680,7 @@ export function lookCaptured(s: GameState) {
 }
 
 /** The height of the ground under (x, z): an apartment building's floor while up there, else the street's. */
-export const groundAt = (s: GameState, x: number, z: number) => (s.stairGround ? s.stairGround(x, z) : s.level ? s.level.y : (s.gymGround?.(x, z) ?? garageGround(x, z, s.pos.y) ?? floorHeight(x, z)));
+export const groundAt = (s: GameState, x: number, z: number) => (s.stairGround ? s.stairGround(x, z) : s.level ? s.level.y : (s.gymGround?.(x, z) ?? garageGround(x, z, s.pos.y) ?? floorHeight(x, z, s.pos.y)));
 
 export function toast(state: GameState, title: string, kind: GameState["toasts"][number]["kind"] = "info", body?: string) {
   // The same notice again replaces the one showing (its time starts over); different ones stack.

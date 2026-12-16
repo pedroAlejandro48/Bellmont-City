@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { CITY_GROUND_SIZE, DOUBLE_LINE_GAP, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, WORLD_HALF, wildernessCenter } from "./config";
-import { cityAsphalt, makeNoise } from "./textures";
+import { cityAsphalt } from "./textures";
+import { roadHeight } from "./terrain";
 
 /** Centre-line samples every STEP metres; short enough that the ribbon's curves look smooth. */
 const STEP = 2;
-const REACH = 350;
+const REACH = 900;
 /** The countryside road starts just inside the city's own street surface, so the two overlap seamlessly. */
 const START = WORLD_HALF + 6 - 1;
 
@@ -29,7 +30,8 @@ function ribbon(axis: "x" | "z", from: number, to: number, offset: number, width
     const nx = -(bz - az) / len, nz = (bx - ax) / len;
     for (const side of [-1, 1]) {
       const x = px + nx * side * width / 2, z = pz + nz * side * width / 2;
-      out.positions.push(x, y, z);
+      // (On the land's smooth road height outside the city — over the bridge too.)
+      out.positions.push(x, y + roadHeight(axis, t) + (y > 0.005 ? 0.04 : 0.03), z);
       out.uvs.push(0.5 + x / CITY_GROUND_SIZE, 0.5 - z / CITY_GROUND_SIZE);
     }
     if (rows > 0) {
@@ -87,21 +89,9 @@ export function WorldRoads({ x, z, seed }: { x: number; z: number; seed: number 
     return { road: toGeometry(road), yellow: toGeometry(yellow), white: toGeometry(white) };
   }, [x, z, seed]);
   useEffect(() => () => { assets.road?.dispose(); assets.yellow?.dispose(); assets.white?.dispose(); }, [assets]);
-  const textures = useMemo(() => ({ asphalt: cityAsphalt(), ground: makeNoise("#516c42", "#7d895e", 60) }), []);
-  // The countryside's ground, with the city's ground cut out of it: under the city it showed through the garages' ramps.
-  const grassGeo = useMemo(() => {
-    const H = 450, C = CITY_GROUND_SIZE / 2, shape = new THREE.Shape();
-    shape.moveTo(-H, -H); shape.lineTo(H, -H); shape.lineTo(H, H); shape.lineTo(-H, H); shape.closePath();
-    // The city's square in the plane's own coordinates (shape y is −z once laid flat), clipped to it.
-    const x0 = Math.max(-H + 0.01, -C - x), x1 = Math.min(H - 0.01, C - x), y0 = Math.max(-H + 0.01, -C + z), y1 = Math.min(H - 0.01, C + z);
-    if (x1 > x0 && y1 > y0) { const hole = new THREE.Path(); hole.moveTo(x0, y0); hole.lineTo(x0, y1); hole.lineTo(x1, y1); hole.lineTo(x1, y0); hole.closePath(); shape.holes.push(hole); }
-    const geo = new THREE.ShapeGeometry(shape), pos = geo.attributes["position"]!, uv = geo.attributes["uv"]!;
-    for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + H) / (2 * H), (pos.getY(i) + H) / (2 * H));
-    return geo;
-  }, [x, z]);
-  useEffect(() => () => grassGeo.dispose(), [grassGeo]);
+  const textures = useMemo(() => ({ asphalt: cityAsphalt() }), []);
+  // (The countryside's ground is Terrain.tsx's land.)
   return <>
-    <mesh geometry={grassGeo} position={[x, -0.04, z]} rotation-x={-Math.PI / 2} receiveShadow><meshStandardMaterial map={textures.ground} roughness={1} /></mesh>
     {assets.road && <mesh geometry={assets.road} receiveShadow><meshStandardMaterial map={textures.asphalt} roughness={0.95} polygonOffset polygonOffsetFactor={-1} /></mesh>}
     {assets.yellow && <mesh geometry={assets.yellow}><meshStandardMaterial color="#e8c547" roughness={0.8} polygonOffset polygonOffsetFactor={-2} /></mesh>}
     {assets.white && <mesh geometry={assets.white}><meshStandardMaterial color="#d8dcd7" roughness={0.8} polygonOffset polygonOffsetFactor={-2} /></mesh>}

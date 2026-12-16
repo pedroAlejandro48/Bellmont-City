@@ -14,7 +14,8 @@ import * as THREE from "three";
 import { aimBox } from "../aim";
 import { InteractionPrompt } from "../InteractionPrompt";
 import { GARAGE, GATE_Y, garageGround } from "../garage";
-import { carCrashDamage, circleBoxPush, floorHeight, footprintBlocked, MPH_TO_MPS, scooterFootprint, stickDrive, VEHICLE_MASS, type SolidBox } from "../config";
+import { WATER_Y } from "../terrain";
+import { carCrashDamage, circleBoxPush, floorHeight, footprintBlocked, MPH_TO_MPS, scooterFootprint, stickDrive, VEHICLE_MASS, WORLD_HALF, type SolidBox } from "../config";
 import { carMass, crash, type CrashBody } from "./crash";
 import { holding, handsFullMessage } from "../handsHeld";
 import { heldKind } from "../invRuntime";
@@ -22,7 +23,7 @@ import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
 import { hitByVehicle, solidBikes, toast, type CarRun, type GameState, type VehicleSolid } from "../state";
 import { carGid, carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
-import { CAR_ROLL, GRAVITY, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring, cornerRoll } from "./carDrive";
+import { CAR_ROLL, GRAVITY, NEUTRAL, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring, cornerRoll, slopeGrip } from "./carDrive";
 import { inKeys, outsideSpot, posePath, seatedPose, stand } from "./carMoves";
 import { walkUp } from "./bikeMount";
 import { keepBed } from "./beds";
@@ -305,6 +306,19 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     }
     const dt = Math.min(raw, 0.05), now = state.simulationTime, spec = built.spec, mine = state.inAuto === index;
     run.view = { built, frame: built.group };
+    // ----- the river: deep water kills the engine and floods the car; once it's over the roof it's lost for good
+    // (nobody can get in or at the boot), whoever's inside opens the door and swims out, and it rolls on down the
+    // riverbed out of gear until the bottom levels off. -----
+    const water = WATER_Y - floorHeight(run.pos.x, run.pos.z), sunk = water > spec.roof - 0.1;
+    if (water > 0.25) {
+      if (water > 0.7) run.engine = false;
+      if (sunk && run.gear === PARK) run.gear = NEUTRAL;
+      run.speed *= Math.exp(-dt * Math.min(water, 2) * 0.8);
+    }
+    if (mine && sunk && run.act === null && run.seat !== null) {
+      run.act = { kind: "out", seat: run.seat, at: now, origin: state.pos.clone(), yaw: state.rotY, walk: 0 }; run.seat = null;
+      toast(state, "Your car sank", "warn", "It's at the bottom of the river now — there's no getting it back.");
+    }
     // ----- input: getting in, out, the engine, Park, the lock -----
     if (mine && run.act === null && run.seat !== null) {
       if (state.interactQueued || state.jumpQueued) {
@@ -323,7 +337,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     if (state.inAuto === null) {
       const near = Math.hypot(run.pos.x - state.pos.x, run.pos.z - state.pos.z) < 14;
       if (state.carLockQueued && near && keyHeld(state, index) && !run.locked) { state.carLockQueued = false; run.locked = true; run.flashUntil = now + 0.7; }
-      if (state.interactQueued && !busy(state) && !state.trunk) {
+      if (state.interactQueued && !busy(state) && !state.trunk && !sunk) {
         const door0 = doorAt(state, run), dT = trunkDistance(state, run, built);
         // The boot when you're nearer it than any door.
         const door = door0 && dT < TRUNK_REACH && door0.d > dT && trunkUsable(tcar, built) ? null : door0;
@@ -397,7 +411,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const inp = { gas: drive ? drive.forward : keyF, brake: drive ? drive.reverse : keyB, steer: drive ? drive.steer : Number(keyL) - Number(keyR), throttle: drive ? drive.throttle : 1 };
       // (In the air nothing the wheels do counts: no throttle, brake or steering till it lands.)
       if (!run.air) {
-        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0);
+        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0, Math.max(Math.abs(run.pos.x), Math.abs(run.pos.z)) > WORLD_HALF ? slopeGrip(run.grade ?? 0) : 1);
         run.speed = r.v; run.braking = r.braking;
         run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
       }
@@ -596,7 +610,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     const d = built.doors[i]!, spec = built.spec, mid = (d.front + d.back) / 2;
     const w = carToWorld(run, mid, spec.belt - 0.25, d.side * (spec.W / 2 + 0.02));
     const at = doorAt(state, run);
-    const show = state.inAuto === null && !run.locked && !busy(state) && at?.seat === i;
+    const show = state.inAuto === null && WATER_Y - floorHeight(run.pos.x, run.pos.z) <= spec.roof - 0.1 && !run.locked && !busy(state) && at?.seat === i;
     return { visible: show, x: w.x, y: w.y, z: w.z, time: state.simulationTime, box: aimBox(w.x, run.pos.y + spec.sill, w.z, 0.3, spec.roof - spec.sill, d.front - d.back, run.yaw) };
   };
   const lock = () => {

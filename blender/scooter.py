@@ -49,7 +49,6 @@ def run():
     o.append(cy("exhausttip", 0.045, 0.05, 0.22, 0.3, -0.82, M['rubber'], 14, rx=math.pi / 2))
     o.append(gb("taillamp", 0.19, 0.08, 0.025, 0, 0.6, -0.85, M['tail'], 0.01))
     o.append(gb("plate", 0.16, 0.1, 0.01, 0, 0.48, -0.86, col('#f2f0e6', 0.4, name="plate"), 0.004))
-    o.append(gb("stand", 0.3, 0.03, 0.05, 0, 0.12, -0.2, M['chrome'], 0.01))
     node("scooter", o)
     # the steering parts go in the front wheel's frame (its axle 0.28 up, 0.65 ahead), so they turn with it
     for p in steer: p.location = (p.location[0], p.location[1] + 0.65, p.location[2] - 0.28)

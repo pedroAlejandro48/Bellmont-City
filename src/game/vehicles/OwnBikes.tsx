@@ -2,6 +2,7 @@
 // solid for walking, riding and traffic (state.ownBikes). Walking up to one of yours makes it the bike you use: the
 // one you had is parked where it stands, and the E there is this bike's (mount / pick up). In a room every player's
 // parked bikes go out in presence `obk` (state.remoteOwnBikes), so everyone sees them where they are.
+import { PARK_LEAN } from "./kickstand";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
@@ -57,7 +58,7 @@ function ParkedOwnBike({ state, bike }: { state: GameState; bike: ParkedBike }) 
   const look = useMemo<ScooterLook>(() => ({ darkness: 0, scooter: { riding: false, steering: 0, braking: false, speed: 0, engine: false }, life: { bike: bike.model, bikePaint: bike.paint } }), [bike.model, bike.paint]);
   const g = useRef<THREE.Group>(null);
   useFrame(() => { look.darkness = state.darkness; });
-  const lean = bike.fallen ? -Math.PI / 2 * (bike.side ?? 1) : -0.08, lift = bike.fallen ? 0.3 : 0;
+  const lean = bike.fallen ? -Math.PI / 2 * (bike.side ?? 1) : PARK_LEAN, lift = bike.fallen ? 0.3 : 0;
   useEffect(() => {
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, bike.yaw, lean, "YXZ"));
     const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(bike.x, bike.y + lift, bike.z).setRotation(q));

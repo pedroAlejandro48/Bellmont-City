@@ -1,3 +1,4 @@
+import { WATER_Y } from "./terrain";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { touchMode } from "./touchMode";
@@ -352,6 +353,8 @@ export function CameraRig({ state }: { state: GameState }) {
     camera.position.copy(target).addScaledVector(direction, distance.current);
     // Analytic floor safety also covers freshly streamed colliders before their first physics step.
     camera.position.y = Math.max(camera.position.y, groundAt(state, camera.position.x, camera.position.z) + 0.23);
+    // Swimming: the camera stays above the river's surface (looking down through it), never under it.
+    if (state.swimming) camera.position.y = Math.max(camera.position.y, WATER_Y + 0.35);
     // Up in an apartment building, the camera stays under the floor's ceiling.
     if (state.level && !room0?.hasOwnProperty("roof")) camera.position.y = Math.min(camera.position.y, state.level.y + 2.6);
     // Continuous up vector permits full vertical loops without a pole flip.

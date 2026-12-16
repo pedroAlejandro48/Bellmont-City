@@ -5,22 +5,26 @@ import { footBox } from "./aim";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { Headlight } from "./Headlight";
 import * as THREE from "three";
-import { canInteractScooter, scooterSide, floorHeight, headingVelocity, smoothSteer, stickDrive, scooterNextAction, scooterSpeed, scooterCanDismount, scooterTurn, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, nearestBenchSeat, scooterTipStep, SCOOTER_MASS, SCOOTER_COLLISION_PARTS, SCOOTER_COLLISION_GROUPS, bikeOutOfBoxes, fallenBikeOutOfBoxes, bikeCanPushVehicle, BIKE_PUSH_SPEED, bikeImpactCrashes, bikeTouchesCircle, footprintBlocked, scooterFootprint } from "./config";
+import { canInteractScooter, scooterSide, floorHeight, headingVelocity, smoothSteer, stickDrive, scooterNextAction, scooterSpeed, scooterCanDismount, scooterTurn, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, nearestBenchSeat, scooterTipStep, SCOOTER_MASS, SCOOTER_COLLISION_PARTS, SCOOTER_COLLISION_GROUPS, bikeOutOfBoxes, fallenBikeOutOfBoxes, bikeCanPushVehicle, BIKE_PUSH_SPEED, bikeImpactCrashes, bikeTouchesCircle, footprintBlocked, scooterFootprint, WORLD_HALF } from "./config";
 import { crashBike, solidBikes, toast, type GameState } from "./state";
 import { addItem, removeItem } from "./inventory";
 import { bikeKeyOf } from "./life";
-import { MOUNT_SECONDS, DISMOUNT_SECONDS } from "./vehicles/bikeMount";
+import { MOUNT_SECONDS, DISMOUNT_SECONDS, MOUNT_WALK, MOUNT_MOVE } from "./vehicles/bikeMount";
+import { WATER_Y } from "./terrain";
+import { buildStand, standOf, standQuat, kick, PARK_LEAN, FOOT_LEAN } from "./vehicles/kickstand";
 import { bikeModel, bikeSeats, type BuiltBike } from "./vehicles/bikeModel";
 import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
 import { BIKE_SHOVE_SPEED } from "./config";
 import { garageGround, GATE_Y, GARAGE, garages, garageWalls } from "./garage";
-import { wheelGround, spring, GRAVITY, CLIMB, SLOPE_ROLLS } from "./vehicles/carDrive";
+import { wheelGround, spring, GRAVITY, CLIMB, SLOPE_ROLLS, slopeGrip } from "./vehicles/carDrive";
 import { bikeWheels } from "./vehicles/bikeModel";
 import { ModelPart } from "./Model";
 import { useModelParts } from "./models";
 
 type BikeState = GameState["scooter"];
 /** The ground under a bike: the garage's ramp and hall where it's in one, else the city's floor (kerbs, ramps, lots). */
+/** How deep the water over a bike must be for it to be lost (it then lies on the riverbed for good). */
+const BIKE_SUNK = 1.2;
 const bikeGround = (y: number) => (x: number, z: number) => garageGround(x, z, y) ?? floorHeight(x, z);
 /**
  * Both wheels on the ground, each on its own (wheelGround: a round tyre rolls up a kerb's edge instead of sinking
@@ -94,7 +98,7 @@ function fallenOutOfGarageWalls(bike: BikeState) {
 }
 
 /** What the model reads to draw lights and steering; a remote player's scooter passes its own copy. */
-export type ScooterLook = { darkness: number; scooter: { riding: boolean; steering: number; braking: boolean; speed?: number; engine?: boolean }; life?: { bikePaint: string | null; bike?: string } };
+export type ScooterLook = { darkness: number; scooter: { riding: boolean; steering: number; braking: boolean; speed?: number; engine?: boolean; stand?: number }; life?: { bikePaint: string | null; bike?: string } };
 
 /** A bought motorcycle's model (bikeModel), with its own copies of the head and tail light materials. */
 function ownBike(id: string, color: string): BuiltBike {
@@ -111,6 +115,21 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
   const [kind, setKind] = useState("scooter|");
   const built = useMemo(() => { const [id, paint] = kind.split("|"); return id && id !== "scooter" ? ownBike(id, paint || bikeSpec(id).color) : null; }, [kind]);
   const spin = useRef(0);
+  // The side stand (vehicles/kickstand.ts): bolted to the frame on the right, turned about its bolt — down while
+  // parked, up along the bike while ridden. Given by the bike's runtime (`stand`), else eased from riding.
+  const standMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#2b2f2d", metalness: 0.6, roughness: 0.45 }), []);
+  const stand = useMemo(() => { const id = kind.split("|")[0]; return buildStand(standOf(id), standMat); }, [kind, standMat]);
+  useEffect(() => {
+    const inner = built?.group.children[0];
+    if (inner) { inner.add(stand); return () => { inner.remove(stand); }; }
+    return undefined;
+  }, [built, stand]);
+  const standK = useRef(1);
+  useFrame((_, dt) => {
+    const want = state.scooter.stand ?? (state.scooter.riding ? 0 : 1);
+    standK.current = state.scooter.stand !== undefined ? want : standK.current + (want - standK.current) * (1 - Math.exp(-8 * Math.min(dt, 0.1)));
+    standQuat(standOf(kind.split("|")[0]), standK.current, stand.quaternion);
+  });
   useFrame((_, dt) => {
     const id = state.life?.bike ?? "scooter", k = `${id}|${id === "scooter" ? "" : state.life?.bikePaint ?? ""}`;
     if (k !== kind) setKind(k);
@@ -146,6 +165,7 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
   useEffect(() => { const t = setTimeout(() => noShadow(rootG.current), 0); return () => clearTimeout(t); });
   return <group ref={noShadow}>
     {built && <group rotation-y={-Math.PI / 2}><primitive object={built.group} /></group>}
+    {!built && <primitive object={stand} />}
     {!built && blender && <>
       <ModelPart file="scooter" node="scooter" mats={{ paint: materials.paint, rubber: materials.rubber, chrome: materials.chrome, light: materials.light, taillight: tailMat }} shadow={false} />
       <group ref={(el) => { if (el) { front.current = el; frontRef?.(el); } }} position={[0, 0.28, 0.65]}><ModelPart file="scooter" node="scooterFront" mats={{ paint: materials.paint, rubber: materials.rubber, chrome: materials.chrome, light: materials.light }} shadow={false} /></group>
@@ -215,7 +235,20 @@ export function Scooter({ state }: { state: GameState }) {
   }, -0.965);
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05), bike = state.scooter, now = state.simulationTime;
-    const nearby = canInteractScooter([state.pos.x, state.pos.z], [bike.pos.x, bike.pos.z], bike.yaw, bike.fallen, bike.fallSide);
+    // The river: a bike under water (deeper than BIKE_SUNK) is lost — nobody can pick it up or get on.
+    const water = WATER_Y - floorHeight(bike.pos.x, bike.pos.z), sunk = water > BIKE_SUNK;
+    const nearby = !sunk && canInteractScooter([state.pos.x, state.pos.z], [bike.pos.x, bike.pos.z], bike.yaw, bike.fallen, bike.fallSide);
+    if (water > 0.3 && bike.riding) {
+      // Water kills the engine once it's over the wheels and slows the bike; once it's over the bike the rider lets
+      // go and swims up (Player), and the bike goes down on its side on the riverbed.
+      if (water > 0.6) bike.engine = false;
+      bike.speed *= Math.exp(-dt * Math.min(water, 2) * 1.2);
+      if (sunk && !bike.action) {
+        bike.riding = false; bike.action = null; bike.speed = 0; bike.fallen = true; bike.fallenAt = now; bike.fallSide = 1;
+        state.pos.set(bike.pos.x, bike.pos.y + 0.6, bike.pos.z); state.rotY = bike.yaw;
+        toast(state, "Your bike sank", "warn", "It's at the bottom of the river now — there's no getting it back.");
+      }
+    }
     // One shared E sign for every available action (pickup, mount, and stopped dismount).
     bike.promptVisible = !state.bench && !state.doorPrompt && !state.interior && (bike.fallen || bike.riding || !nearestBenchSeat(state.pos.x, state.pos.z, state.seatOccupants)) && !bike.action && !state.accident && state.health > 0 && (bike.riding ? scooterCanDismount(bike.speed) : nearby);
     // With someone riding behind: they get off first (asked through presence), then this rider does.
@@ -279,9 +312,14 @@ export function Scooter({ state }: { state: GameState }) {
       const grade = bike.susp?.air ? 0 : Math.sin(bike.pitch ?? 0), dir = Math.sign(bike.speed) || (forward ? 1 : reverse ? -1 : 0);
       const brakingInput = forward && bike.speed < -0.1 || reverse && bike.speed > 0.1;
       if (!bike.park && !brakingInput && (Math.abs(grade) > SLOPE_ROLLS || bike.engine)) {
+        // (What the engine added this frame, before gravity — taken back by the share of grip lost.)
+        const gained = bike.speed - previousSpeed;
         bike.speed += -GRAVITY * grade * dt;
         const pushing = bike.engine && (dir > 0 ? forward : reverse);
-        if (pushing && dir * grade > 0) bike.speed += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * (drive ? drive.throttle : 1) * dt;
+        // (Off the city's roads, steep snowy mountainsides lose grip: the engine's push fades and it slides back.)
+        const grip = Math.max(Math.abs(bike.pos.x), Math.abs(bike.pos.z)) > WORLD_HALF ? slopeGrip(grade) : 1;
+        if (pushing && dir * grade > 0) bike.speed += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * (drive ? drive.throttle : 1) * grip * dt;
+        if (pushing && dir * grade > 0 && dir * gained > 0) bike.speed -= gained * (1 - grip);
       }
       bike.braking = Math.abs(bike.speed) < Math.abs(previousSpeed) - 0.001 && brakingInput || forward && reverse;
       turnRate.current = smoothSteer(turnRate.current, steerInput, dt, bike.speed);
@@ -427,7 +465,17 @@ export function Scooter({ state }: { state: GameState }) {
     const actionProgress = bike.action === "pickup" ? Math.min(1, (now - bike.actionAt) / SCOOTER_PICKUP_SECONDS) : 0;
     const lift = Math.max(0, Math.min(1, (actionProgress - 0.3) / 0.5));
     // Bike stays down while he bends to it, then rises as he straightens.
-    const desiredLean = bike.fallen ? (1 - lift * lift * (3 - 2 * lift)) * -Math.PI / 2 * bike.fallSide : bike.riding ? -turnRate.current * bike.speed * 0.014 : -0.08 - bike.tip;
+    // The side stand and the foot: parked, the bike leans right onto its stand; getting on, it's lifted upright
+    // during the walk up and the right foot kicks the stand up once seated; getting off, the foot kicks it down
+    // first. Ridden and stopped, the right foot goes down to the ground and the bike leans onto it.
+    const tA = now - bike.actionAt;
+    if (bike.action === "mount") { const u = tA < MOUNT_WALK ? 0 : (tA - MOUNT_WALK) / MOUNT_MOVE; bike.stand = u < 0.8 ? 1 : kick((u - 0.8) / 0.2).k; }
+    else if (bike.action === "dismount") { const u = 1 - tA / DISMOUNT_SECONDS; bike.stand = u > 0.8 ? kick((1 - u) / 0.2, true).k : 1; }
+    else bike.stand = bike.riding ? 0 : 1;
+    const stopped = bike.riding && !bike.action && Math.abs(bike.speed) < 0.6;
+    bike.footDown = (bike.footDown ?? 0) + ((stopped ? 1 : 0) - (bike.footDown ?? 0)) * (1 - Math.exp(-(stopped ? 7 : 10) * dt));
+    const parkLean = bike.action === "mount" ? PARK_LEAN * (1 - Math.min(1, tA / MOUNT_WALK)) : bike.action === "dismount" ? 0 : PARK_LEAN;
+    const desiredLean = bike.fallen ? (1 - lift * lift * (3 - 2 * lift)) * -Math.PI / 2 * bike.fallSide : bike.riding && !bike.action ? -turnRate.current * bike.speed * 0.014 + FOOT_LEAN * bike.footDown : bike.riding ? 0 : parkLean - bike.tip;
     if (bike.snapLean) { bike.snapLean = false; lean.current = desiredLean; }
     lean.current += (desiredLean - lean.current) * (1 - Math.exp(-9 * dt));
     bike.lean = lean.current;

@@ -379,8 +379,11 @@ export function dailyBills(life: Life, day: number) {
     for (const [label, amount] of charges) {
       if (life.bank >= amount) { life.bank = round(life.bank - amount); lines.push({ day: d, label, amount: -amount }); life.credit = Math.min(850, life.credit + 1); }
       else {
-        // Not enough in the bank: it goes on the loan, and the credit score suffers.
-        life.loan = round(life.loan + amount); lines.push({ day: d, label: `${label} (unpaid, added to loan)`, amount: 0 }); life.credit = Math.max(300, life.credit - 15);
+        // Not enough in the bank: what's there is taken and the rest goes on the loan (which gathers interest
+        // every day), and the credit score suffers.
+        const part = Math.max(0, round(life.bank)), rest = round(amount - part);
+        if (part > 0) { life.bank = 0; lines.push({ day: d, label, amount: -part }); }
+        life.loan = round(life.loan + rest); lines.push({ day: d, label: `${label} (unpaid, added to loan)`, amount: 0 }); life.credit = Math.max(300, life.credit - 15);
       }
     }
   }

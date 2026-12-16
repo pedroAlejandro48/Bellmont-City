@@ -20,6 +20,9 @@ import { POLES, carryElbow, reachArm } from "./arms";
 import { poseRig, partAt } from "./vehicles/rigIK";
 import { bikeSeats } from "./vehicles/bikeModel";
 import { bikeFrame, bikeWorld, grips, mountPose, passengerSeated, riderSeated, standing, walkUp, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS, PILLION_MOVE } from "./vehicles/bikeMount";
+import { groundY, kick, standFoot, standOf } from "./vehicles/kickstand";
+import { roadHeight, BRIDGE_HALF, WATER_Y } from "./terrain";
+import { BRIDGE_X, RIVER_W, BRIDGE_PAST, MAIN_ROAD_CENTER as BRIDGE_Z } from "./config";
 /** Only real reversing (faster than this, m/s) turns the rider round to look back: a bike settling or creeping back on a
  * slope used to, which took the hands off the grips. */
 const REVERSE_LOOK = 0.5;
@@ -49,6 +52,9 @@ const WALK = 2.2;
 const RUN = 6.2;
 const ACCEL = 12;
 const GRAVITY = 22;
+// Swimming: the water must reach the neck (SWIM_IN deep) to start, and get shallower than SWIM_OUT to stand again;
+// afloat the feet are SWIM_FLOAT under the surface (head out). Swimming pace in m/s.
+const SWIM_IN = 1.45, SWIM_OUT = 1.3, SWIM_FLOAT = 1.42, SWIM_SPEED = 1.35;
 const JUMP_V = 7.2;
 /** The top of the head above the feet (standing), and the elevator car's clear height. */
 const HEAD_TOP = 1.9, CAR_CLEAR = 2.4;
@@ -186,6 +192,9 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     bedRel: null as [number, number, number] | null,
     /** The truck's speed a jump out of its bed took with it (m/s). */
     bedMomentum: 0,
+    swim: 0, // 0..1: how far into swimming (eased)
+    swimPh: 0, // the strokes' cycle
+
   });
 
   useFrame((_, raw) => {
@@ -305,8 +314,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       state.keys.clear(); state.jumpQueued = false;
       state.accident = { phase: "down", startedAt: state.simulationTime, riseStartedAt: null, vehicleId: null, direction: [Math.sin(state.rotY), Math.cos(state.rotY)], launchSpeed: 0, seed: Math.floor(Math.random() * 1e9), gentle: true };
     }
-    // Out of food, water or energy: exhausted — no running, a slow struggling walk.
-    const exhausted = !dead && (state.hunger <= 0 || state.thirst <= 0 || state.energy <= 0);
+    // (Out of food, water or energy the body no longer looks or walks exhausted: health just runs down until death.)
+    const exhausted = false as boolean;
     const incapacitated = state.accident !== null;
     const bike = state.scooter;
     const usingBike = bike.riding || bike.action !== null;
@@ -316,6 +325,12 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     const inAutoNow = !!auto && (auto.seat !== null || auto.act !== null);
     const onBike = usingBike || state.pillion !== null || inAutoNow;
     const sitting = state.bench !== null;
+    // Deep water (the river): from where the water reaches the neck, swimming — floating with the head out,
+    // strokes in place, the stick/keys swimming that way.
+    const waterBelow = WATER_Y - groundAt(state, p.x, p.z);
+    const canSwim = !onBike && !sitting && !incapacitated && !state.script && !state.interior && !state.level && !dead;
+    const swimming = canSwim && waterBelow > (state.swimming ? SWIM_OUT : SWIM_IN) && p.y <= WATER_Y - SWIM_FLOAT + 0.4;
+    state.swimming = swimming;
     // Going through a restaurant door or sitting on a chair: the movement is scripted.
     const script = state.accident ? null : state.script;
     s.reverseBlend = damp(s.reverseBlend, bike.riding && !bike.action && !incapacitated && bike.speed < -REVERSE_LOOK ? 1 : 0, 6, dt);
@@ -373,7 +388,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       // First person: backing up or stepping aside is slower than walking ahead.
       const fpOnFoot = state.firstPerson;
       const fpPace = fpOnFoot ? (direction < -0.1 ? 0.62 : Math.abs(sideways) > Math.abs(direction) ? 0.75 : 1) : 1;
-      const pace = Math.min(exhausted ? TIRED_WALK : Infinity, (useStick && !running ? WALK * Math.min(1, 0.35 + stickPush * 0.75) : running ? run : WALK) * fpPace) * (state.stairFeet ? STAIR_PACE : 1);
+      const pace = swimming ? SWIM_SPEED * (useStick ? Math.min(1, 0.35 + stickPush * 0.75) : 1) : Math.min(exhausted ? TIRED_WALK : Infinity, (useStick && !running ? WALK * Math.min(1, 0.35 + stickPush * 0.75) : running ? run : WALK) * fpPace) * (state.stairFeet ? STAIR_PACE : 1);
       const [vx, vz] = cameraRelativeVelocity(state.camYaw, direction, sideways, pace);
       s.vel.set(damp(s.vel.x, vx, ACCEL, dt), 0, damp(s.vel.z, vz, ACCEL, dt));
       // In first person the body always faces where the view does (the camera turns it); it walks backward or
@@ -384,7 +399,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         state.rotY += angle * (1 - Math.exp(-12 * dt));
         state.camOrbit = state.camYaw - state.rotY - Math.PI;
       }
-      if (state.jumpQueued && !state.noJump && !holdStill) {
+      if (swimming) running = false;
+      if (state.jumpQueued && !state.noJump && !holdStill && !swimming) {
         // Under a ceiling (an apartment building's floors — hall and apartments — and its elevator), a jump only goes
         // as high as leaves the top of the head just short of it.
         const lv = state.level, clear = state.stairGround ? p.y + 2.5 : state.inCar ? p.y + CAR_CLEAR : lv && lv.floor >= 2 && lv.floor <= APT_FLOORS ? lv.y + FLOOR_CLEAR : Infinity;
@@ -497,6 +513,11 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       }
     }
 
+    // The bridge's railings: on its deck you stay between them unless you jump over (feet above their top).
+    if (!onBike && Math.abs(p.x - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST + 0.5) {
+      const deck = roadHeight("x", p.x), lim = BRIDGE_HALF - 0.32, dz = p.z - BRIDGE_Z;
+      if (p.y > deck - 0.6 && p.y < deck + 1.15 && Math.abs(stepFromZ - BRIDGE_Z) <= lim + 0.01 && Math.abs(dz) > lim) p.z = BRIDGE_Z + Math.sign(dz) * lim;
+    }
     // Walking up onto something more than a kerb's height above the feet (out of a garage's ramp cut onto the
     // sidewalk beside it, say) takes a jump: on foot you only step up so far; otherwise you slide along its edge.
     // (In the air, the feet have to be over its top, or you meet its side.)
@@ -534,7 +555,12 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     if (riding && state.level && s.liftY !== null && !s.grounded) { const d = state.level.y - s.liftY; p.y += d; if (s.fallTop !== null) s.fallTop += d; }
     s.liftY = riding && state.level ? state.level.y : null;
     if (riding && !s.grounded && p.y < floor) p.y = Math.max(p.y, floor - 0.05);
-    if (!s.grounded) {
+    if (swimming) {
+      // Floating: the body rides at the water's surface (a jump in — off the bridge too — just lands in it).
+      const swimY = WATER_Y - SWIM_FLOAT + 0.1 * s.swim * Math.min(1, Math.hypot(s.vel.x, s.vel.z) / SWIM_SPEED);
+      if (!s.grounded) { s.vy = 0; s.fallTop = null; s.grounded = true; }
+      p.y = Math.abs(p.y - swimY) < 0.02 ? swimY : p.y + (swimY - p.y) * (1 - Math.exp(-6 * dt));
+    } else if (!s.grounded) {
       s.vy -= GRAVITY * dt;
       p.y += s.vy * dt;
       s.fallTop = Math.max(s.fallTop ?? p.y, p.y);
@@ -548,7 +574,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       }
     } else {
       // step up/down curbs
-      if (p.y - floor < 0.3) p.y = floor;
+      if (p.y - floor < 0.3 || s.swim > 0.05 && p.y < floor + 1.6) p.y = p.y < floor ? floor : p.y - floor < 0.3 ? floor : p.y + (floor - p.y) * Math.min(1, dt * 5);
       else {
         s.grounded = false;
         s.vy = 0;
@@ -579,7 +605,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
 
     // ---------- animation ----------
     const hSpeed = script ? Math.abs(script.walk) : Math.hypot(s.vel.x, s.vel.z);
-    s.moveBlend = damp(s.moveBlend, s.grounded ? Math.min(1, hSpeed / (exhausted && !script ? TIRED_WALK : WALK)) : 0, 10, dt);
+    s.moveBlend = damp(s.moveBlend, s.grounded && !swimming ? Math.min(1, hSpeed / (exhausted && !script ? TIRED_WALK : WALK)) : 0, 10, dt);
     s.runBlend = damp(s.runBlend, Math.max(0, Math.min(1, (hSpeed - WALK) / (RUN - WALK))), 8, dt);
     s.airBlend = damp(s.airBlend, s.grounded ? 0 : 1, 14, dt);
     if (s.grounded) s.phase += dt * (script ? script.walk : hSpeed) * (s.runBlend > 0.5 ? 2.4 : 4.2);
@@ -630,6 +656,29 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     elbow = THREE.MathUtils.lerp(elbow, -0.5, air);
     lean = THREE.MathUtils.lerp(lean, s.airStyle ? 0.25 : 0.1, air);
     bob = THREE.MathUtils.lerp(bob, 0.05, air);
+    // Swimming: treading water in place (slow bicycle kicks, hands sculling out to the sides) and, moving, a
+    // breaststroke with the head up — body leaning into it, arms sweeping out and back, legs kicking.
+    s.swim = damp(s.swim, swimming ? 1 : 0, 6, dt);
+    let armOut = 0;
+    if (s.swim > 0.001) {
+      const go = Math.min(1, Math.hypot(s.vel.x, s.vel.z) / SWIM_SPEED), k = s.swim;
+      s.swimPh += dt * (2.6 + 1.6 * go);
+      const t = s.swimPh, st = Math.sin(t), ct = Math.cos(t);
+      const tread = { hipL: -0.55 + 0.35 * st, hipR: -0.55 - 0.35 * st, kneeL: 0.9 - 0.45 * st, kneeR: 0.9 + 0.45 * st, sh: -1.25 + 0.12 * ct, out: 0.75 + 0.35 * st, elbow: -0.55, lean: 0.12 };
+      const pull = Math.max(0, st), recover = Math.max(0, -st);
+      const stroke = { hipL: -0.15 - 0.5 * recover, hipR: -0.15 - 0.5 * recover, kneeL: 0.25 + 1.3 * recover, kneeR: 0.25 + 1.3 * recover, sh: -2.3 + 0.9 * pull - 0.2 * recover, out: 0.2 + 0.95 * pull, elbow: -0.2 - 1.1 * recover, lean: 0.75 };
+      const mix = (a: number, b: number) => a + (b - a) * go;
+      hipL = THREE.MathUtils.lerp(hipL, mix(tread.hipL, stroke.hipL), k);
+      hipR = THREE.MathUtils.lerp(hipR, mix(tread.hipR, stroke.hipR), k);
+      kneeL = THREE.MathUtils.lerp(kneeL, mix(tread.kneeL, stroke.kneeL), k);
+      kneeR = THREE.MathUtils.lerp(kneeR, mix(tread.kneeR, stroke.kneeR), k);
+      shL = THREE.MathUtils.lerp(shL, mix(tread.sh, stroke.sh), k);
+      shR = THREE.MathUtils.lerp(shR, mix(tread.sh, stroke.sh), k);
+      elbow = THREE.MathUtils.lerp(elbow, mix(tread.elbow, stroke.elbow), k);
+      lean = THREE.MathUtils.lerp(lean, mix(tread.lean, stroke.lean), k);
+      bob = THREE.MathUtils.lerp(bob, 0.03 * Math.sin(t * 2), k);
+      armOut = mix(tread.out, stroke.out) * k;
+    }
 
     // Exhausted: knees bent all the time, bent forward over them, breathing hard (the back heaving), short slow
     // steps, the head heavy and loose.
@@ -831,8 +880,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     }
     shinL.current?.rotation.set(kneeL, 0, 0);
     shinR.current?.rotation.set(kneeR, 0, 0);
-    armL.current?.rotation.set(shL, 0, (0.12 + air * 0.2) * (1 - sitHands) - 0.1 * sitHands);
-    armR.current?.rotation.set(shR, 0, (-0.12 - air * 0.2) * (1 - sitHands) + 0.1 * sitHands);
+    armL.current?.rotation.set(shL, 0, (0.12 + air * 0.2) * (1 - sitHands) - 0.1 * sitHands + armOut);
+    armR.current?.rotation.set(shR, 0, (-0.12 - air * 0.2) * (1 - sitHands) + 0.1 * sitHands - armOut);
     foreL.current?.rotation.set(elbow, 0, 0);
     foreR.current?.rotation.set(elbow, 0, 0);
     // Carrying food: the hand stays at the waist (the forearm bends to keep it there) while the upper arm swings
@@ -968,6 +1017,21 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           pose = walkUp(from, mountPose(R, seated, R.feet, grips(R, steer), 0, side, hipX), t / MOUNT_WALK);
         } else pose = mountPose(R, seated, R.feet, grips(R, steer), (t - MOUNT_WALK) / MOUNT_MOVE, side, hipX);
       } else if (bike.action === "dismount") pose = mountPose(R, seated, R.feet, grips(R, steer), 1 - t / DISMOUNT_SECONDS, -1, hipX);
+      // The right foot and the side stand (vehicles/kickstand.ts): once seated getting on it kicks the stand up,
+      // getting off it kicks it down first; stopped, it goes down to the ground beside the bike (which leans onto it).
+      {
+        const st = standOf(state.life.bike), toFig = (v: THREE.Vector3) => new THREE.Vector3(v.z, v.y, -v.x);
+        let w = 0, k = 1;
+        if (bike.action === "mount" && uSeat > 0.8) ({ w, k } = kick((uSeat - 0.8) / 0.2));
+        else if (bike.action === "dismount" && uSeat > 0.8) ({ w, k } = kick((1 - uSeat) / 0.2, true));
+        const ankR = pose.ank?.[1];
+        if (w > 0 && ankR) ankR.lerp(toFig(standFoot(st, k)).add(new THREE.Vector3(-0.06, 0.075, 0.02)), w);
+        const fd = !bike.action ? bike.footDown ?? 0 : 0;
+        if (fd > 0.001 && ankR) {
+          const fz = 0.34, ground = groundY(-fz, bike.lean);
+          ankR.lerp(new THREE.Vector3(R.seat[0] + 0.12, ground + 0.075, fz), fd * fd * (3 - 2 * fd));
+        }
+      }
       if (kTilt < 1) {
         // Upright, but the hips where they'd be on the tilted bike.
         const at = pose.hip.clone().applyMatrix4(tilted).sub(pose.hip.clone().applyMatrix4(frame));

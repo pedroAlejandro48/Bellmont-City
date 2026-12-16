@@ -10,7 +10,7 @@ import { TrafficOccupants } from "./vehicles/TrafficOccupants";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
 import { CAR_BRAKE } from "./vehicles/carDrive";
-import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, MAIN_ROAD_SPEED, TRAFFIC_CORNER_SPEED, brakingGap, scooterBypassReady, wildernessCenter, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
+import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, MAIN_ROAD_SPEED, COUNTRY_ROAD_SPEED, TRAFFIC_CORNER_SPEED, floorHeight, brakingGap, scooterBypassReady, wildernessCenter, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
 
 /** How many vehicles carry real headlight spotlights at once (the ones nearest the player). */
 /** How far a headlight reaches (m). */
@@ -245,6 +245,9 @@ function roadCenterOf(v: Vehicle) {
 function exitRoad(v: Vehicle) {
   return v.central && Math.abs(roadCenterOf(v) - MAIN_ROAD_CENTER) < 0.1;
 }
+
+/** Out on the country roads a vehicle rides the road's height (terrain.ts; the bridge's deck over the river). */
+const roadY = (x: number, z: number) => (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF ? floorHeight(x, z) : 0);
 
 export function Traffic({ state }: { state: GameState }) {
   /** How many of the nearest vehicles carry real headlight spotlights (by device speed). */
@@ -488,6 +491,11 @@ export function Traffic({ state }: { state: GameState }) {
       if (!body) return;
       const position = body.translation(); const velocity = body.linvel();
       v.x = position.x; v.z = position.z; v.vx = velocity.x; v.vz = velocity.z;
+      // (Past the city's edge: held on the road's surface, whatever the land under it does.)
+      if (Math.max(Math.abs(v.x), Math.abs(v.z)) > WORLD_HALF - 2) {
+        const y = roadY(v.x, v.z) + vehicleSize(v)[1] / 2;
+        if (Math.abs(position.y - y) > 0.01 || Math.abs(velocity.y) > 0.01) { body.setTranslation({ x: v.x, y, z: v.z }, true); body.setLinvel({ x: velocity.x, y: 0, z: velocity.z }, true); }
+      }
       const q = body.rotation();
       const yaw = steeringScratch.euler.setFromQuaternion(steeringScratch.quaternion.set(q.x, q.y, q.z, q.w), "YXZ").y;
       solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, yaw, v.kind, v.size), speed: Math.hypot(v.vx, v.vz), vx: v.vx, vz: v.vz });
@@ -518,8 +526,8 @@ export function Traffic({ state }: { state: GameState }) {
       if (!v || !body || !light || !target) return;
       const q = body.rotation(); const yaw = steeringScratch.euler.setFromQuaternion(steeringScratch.quaternion.set(q.x, q.y, q.z, q.w), "YXZ").y;
       const dx = Math.cos(yaw), dz = -Math.sin(yaw), reach = vehicleSize(v)[0] / 2 + 0.1;
-      light.position.set(v.x + dx * reach, v.kind === "car" || v.kind === "taxi" ? 0.78 : 0.95, v.z + dz * reach);
-      target.position.set(v.x + dx * (reach + 30), 0, v.z + dz * (reach + 30)); target.updateMatrixWorld();
+      light.position.set(v.x + dx * reach, (v.kind === "car" || v.kind === "taxi" ? 0.78 : 0.95) + roadY(v.x, v.z), v.z + dz * reach);
+      target.position.set(v.x + dx * (reach + 30), roadY(v.x + dx * (reach + 30), v.z + dz * (reach + 30)), v.z + dz * (reach + 30)); target.updateMatrixWorld();
       light.intensity = 10 + d * 70;
       light.visible = d > 0.03;
     });
@@ -568,10 +576,10 @@ export function Traffic({ state }: { state: GameState }) {
         v.axis = pose.flags & 2 ? "z" : "x"; v.dir = pose.flags & 4 ? -1 : 1; v.central = (pose.flags & 8) === 8; v.lane = pose.lane; v.slot = pose.slot;
         v.t = v.axis === "x" ? v.x : v.z;
         yawQuat.setFromAxisAngle(upAxis, pose.yaw);
-        body.setTranslation({ x: v.x, y: vehicleSize(v)[1] / 2, z: v.z }, true); body.setRotation(yawQuat, true);
+        body.setTranslation({ x: v.x, y: vehicleSize(v)[1] / 2 + roadY(v.x, v.z), z: v.z }, true); body.setRotation(yawQuat, true);
         const speed = Math.hypot(v.vx, v.vz);
         solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, pose.yaw, v.kind, v.size), speed, vx: v.vx, vz: v.vz });
-        if (g) { g.position.set(v.x, 0, v.z); const child = g.children[0]; if (child) child.quaternion.copy(yawQuat); }
+        if (g) { g.position.set(v.x, roadY(v.x, v.z), v.z); const child = g.children[0]; if (child) child.quaternion.copy(yawQuat); }
         setBrake(i, v.brake, d);
         // The same accident as with this player's own traffic: swept over this frame's movement.
         const [length, height, width] = vehicleSize(v);
@@ -652,7 +660,7 @@ export function Traffic({ state }: { state: GameState }) {
           v.t = t; v.x = x; v.z = z; v.lane = laneBase; v.turn = null; v.nextIntersection = intersectionAhead(v, t);
           const angle = v.axis === "x" ? (v.dir === 1 ? 0 : Math.PI) : v.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
           body.setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle), true);
-          body.setTranslation({ x, y: vehicleSize(v)[1] / 2, z }, true); break;
+          body.setTranslation({ x, y: vehicleSize(v)[1] / 2 + roadY(x, z), z }, true); break;
         }
       }
       if (!v.turn && !activeIncident && now > v.crashUntil) {
@@ -680,7 +688,7 @@ export function Traffic({ state }: { state: GameState }) {
       }
       const g = refs.current[i];
       if (!g) return;
-      g.position.set(v.x, 0, v.z);
+      g.position.set(v.x, roadY(v.x, v.z), v.z);
       const yaw = v.axis === "x" ? (v.dir === 1 ? 0 : Math.PI) : v.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
       const child = g.children[0]; if (child) child.quaternion.copy(body.rotation());
       const [length, height, width] = vehicleSize(v);
@@ -740,8 +748,8 @@ export function Traffic({ state }: { state: GameState }) {
       const ownAhead = forwardDistance(v, [v.x, v.z], [bike.pos.x, bike.pos.z]);
       const ownInLane = Math.abs((v.axis === "x" ? bike.pos.z : bike.pos.x) - vehicleCross) < width / 2 + 0.65;
       const bikeOccupied = bike.riding || bike.action !== null;
-      // (The main roads — the + avenues and their country roads — are 45 mph; every other street 30.)
-      v.speed = v.central ? MAIN_ROAD_SPEED : TRAFFIC_SPEED;
+      // (The avenues are 55 mph, the country roads past the city 70; every other street 30.)
+      v.speed = v.central ? (Math.abs(v.t) > WORLD_HALF + 10 ? COUNTRY_ROAD_SPEED : MAIN_ROAD_SPEED) : TRAFFIC_SPEED;
       let targetSpeed = trafficTargetSpeed(v, vehicles, state.incidents, now);
       // Test builds: why a vehicle is held (the first rule that brought it to a stop).
       let why = targetSpeed < 0.1 ? "follow" : "";
