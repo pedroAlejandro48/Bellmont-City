@@ -13,7 +13,7 @@ export const steerLimit = (speed: number) => {
   return v < 1 ? base : Math.min(base, Math.atan(2.6 * STEER_PULL / (v * v)));
 };
 /** Reverse top speed (m/s), braking (m/s²), rolling to a stop with nothing pressed (m/s²). */
-export const CAR_REVERSE = 6, CAR_BRAKE = 17, CAR_COAST = 0.9, GRAVITY = 9.8;
+export const CAR_REVERSE = 6, CAR_BRAKE = 22, CAR_COAST = 0.9, GRAVITY = 9.8;
 /** Rolling resistance (m/s²) on a slope steeper than SLOPE_ROLLS (its sine): gravity wins and it rolls downhill. */
 export const CAR_ROLL = 0.3, SLOPE_ROLLS = 0.035, CLIMB = 6;
 
@@ -51,7 +51,8 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
   if (dir !== 0 && inp.gas && !inp.brake && dir * v >= -0.05 && dir * grade > 0) v += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * inp.throttle * dt;
   // (On a slope only the tyres' rolling resistance holds it back, so it keeps rolling downhill.)
   const sloped = Math.abs(grade) > SLOPE_ROLLS, coast = sloped ? CAR_ROLL : CAR_COAST;
-  if (inp.brake) return { v: toward(v, 0, CAR_BRAKE * (inp.gas ? 1 : inp.throttle)), braking: true };
+  // (The brake bites at once: even a light pull on the stick brakes at least half as hard as a full press.)
+  if (inp.brake) return { v: toward(v, 0, CAR_BRAKE * (inp.gas ? 1 : Math.max(0.5, inp.throttle))), braking: true };
   if (dir === 0) return { v: toward(v, 0, engine ? coast : sloped ? CAR_ROLL : CAR_COAST * 2), braking: false };
   if (inp.gas) {
     // (Rolling the other way: the engine pulls it to a stop first.)

@@ -187,6 +187,9 @@ export function Scooter({ state }: { state: GameState }) {
 
   const bodyRef = useRef<ReturnType<typeof world.createRigidBody> | null>(null);
   const turnRate = useRef(0), lean = useRef(0);
+  const tumble = useRef<{ body: ReturnType<typeof world.createRigidBody>; still: number; age: number } | null>(null);
+  const tumbleQ = useMemo(() => new THREE.Quaternion(), []), tumbleV = useMemo(() => new THREE.Vector3(), []), tumbleV2 = useMemo(() => new THREE.Vector3(), []);
+  useEffect(() => () => { const t = tumble.current; if (t) { try { if (t.body.isValid()) world.removeRigidBody(t.body); } catch { /* world gone */ } tumble.current = null; } }, [world]);
   useEffect(() => {
     const bike = state.scooter;
     const body = world.createRigidBody(rapier.RigidBodyDesc.kinematicPositionBased().setTranslation(bike.pos.x, bike.pos.y, bike.pos.z));
@@ -372,15 +375,40 @@ export function Scooter({ state }: { state: GameState }) {
       else settleBike(bike, state.life.bike, dt, false);
       bike.pushVelocity.multiplyScalar(Math.exp(-7 * dt));
     }
-    if (bike.fallen && bike.throwRemaining > 0) {
-      bike.throwRemaining = Math.max(0, bike.throwRemaining - dt);
-      bike.throwVelocity.y -= 9.81 * dt;
-      const next = bike.pos.clone().addScaledVector(bike.throwVelocity, dt);
-      const blocked = world.intersectionWithShape({ x: next.x, y: next.y + 0.3, z: next.z }, new THREE.Quaternion(), new rapier.Ball(0.65), undefined, undefined, undefined, bodyRef.current ?? undefined,
-        (c) => c.parent()?.userData !== "ragdoll" && c.parent()?.userData !== "vehicle" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2));
-      if (!blocked) bike.pos.copy(next); else { bike.throwVelocity.x *= -0.15; bike.throwVelocity.z *= -0.15; }
-      const floor = bikeGround(bike.pos.y + 0.6)(bike.pos.x, bike.pos.z);
-      if (bike.pos.y < floor) { bike.pos.y = floor; bike.throwVelocity.y = Math.abs(bike.throwVelocity.y) * 0.12; bike.throwVelocity.x *= Math.exp(-5 * dt); bike.throwVelocity.z *= Math.exp(-5 * dt); }
+    // Thrown in a crash: the bike is a real physics body while it flies — it turns freely, hits whatever's there
+    // and lands however it lands; once it's still, it's laid down on whichever side is lower (even if it stopped
+    // standing up, it falls onto a side).
+    if (bike.fallen && bike.throwRemaining > 0 && !tumble.current) {
+      const v = bike.throwVelocity, sp = Math.hypot(v.x, v.z), spin = 2 + sp * 0.9;
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-(bike.pitch ?? 0), bike.yaw, lean.current, "YXZ"));
+      const tb = world.createRigidBody(rapier.RigidBodyDesc.dynamic().setTranslation(bike.pos.x, bike.pos.y + 0.55, bike.pos.z).setRotation(q)
+        .setLinvel(v.x, v.y, v.z).setAngvel({ x: (Math.random() - 0.5) * spin, y: (Math.random() - 0.5) * spin * 0.6, z: (Math.random() - 0.5) * spin }).setLinearDamping(0.15).setAngularDamping(0.35).setCcdEnabled(true));
+      tb.userData = "bikeTumble";
+      // (A long box for the frame and wheels, a narrower one for the bars: it can come to rest on its wheels, a
+      // side, upside down, on its bars…)
+      world.createCollider(rapier.ColliderDesc.cuboid(0.16, 0.3, 0.85).setTranslation(0, -0.2, 0).setFriction(0.7).setRestitution(0.25).setMass(SCOOTER_MASS * 0.8), tb);
+      world.createCollider(rapier.ColliderDesc.cuboid(0.36, 0.08, 0.08).setTranslation(0, 0.4, 0.5).setFriction(0.7).setRestitution(0.2).setMass(SCOOTER_MASS * 0.2), tb);
+      tumble.current = { body: tb, still: 0, age: 0 };
+    }
+    const tu = tumble.current;
+    if (tu) {
+      const tb = tu.body, t = tb.translation(), r = tb.rotation(), lv = tb.linvel(), av = tb.angvel();
+      tu.age += dt;
+      tu.still = Math.hypot(lv.x, lv.y, lv.z) < 0.35 && Math.hypot(av.x, av.y, av.z) < 0.6 ? tu.still + dt : 0;
+      tumbleQ.set(r.x, r.y, r.z, r.w);
+      bike.pos.set(t.x, t.y - 0.55, t.z);
+      bike.throwRemaining = 1;
+      if (tu.still > 0.5 || tu.age > 7 || t.y < -60) {
+        // At rest: which way it lies. Its forward gives the heading; how far its right side points down, the lean.
+        const f = tumbleV.set(0, 0, 1).applyQuaternion(tumbleQ), rx = tumbleV2.set(1, 0, 0).applyQuaternion(tumbleQ);
+        bike.yaw = Math.atan2(f.x, f.z);
+        bike.fallSide = rx.y < 0 ? 1 : -1;
+        lean.current = Math.asin(Math.max(-1, Math.min(1, rx.y)));
+        bike.pos.y = bikeGround(t.y)(t.x, t.z);
+        bike.throwRemaining = 0; bike.throwVelocity.set(0, 0, 0); bike.fallenAt = now;
+        try { if (tb.isValid()) world.removeRigidBody(tb); } catch { /* world gone */ }
+        tumble.current = null;
+      }
     }
     // Lying down (thrown in a crash, or tipped over), its whole footprint stays clear of every vehicle, the one that
     // hit it included: never under one, always somewhere it can be reached and picked up.
@@ -403,9 +431,12 @@ export function Scooter({ state }: { state: GameState }) {
     if (bike.snapLean) { bike.snapLean = false; lean.current = desiredLean; }
     lean.current += (desiredLean - lean.current) * (1 - Math.exp(-9 * dt));
     bike.lean = lean.current;
-    if (root.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += 0.3 * Math.abs(lean.current) / (Math.PI / 2); root.current.rotation.set(-(bike.pitch ?? 0) * (bike.fallen ? 1 - lift : 1), bike.yaw, lean.current + (bike.roll ?? 0) * (1 - lift), "YXZ"); }
+    if (root.current && tumble.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += 0.55; root.current.quaternion.copy(tumbleQ); root.current.translateY(-0.55); }
+    else if (root.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += 0.3 * Math.abs(lean.current) / (Math.PI / 2); root.current.rotation.set(-(bike.pitch ?? 0) * (bike.fallen ? 1 - lift : 1), bike.yaw, lean.current + (bike.roll ?? 0) * (1 - lift), "YXZ"); }
     const body = bodyRef.current;
-    if (body) {
+    // (While it tumbles its own body does the colliding: the usual one waits out of the way.)
+    if (body && tumble.current) body.setNextKinematicTranslation({ x: bike.pos.x, y: -1000, z: bike.pos.z });
+    else if (body) {
       body.setNextKinematicTranslation({ x: bike.pos.x, y: bike.pos.y + 0.3 * Math.abs(lean.current) / (Math.PI / 2), z: bike.pos.z });
       body.setNextKinematicRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(-(bike.pitch ?? 0) * (bike.fallen ? 1 - lift : 1), bike.yaw, lean.current + (bike.roll ?? 0) * (1 - lift), "YXZ")));
     }

@@ -61,24 +61,22 @@ export function CarHud({ state }: { state: GameState }) {
         </svg>
         <span ref={digits} className="car-digits tabular-nums">0</span>
       </div>
-      {/* Park and the engine side by side, centred on the dial; on a computer "Enter" always under the engine button
-          (hanging below it, so the buttons stay centred). */}
-      <div className="car-side">
-        {gear === null ? <div className="car-key-col">
-          <button type="button" className={`car-p ${park ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Park (P)"
-            onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carParkQueued = true; }}>P</button>
-        </div> : <div className="car-key-col">
-          <GearSelector state={state} gear={gear} />
-          {!touch && <kbd className="car-key-name">R ▲ · F ▼</kbd>}
-        </div>}
-        <div className="car-key-col">
-          <button type="button" className={`car-engine ${engine ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Engine (Enter)"
-            onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carEngineQueued = true; }}>
-            <EngineIcon />
-          </button>
-          {!touch && <kbd className="car-key-name">Enter</kbd>}
-        </div>
+      {/* The engine button in the middle, as big as the dial; the gear selector (or the bike's P) on the far right.
+          On a computer each key's name hangs below its button, so the row stays centred. */}
+      <div className="car-key-col">
+        <button type="button" className={`car-engine big ${engine ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Engine (Enter)"
+          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carEngineQueued = true; }}>
+          <EngineIcon />
+        </button>
+        {!touch && <kbd className="car-key-name">Enter</kbd>}
       </div>
+      {gear === null ? <div className="car-key-col">
+        <button type="button" className={`car-p ${park ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Park (P)"
+          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carParkQueued = true; }}>P</button>
+      </div> : <div className="car-key-col">
+        <GearSelector state={state} gear={gear} />
+        {!touch && <kbd className="car-key-name above">R ▲ · F ▼</kbd>}
+      </div>}
     </div>
   </div>;
 }
@@ -115,7 +113,7 @@ function GearSelector({ state, gear }: { state: GameState; gear: number }) {
 /** The engine symbol (as on a dashboard's warning light): the block with its cap on top, the intake on the left and
  * the outlet on the right, in outline. */
 function EngineIcon() {
-  return <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="miter" strokeLinecap="square">
+  return <svg viewBox="0 0 24 24" width="55%" height="55%" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="miter" strokeLinecap="square">
     <path d="M8.5 4.5H14.5M11.5 4.5V7" />
     <path d="M2.8 9.2V16.3M2.8 12.7H5.9" />
     <path d="M5.9 9.8L8.6 7H15.4L17.2 8.8V10.3H18.9V8.6H21.2V17.3H18.9V14.9H17.4L14.6 17.9H9.4L5.9 15Z" />

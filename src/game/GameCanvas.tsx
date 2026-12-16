@@ -28,7 +28,7 @@ import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { DEATH_SCREEN_SECONDS, farCity, formatClock, generateCity, timeInfo, wholeCity } from "./config";
+import { DEATH_SCREEN_SECONDS, farCity, formatClock, generateCity, lampsAround, timeInfo, wholeCity } from "./config";
 import { City, LampLights } from "./City";
 import { ParkLights } from "./ParkLights";
 import { TrafficSignals } from "./TrafficSignals";
@@ -309,6 +309,8 @@ function ObjectShadowGuard() {
   return null;
 }
 
+/** How far (blocks) street lamps are drawn whole. */
+const LAMP_BLOCKS = 10;
 function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: GameState; x: number; z: number; Extra?: GameExtras["Scene"] | undefined }) {
   // (The canvas keeps its first camera: the new view distance goes on it.)
   const camera = useThree((t) => t.camera), scene = useThree((t) => t.scene), gl = useThree((t) => t.gl);
@@ -352,6 +354,10 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
   // (On low, none: less to build, hold in memory and draw.)
   const whole = useMemo(() => (q.farCity && farOn ? wholeCity(state.worldSeed) : { buildings: [], lamps: [], trees: [] }), [state.worldSeed, q, farOn]);
   const far = useMemo(() => farCity(whole, x, z), [whole, x, z]);
+  // Street lamps (the city's and the country roads') are drawn whole — post, arm, head, pool of light — out to
+  // LAMP_BLOCKS blocks on every device (out of the camera's view they're skipped, instanceCull).
+  const allLamps = useMemo(() => (farOn ? wholeCity(state.worldSeed).lamps : []), [state.worldSeed, farOn]);
+  const lamps = useMemo(() => lampsAround(state.worldSeed, x, z, LAMP_BLOCKS, allLamps), [state.worldSeed, x, z, allLamps]);
   // (Started indoors — a restaurant, a shop, an apartment floor — nothing's held back.)
   const indoors = useMemo(() => !!state.interior || !!state.level, [state]);
   return <>
@@ -366,7 +372,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
     <group name="perf:sky"><SkyAndLights state={state} /></group>
     <SceneHook />
     <group name="perf:roads"><WorldRoads x={x} z={z} seed={state.worldSeed} /></group>
-    <group name="perf:city"><City city={city} far={far} state={state} /></group>
+    <group name="perf:city"><City city={city} far={far} lamps={lamps} state={state} /></group>
     <Later at={8} now={indoors}>
       <group name="perf:lamplights"><LampLights city={city} state={state} /></group>
       <group name="perf:park"><ParkLights state={state} /></group>

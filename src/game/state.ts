@@ -12,7 +12,7 @@ import type { DoorLink } from "./doors";
 import type { BodyRig } from "./CharacterBody";
 import { readLife, type JobId, type Life, type ParkedBike } from "./life";
 import { timeInfo } from "./config";
-import { THROW_DISTANCE, healthAfterImpact, type SaveData, type SolidBox, type VehicleKind, type RoadPath, GET_UP_SECONDS, KNOCKDOWN_SECONDS, floorHeight, BENCH_SEATS, STARTING_CASH, migrateApt } from "./config";
+import { THROW_DISTANCE, healthAfterImpact, bikeCrashDamage, MPH_TO_MPS, type SaveData, type SolidBox, type VehicleKind, type RoadPath, GET_UP_SECONDS, KNOCKDOWN_SECONDS, floorHeight, BENCH_SEATS, STARTING_CASH, migrateApt } from "./config";
 
 export type Accident = {
   phase: "down" | "rising";
@@ -64,6 +64,8 @@ export const solidBikes = (s: GameState): OtherBike[] => [...s.otherBikes, ...s.
 /** Something this player's bike crashed into that another player must hear about. */
 export type Impact =
   | { kind: "bike"; id: string; side: 1 | -1 }
+  /** Another player's car (their car `i`) knocked by a crash: the velocity and turn it gets. */
+  | { kind: "car"; id: string; i: number; vx: number; vz: number; spin: number; mph: number }
   | { kind: "player"; id: string; direction: [number, number]; speed: number };
 
 /** A hand reaching for a point in the world, its elbow pointing "low", "out" to the side or "back". */
@@ -135,7 +137,7 @@ export type Grab = { pack: number; hand: "left" | "right"; at: number; target: T
 export type FoodUi = { open: boolean; key: string | null; kind: import("./config").RestaurantKind | null; note: string | null };
 
 /** A traffic vehicle's footprint this frame, for walking and riding into it. */
-export type VehicleSolid = { index: number; kind: VehicleKind; box: SolidBox; speed: number };
+export type VehicleSolid = { index: number; kind: VehicleKind; box: SolidBox; speed: number; vx?: number; vz?: number };
 
 export type GameState = {
   health: number;
@@ -318,6 +320,8 @@ export type GameState = {
   vehicles: VehicleSolid[];
   /** Bike shoves on vehicles this frame, by vehicle index: a world-space velocity Traffic applies. */
   vehiclePushes: Map<number, [number, number]>;
+  /** Crashes into traffic: the change of velocity (m/s) and turn (rad/s) a vehicle gets (Traffic applies them). */
+  vehicleImpulses: { index: number; vx: number; vz: number; spin: number }[];
   /** Restaurant rooms visited (furniture where it was left), by building. */
   rooms: Map<string, Room>;
   interior: Interior | null;
@@ -617,6 +621,7 @@ export function createState(save: SaveData): GameState {
     impacts: [],
     vehicles: [],
     vehiclePushes: new Map(),
+    vehicleImpulses: [],
     rooms: new Map(), interior: save.apt ? { key: save.apt.floor >= 2 ? `${save.apt.building}#${save.apt.floor}` : save.apt.building, phase: "inside", startedAt: 0, from: [0, 0], fromYaw: 0, outside: save.apt.outside, outsideYaw: save.apt.outsideYaw, cameraSet: true } : null, seat: null, script: null, standQueued: false, fade: 0, fadeInAt: null, doorPrompt: false,
     cash: Math.max(0, save.cash ?? STARTING_CASH),
     life: readLife(save.life, timeInfo(save.elapsed).day),
@@ -689,6 +694,8 @@ export type CarBed = { x: number; z: number; yaw: number; y: number; x0: number;
 /** A car as it is now (the owned car's place, plus everything that moves while it's used). */
 export type CarRun = {
   model: string; pos: THREE.Vector3; yaw: number; speed: number; steer: number; spin: number;
+  /** Knocked by a crash: a sideways slide (m/s) and a turn (rad/s) the tyres scrub away (Car.tsx). */
+  kick?: { vx: number; vz: number; spin: number };
   engine: boolean; park: boolean; locked: boolean; braking: boolean; accel: number;
   /** The automatic's selector (carDrive GEARS: 0 P, 1 R, 2 N, 3 D); `park` follows it. */
   gear: 0 | 1 | 2 | 3;
@@ -820,7 +827,8 @@ const LOBBY_SHAFT = 2.6;
 export function knockDown(state: GameState, vehicleId: number, path: RoadPath, position: [number, number], direction: [number, number], launchSpeed: number, seed: number) {
   // (Inside a car nothing on the road reaches you.)
   if (state.inAuto !== null) return false;
-  if (state.accident || !hitByVehicle(state, performance.now())) return false;
+  const riding = state.scooter.riding ? Math.abs(state.scooter.speed) / MPH_TO_MPS : 0;
+  if (state.accident || !hitByVehicle(state, performance.now(), riding ? bikeCrashDamage(riding) : undefined)) return false;
   state.keys.clear(); state.jumpQueued = false;
   if (state.bench) state.seatOccupants.delete(state.bench.seat); state.bench = null;
   state.accident = { phase: "down", startedAt: state.simulationTime, riseStartedAt: null, vehicleId, direction, launchSpeed, seed };
@@ -842,7 +850,8 @@ export function knockDown(state: GameState, vehicleId: number, path: RoadPath, p
  * so traffic does not queue for it.
  */
 export function crashBike(state: GameState, direction: [number, number], speed: number, seed: number) {
-  if (state.accident || !hitByVehicle(state, performance.now())) return false;
+  // (Riding: the usual knock up to 40 mph, more above it — all of it at 70.)
+  if (state.accident || !hitByVehicle(state, performance.now(), bikeCrashDamage(Math.abs(speed) / MPH_TO_MPS))) return false;
   state.keys.clear(); state.jumpQueued = false;
   const launchSpeed = Math.min(THROW_LAUNCH_MAX, Math.abs(speed) * 0.55);
   state.accident = { phase: "down", startedAt: state.simulationTime, riseStartedAt: null, vehicleId: null, direction, launchSpeed, seed };
@@ -850,7 +859,9 @@ export function crashBike(state: GameState, direction: [number, number], speed: 
   if (bike.riding || bike.action === "mount") {
     bike.riding = false; bike.action = null; bike.fallen = true;
     bike.fallenAt = state.simulationTime; bike.speed = 0;
-    bike.throwVelocity.set(-direction[0] * 2.2, 2.4, -direction[1] * 2.2);
+    // (Thrown back from what it hit, harder the faster it went; it tumbles from there — Scooter.)
+    const back = 1.6 + Math.abs(speed) * 0.12;
+    bike.throwVelocity.set(-direction[0] * back, 2.2 + Math.abs(speed) * 0.06, -direction[1] * back);
     bike.throwRemaining = 1.2;
   }
   return true;
@@ -861,9 +872,9 @@ export function knockedByPlayer(state: GameState, direction: [number, number], s
   return crashBike(state, direction, speed, seed);
 }
 
-export function hitByVehicle(state: GameState, now: number) {
+export function hitByVehicle(state: GameState, now: number, damage?: number) {
   if (state.health === 0 || now - state.lastImpactAt < 1000) return false;
-  state.health = healthAfterImpact(state.health);
+  state.health = healthAfterImpact(state.health, damage);
   state.lastImpactAt = now;
   if (state.health === 0) {
     state.deathStartedAt = now;

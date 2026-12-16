@@ -2,7 +2,7 @@ import { ModelPart } from "./Model";
 import { useFrame } from "@react-three/fiber";
 import { routeTarget } from "./route";
 import { useMemo, useRef } from "react";
-import { FINE, LAW_ENABLED, SPEED_LIMIT_MPH, newWatch, watchRider } from "./law";
+import { FINE, LAW_ENABLED, limitAt, newWatch, watchRider } from "./law";
 import { addFine } from "./life";
 import { shopPlaces } from "./shops";
 import { toLocal, worldYaw } from "./restaurantRoom";
@@ -82,7 +82,7 @@ export function LifeWorld({ state }: { state: GameState }) {
       const ticket = watchRider(law.current, state.simulationTime, dt, p.x, p.z, (p.x - prev.x) / dt, (p.z - prev.z) / dt, state.elapsed);
       if (ticket) {
         const day = timeInfo(state.elapsed).day, amount = FINE[ticket.kind];
-        const reason = ticket.kind === "speeding" ? `Speeding (${Math.round(ticket.mph)} in a ${SPEED_LIMIT_MPH})` : "Ran a red light";
+        const reason = ticket.kind === "speeding" ? `Speeding (${Math.round(ticket.mph)} in a ${limitAt(state.pos.x, state.pos.z)})` : "Ran a red light";
         addFine(state.life, day, reason, amount);
         toast(state, `Ticket: $${amount}`, "ticket", `${reason}. Pay at the police station or in the Bank app within 3 days.`);
       }

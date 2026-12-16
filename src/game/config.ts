@@ -665,7 +665,40 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
     city.trees = city.trees.filter((t) => !t.sidewalk || Math.hypot(t.x - ex, t.z - ez) > 7);
   }
   if (city.blocks.some((b) => b.x === 0 && b.z === 0)) city.trees.push(...PARK_TREES);
+  // The country roads' lamps within reach (so they're solid and light the road like the city's).
+  const reachM = (radius + 0.5) * PITCH;
+  for (const l of countryLamps(seed)) if (Math.abs(l.x - blockCenter(fi)) <= reachM && Math.abs(l.z - blockCenter(fj)) <= reachM) city.lamps.push(l);
   return city;
+}
+
+/** Lamps along the country roads (where the + avenues leave the city): every COUNTRY_LAMP_GAP m on alternate
+ * sides, just off the road's edge, arms over the road, out to COUNTRY_LAMP_REACH past the city. */
+export const COUNTRY_LAMP_GAP = 42, COUNTRY_LAMP_REACH = 640;
+const countryCache = new Map<number, Prop[]>();
+export function countryLamps(seed: number): Prop[] {
+  let out = countryCache.get(seed);
+  if (out) return out;
+  out = [];
+  for (const axis of ["x", "z"] as const) for (const sgn of [1, -1]) {
+    let k = 0;
+    for (let t = WORLD_HALF + 24; t < WORLD_HALF + COUNTRY_LAMP_REACH; t += COUNTRY_LAMP_GAP, k++) {
+      const d = sgn * t, c = wildernessCenter(axis, d, seed), side = k % 2 ? 1 : -1, off = c + side * (MAIN_ROAD_WIDTH / 2 + 1.1);
+      // (The arm reaches out over the road: toward −side across it.)
+      if (axis === "x") out.push({ x: d, z: off, rot: side > 0 ? Math.PI : 0, s: 1 });
+      else out.push({ x: off, z: d, rot: -side * Math.PI / 2, s: 1 });
+    }
+  }
+  countryCache.set(seed, out);
+  return out;
+}
+/** Every street lamp (city and country roads) within `blocks` blocks of (x, z). */
+export function lampsAround(seed: number, x: number, z: number, blocks: number, whole: Prop[]): Prop[] {
+  const r = (blocks + 0.5) * PITCH, seen = new Set<string>(), out: Prop[] = [];
+  for (const l of [...whole, ...countryLamps(seed)]) {
+    if (Math.abs(l.x - x) > r || Math.abs(l.z - z) > r) continue;
+    const k = `${l.x}:${l.z}`; if (seen.has(k)) continue; seen.add(k); out.push(l);
+  }
+  return out;
 }
 
 /**
@@ -787,9 +820,13 @@ export const VEHICLE_DAMAGE = 20;
 export const DEATH_SCREEN_SECONDS = 5;
 export const TURN_SPEED = 2.4;
 
-export function healthAfterImpact(health: number) {
-  return Math.max(0, health - VEHICLE_DAMAGE);
+export function healthAfterImpact(health: number, damage = VEHICLE_DAMAGE) {
+  return Math.max(0, health - damage);
 }
+/** A car crash's damage (health %) by the speed it hit at: none up to 25 mph, rising evenly to all of it at 70+. */
+export function carCrashDamage(mph: number) { return Math.max(0, Math.min(100, (mph - 25) / 45 * 100)); }
+/** A bike crash's damage: the usual knock (VEHICLE_DAMAGE) up to 40 mph, then rising evenly to all of it at 70+. */
+export function bikeCrashDamage(mph: number) { return mph <= 40 ? VEHICLE_DAMAGE : Math.min(100, VEHICLE_DAMAGE + (mph - 40) / 30 * (100 - VEHICLE_DAMAGE)); }
 
 export function deathScreenFinished(startedAt: number, now: number) {
   return now - startedAt >= DEATH_SCREEN_SECONDS * 1000;
@@ -986,6 +1023,8 @@ export const TRAFFIC_MPH = 30;
 export const SCOOTER_MAX_MPH = 45;
 export const SCOOTER_REVERSE_MPH = 8;
 export const TRAFFIC_SPEED = TRAFFIC_MPH * MPH_TO_MPS;
+/** The main roads (the + avenues and the country roads they lead to): 45 mph. */
+export const MAIN_ROAD_MPH = 45, MAIN_ROAD_SPEED = MAIN_ROAD_MPH * MPH_TO_MPS;
 export const SCOOTER_MAX_SPEED = SCOOTER_MAX_MPH * MPH_TO_MPS;
 export const SCOOTER_REVERSE_SPEED = SCOOTER_REVERSE_MPH * MPH_TO_MPS;
 /** Vehicles at or below this speed only nudge people (on foot or on a bike); faster ones cause an accident. */
