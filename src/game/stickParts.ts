@@ -13,9 +13,9 @@ export type StickName = "leg" | "arm" | "fore" | "foot" | "torso" | "shoulder" |
 
 const cap = (r: number, len: number, rad = 12, seg = 6) => new THREE.CapsuleGeometry(r, len, seg, rad);
 const FALLBACK: Record<StickName, () => THREE.BufferGeometry> = {
-  leg: () => cap(0.075, 0.46 - 0.075 * 0.5),
-  arm: () => cap(0.06, 0.3 - 0.06 * 0.5),
-  fore: () => cap(0.055, 0.28 - 0.055 * 0.5),
+  leg: () => cap(0.075, 0.46),
+  arm: () => cap(0.06, 0.3),
+  fore: () => cap(0.055, 0.28),
   foot: () => cap(0.07, 0.1),
   torso: () => cap(0.16, 0.29, 16, 8),
   shoulder: () => cap(SHOULDER.r, SHOULDER.len),
@@ -23,9 +23,9 @@ const FALLBACK: Record<StickName, () => THREE.BufferGeometry> = {
   head: () => new THREE.SphereGeometry(0.14, 24, 18),
   rPelvis: () => cap(0.115, 0.26 - 0.08),
   rTorso: () => cap(0.16, 0.56 - 0.22, 16, 8),
-  rLeg: () => cap(0.075, 0.46 - 0.03),
-  rArm: () => cap(0.06, 0.3 - 0.03),
-  rFore: () => cap(0.06, 0.28 - 0.03),
+  rLeg: () => cap(0.075, 0.46),
+  rArm: () => cap(0.06, 0.3),
+  rFore: () => cap(0.055, 0.28),
 };
 const made = new Map<StickName, THREE.BufferGeometry>();
 
@@ -40,3 +40,10 @@ export function stick(name: StickName): THREE.BufferGeometry {
 
 /** React: re-render when the Blender parts come in (they then replace the stand-ins). */
 export function useStickReady() { return useSyncExternalStore(onModels, () => modelReady("stickman")); }
+
+/** The characters' skin: plain matte plastic — no shine, weak reflections, the colour a little toned down. */
+export function skinMaterial(color: string) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, envMapIntensity: 0.35 });
+  m.color.multiplyScalar(0.88);
+  return m;
+}
