@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { warmMirrors } from "../mirrorWarm";
+import { alsoView } from "../viewCull";
 import { quality } from "../quality";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
@@ -212,7 +213,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   useEffect(() => { const id = window.setTimeout(() => warmMirrors(gl, scene, camera, new THREE.Vector3(state.pos.x, 1, state.pos.z), "car"), 6000); return () => window.clearTimeout(id); }, [gl, scene, camera, state]);
   useFrame(() => {
     const run = state.cars[index], on = !!run && state.inAuto === index && run.seat !== null;
-    if (on !== rear.on) { rear.on = on; built.mirrors.mat.color.setHex(on ? 0xffffff : 0x5d6873); }
+    if (on !== rear.on) { rear.on = on; built.mirrors.mat.color.setHex(on ? 0xffffff : 0x5d6873); alsoView(on ? rear.cam : null); }
     if (!on || (quality().detail < 1 && rear.frame++ % 2)) return;
     const L2 = built.spec.L / 2, c = built.spec;
     built.group.updateMatrixWorld();

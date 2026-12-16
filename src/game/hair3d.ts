@@ -10,8 +10,8 @@
 // Under a hat only what shows below its band is built. Every mesh is named "hair" (the raised hood hides them).
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { HAIR_COLORS, hairStyle, type Hair } from "./hair";
-import { HEAD_AT, HEAD_FIT, SHOULDER, TORSO_SHAPE, headFitOf } from "./bodyShape";
+import { HAIR_COLORS, type Hair } from "./hair";
+import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
 import { hairTex, type HairTexKind } from "./hairTex";
 
 const HEAD = 0.14;
@@ -526,19 +526,13 @@ function swayMat(color: number, tex: HairTexKind, rough: number) {
   }
   return m;
 }
-const SWAY_VERTEX = /* glsl */ `
+const SWAY_VERTEX = `
 {
-  // (Measured as the hair was built round its 0.14 ball: hairFit's squeeze undone near the head.)
-  float swB = smoothstep( -0.05, -0.2, transformed.y );
-  vec3 swK = mix( vec3( ${HEAD_FIT.sx}, ${HEAD_FIT.sy}, ${HEAD_FIT.sz} ), vec3( 1.0 ), swB );
-  vec3 swO = vec3( 0.0, ${HEAD_AT[1]}, ${HEAD_AT[2]} ) * ( 1.0 - swB );
-  vec3 swP = ( transformed - swO ) / swK;
   float swDep = max( 0.0, uSwayTop - transformed.y );
-  float swW = smoothstep( 0.0, 0.07, swDep ) * smoothstep( 0.105, 0.13, length( swP.xz ) );
-  swP += uSway * swDep * swW / swK;
-  float swR = length( swP );
-  if ( swW > 0.0 && swP.y > -0.14 && swR < 0.152 ) swP *= 0.152 / swR;
-  transformed = swP * swK + swO;
+  float swW = smoothstep( 0.0, 0.07, swDep ) * smoothstep( 0.105, 0.13, length( transformed.xz ) );
+  transformed += uSway * swDep * swW;
+  float swR = length( transformed );
+  if ( swW > 0.0 && transformed.y > -0.14 && swR < 0.152 ) transformed *= 0.152 / swR;
 }`;
 function giveSway(m: THREE.Material, sway: { value: THREE.Vector3 }, top: number) {
   const base = m.onBeforeCompile.bind(m);
@@ -605,28 +599,6 @@ const tieMat = new THREE.MeshStandardMaterial({ color: "#1c1a1d", roughness: 0.5
 tieMat.userData["shared"] = true;
 const geos = new Map<string, Part[]>();
 /** The haircut's meshes for the head (shared geometry per style; the caller must not dispose them). */
-/** How far down (head-relative) the head's squeeze lasts before hair is back at its built size (hanging hair). */
-const fitBlend = (y: number) => smooth((-0.05 - y) / 0.15);
-/** The hair was built round a 0.14 ball; the head is a real-sized one (bodyShape HEAD_FIT). Fits it on: on the head
- * squeezed to the head's shape (and moved to its middle), easing back to its built size and place below the jaw, so
- * hair hanging onto the shoulders and back still reaches them as built. */
-export function fitHairY(y: number, sy: number = HEAD_FIT.sy) {
-  return y >= 0 ? HEAD_AT[1] + y * sy : y + HEAD_AT[1] * (1 - smooth(-y / 0.14));
-}
-function fitHair(g: THREE.BufferGeometry, female: boolean) {
-  const p = g.getAttribute("position") as THREE.BufferAttribute, n = g.getAttribute("normal") as THREE.BufferAttribute | undefined, v = new THREE.Vector3();
-  const F = headFitOf(female);
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), b = fitBlend(y), kx = F.sx + (1 - F.sx) * b, kz = F.sz + (1 - F.sz) * b;
-    const ky = (fitHairY(y + 0.001, F.sy) - fitHairY(y - 0.001, F.sy)) / 0.002;
-    p.setXYZ(i, x * kx, fitHairY(y, F.sy), z * kz + HEAD_AT[2] * (1 - b));
-    // (Normals the other way round: a squeezed direction's normal leans toward it.)
-    if (n) { v.set(n.getX(i) / kx, n.getY(i) / ky, n.getZ(i) / kz).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
-  }
-  p.needsUpdate = true; if (n) n.needsUpdate = true;
-  g.computeBoundingSphere(); g.computeBoundingBox();
-}
-
 export function buildHair(h: Hair, hatted: boolean): THREE.Mesh[] {
   const def = SHAPES[h.style];
   if (!def) return [];
@@ -634,8 +606,6 @@ export function buildHair(h: Hair, hatted: boolean): THREE.Mesh[] {
   let ps = geos.get(key);
   if (!ps) {
     ps = def.parts(hatted).filter((p): p is Part => !!p);
-    const female = hairStyle(h.style)?.gender === "female";
-    for (const p of ps) { fitHair(p.g, female); if (p.sway !== undefined) p.sway = fitHairY(p.sway); }
     for (const p of ps) p.g.userData["shared"] = true;
     geos.set(key, ps);
   }

@@ -1144,7 +1144,7 @@ const DinerView = memo(function DinerView({ id, seed, state, live, byKey }: { id
       if (drink) up = Math.min(smooth(t / 0.6), 1 - smooth((t - (T - 0.6)) / 0.6));
       else { const u = (t % (T / 3)) / (T / 3); up = u < 0.35 ? smooth(u / 0.35) : u < 0.6 ? 1 : 1 - smooth((u - 0.6) / 0.4); }
       if (drink) rig.head.current.rotation.x -= 0.3 * up;
-      const mouth = rig.head.current.localToWorld(new THREE.Vector3(0, -0.055, 0.115));
+      const mouth = rig.head.current.localToWorld(new THREE.Vector3(0, -0.06, 0.16));
       reachArm(rig.armR.current, rig.foreR.current, mouth, POLES.low(-1), up);
     }
   });

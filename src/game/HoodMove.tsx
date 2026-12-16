@@ -11,8 +11,6 @@ import { HOOD_DOWN_ANGLE, HOOD_PIVOT, hoodUpModel } from "./clothes3d";
 import type { GameState } from "./state";
 import { serverNow } from "@/lib/serverTime";
 import { hairOf, hoodFits } from "./hair";
-/** The raised hood was made for a round 0.14 head: fitted to the real-sized one (a little roomier than the hair). */
-const HOOD_FIT = [0.7, 0.82, 0.82] as const;
 
 /**
  * Hair under the hood: the hair stays drawn while the hood comes up and is cut away exactly where the hood is over
@@ -109,7 +107,7 @@ export function RemoteHood({ rig, worn, wire }: { rig: BodyRig; worn: () => read
     if (!built.current || built.current.n !== hoodie.n) { drop(); const { group } = hoodUpModel(hoodie), pivot = new THREE.Group(); pivot.position.set(...HOOD_PIVOT); pivot.add(group); sh.add(pivot); built.current = { n: hoodie.n, pivot }; }
     const w = wire() ?? "d0", up = w[0] === "u", at = Number(w.slice(1)) || 0;
     const el = at ? Math.min(TOTAL, Math.max(0, (serverNow() - at) / 1000)) : TOTAL, sh2 = hoodShow(up ? el : TOTAL - el);
-    const p = built.current.pivot; p.rotation.x = sh2.a; p.visible = sh2.k > 0.001; { const f = 0.55 + 0.45 * Math.min(1, sh2.k * 1.8); p.scale.set(f * HOOD_FIT[0], f * HOOD_FIT[1], f * HOOD_FIT[2]); }
+    const p = built.current.pivot; p.rotation.x = sh2.a; p.visible = sh2.k > 0.001; p.scale.setScalar(0.55 + 0.45 * Math.min(1, sh2.k * 1.8));
     // (Long or big hair can't go under a hood, so their hood stays down — the wire never says up for them.)
     rig.torso.current?.traverse((o) => { if (o.name === "hoodDown") o.visible = sh2.k < 0.3; });
     clipHair(clip.current, rig.torso.current, p, p.visible && hoodFits(hairOf(list)));
@@ -151,7 +149,7 @@ export function HoodMove({ state, rig }: { state: GameState; rig: BodyRig }) {
     const b = built.current;
     // The hood lying on the back (part of the outfit) shows while the raised one is down.
     const show = (a: number, k: number) => {
-      b.pivot.rotation.x = a; b.pivot.visible = k > 0.001; { const f = 0.55 + 0.45 * Math.min(1, k * 1.8); b.pivot.scale.set(f * HOOD_FIT[0], f * HOOD_FIT[1], f * HOOD_FIT[2]); }
+      b.pivot.rotation.x = a; b.pivot.visible = k > 0.001; b.pivot.scale.setScalar(0.55 + 0.45 * Math.min(1, k * 1.8));
       rig.torso.current?.traverse((o) => { if (o.name === "hoodDown") o.visible = k < 0.3; });
       clipHair(clip.current, rig.torso.current, b.pivot, b.pivot.visible);
     };

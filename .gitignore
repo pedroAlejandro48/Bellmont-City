@@ -39,3 +39,4 @@ dist-hair
 .pack-cache/
 .pack-work/
 play-upload/
+__pycache__/
