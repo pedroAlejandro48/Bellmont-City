@@ -2,6 +2,7 @@ import { MoonTalk } from "@/components/MoonTalk";
 import { StarterOutfit } from "@/components/StarterOutfit";
 import { uiBusy } from "@/lib/uiBusy";
 import { patchLightCuts } from "./lightCut";
+import { skipHiddenMatrices } from "./viewCull";
 import { patchInstanceCulling } from "./instanceCull";
 import { WallPicker } from "@/components/WallPicker";
 import { AimDot, AimTracker } from "./AimTracker";
@@ -74,6 +75,7 @@ import { useFrame } from "@react-three/fiber";
 
 // (Lights cut off at doorways: set up before any lit material is built.)
 patchLightCuts();
+skipHiddenMatrices();
 patchInstanceCulling();
 
 const BLOCKED = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);

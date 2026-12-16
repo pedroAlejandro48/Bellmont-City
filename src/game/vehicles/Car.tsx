@@ -22,7 +22,7 @@ import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
 import { solidBikes, toast, type CarRun, type GameState } from "../state";
 import { carGid, carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
-import { CAR_ROLL, GRAVITY, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring } from "./carDrive";
+import { CAR_ROLL, GRAVITY, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring, cornerRoll } from "./carDrive";
 import { inKeys, outsideSpot, posePath, seatedPose, stand } from "./carMoves";
 import { walkUp } from "./bikeMount";
 import { keepBed } from "./beds";
@@ -416,7 +416,8 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     const slope = Math.atan2((gFL + gFR) / 2 - (gRL + gRR) / 2, spec.wb);
     run.grade = run.air ? 0 : Math.sin(slope);
     const pTarget = slope + pitchFromForces(spec, run.accel, run.braking);
-    const rTarget = Math.atan2((gFL + gRL) / 2 - (gFR + gRR) / 2, spec.W - 0.3);
+    // (Plus the lean out of a turn: the springs on the outside squeeze, the inside lifts.)
+    const rTarget = Math.atan2((gFL + gRL) / 2 - (gFR + gRR) / 2, spec.W - 0.3) + (run.air ? 0 : cornerRoll(run.speed, run.steer, spec.wb));
     // Flying: off the top of a ramp taken too fast the ground falls away faster than gravity can follow — the car
     // leaves it with its upward speed, falls, and lands on its springs (a bounce by how hard).
     // (The rate it climbs comes from the ground's slope under its wheels and its speed, so a kerb's step or a car
