@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { useSyncExternalStore } from "react";
-import { modelReady, onModels, partGeometry } from "./models";
+import { modelReady, onModels } from "./models";
 import { SHOULDER } from "./bodyShape";
 
 /**
@@ -31,10 +31,9 @@ const made = new Map<StickName, THREE.BufferGeometry>();
 
 /** A stick part's geometry: Blender's once loaded, else the shared stand-in. Never dispose it. */
 export function stick(name: StickName): THREE.BufferGeometry {
-  // (The neck is always three's own plain cylinder — sharp-edged flat ends, straight sides — as the stick figure first
-  // had it: the file's copy came out with its edges smoothed into the ends, so it shaded like a cone.)
-  const g = name === "neck" ? null : partGeometry("stickman", name);
-  if (g) return g;
+  // Always three's own shapes, as the stick figure first had them: stickman.glb's parts came out inside out (every
+  // face wound inward), so with front faces drawn the body looked see-through — clothes behind it and the elbows'
+  // capsule ends showed — and its neck was smoothed into a cone. The file stays only as a model source.
   let f = made.get(name);
   if (!f) { f = FALLBACK[name](); f.userData["shared"] = true; made.set(name, f); }
   return f;
