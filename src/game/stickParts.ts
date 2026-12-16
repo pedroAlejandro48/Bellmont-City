@@ -1,0 +1,42 @@
+import * as THREE from "three";
+import { useSyncExternalStore } from "react";
+import { modelReady, onModels, partGeometry } from "./models";
+import { SHOULDER } from "./bodyShape";
+
+/**
+ * The stick figure's parts, modelled in Blender (blender/stickman.py → stickman.glb): capsules, the neck and the
+ * head, each centred on its own origin. Until the file is in, the same shapes made by three stand in (one shared copy
+ * of each for every character).
+ */
+export type StickName = "leg" | "arm" | "fore" | "foot" | "torso" | "shoulder" | "neck" | "head"
+  | "rPelvis" | "rTorso" | "rLeg" | "rArm" | "rFore";
+
+const cap = (r: number, len: number, rad = 12, seg = 6) => new THREE.CapsuleGeometry(r, len, seg, rad);
+const FALLBACK: Record<StickName, () => THREE.BufferGeometry> = {
+  leg: () => cap(0.075, 0.46 - 0.075 * 0.5),
+  arm: () => cap(0.06, 0.3 - 0.06 * 0.5),
+  fore: () => cap(0.055, 0.28 - 0.055 * 0.5),
+  foot: () => cap(0.07, 0.1),
+  torso: () => cap(0.16, 0.29, 16, 8),
+  shoulder: () => cap(SHOULDER.r, SHOULDER.len),
+  neck: () => new THREE.CylinderGeometry(0.07, 0.07, 0.12, 12),
+  head: () => new THREE.SphereGeometry(0.14, 24, 18),
+  rPelvis: () => cap(0.115, 0.26 - 0.08),
+  rTorso: () => cap(0.16, 0.56 - 0.22, 16, 8),
+  rLeg: () => cap(0.075, 0.46 - 0.03),
+  rArm: () => cap(0.06, 0.3 - 0.03),
+  rFore: () => cap(0.06, 0.28 - 0.03),
+};
+const made = new Map<StickName, THREE.BufferGeometry>();
+
+/** A stick part's geometry: Blender's once loaded, else the shared stand-in. Never dispose it. */
+export function stick(name: StickName): THREE.BufferGeometry {
+  const g = partGeometry("stickman", name);
+  if (g) return g;
+  let f = made.get(name);
+  if (!f) { f = FALLBACK[name](); f.userData["shared"] = true; made.set(name, f); }
+  return f;
+}
+
+/** React: re-render when the Blender parts come in (they then replace the stand-ins). */
+export function useStickReady() { return useSyncExternalStore(onModels, () => modelReady("stickman")); }

@@ -212,6 +212,5 @@ function Settings({ account, onSignOut, onClose }: { account: Account; onSignOut
       </div>
       {delMsg && <p className="text-center text-xs text-accent">{delMsg}</p>}
     </div>}
-    <p className="text-center text-xs text-muted-foreground"><a href="/credits.html" target="_blank" rel="noreferrer" className="underline">Credits</a></p>
   </Sheet>;
 }

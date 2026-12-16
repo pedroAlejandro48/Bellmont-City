@@ -28,7 +28,6 @@ import { DROP_TIME, EAT_SECONDS, GRAB_TIME, PACK_SIZE, dropReach, grabReach } fr
 import { FOOD_SCALE, biteCount } from "./dishes";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { WOMAN_COLOR, hipsOf } from "./bodyShape";
 import { drinkHeight } from "./InventoryWorld";
 import { SIGNAL_POLES, benchJoints, benchPose, floorHeight, cameraRelativeVelocity, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, type City, PARK_SOLIDS, circleBoxPush, bikePushShare, scooterFootprint, scooterSide, SCOOTER_TIP, BENCH_SEATS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, benchStandHeight, BENCH_SEAT_TOP, BENCH_BACK_TOP, BENCH_BACKRESTS, FALLEN_BIKE_TOP, fallenBikeStandHeight, PARK_BINS, BIN, PARKING_LOTS } from "./config";
 import { groundAt, solidBikes } from "./state";
@@ -956,7 +955,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       const kSeat = Math.max(0, Math.min(1, (uSeat - 0.78) / 0.22)), kTilt = kSeat * kSeat * (3 - 2 * kSeat);
       const tilted = bikeFrame(bikeWorld(bike.pos, bike.yaw, bike.lean, IK_M1, bike.pitch ?? 0), IK_M4);
       const frame = bikeFrame(bikeWorld(bike.pos, bike.yaw, bike.lean, IK_M1, (bike.pitch ?? 0) * kTilt), IK_M2);
-      const R = bikeSeats(state.life.bike), hipX = hipsOf(color.toLowerCase() === WOMAN_COLOR).x;
+      const R = bikeSeats(state.life.bike), hipX = color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
       const steer = state.avatar.scooter[1]?.rotation.y ?? bike.steering;
       const seated = riderSeated(R, steer, s.reverseBlend), t = state.simulationTime - bike.actionAt;
       let pose = seated;
@@ -988,7 +987,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     if (pl && under && !incapacitated && root.current) {
       under.obj.updateWorldMatrix(true, false);
       const frame = bikeFrame(under.obj.matrixWorld, IK_M2);
-      const R = bikeSeats(under.model), hipX = hipsOf(color.toLowerCase() === WOMAN_COLOR).x;
+      const R = bikeSeats(under.model), hipX = color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
       const shoulders: [THREE.Vector3, THREE.Vector3] | null = under.rider.armL.current && under.rider.armR.current
         ? [partAt(under.rider.armL.current, frame), partAt(under.rider.armR.current, frame)] : null;
       const seated = passengerSeated(R, shoulders), t = state.simulationTime - pl.at;
@@ -1043,7 +1042,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       head.current.rotation.x -= 0.32 * tip;
       root.current.updateMatrixWorld(true);
       // (Eating a home meal with a fork or spoon the hand stops in front of the mouth: the utensil's tip goes in.)
-      const mouth = head.current.localToWorld(new THREE.Vector3(0, -0.062, 0.115 + 0.04 * tip + (state.meal && eat === mealEat ? 0.17 : 0)));
+      const mouth = head.current.localToWorld(new THREE.Vector3(0, -0.07, 0.16 + 0.04 * tip + (state.meal && eat === mealEat ? 0.17 : 0)));
       // A restaurant drink (a cup with a lid and straw, a glass…): the hand round the cup's middle, not at its top —
       // tipped up, the cup reaches forward and down from the lips (Food's EatenFood puts it there).
       if (eat.drink && (eat as { cup?: boolean }).cup) {

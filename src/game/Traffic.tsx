@@ -1,4 +1,5 @@
 import { useFrame } from "@react-three/fiber";
+import { cullSubtree, inView } from "./viewCull";
 import { quality } from "./quality";
 import { farShape, mergeColored } from "./mergeModel";
 import { cloneModel, modelReady, plainGeometry } from "./models";
@@ -330,7 +331,8 @@ export function Traffic({ state }: { state: GameState }) {
   };
   /** Each vehicle's full model and its far stand-in (one box), swapped by distance from the character. */
   const detail = useRef<(THREE.Group | null)[]>([]), farBox = useRef<(THREE.Group | null)[]>([]);
-  const shownNear = useCallback((i: number) => !!detail.current[i]?.visible, []);
+  const nearNow = useRef<boolean[]>([]);
+  const shownNear = useCallback((i: number) => !!nearNow.current[i] && refs.current[i]?.visible !== false, []);
   // Each vehicle baked into one coloured mesh (shared by every vehicle of the same kind and paint).
   const farMat = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }), []);
   useEffect(() => {
@@ -347,13 +349,17 @@ export function Traffic({ state }: { state: GameState }) {
     });
     return () => { made.forEach((m) => m.removeFromParent()); baked.forEach((g) => g?.dispose()); };
   }, [vehicles, farMat]);
-  useFrame((_, raw) => {
+  const seenAt = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera, clock }, raw) => {
     const p = state.pos, dt = Math.min(raw, 0.1);
     vehicles.forEach((v, i) => {
       const reach = VEHICLE_DETAIL_REACH * quality().detail;
       const near = Math.abs(v.x - p.x) < reach && Math.abs(v.z - p.z) < reach;
+      nearNow.current[i] = near;
       const d = detail.current[i], f = farBox.current[i];
-      if (d) d.visible = near;
+      // The full model only while near and in view: out of view it stops (not drawn, no matrix work) until seen.
+      const seen = near && inView(camera, clock.elapsedTime, seenAt.set(v.x, 1, v.z), 4);
+      if (d) cullSubtree(d, !seen);
       if (f) f.visible = !near;
       // Near cars: wheels roll with the speed along the heading, and the fronts steer by how fast it turns.
       const w = wheelsOf[i], q = refs.current[i]?.children[0]?.quaternion;
@@ -367,7 +373,7 @@ export function Traffic({ state }: { state: GameState }) {
       const fwd = v.vx * Math.cos(yaw) - v.vz * Math.sin(yaw);
       const rate = Number.isNaN(w.yaw) || dt <= 0 ? 0 : Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)) / dt;
       w.yaw = yaw;
-      if (!near) return;
+      if (!seen) return;
       w.roll += fwd * dt / w.r;
       for (const o of w.spin) o.rotation.z = -w.roll;
       const steer = Math.abs(fwd) > 0.5 ? Math.max(-0.6, Math.min(0.6, Math.atan(2.8 * rate / fwd))) : 0;

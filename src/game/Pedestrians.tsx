@@ -596,6 +596,8 @@ const NpcView = memo(function NpcView({ npc, state }: { npc: Npc; state: GameSta
     root.visible = npc.active && !npc.accident && Math.abs(npc.pos.x - state.pos.x) < NPC_DRAW_REACH * quality().detail && Math.abs(npc.pos.z - state.pos.z) < NPC_DRAW_REACH * quality().detail;
     if (npc.accident) return;
     root.position.copy(npc.pos); root.rotation.set(0, npc.yaw, 0);
+    // Out of view last frame (CharacterBody's cull): no posing until seen again.
+    if (root.userData["culled"]) return;
     // Walking: the same stride as the player's walk; standing: a slight breath.
     const mv = Math.min(1, npc.speed / WALK_SPEED), s = Math.sin(npc.phase), c = Math.cos(npc.phase);
     const legA = 0.5 * mv, kneeA = 0.65 * mv;
@@ -641,7 +643,7 @@ const NpcView = memo(function NpcView({ npc, state }: { npc: Npc; state: GameSta
       else { const u = (t % (T / 3)) / (T / 3); up = u < 0.35 ? smoothT(u / 0.35) : u < 0.6 ? 1 : 1 - smoothT((u - 0.6) / 0.4); }
       if (drink) rig.head.current.rotation.x -= 0.3 * up;
       root.updateMatrixWorld(true);
-      const mouth = rig.head.current.localToWorld(target.set(0, -0.055, 0.115));
+      const mouth = rig.head.current.localToWorld(target.set(0, -0.06, 0.16));
       reachArm(rig.armR.current, rig.foreR.current, mouth, POLES.low(-1), up);
     }
     const r = npc.reach;

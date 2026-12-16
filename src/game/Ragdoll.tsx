@@ -1,12 +1,11 @@
 import { BODY_ROOTS } from "./bodyRegistry";
 import { TORSO_SHAPE } from "./CharacterBody";
 import { useCharacterColor } from "./characterColor";
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { bodyReady, makeBody, type BodyMesh } from "./bodyMesh";
-import { onModels } from "./models";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
+import { stick, useStickReady } from "./stickParts";
 import { circleBoxPush, floorHeight, GET_UP_SECONDS, KNOCKDOWN_SECONDS, rng, type SolidBox } from "./config";
 import { FOURS_END, getUpPose, STAND_FORWARD, type Joint } from "./getUpPose";
 
@@ -392,32 +391,13 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
 
 /** The ragdoll's part meshes, each group placed at its part's world transform (hidden until shown). */
 export function RagdollMeshes({ mat, groupRef }: { mat: THREE.Material; groupRef: (index: number, group: THREE.Group | null) => void }) {
+  useStickReady();
   const held = useMemo<(THREE.Group | null)[]>(() => [], []);
-  // The Blender body (bodyMesh.ts) on the parts once its file is in — each limb's rig frame is an offset frame on
-  // its part (where the rig's joint sits: RAGDOLL_SEG) — the capsules until then.
-  const ready = useSyncExternalStore(onModels, bodyReady);
-  const body = useRef<BodyMesh | null>(null);
-  useLayoutEffect(() => {
-    if (!ready || PARTS.some((_, i) => !held[i])) return;
-    const p = held as THREE.Group[], top = p[1]!.parent;
-    if (!top) return;
-    const off = (i: number, y: number, parent: THREE.Object3D = p[i]!) => { const o = new THREE.Object3D(); o.position.y = y; o.name = "bodyFrame"; parent.add(o); return o; };
-    const hips = off(1, -0.28), shinL = off(4, 0.23), shinR = off(6, 0.23);
-    const frames = { root: top, hips, torso: hips, head: p[2]!, thighL: off(3, 0.23), shinL, ankleL: off(0, -0.46, shinL), thighR: off(5, 0.23), shinR, ankleR: off(0, -0.46, shinR),
-      armL: off(7, 0.15), foreL: off(8, 0.14), armR: off(9, 0.15), foreR: off(10, 0.14) };
-    const color = (mat as THREE.MeshStandardMaterial).color?.getHexString();
-    const b = makeBody(color === "f5b3cc" ? "f" : "m", frames, mat, p[1]!);
-    if (b) { b.mesh.frustumCulled = false; p[1]!.userData["body"] = b; }
-    body.current = b;
-    return () => { b?.dispose(); body.current = null; delete p[1]!.userData["body"]; for (const f of new Set(Object.values(frames))) if (f.name === "bodyFrame") f.removeFromParent(); };
-  }, [ready, mat, held]);
-  useFrame(() => { if (body.current && held[1]?.visible) body.current.update(); }, 0.7);
   return <>{PARTS.map((part, i) => <group key={i} ref={(el) => { const old = held[i]; if (old && old !== el) BODY_ROOTS.delete(old); held[i] = el; if (el) BODY_ROOTS.add(el); groupRef(i, el); }} visible={false}>
     {/* (The thighs' rounded tops start at the hip joint, as on the body — their parts sit wider apart than the body's
         legs, so a dome reaching higher stuck out at the waist's sides, past a skirt's top.) */}
-    {!ready && <mesh visible={i !== 0} material={mat} castShadow receiveShadow position-y={i === 3 || i === 5 ? -0.05 : 0} rotation-z={'sideways' in part ? Math.PI / 2 : 0} scale={i === 1 ? [TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz] : [1, 1, 1]}>
-      {i === 2 ? <sphereGeometry args={[0.14, 20, 14]} /> : <capsuleGeometry args={[i === 0 ? 0.115 : i === 1 ? 0.16 : i >= 7 ? 0.06 : 0.075, Math.max(0.01, part.len - (i === 1 ? 0.22 : i === 0 ? 0.08 : 0.03)), 6, 12]} />}
-    </mesh>}
+    <mesh visible={i !== 0} material={mat} castShadow receiveShadow position-y={i === 3 || i === 5 ? -0.05 : 0} rotation-z={'sideways' in part ? Math.PI / 2 : 0} scale={i === 1 ? [TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz] : [1, 1, 1]}
+      geometry={stick(i === 2 ? "head" : i === 0 ? "rPelvis" : i === 1 ? "rTorso" : i >= 7 ? (i % 2 ? "rArm" : "rFore") : "rLeg")} />
   </group>)}</>;
 }
 
