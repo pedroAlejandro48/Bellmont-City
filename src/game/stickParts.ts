@@ -31,7 +31,9 @@ const made = new Map<StickName, THREE.BufferGeometry>();
 
 /** A stick part's geometry: Blender's once loaded, else the shared stand-in. Never dispose it. */
 export function stick(name: StickName): THREE.BufferGeometry {
-  const g = partGeometry("stickman", name);
+  // (The neck is always three's own plain cylinder — sharp-edged flat ends, straight sides — as the stick figure first
+  // had it: the file's copy came out with its edges smoothed into the ends, so it shaded like a cone.)
+  const g = name === "neck" ? null : partGeometry("stickman", name);
   if (g) return g;
   let f = made.get(name);
   if (!f) { f = FALLBACK[name](); f.userData["shared"] = true; made.set(name, f); }

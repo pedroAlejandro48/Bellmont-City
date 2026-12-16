@@ -121,6 +121,9 @@ export function NearBuildings({ buildings, state, onReady }: { buildings: Buildi
       const w = missing[0]!;
       CACHE.set(w.key, { key: w.key, parts: buildBlock(w.list), buildings: w.list.map(buildingKey) });
       changed = true;
+      // (Shown together once every missing block is built: each change re-lays the whole city's plain buildings in
+      // City, so showing them one by one made a run of slow frames every time a new row of blocks came near.)
+      if (missing.length > 1) return;
     }
     const now = wanted.map((w) => CACHE.get(w.key)).filter((x): x is BlockBuild => !!x);
     const sig = now.map((b) => b.key).join("/");

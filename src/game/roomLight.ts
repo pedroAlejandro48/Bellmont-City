@@ -160,7 +160,9 @@ export function wallLike(mesh: THREE.Mesh): boolean {
   if (typeof mesh.userData["bakedWall"] === "boolean") return mesh.userData["bakedWall"] as boolean;
   const e = mesh.matrixWorld.elements;
   wallScale.set(Math.hypot(e[0]!, e[1]!, e[2]!), Math.hypot(e[4]!, e[5]!, e[6]!), Math.hypot(e[8]!, e[9]!, e[10]!));
-  const key = `${g.uuid}|${wallScale.x.toFixed(3)},${wallScale.y.toFixed(3)},${wallScale.z.toFixed(3)}|${e[1]!.toFixed(2)},${e[5]!.toFixed(2)},${e[9]!.toFixed(2)}`;
+  // (The answer is kept with the mesh while its shape, size and tilt stay the same — a plain number compare: this runs
+  // over every mesh in the scene every so often, and building a text key for each was a hitch on phones.)
+  const key = g.id * 7.31 + Math.round(wallScale.x * 1000) * 1.13 + Math.round(wallScale.y * 1000) * 2.71 + Math.round(wallScale.z * 1000) * 3.37 + Math.round(e[1]! * 100) * 5.03 + Math.round(e[5]! * 100) * 6.17 + Math.round(e[9]! * 100) * 7.93;
   if (mesh.userData["wallKey"] === key) return mesh.userData["wallLike"] as boolean;
   if (!g.boundingBox) g.computeBoundingBox();
   const bb = g.boundingBox!;
@@ -179,7 +181,8 @@ export function wallLike(mesh: THREE.Mesh): boolean {
  *  does (characters, furniture, props stop). */
 export function wallShadowPass(root: THREE.Object3D) {
   const objects = quality().objectShadows;
-  root.traverse((o) => {
+  // (Only what's shown: something hidden draws no shadow, and is seen to at the next pass once it shows.)
+  root.traverseVisible((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh || o.userData["noShadow"]) return;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];

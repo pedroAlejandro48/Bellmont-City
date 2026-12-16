@@ -42,6 +42,7 @@ import { GroceryBagModel, drinkTip, heldWire, tipToMouth, ItemModel, useLooks, t
 import { Basket, type InBasket } from "@/game/Grocery";
 import { handWorld } from "@/game/arms";
 import { bodyColor, playerOf, type Gender } from "@/platform/account";
+import { onWorldReady, worldReady } from "@/game/loading";
 
 /** How long after entering a late-arriving position can still move a player who has not moved yet. */
 const SPAWN_FIX_MS = 8000;
@@ -109,6 +110,12 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
     document.addEventListener("visibilitychange", say);
     window.addEventListener("pagehide", say);
     return () => { document.removeEventListener("visibilitychange", say); window.removeEventListener("pagehide", say); };
+  }, [channel]);
+  // Others only see this player (body, name, the online list) once the game has loaded here and is playable.
+  useEffect(() => {
+    const say = () => { if (worldReady()) void channel.presence({ ready: true }).catch(() => {}); };
+    say();
+    return onWorldReady(say);
   }, [channel]);
   useEffect(() => {
     spawnCheck.current = { x: state.pos.x, z: state.pos.z, until: Date.now() + SPAWN_FIX_MS };

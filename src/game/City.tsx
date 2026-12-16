@@ -5,7 +5,8 @@ import { isDetailNear, useSolidBlock } from "./nearPhysics";
 import { NearBuildings, isNearBuilding } from "./NearBuildings";
 import { blockCenter, openGroundFloor } from "./config";
 import * as THREE from "three";
-import { BLOCK, CITY_GROUND_SIZE, SIGNAL_POLE, SIGNAL_POLES, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, type Building, type Prop, WORLD_HALF, cityRoadDashes, BUILDING_ENTRANCE, FACADE_STYLES, buildingLayout, type City as CityT } from "./config";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { BLOCK, CITY_GROUND_SIZE, SIGNAL_POLE, SIGNAL_POLES, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, type Building, type Prop, WORLD_HALF, cityRoadDashes, BUILDING_ENTRANCE, FACADE_STYLES, buildingLayout, type City as CityT, blockIndex } from "./config";
 import { buildingGeo, cityAsphalt, makeFacade, makeGlow, makeNoise, makeGroundFloor, makeBlankWall, makeBackDoor } from "./textures";
 import type { GameState } from "./state";
 import { Trees } from "./Trees";
@@ -34,6 +35,16 @@ function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, mats: TH
 }
 
 const tmp = new THREE.Object3D();
+/** How many blocks round the character's the street lamps are the full Blender models (farther: FAR_POST etc.). */
+const LAMP_DETAIL = 2;
+/** A far street lamp: a six-sided post (6 m, base at the ground) with its arm out along +z, and its head. */
+const FAR_POST = (() => {
+  const post = new THREE.CylinderGeometry(0.08, 0.11, 6, 6, 1, true).translate(0, 3, 0);
+  const arm = new THREE.BoxGeometry(0.07, 0.07, 1.4).translate(0, 5.9, 0.7);
+  const g = mergeGeometries([post.toNonIndexed(), arm.toNonIndexed()])!; g.userData["shared"] = true; return g;
+})();
+const FAR_HOOD = (() => { const g = new THREE.BoxGeometry(0.3, 0.12, 0.62).translate(0, 0.04, 0); g.userData["shared"] = true; return g; })();
+const FAR_LENS = (() => { const g = new THREE.PlaneGeometry(0.24, 0.5).rotateX(Math.PI / 2).translate(0, -0.025, 0); g.userData["shared"] = true; return g; })();
 function mat4(x: number, y: number, z: number, ry = 0, sx = 1, sy = 1, sz = 1) {
   tmp.position.set(x, y, z);
   tmp.rotation.set(0, ry, 0);
@@ -175,6 +186,7 @@ export function City({ city, far: allFar, lamps: lampsNear = [], state }: { city
   const headRef = useRef<THREE.InstancedMesh>(null);
   const glowRef = useRef<THREE.InstancedMesh>(null);
   const hoodRef = useRef<THREE.InstancedMesh>(null);
+  const postRef = useRef<THREE.InstancedMesh>(null), farLensRef = useRef<THREE.InstancedMesh>(null), farHoodRef = useRef<THREE.InstancedMesh>(null);
   const lampGeo = {
     pole: usePartGeometry("street", "streetPole"), arm: usePartGeometry("street", "streetArm"),
     lens: usePartGeometry("street", "streetHead", "lamp"), hood: usePartGeometry("street", "streetHead", "housing"),
@@ -185,48 +197,64 @@ export function City({ city, far: allFar, lamps: lampsNear = [], state }: { city
   const solidLineRef = useRef<THREE.InstancedMesh>(null);
   const dashRef = useRef<THREE.InstancedMesh>(null);
 
-  const m = useMemo(() => {
-    // Whole lamps (posts, arms, heads, pools of light) out to 10 blocks (lampsNear) and in the streamed area; past
-    // that only the lit heads and pools, as far as the city is drawn.
+  // Every lamp (near ones whole; the rest of the city's only their heads), and their pools of light — laid out when
+  // the city changes. Which are drawn in full detail (round the character's block) is a cheaper pass of its own.
+  const lampSets = useMemo(() => {
     const seen = new Set<string>(), uniq = (list: Prop[]) => list.filter((l) => { const k = `${l.x}:${l.z}`; if (seen.has(k)) return false; seen.add(k); return true; });
     const whole = uniq([...city.lamps, ...lampsNear]);
     const lamps = [...whole, ...uniq(far.lamps)];
-    const poles = whole.map((l) => mat4(l.x, 3, l.z));
-    const out = (l: { rot: number }): [number, number] => [Math.sin(l.rot), Math.cos(l.rot)];
-    const arms = whole.map((l) => {
-      const [ox, oz] = out(l);
-      return mat4(l.x + ox * 0.7, 5.9, l.z + oz * 0.7, l.rot);
-    });
-    const heads = lamps.map((l) => {
-      const [ox, oz] = out(l);
-      return mat4(l.x + ox * 1.35, 5.75, l.z + oz * 1.35, l.rot);
-    });
     // Each lamp's pool of light on the ground, drawn for every lamp in the city, near or far.
     const glows = lamps.map((l) => {
-      const [ox, oz] = out(l);
-      tmp.position.set(l.x + ox * 1.35, 0.02, l.z + oz * 1.35);
+      tmp.position.set(l.x + Math.sin(l.rot) * 1.35, 0.02, l.z + Math.cos(l.rot) * 1.35);
       tmp.rotation.set(-Math.PI / 2, 0, 0);
       tmp.scale.set(14, 14, 1);
       tmp.updateMatrix();
       return tmp.matrix.clone();
     });
+    return { whole, lamps, glows };
+  }, [city, far, lampsNear]);
+  const m = useMemo(() => {
+    // Whole lamps (posts, arms, heads) out to 10 blocks (lampsNear) and in the streamed area; past that only the lit
+    // heads and pools, as far as the city is drawn.
+    const { whole, lamps, glows } = lampSets;
+    // (The Blender lamps — hundreds of triangles each, the post casting a shadow — only within LAMP_DETAIL blocks;
+    // the thousands farther off are a few-sided post and arm, a plain head: the same shape from there, ~1/20 the work.)
+    const isNear = (l: Prop) => Math.abs(blockIndex(l.x) - block[0]) <= LAMP_DETAIL && Math.abs(blockIndex(l.z) - block[1]) <= LAMP_DETAIL;
+    const near = whole.filter(isNear), farWhole = whole.filter((l) => !isNear(l)), nearSetL = new Set(near);
+    const poles = near.map((l) => mat4(l.x, 3, l.z));
+    const out = (l: { rot: number }): [number, number] => [Math.sin(l.rot), Math.cos(l.rot)];
+    const arms = near.map((l) => {
+      const [ox, oz] = out(l);
+      return mat4(l.x + ox * 0.7, 5.9, l.z + oz * 0.7, l.rot);
+    });
+    const posts = farWhole.map((l) => mat4(l.x, 0, l.z, l.rot));
+    const headOf = (l: Prop) => { const [ox, oz] = out(l); return mat4(l.x + ox * 1.35, 5.75, l.z + oz * 1.35, l.rot); };
+    const heads = lamps.filter((l) => nearSetL.has(l)).map(headOf);
+    const farHeads = lamps.filter((l) => !nearSetL.has(l)).map(headOf);
+    return { poles, arms, heads, farHeads, posts, glows };
+  }, [lampSets, block]);
+  const marks = useMemo(() => {
     // dashed centre lines
     const markings = cityRoadDashes(state.pos.x, state.pos.z);
     const laneDashes = markings.filter((d) => d.divider).map((d) => mat4(d.x, 0.025, d.z, d.rot));
     const dashes = markings.filter((d) => !d.divider && !d.solid).map((d) => mat4(d.x, 0.02, d.z, d.rot));
     const solids = markings.filter((d) => d.solid).map((d) => mat4(d.x, 0.02, d.z, d.rot));
-    return { poles, arms, heads, glows, dashes, laneDashes, solids };
+    return { dashes, laneDashes, solids };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [city, far, lampsNear]);
 
   useInstances(poleRef, m.poles, lampGeo.pole);
   useInstances(armRef, m.arms, lampGeo.arm);
   useInstances(headRef, m.heads, lampGeo.lens);
   useInstances(hoodRef, m.heads, lampGeo.hood);
+  useInstances(postRef, m.posts);
+  useInstances(farLensRef, m.farHeads);
+  useInstances(farHoodRef, m.farHeads);
   useInstances(glowRef, m.glows);
   const paint = useRoadPaint();
-  useInstances(dashRef, m.dashes, paint.dashY);
-  useInstances(laneDashRef, m.laneDashes, paint.dashW);
-  useInstances(solidLineRef, m.solids, paint.solidY);
+  useInstances(dashRef, marks.dashes, paint.dashY);
+  useInstances(laneDashRef, marks.laneDashes, paint.dashW);
+  useInstances(solidLineRef, marks.solids, paint.solidY);
 
   useFrame(() => {
     const d = state.darkness;
@@ -285,6 +313,9 @@ export function City({ city, far: allFar, lamps: lampsNear = [], state }: { city
       {lampGeo.arm && <instancedMesh key={lampGeo.arm.uuid} ref={armRef} args={[lampGeo.arm, ironMat, 4096]} />}
       {lampGeo.lens && <instancedMesh key={lampGeo.lens.uuid} ref={headRef} args={[lampGeo.lens, lampHeadMat, 4096]} />}
       {lampGeo.hood && <instancedMesh key={lampGeo.hood.uuid} ref={hoodRef} args={[lampGeo.hood, hoodMat, 4096]} />}
+      <instancedMesh ref={postRef} args={[FAR_POST, ironMat, 4096]} />
+      <instancedMesh ref={farLensRef} args={[FAR_LENS, lampHeadMat, 4096]} />
+      <instancedMesh ref={farHoodRef} args={[FAR_HOOD, hoodMat, 4096]} />
       <instancedMesh ref={glowRef} args={[undefined, undefined, 4096]} material={glowMat}>
         <planeGeometry args={[1, 1]} />
       </instancedMesh>

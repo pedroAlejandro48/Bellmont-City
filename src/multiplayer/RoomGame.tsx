@@ -185,12 +185,13 @@ function MenuWithAdmin({ account, code, meta, onDelete }: { account: Account; co
 /** Every 15 s, a small 16:9 picture of the game's view: shown beside this room in your rooms. */
 function RoomThumb({ uid, code }: { uid: string; code: string }) {
   const last = useRef(0);
-  useFrame(({ gl, scene, camera }) => {
+  // (Taken right after the frame's own drawing — RenderGate draws at priority 1 — from the picture already there: drawing
+  // the whole city a second time for it made a hitch every 15 s.)
+  useFrame(({ gl }) => {
     const now = performance.now();
     if (now - last.current < 15000) return;
     last.current = now;
     try {
-      gl.render(scene, camera);
       const src = gl.domElement, c = document.createElement("canvas");
       c.width = 192; c.height = 108;
       const g = c.getContext("2d");
@@ -199,7 +200,7 @@ function RoomThumb({ uid, code }: { uid: string; code: string }) {
       g.drawImage(src, (c.width - w) / 2, (c.height - h) / 2, w, h);
       setRoomThumb(uid, code, c.toDataURL("image/jpeg", 0.6));
     } catch { /* (no picture this time) */ }
-  });
+  }, 2);
   return null;
 }
 
