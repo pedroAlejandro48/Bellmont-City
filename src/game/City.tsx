@@ -205,7 +205,7 @@ export function City({ city, far: allFar, lamps: lampsNear = [], state }: { city
     const lamps = [...whole, ...uniq(far.lamps)];
     // Each lamp's pool of light on the ground, drawn for every lamp in the city, near or far.
     const glows = lamps.map((l) => {
-      tmp.position.set(l.x + Math.sin(l.rot) * 1.35, 0.02, l.z + Math.cos(l.rot) * 1.35);
+      tmp.position.set(l.x + Math.sin(l.rot) * 1.35, 0.02 + (l.y ?? 0), l.z + Math.cos(l.rot) * 1.35);
       tmp.rotation.set(-Math.PI / 2, 0, 0);
       tmp.scale.set(14, 14, 1);
       tmp.updateMatrix();
@@ -221,14 +221,14 @@ export function City({ city, far: allFar, lamps: lampsNear = [], state }: { city
     // the thousands farther off are a few-sided post and arm, a plain head: the same shape from there, ~1/20 the work.)
     const isNear = (l: Prop) => Math.abs(blockIndex(l.x) - block[0]) <= LAMP_DETAIL && Math.abs(blockIndex(l.z) - block[1]) <= LAMP_DETAIL;
     const near = whole.filter(isNear), farWhole = whole.filter((l) => !isNear(l)), nearSetL = new Set(near);
-    const poles = near.map((l) => mat4(l.x, 3, l.z));
+    const poles = near.map((l) => mat4(l.x, 3 + (l.y ?? 0), l.z));
     const out = (l: { rot: number }): [number, number] => [Math.sin(l.rot), Math.cos(l.rot)];
     const arms = near.map((l) => {
       const [ox, oz] = out(l);
-      return mat4(l.x + ox * 0.7, 5.9, l.z + oz * 0.7, l.rot);
+      return mat4(l.x + ox * 0.7, 5.9 + (l.y ?? 0), l.z + oz * 0.7, l.rot);
     });
-    const posts = farWhole.map((l) => mat4(l.x, 0, l.z, l.rot));
-    const headOf = (l: Prop) => { const [ox, oz] = out(l); return mat4(l.x + ox * 1.35, 5.75, l.z + oz * 1.35, l.rot); };
+    const posts = farWhole.map((l) => mat4(l.x, l.y ?? 0, l.z, l.rot));
+    const headOf = (l: Prop) => { const [ox, oz] = out(l); return mat4(l.x + ox * 1.35, 5.75 + (l.y ?? 0), l.z + oz * 1.35, l.rot); };
     const heads = lamps.filter((l) => nearSetL.has(l)).map(headOf);
     const farHeads = lamps.filter((l) => !nearSetL.has(l)).map(headOf);
     return { poles, arms, heads, farHeads, posts, glows };
@@ -337,7 +337,7 @@ export function LampLights({ city, state }: { city: CityT; state: GameState }) {
   const timer = useRef(0);
   const heads = useMemo(
     () => [
-      ...city.lamps.map((l) => new THREE.Vector3(l.x + Math.sin(l.rot) * 1.35, 5.5, l.z + Math.cos(l.rot) * 1.35)),
+      ...city.lamps.map((l) => new THREE.Vector3(l.x + Math.sin(l.rot) * 1.35, 5.5 + (l.y ?? 0), l.z + Math.cos(l.rot) * 1.35)),
       ...PARK_LAMPS.map((l) => new THREE.Vector3(l.x, SIDEWALK_H + PARK_LAMP_HEIGHT - 0.35, l.z)),
       ...SIGNAL_POLES.map((s) => new THREE.Vector3(s.tipX - s.rx * 0.4, SIGNAL_POLE.height - 0.5, s.tipZ - s.rz * 0.4)),
       ...LOT_HEADS,

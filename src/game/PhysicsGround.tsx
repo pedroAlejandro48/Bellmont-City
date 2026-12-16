@@ -4,7 +4,7 @@ import { garages, groundHoles, rectMinus } from "./garage";
 import { GaragePhysics } from "./Garage";
 import { isSolidNear, useSolidBlock } from "./nearPhysics";
 import type { GameState } from "./state";
-import { BUILDING_ENTRANCE, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, PARK_OBELISK_HEIGHT, PARK_BENCHES, PARK_ARCH, type City, openGroundFloor, PARKING_LOTS, LOT } from "./config";
+import { BUILDING_ENTRANCE, PARK_LAMPS, PARK_LAMP_HEIGHT, SIDEWALK_H, PARK_OBELISK_HEIGHT, PARK_BENCHES, PARK_ARCH, type City, openGroundFloor, PARKING_LOTS, LOT, floorHeight, WORLD_HALF } from "./config";
 
 /**
  * What the character can bump into: the ground everywhere, and the blocks, buildings, trees, lamps and the park's
@@ -15,7 +15,9 @@ export function PhysicsGround({ city, x, z, state }: { city: City; x: number; z:
   const parkNear = near(0, 0);
   // (Nearby garages' ramps and halls are holes in the ground; the ramps' strips holes in their blocks' sidewalks.)
   const gs = garages().filter((g) => near((g.allW.x0 + g.allW.x1) / 2, (g.allW.z0 + g.allW.z1) / 2));
-  const ground = rectMinus({ x0: x - 500, x1: x + 500, z0: z - 500, z1: z + 500 }, gs.flatMap(groundHoles));
+  // (Only the city's flat ground: past its edge the land is Terrain.tsx's TerrainPhysics.)
+  const E = WORLD_HALF + 40;
+  const ground = rectMinus({ x0: Math.max(-E, x - 500), x1: Math.min(E, x + 500), z0: Math.max(-E, z - 500), z1: Math.min(E, z + 500) }, gs.flatMap(groundHoles)).filter((r) => r.x1 > r.x0 && r.z1 > r.z0);
   return <>
   <RigidBody type="fixed" colliders={false} ref={(body) => { if (body) body.userData = "ground"; }}>
     {ground.map((r) => <CuboidCollider key={`g${r.x0}:${r.z0}`} args={[(r.x1 - r.x0) / 2, 0.5, (r.z1 - r.z0) / 2]} position={[(r.x0 + r.x1) / 2, -0.5, (r.z0 + r.z1) / 2]} friction={1.2} />)}
@@ -38,8 +40,8 @@ export function PhysicsGround({ city, x, z, state }: { city: City; x: number; z:
       }
       return <CuboidCollider key={`b${b.x}:${b.z}`} args={[b.w / 2, h / 2, b.d / 2]} position={[b.x, base + h / 2 + SIDEWALK_H, b.z]} />;
     })}
-    {city.trees.filter((t) => near(t.x, t.z)).map((t) => <CuboidCollider key={`t${t.x}:${t.z}`} args={[0.25, 2, 0.25]} position={[t.x, 2, t.z]} />)}
-    {city.lamps.filter((l) => near(l.x, l.z)).map((l) => <CuboidCollider key={`l${l.x}:${l.z}`} args={[0.15, 3, 0.15]} position={[l.x, 3, l.z]} />)}
+    {city.trees.filter((t) => near(t.x, t.z)).map((t) => <CuboidCollider key={`t${t.x}:${t.z}`} args={[0.25, 2, 0.25]} position={[t.x, 2 + floorHeight(t.x, t.z), t.z]} />)}
+    {city.lamps.filter((l) => near(l.x, l.z)).map((l) => <CuboidCollider key={`l${l.x}:${l.z}`} args={[0.15, 3, 0.15]} position={[l.x, 3 + (l.y ?? 0), l.z]} />)}
     {PARKING_LOTS.filter((l) => near((l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2)).map((l) => <group key={`lot${l.i},${l.j}`}>
       {l.poles.map((p, i) => <CuboidCollider key={i} args={[0.2, LOT.pole / 2, 0.2]} position={[p.x, SIDEWALK_H + LOT.pole / 2, p.z]} />)}
     </group>)}

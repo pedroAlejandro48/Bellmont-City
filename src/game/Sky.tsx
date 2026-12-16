@@ -202,7 +202,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
       const next = stepNeeds(state, step / GAME_MINUTE);
       state.hunger = next.hunger; state.thirst = next.thirst; state.health = next.health;
       // Energy runs down steadily while awake (only sleep or an energy drink brings it back).
-      state.energy = stepEnergy(state.energy, step / GAME_MINUTE);
+      state.energy = stepEnergy(state.energy, step / GAME_MINUTE * (state.swimming ? 2 : 1));
       if (state.health <= 0) { state.health = 0; state.deathStartedAt = performance.now(); state.keys.clear(); state.jumpQueued = false; }
     }
     const ti = timeInfo(state.elapsed);

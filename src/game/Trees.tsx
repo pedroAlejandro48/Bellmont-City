@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { SNOW_LINE, SNOW_START } from "./terrain";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { rng, floorHeight, type Building, type Prop } from "./config";
 import { makeNoise } from "./textures";
@@ -101,6 +102,14 @@ export function Trees({ trees, horizon = NO_TREES, state, buildings = [] }: { tr
     const bark = partMaterial("street", "tree0", "bark") as THREE.MeshStandardMaterial | null, leaf = partMaterial("street", "tree0", "leaves") as THREE.MeshStandardMaterial | null;
     const leaves = leaf ? leaf.clone() : new THREE.MeshStandardMaterial({ map: makeNoise("#417b42", "#a0b65a", 1), roughness: 0.95 });
     if (leaf) { leaves.transparent = false; leaves.alphaTest = 0.5; leaves.depthWrite = true; leaves.side = THREE.DoubleSide; leaves.alphaToCoverage = false; }
+    // Snow on the leaves up the mountains: whiter the higher the tree stands, mostly on their upper faces.
+    leaves.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying float vSnowY; varying float vSnowUp;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 sw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n sw = instanceMatrix * sw;\n#endif\n sw = modelMatrix * sw; vSnowY = sw.y; vSnowUp = clamp(transformed.y / 9.0, 0.0, 1.0); }");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vSnowY; varying float vSnowUp;")
+        .replace("#include <map_fragment>", `#include <map_fragment>\n{ float sn = smoothstep(${(SNOW_LINE - SNOW_START).toFixed(1)}, ${(SNOW_LINE + 40).toFixed(1)}, vSnowY + vSnowUp * 25.0); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.94, 0.97), sn * (0.55 + 0.45 * vSnowUp)); }`);
+    };
+    leaves.customProgramCacheKey = () => "leaves-snow";
     return [
       bark ? bark.clone() : new THREE.MeshStandardMaterial({ map: makeNoise("#574b3a", "#272a20", 1), roughness: 1 }),
       leaves,

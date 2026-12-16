@@ -183,6 +183,8 @@ function blenderBike(id: string, g: THREE.Group, fork: THREE.Group, inner: THREE
   const old: THREE.Object3D[] = [];
   g.traverse((x) => { if ((x as THREE.Mesh).isMesh) old.push(x); });
   for (const x of old) x.removeFromParent();
+  // (Its baked side stand goes: the game draws its own, turning about its bolt — vehicles/kickstand.ts.)
+  src.getObjectByName("sidestand")?.removeFromParent();
   src.updateMatrixWorld(true);
   // The frame, the fork and each wheel as one mesh per material (they move as wholes): far fewer draws.
   const moving = (x: THREE.Object3D) => /^(wheelFSpin|wheelRSpin|fork)$/.test(x.name);

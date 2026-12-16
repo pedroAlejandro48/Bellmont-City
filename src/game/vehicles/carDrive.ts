@@ -39,7 +39,13 @@ export type DriveInput = { gas: boolean; brake: boolean; steer: number; throttle
  * does nothing, it rolls. The brake brakes in every gear. Without the engine it only rolls.
  * Returns the new speed and whether it's braking (for the brake lights).
  */
-export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, gear: Gear, dt: number, grade = 0) {
+/**
+ * How much of the engine's pull reaches the ground on a slope off the city's roads (1 = all of it): snowy,
+ * loose mountainsides — from a 22% grade the tyres slip, and past ~45% nothing climbs (it slides back down).
+ */
+export const slopeGrip = (grade: number) => { const g = Math.abs(grade); return g <= 0.22 ? 1 : g >= 0.45 ? 0 : 1 - (g - 0.22) / 0.23; };
+
+export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, gear: Gear, dt: number, grade = 0, grip = 1) {
   const top = spec.mph * MPH_TO_MPS, a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15;
   const toward = (x: number, target: number, rate: number) => (x < target ? Math.min(target, x + rate * dt) : Math.max(target, x - rate * dt));
   if (gear === PARK) return { v: toward(v, 0, CAR_BRAKE * 1.5), braking: false };
@@ -48,7 +54,7 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
   const dir = !engine ? 0 : gear === DRIVE ? 1 : gear === REVERSE ? -1 : 0;
   // (Low gear: on the gas up a slope the engine also carries the slope, up to CLIMB m/s² — a steep garage ramp
   // is climbed at the car's usual pull.)
-  if (dir !== 0 && inp.gas && !inp.brake && dir * v >= -0.05 && dir * grade > 0) v += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * inp.throttle * dt;
+  if (dir !== 0 && inp.gas && !inp.brake && dir * v >= -0.05 && dir * grade > 0) v += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * inp.throttle * grip * dt;
   // (On a slope only the tyres' rolling resistance holds it back, so it keeps rolling downhill.)
   const sloped = Math.abs(grade) > SLOPE_ROLLS, coast = sloped ? CAR_ROLL : CAR_COAST;
   // (The brake bites at once: even a light pull on the stick brakes at least half as hard as a full press.)
@@ -56,8 +62,8 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
   if (dir === 0) return { v: toward(v, 0, engine ? coast : sloped ? CAR_ROLL : CAR_COAST * 2), braking: false };
   if (inp.gas) {
     // (Rolling the other way: the engine pulls it to a stop first.)
-    if (dir * v < -0.05) return { v: toward(v, 0, CAR_BRAKE * 0.6), braking: false };
-    return { v: dir > 0 ? Math.min(top, v + a0 * inp.throttle * Math.max(0.05, 1 - (v / top) ** 2) * dt) : Math.max(-CAR_REVERSE, v - a0 * 0.6 * inp.throttle * dt), braking: false };
+    if (dir * v < -0.05) return { v: toward(v, 0, CAR_BRAKE * 0.6 * grip), braking: false };
+    return { v: dir > 0 ? Math.min(top, v + a0 * inp.throttle * Math.max(0.05, 1 - (v / top) ** 2) * (dir * grade > 0 ? grip : 1) * dt) : Math.max(-CAR_REVERSE, v - a0 * 0.6 * inp.throttle * (dir * grade > 0 ? grip : 1) * dt), braking: false };
   }
   // Creeping: up to 2 mph that way (faster, it rolls down to it).
   if (dir * v < CREEP) return { v: toward(v, dir * CREEP, CREEP_PULL), braking: false };

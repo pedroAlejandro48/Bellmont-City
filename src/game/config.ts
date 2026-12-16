@@ -507,7 +507,7 @@ export function restaurantSpots(seed: number) {
   });
   return spots;
 }
-export type Prop = { x: number; z: number; rot: number; s: number; sidewalk?: boolean };
+export type Prop = { x: number; z: number; rot: number; s: number; sidewalk?: boolean; /** Ground height (lamps on the country roads). */ y?: number };
 export type City = {
   /** Block centres and sizes (w across x, d across z). */
   blocks: { x: number; z: number; w: number; d: number; park: boolean }[];
@@ -648,6 +648,9 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
       const r = rng(seed ^ Math.imul(i, 83492791) ^ Math.imul(j, 2971215073));
       const x = i * 14 + (r() - 0.5) * 8, z = j * 14 + (r() - 0.5) * 8;
       if (Math.max(Math.abs(x), Math.abs(z)) < WORLD_HALF + 9 || isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 6)) continue;
+      // (On the land: none in or by the river, on the bridge's line, on cliffs, or past the tree line high up.)
+      const y = floorHeight(x, z), slope = Math.hypot(floorHeight(x + 2, z) - floorHeight(x - 2, z), floorHeight(x, z + 2) - floorHeight(x, z - 2)) / 4;
+      if (y < -2.6 || y > 430 || slope > 0.85 || (Math.abs(x - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST + 20 && Math.abs(z - MAIN_ROAD_CENTER) < 30)) continue;
       city.trees.push({ x, z, rot: r() * Math.PI * 2, s: 0.98 + r() * 0.04 });
     }
   }
@@ -684,8 +687,10 @@ export function countryLamps(seed: number): Prop[] {
     for (let t = WORLD_HALF + 24; t < WORLD_HALF + COUNTRY_LAMP_REACH; t += COUNTRY_LAMP_GAP, k++) {
       const d = sgn * t, c = wildernessCenter(axis, d, seed), side = k % 2 ? 1 : -1, off = c + side * (MAIN_ROAD_WIDTH / 2 + 1.1);
       // (The arm reaches out over the road: toward −side across it.)
-      if (axis === "x") out.push({ x: d, z: off, rot: side > 0 ? Math.PI : 0, s: 1 });
-      else out.push({ x: off, z: d, rot: -side * Math.PI / 2, s: 1 });
+      // (Not on the bridge: its railings line it.)
+      if (axis === "x" && d > 0 && Math.abs(d - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST + 4) continue;
+      if (axis === "x") out.push({ x: d, z: off, rot: side > 0 ? Math.PI : 0, s: 1, y: floorHeight(d, c) });
+      else out.push({ x: off, z: d, rot: -side * Math.PI / 2, s: 1, y: floorHeight(c, d) });
     }
   }
   countryCache.set(seed, out);
@@ -728,8 +733,13 @@ export function farCity(all: { buildings: Building[]; lamps: Prop[]; trees: Prop
 /** Places where the floor dips below the sidewalk (the apartment garages' ramps through it; garage.ts adds them). */
 const FLOOR_DIPS: ((x: number, z: number) => number | null)[] = [];
 export function addFloorDip(f: (x: number, z: number) => number | null) { FLOOR_DIPS.push(f); }
-export function floorHeight(x: number, z: number) {
+/** The land outside the city (terrain.ts registers it: hills, mountains, the river, the bridge — `y` says where
+ * the asker is, so someone under the bridge stands on the river's bed, not its deck). */
+let OUTSIDE: (x: number, z: number, y?: number) => number = () => 0;
+export function setOutsideHeight(f: (x: number, z: number, y?: number) => number) { OUTSIDE = f; }
+export function floorHeight(x: number, z: number, y?: number) {
   for (const f of FLOOR_DIPS) { const h = f(x, z); if (h !== null) return h; }
+  if (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF) return OUTSIDE(x, z, y);
   const i = blockIndex(x);
   const j = blockIndex(z);
   if (Math.abs(i) > HALF || Math.abs(j) > HALF) return 0;
@@ -1007,11 +1017,21 @@ export function rampTurn(rate: number, input: number, dt: number) {
   const start = Math.sign(rate) === Math.sign(input) ? rate : 0;
   return Math.sign(input) * Math.min(TURN_SPEED, Math.abs(start) + 3.4 * dt);
 }
+/** The river past the city's +x edge (terrain.ts): how wide it is (about half the city), how far past the edge its
+ * near bank is (about one city), and how far the bridge reaches past each bank. */
+export const RIVER_W = 540, RIVER_OFF = 1100, BRIDGE_PAST = 70;
+/** Where the +x country road crosses the river's middle (x), and the road's line there (z): held straight across. */
+export const BRIDGE_X = WORLD_HALF + RIVER_OFF + RIVER_W / 2;
 export function wildernessCenter(axis: "x" | "z", distance: number, seed: number) {
   const beyond = Math.max(0, Math.abs(distance) - WORLD_HALF);
   const phase = (seed % 1000) * 0.01 + (axis === "x" ? 0 : 2);
   const fade = 1 - Math.exp(-beyond / 150);
-  return MAIN_ROAD_CENTER + fade * (45 * Math.sin(beyond / 240 + phase) + 20 * Math.sin(beyond / 97 + phase));
+  const c = MAIN_ROAD_CENTER + fade * (45 * Math.sin(beyond / 240 + phase) + 20 * Math.sin(beyond / 97 + phase));
+  if (axis !== "x" || distance <= 0) return c;
+  // (Straight across the river and well past both banks, square to it.)
+  const span = RIVER_W / 2 + BRIDGE_PAST + 260, a = Math.abs(distance - BRIDGE_X);
+  const t = Math.max(0, Math.min(1, (span + 300 - a) / 300)), k = t * t * (3 - 2 * t);
+  return c + (MAIN_ROAD_CENTER - c) * k;
 }
 export function isWildernessRoad(x: number, z: number, seed: number, halfWidth = MAIN_ROAD_WIDTH / 2) {
   return (Math.abs(x) >= WORLD_HALF && Math.abs(z - wildernessCenter("x", x, seed)) < halfWidth) ||
@@ -1023,8 +1043,9 @@ export const TRAFFIC_MPH = 30;
 export const SCOOTER_MAX_MPH = 45;
 export const SCOOTER_REVERSE_MPH = 8;
 export const TRAFFIC_SPEED = TRAFFIC_MPH * MPH_TO_MPS;
-/** The main roads (the + avenues and the country roads they lead to): 45 mph. */
-export const MAIN_ROAD_MPH = 45, MAIN_ROAD_SPEED = MAIN_ROAD_MPH * MPH_TO_MPS;
+/** The main roads in the city (the avenues): 55 mph; the country roads past the city: 70 mph. */
+export const MAIN_ROAD_MPH = 55, MAIN_ROAD_SPEED = MAIN_ROAD_MPH * MPH_TO_MPS;
+export const COUNTRY_ROAD_MPH = 70, COUNTRY_ROAD_SPEED = COUNTRY_ROAD_MPH * MPH_TO_MPS;
 export const SCOOTER_MAX_SPEED = SCOOTER_MAX_MPH * MPH_TO_MPS;
 export const SCOOTER_REVERSE_SPEED = SCOOTER_REVERSE_MPH * MPH_TO_MPS;
 /** Vehicles at or below this speed only nudge people (on foot or on a bike); faster ones cause an accident. */

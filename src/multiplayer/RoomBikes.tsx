@@ -1,3 +1,4 @@
+import { PARK_LEAN } from "../game/vehicles/kickstand";
 import { pickHost } from "./host";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -215,7 +216,7 @@ const ParkedBike = memo(function ParkedBike({ id, bikes, shown, state }: { id: s
     const rec = bikes.current?.get(id), g = group.current;
     if (!rec || !g) return;
     // Same resting pose as the Scooter: a fallen bike lies on its side, lifted by its own width.
-    const lean = rec.fallen ? -Math.PI / 2 * rec.fallSide : -0.08;
+    const lean = rec.fallen ? -Math.PI / 2 * rec.fallSide : PARK_LEAN;
     const at = shown.current?.get(id) ?? rec.pos;
     g.position.set(at[0], at[1] + 0.3 * Math.abs(lean) / (Math.PI / 2), at[2]);
     g.rotation.set(0, rec.yaw, lean);

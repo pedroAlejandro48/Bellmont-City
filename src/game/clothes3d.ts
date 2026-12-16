@@ -170,7 +170,18 @@ const HEM_FLARE = 0.028;
 const tuckedIn = (p: { kind: string }) => p.kind === "dressShirt" || p.kind === "blouse";
 function torsoShell(r: number, grow: number, y0: number, flare = 0) {
   const pts = shellProfile(r, y0, grow, flare).map(([x, y]) => new THREE.Vector2(x, y));
-  return mapped(new THREE.LatheGeometry(pts, 40), torsoUV);
+  const g = mapped(new THREE.LatheGeometry(pts, 40), torsoUV);
+  if (flare > 0) {
+    // (A loose hem also hangs out further front and back than the squeezed trunk — sz 0.64 — so a thigh swinging
+    // forward or back under it in a stride stays inside the shirt instead of poking out of its front or back.)
+    const pos = g.attributes["position"] as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const t = Math.max(0, Math.min(1, (y0 + 0.2 - pos.getY(i)) / 0.2)), e = t * t * (3 - 2 * t);
+      pos.setX(i, pos.getX(i) * (1 + 0.06 * e)); pos.setZ(i, pos.getZ(i) * (1 + 0.42 * e));
+    }
+    pos.needsUpdate = true;
+  }
+  return g;
 }
 /** The band round the neck (collars, turtlenecks, the hood's rim) on its own strip of the drawing. */
 function neckTube(grow: number) {
@@ -257,7 +268,7 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       const plat = asMesh(g, m); plat.material = m; putS(plat);
     }
     // Trousers: their seat closed underneath at the crotch (between the legs, where the shell stops).
-    if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002 + flare, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(asMesh(g, mat)); }
+    if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002 + flare, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0], flare > 0 ? [1.06, 1.42, 1] : [1, 1, 1])); owned.push(g); putS(asMesh(g, mat)); }
     // With nothing worn over the waist, the waistband's top edge is closed in to the body, so you never see down
     // inside trousers or a skirt.
     if (bottom && !top && !outer) {

@@ -28,7 +28,7 @@ import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { DEATH_SCREEN_SECONDS, farCity, formatClock, generateCity, lampsAround, timeInfo, wholeCity } from "./config";
+import { DEATH_SCREEN_SECONDS, farCity, floorHeight, formatClock, generateCity, lampsAround, timeInfo, wholeCity } from "./config";
 import { City, LampLights } from "./City";
 import { ParkLights } from "./ParkLights";
 import { TrafficSignals } from "./TrafficSignals";
@@ -39,6 +39,8 @@ import { Traffic } from "./Traffic";
 import { uiCaptured, type GameState } from "./state";
 import { CameraRig } from "./CameraRig";
 import { WorldRoads } from "./WorldRoads";
+import { Terrain, TerrainPhysics } from "./Terrain";
+import { setTerrainSeed } from "./terrain";
 import { PITCH, MPH_TO_MPS } from "./config";
 import { HandOverCards } from "@/components/HandOverCards";
 import { DeskStorage } from "./DeskStorage";
@@ -201,6 +203,65 @@ function Precompile() {
 }
 
 /**
+ * Drawing code for things that come in while playing (streamed blocks, restaurants and venues, NPC outfits, cars…)
+ * is built in the background before they're drawn: a few times a second it looks for materials that have never been
+ * drawn, keeps their meshes off the view (a spare layer) while the browser builds their code on its own threads
+ * (KHR_parallel_shader_compile) for every lighting (day, by a restaurant, night) and the current one, then lets them
+ * show. Before, the first frame that saw one built its code there and then — seconds frozen on a slow device.
+ */
+const HOLD_LAYER = 1 << 30;
+function ShaderWarmer() {
+  const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
+  const seen = useRef(new WeakSet<THREE.Material>()), n = useRef(0);
+  const pending = useRef<{ objs: { o: THREE.Object3D; mask: number }[]; mats: THREE.Material[]; until: number } | null>(null);
+  const parallel = useMemo(() => !!gl.extensions.get("KHR_parallel_shader_compile"), [gl]);
+  useFrame(() => {
+    if (!allCompiled()) return;
+    const props = gl.properties as unknown as { get(m: THREE.Material): { currentProgram?: { isReady(): boolean } } };
+    const p = pending.current;
+    if (p) {
+      const done = performance.now() > p.until || (parallel && p.mats.every((m) => { const pr = props.get(m).currentProgram; return !pr || !!pr.isReady(); }));
+      if (!done) return;
+      for (const { o, mask } of p.objs) if (o.layers.mask === HOLD_LAYER) o.layers.mask = mask;
+      pending.current = null;
+    }
+    if (++n.current % 12) return;
+    const objs: THREE.Object3D[] = [], mats = new Set<THREE.Material>();
+    scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (!m || !((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite)) return;
+      const list = Array.isArray(m) ? m : [m];
+      let fresh = false;
+      for (const x of list) {
+        if (seen.current.has(x)) continue;
+        seen.current.add(x);
+        if (!props.get(x).currentProgram) { fresh = true; mats.add(x); }
+      }
+      if (fresh) objs.push(o);
+    });
+    if (!objs.length) return;
+    // (Only meshes on the usual layer are held back; one already on other layers is left as it is.)
+    const held = objs.filter((o) => o.layers.mask === 1).map((o) => ({ o, mask: o.layers.mask }));
+    for (const h of held) h.o.layers.mask = HOLD_LAYER;
+    const subset = { traverse: (cb: (o: THREE.Object3D) => void) => objs.forEach(cb), traverseVisible: () => {} } as unknown as THREE.Object3D;
+    const lights: THREE.Light[] = [];
+    scene.traverse((o) => { const l = o as THREE.Light; if ((l as THREE.PointLight).isPointLight || (l as THREE.SpotLight).isSpotLight) lights.push(l); });
+    const was = lights.map((l) => l.visible);
+    const restaurant = lights.filter((l) => (l as THREE.PointLight).isPointLight && !!l.userData["restaurant"]);
+    try {
+      for (const on of [() => false, (l: THREE.Light) => restaurant.includes(l), () => true] as ((l: THREE.Light) => boolean)[]) {
+        lights.forEach((l) => { l.visible = !!l.userData["always"] || on(l); });
+        gl.compile(subset, camera, scene);
+      }
+    } catch { /* a material that can't build: drawn (and reported) as before */ }
+    lights.forEach((l, i) => { l.visible = was[i] ?? l.visible; });
+    try { gl.compile(subset, camera, scene); } catch { /* as above */ }
+    pending.current = { objs: held, mats: [...mats], until: performance.now() + (parallel ? 6000 : 300) };
+  });
+  return null;
+}
+
+/**
  * The game starts with what's needed to play straight away — the sky, the streets and buildings round you, you, the
  * camera — and brings in the rest a few frames apart (`at`: frames after the start), so the first picture comes up
  * fast and no single frame does everything. (Started inside somewhere: all of it at once, as it's needed there.)
@@ -354,6 +415,8 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
     return undefined;
   }, [ready, nearUp, reach, farOn, q]);
   useEffect(() => { setCityGrown(farOn ? 1 : 0.8 * (reach - 1) / Math.max(1, q.streamBlocks - 1)); }, [reach, farOn, q]);
+  // (The land outside the city comes from the world's seed too: set before anything asks for a height.)
+  setTerrainSeed(state.worldSeed);
   const city = useMemo(() => generateCity(state.worldSeed, x, z, Math.min(reach, q.streamBlocks)), [state.worldSeed, x, z, q, reach]);
   useEffect(() => { loadLog(`reach${reach}${farOn ? "+far" : ""}`); }, [reach, farOn]);
   // Everything else in the city, drawn (lit at night) out to the horizon.
@@ -370,6 +433,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
     <PerformanceGuard />
     <ObjectShadowGuard />
     <Precompile />
+    <ShaderWarmer />
     <ReadyWatch state={state} />
     <AimTracker />
     <RenderGate state={state} /><StarterThrottle state={state} />
@@ -378,6 +442,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
     <group name="perf:sky"><SkyAndLights state={state} /></group>
     <SceneHook />
     <group name="perf:roads"><WorldRoads x={x} z={z} seed={state.worldSeed} /></group>
+    <Terrain state={state} />
     <group name="perf:city"><City city={city} far={far} lamps={lamps} state={state} /></group>
     <Later at={8} now={indoors}>
       <group name="perf:lamplights"><LampLights city={city} state={state} /></group>
@@ -386,7 +451,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
     </Later>
     <Suspense fallback={null}>
       <Physics gravity={[0, -9.81, 0]} timeStep={1 / 60} interpolate>
-        <PhysicsGround city={city} x={x} z={z} state={state} /><RestaurantWalls city={city} state={state} />
+        <PhysicsGround city={city} x={x} z={z} state={state} /><RestaurantWalls city={city} state={state} /><TerrainPhysics state={state} />
         <Later at={3} now={indoors}><group name="perf:signals"><TrafficSignals state={state} /></group></Later>
         <Later at={14} now={indoors}><group name="perf:npcs"><Pedestrians state={state} city={city} /></group></Later>
         <RestaurantInteraction state={state} city={city} />
@@ -513,7 +578,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   // Whole dollars as they are; cents once there are any.
   const cashText = Number.isInteger(cash) ? String(cash) : cash.toFixed(2);
   // Test builds only: lets browser tests drive the character.
-  useEffect(() => { if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __game?: GameState }).__game = state; }, [state]);
+  useEffect(() => { if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __game?: GameState }).__game = state; if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __floor?: unknown }).__floor = floorHeight; }, [state]);
   const fade = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // The black fade between outside and inside a restaurant, every frame.
