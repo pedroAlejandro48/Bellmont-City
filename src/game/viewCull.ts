@@ -48,3 +48,36 @@ export function cullSubtree(o: THREE.Object3D, culled: boolean) {
   else { delete (o as { updateMatrixWorld?: unknown }).updateMatrixWorld; keep.call(o, true); }
   return culled;
 }
+
+const STALE = Symbol("stale");
+let skipping = false;
+/**
+ * three updates every object's matrices every frame, hidden or not (the scene has ~30,000 objects: hidden held-item
+ * models, ragdolls waiting, far NPCs…). After this, a hidden object updates only itself and skips everything under
+ * it; when it's shown again its subtree is brought up to date in the same frame. (Anything reading the world matrix
+ * of something under a hidden object must call updateWorldMatrix(true, …) first — getWorldPosition does.)
+ */
+export function skipHiddenMatrices() {
+  if (skipping) return;
+  skipping = true;
+  const base = THREE.Object3D.prototype.updateMatrixWorld;
+  THREE.Object3D.prototype.updateMatrixWorld = function (this: THREE.Object3D & { [STALE]?: boolean }, force?: boolean) {
+    if (this.visible === false && this.parent) {
+      if (this.matrixAutoUpdate) this.updateMatrix();
+      if (this.matrixWorldNeedsUpdate || force) {
+        if (this.matrixWorldAutoUpdate) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+        this.matrixWorldNeedsUpdate = false;
+      }
+      this[STALE] = true;
+      return;
+    }
+    if (this[STALE]) { this[STALE] = false; base.call(this, true); return; }
+    base.call(this, force);
+  };
+}
+
+/** A part of the map that stops (not drawn, no matrix work) while it's out of the camera's view; everything in it
+ * keeps running (code still moves its doors, people…), it just isn't brought up to date or drawn until seen. */
+export function cullOutOfView(g: THREE.Object3D | null, camera: THREE.Camera, time: number, at: THREE.Vector3, r: number) {
+  if (g) cullSubtree(g, !inView(camera, time, at, r));
+}

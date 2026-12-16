@@ -7,7 +7,7 @@ import type { CarSpec } from "./carModel";
 /** The front wheels turn at most this far (45°), at walking pace; less as the car goes faster (it would spin). */
 export const MAX_STEER = Math.PI / 4;
 /** Above ~15 mph the lock is also kept to a gentle sideways pull (STEER_PULL m/s² on a 2.6 m wheelbase), so fast steering is soft. */
-export const STEER_PULL = 7.5;
+export const STEER_PULL = 11;
 export const steerLimit = (speed: number) => {
   const v = Math.abs(speed), base = MAX_STEER / (1 + v / 6);
   return v < 1 ? base : Math.min(base, Math.atan(2.6 * STEER_PULL / (v * v)));
@@ -66,8 +66,8 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
 /** The front wheels' angle eased toward where the driver steers (and back when let go). */
 export function carSteer(steer: number, input: number, speed: number, dt: number) {
   // Slow: as quick as ever; faster, the wheel turns more slowly (smoother) — letting go still recentres it briskly.
-  const v = Math.abs(speed), soft = 1 + Math.max(0, v - 6) / 8;
-  const want = input * steerLimit(speed), rate = input === 0 ? 2.6 : 1.9 / soft;
+  const v = Math.abs(speed), soft = 1 + Math.max(0, v - 6) / 18;
+  const want = input * steerLimit(speed), rate = input === 0 ? 2.8 : 2.3 / soft;
   const d = want - steer, step = rate * dt;
   return Math.abs(d) <= step ? want : steer + Math.sign(d) * step;
 }
@@ -85,6 +85,12 @@ export function pitchFromForces(spec: CarSpec, accel: number, braking: boolean) 
   if (accel > 0 && spec.acc > 5) return max * Math.min(1, accel / ((60 * MPH_TO_MPS) / spec.z60 * 1.15)) * Math.min(1, (spec.acc - 5) / 5);
   return 0;
 }
+
+/** Body roll in a turn (radians about the car's length, + raises its −z / left side): the body leans out of the
+ * turn by the sideways pull (speed² · tan(steer) / wheelbase), ROLL_PER rad per m/s², at most ROLL_MAX (~3.7°). */
+export const ROLL_PER = 0.009, ROLL_MAX = 0.065;
+export const cornerRoll = (speed: number, steer: number, wheelbase: number) =>
+  Math.max(-ROLL_MAX, Math.min(ROLL_MAX, ROLL_PER * speed * speed * Math.tan(steer) / wheelbase));
 
 /** A spring with damping, for the body's height, pitch and roll (a little bounce, then settled). */
 export function spring(x: number, v: number, target: number, dt: number, k = 170, c = 11) {

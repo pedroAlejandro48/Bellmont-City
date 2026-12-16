@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { ViewCull } from "./ViewCull";
 import { Baked } from "./Baked";
 import { ExitSign } from "./Signs";
 import { BUILDING_ENTRANCE, RESTAURANTS, SIDEWALK_H, restaurantOpen, businessOpen, timeInfo, type Building, type City, type RestaurantKind, openGroundFloor } from "./config";
@@ -818,8 +819,8 @@ export function Restaurants({ city, state }: { city: City; state: GameState }) {
     });
   });
   return <>
-    {here.map((b) => <Restaurant key={`${b.x}:${b.z}`} b={b} mats={mats} state={state} ready={ready} />)}
-    {venues.map((b) => <Venue key={`${b.x}:${b.z}`} b={b} mats={mats} state={state} />)}
+    {here.map((b) => <ViewCull key={`${b.x}:${b.z}`} x={b.x} z={b.z} r={Math.hypot(b.w, b.d) / 2 + 3}><Restaurant b={b} mats={mats} state={state} ready={ready} /></ViewCull>)}
+    {venues.map((b) => <ViewCull key={`${b.x}:${b.z}`} x={b.x} z={b.z} r={Math.hypot(b.w, b.d) / 2 + 3}><Venue b={b} mats={mats} state={state} /></ViewCull>)}
     {[0, 1].map((i) => <pointLight key={i} ref={(el) => { lights.current[i] = el; }} distance={14} decay={1.3} intensity={0} userData={{ restaurant: true }} />)}
   </>;
 }
