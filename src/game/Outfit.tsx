@@ -11,6 +11,10 @@ import { heightOf } from "./bodyHeight";
 import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, type Dressed, type SegKey } from "./clothes3d";
 import { ankleOf, levelFeet } from "./feet";
 
+/** One NPC outfit build a frame (the frame told by the clock's time, the same for every callback in it). */
+let buildFrame = -1;
+function takeBuild(t: number) { if (t === buildFrame) return false; buildFrame = t; return true; }
+
 type Worn = { dressed: Dressed; holders: THREE.Object3D[]; sway?: HairSway | null };
 
 function attach(dressed: Dressed, target: (k: SegKey) => THREE.Object3D | null | undefined, dy: (k: SegKey) => number): THREE.Object3D[] {
@@ -47,13 +51,16 @@ function skinOf(o: THREE.Object3D | null): THREE.Material | undefined {
 export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => readonly number[]; ragdoll?: () => readonly (THREE.Object3D | null)[]; low?: () => boolean }) {
   const key = useRef<string | null>(null), onBody = useRef<Worn | null>(null), onRagdoll = useRef<Worn | null>(null), ragdollKey = useRef<string>("");
   useEffect(() => () => { detach(onBody.current); detach(onRagdoll.current); onBody.current = onRagdoll.current = null; key.current = null; }, []);
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     const lo = !!low?.(), list = worn(), k = `${list.join(",")}|${lo ? "low" : "full"}`;
     if (!rig.root.current) return;
     // (The character's height: the whole body scaled, from the worn list's height number.)
     const sc = heightOf(list);
     if (rig.root.current.scale.x !== sc) rig.root.current.scale.setScalar(sc);
-    if (k !== key.current) {
+    // (NPCs and workers dress one at a time — at most one outfit built a frame — so a crowd walking into full detail
+    // together, or appearing at once, never stalls a frame building all of theirs.)
+    if (k !== key.current && low && !takeBuild(state.clock.elapsedTime)) { /* next frame */ }
+    else if (k !== key.current) {
       key.current = k; detach(onBody.current); detach(onRagdoll.current); onRagdoll.current = null; ragdollKey.current = "";
       const dressed = buildOutfit(list, skinOf(rig.torso.current), { low: lo });
       onBody.current = { dressed, holders: attach(dressed, (s) => rig[s].current, () => 0), sway: hairSway(dressed.parts.head ?? []) };
@@ -71,7 +78,9 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
     // The same outfit on the ragdoll (built once its parts exist).
     const parts = ragdoll?.() ?? [];
     const rk = `${k}|${parts.length}`;
-    if (parts.length && rk !== ragdollKey.current) {
+    // (Its ragdoll is dressed only while it's down — the waiting ragdolls are hidden — and, for NPCs, within the
+    // same one-a-frame budget.)
+    if (parts.length && rk !== ragdollKey.current && parts[1]?.visible && (!low || takeBuild(state.clock.elapsedTime))) {
       ragdollKey.current = rk; detach(onRagdoll.current);
       const dressed = buildOutfit(list, skinOf(parts[1] ?? null), { low: lo });
       onRagdoll.current = { dressed, holders: attach(dressed, (s) => parts[RAGDOLL_SEG[s].part], (s) => RAGDOLL_SEG[s].dy) };

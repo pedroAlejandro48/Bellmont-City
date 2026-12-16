@@ -381,6 +381,16 @@ function paintPrint(T: Sheet, p: Piece) {
 }
 
 /** A sleeve on the sleeve canvas: from the shoulder down to `end`, its cuff. */
+/** Where the sleeves end down the arm (from the shoulder) and in what colour — the outer piece's if one is worn
+ * (it's drawn over the top's), else the top's; null when the arms are bare. */
+export function sleeveEndOf(top: Piece | null | undefined, outer: Piece | null | undefined): { end: number; color: string } | null {
+  if (outer) {
+    const suit = outer.kind === "suitJacket" || outer.kind === "jacket" && /blazer/i.test(outer.name);
+    return { end: Math.max(suit ? 0.47 : 0.505, top ? sleeveEnd(top) : 0), color: /varsity/i.test(outer.name) ? outer.color2 ?? outer.color : outer.color };
+  }
+  const e = top ? sleeveEnd(top) : 0;
+  return e > 0 && top ? { end: e, color: top.color } : null;
+}
 function paintSleeve(A: Sheet, p: Piece, end: number, cuffKind: "shirtCuff" | "rib" | "hem" | "jacket" | "none", color?: string) {
   const c = color ?? p.color, f = cloth(A, p, p.pattern === "stripes" ? 0.09 : 0.12, color), edge = ink(c);
   A.g.fillStyle = f; A.g.fillRect(0, 0, A.W, A.Y(end));

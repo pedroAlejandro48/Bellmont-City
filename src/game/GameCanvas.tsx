@@ -138,6 +138,8 @@ function PerformanceGuard() {
   useFrame(() => {
     const r = m.current, now = performance.now();
     if (r.done) return;
+    // (Only counted once the game is playable: the loading frames are slow on purpose.)
+    if (!worldReady()) r.start = now;
     if (now - r.start < 8000 || document.hidden) { r.from = now; r.frames = 0; return; }
     r.frames++;
     if (now - r.from < 5000) return;
@@ -230,16 +232,20 @@ function Later({ at, now = false, children }: { at: number; now?: boolean; child
  */
 function ReadyWatch({ state }: { state: GameState }) {
   const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
-  const r = useRef({ start: performance.now(), phase: 0, from: 0, smooth: 0, last: performance.now() });
+  const r = useRef({ start: performance.now(), phase: 0, from: 0, smooth: 0, last: performance.now(), prog: 0, progAt: performance.now() });
   useFrame((_, dt) => {
     const m = r.current, now = performance.now(), gap = now - m.last;
     m.last = now;
     if (m.phase === 3 || worldReady()) return;
     // While the character's look is being chosen the city is slowed on purpose: that time doesn't count towards
     // any limit and its frames say nothing, so the sign is still up after the panel if the world isn't ready.
-    if (state.uiLock === "starter") { m.start += gap; m.from += gap; m.smooth = 0; return; }
-    // (Never more than 40 s behind the sign, whatever happens.)
-    if (now - m.start > 40000) { m.phase = 3; setWorldReady(); return; }
+    if (state.uiLock === "starter") { m.start += gap; m.from += gap; m.progAt += gap; m.smooth = 0; return; }
+    // (Never stuck behind the sign: it lifts if nothing has moved on for 45 s, or after 5 minutes whatever happens.
+    // A slow device that's still getting on with it keeps the sign up until it's done — lifting it early, at a fixed
+    // 40 s, let the game start while the drawing code was still being built: frozen for seconds right after loading.)
+    const prog = loadProgress();
+    if (prog > m.prog + 0.002) { m.prog = prog; m.progAt = now; }
+    if (now - m.progAt > 45000 || now - m.start > 300000) { m.phase = 3; setWorldReady(); return; }
     if (m.phase === 0) {
       setModelsProgress(modelsProgress());
       if (!nearPartsLoaded() || !allCompiled() || !cityGrown() || !modelsLoaded()) return;

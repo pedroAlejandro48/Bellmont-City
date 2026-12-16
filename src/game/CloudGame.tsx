@@ -81,7 +81,7 @@ function useCloudGame(account: Account, world?: WorldSlot) {
           try {
             const data = await readCloudSave(account, slot);
             if (cancelled) return;
-            if (data && Date.parse(data.updated_at) > Date.parse(kept.updated_at)) {
+            if (data && Date.parse(data.updated_at) > Date.parse(kept.updated_at) && JSON.stringify(data.data) !== JSON.stringify(kept.data)) {
               const now = start({ ...saveRecord(data.data) }, false);
               setRound((value) => value + 1);
               toast(now, "Loaded your newer progress from another device");

@@ -30,6 +30,8 @@ export type NamedRoom = {
 
 /** Someone away (their connection gone) this long is taken as gone for good: not shown any more. */
 export const AWAY_FOR_GOOD_MS = 12 * 60 * 60 * 1000;
+/** A player shows to others only once their game has loaded and is playable (they set `ready` then). */
+const playable = (v: unknown) => (v as Record<string, unknown> | null)?.["ready"] === true;
 const goneForGood = (v: unknown) => { const p = v as Record<string, unknown> | null; return !!p && p["away"] === true && typeof p["awayAt"] === "number" && Date.now() - p["awayAt"] > AWAY_FOR_GOOD_MS; };
 
 export async function joinRealtimeRoom(code: string, uid: string): Promise<NamedRoom> {
@@ -74,16 +76,22 @@ export async function joinRealtimeRoom(code: string, uid: string): Promise<Named
 
   const stops = [
     onChildAdded(peersRef, (snap) => {
-      if (snap.key === me || !snap.key || goneForGood(snap.val())) return;
+      if (snap.key === me || !snap.key || goneForGood(snap.val()) || !playable(snap.val())) return;
       const peer = toPeer(snap.key, snap.val());
       others.set(snap.key, peer);
       notify({ joined: [peer], left: [], updated: [] });
     }),
     onChildChanged(peersRef, (snap) => {
       if (snap.key === me || !snap.key) return;
+      const had = others.get(snap.key);
+      // (Still loading: not in the room for anyone yet.)
+      if (!playable(snap.val()) || goneForGood(snap.val())) {
+        if (had) { others.delete(snap.key); notify({ joined: [], left: [had], updated: [] }); }
+        return;
+      }
       const peer = toPeer(snap.key, snap.val());
       others.set(snap.key, peer);
-      notify({ joined: [], left: [], updated: [peer] });
+      notify(had ? { joined: [], left: [], updated: [peer] } : { joined: [peer], left: [], updated: [] });
     }),
     onChildRemoved(peersRef, (snap) => {
       if (snap.key === me || !snap.key) return;

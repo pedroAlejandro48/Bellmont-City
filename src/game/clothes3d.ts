@@ -9,7 +9,7 @@
 // segment's length, so the same garment goes on either.
 import * as THREE from "three";
 import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
-import { ARM_SEG, LEG_MAP, LEG_SEG, SLEEVE_MAP, TIE_BAND, TORSO_MAP, neckStripY, outerHemOf, outerGap, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
+import { ARM_SEG, sleeveEndOf, LEG_MAP, LEG_SEG, SLEEVE_MAP, TIE_BAND, TORSO_MAP, neckStripY, outerHemOf, outerGap, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
 import { GLASSES_ON, glassesByN, glassesModel } from "./glasses";
 import { HAIR_BASE, hairOf } from "./hair";
 import { buildHair } from "./hair3d";
@@ -291,6 +291,16 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       owned.push(...ga, ...gf);
       for (const g of ga) put(`arm${s}`, asMesh(g, mat));
       for (const g of gf) put(`fore${s}`, asMesh(g, mat));
+      // The sleeve's end closed in to the arm (the cloth's turned-back hem, a shade darker), so the sleeve is never
+      // an open tube showing the gap round the arm.
+      const se = sleeveEndOf(by.top, outer);
+      if (se) {
+        const onFore = se.end > ARM_SEG, d = onFore ? se.end - ARM_SEG : se.end;
+        const rIn = (onFore ? R.fore : R.arm) - 0.004, rOut = onFore ? R.fore + 0.016 + grow + 0.002 : R.arm + 0.014 + grow + 0.002;
+        const g = new THREE.RingGeometry(rIn, rOut, 24, 1); g.rotateX(Math.PI / 2); g.translate(0, -d, 0); owned.push(g);
+        const ring = asMesh(g, solid(shadeHex(se.color, -0.35), 0.9)); ring.userData["sleeveEnd"] = true;
+        put(onFore ? `fore${s}` : `arm${s}`, ring);
+      }
     }
   }
   // ---- legs: down the thigh, over the knee, down the shin ----

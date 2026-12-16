@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { AptFloor } from "./aptRoom";
 import { toLocal } from "./restaurantRoom";
 import type { GameState } from "./state";
+import { ankleOf } from "./feet";
 
 /** The mattress's top and the pillow (floor-local heights). */
 export const MATTRESS_TOP = 0.555, PILLOW_TOP = 0.65;
@@ -120,6 +121,7 @@ export function BedSheet({ fl, state, mat, live, link }: { fl: AptFloor; state: 
 
   // The body, as capsules in the floor's frame (only lying or level parts, and the feet: what a sheet goes over).
   const tmp = useMemo(() => Array.from({ length: 16 }, () => new THREE.Vector3()), []);
+  const footInv = useMemo(() => new THREE.Matrix4(), []), footMat = useMemo(() => new THREE.Matrix4(), []), footBox = useMemo(() => new THREE.Box3(), []), partBox = useMemo(() => new THREE.Box3(), []);
   const caps = useRef<{ a: THREE.Vector3; b: THREE.Vector3; r: number; drape?: number }[]>([]);
   const bodyTop = (x: number, z: number) => {
     let best = -1;
@@ -162,6 +164,28 @@ export function BedSheet({ fl, state, mat, live, link }: { fl: AptFloor; state: 
       const heelL = at(B[5], tmp[8]!, 0, -0.46, 0.01), toeL = at(B[5], tmp[9]!, 0, -0.46, 0.11), heelR = at(B[7], tmp[10]!, 0, -0.46, 0.01), toeR = at(B[7], tmp[11]!, 0, -0.46, 0.11);
       level(hip, neck, 0.17); level(hl, kl, 0.085); level(kl, al, 0.075); level(hr, kr, 0.085); level(kr, ar, 0.075);
       level(heelL, toeL, 0.073, true, 0.05); level(heelR, toeR, 0.073, true, 0.05);
+      // Shoes (and anything else on the feet) are bigger than the foot: each one's own box, in the ankle's frame, as
+      // a capsule along it — so the sheet goes over the whole shoe, toe tip and heel included.
+      for (const shin of [B[5], B[7]]) {
+        const ankle = ankleOf(shin);
+        if (!ankle) continue;
+        ankle.updateWorldMatrix(true, true);
+        footInv.copy(ankle.matrixWorld).invert();
+        footBox.makeEmpty();
+        ankle.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh || !m.visible || !m.geometry) return;
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+          partBox.copy(m.geometry.boundingBox!).applyMatrix4(footMat.multiplyMatrices(footInv, m.matrixWorld));
+          footBox.union(partBox);
+        });
+        if (footBox.isEmpty()) continue;
+        const hx = (footBox.max.x - footBox.min.x) / 2, hy = (footBox.max.y - footBox.min.y) / 2, r = Math.max(hx, hy);
+        const cx = (footBox.min.x + footBox.max.x) / 2, cy = (footBox.min.y + footBox.max.y) / 2;
+        const z0 = Math.min(footBox.min.z + r, (footBox.min.z + footBox.max.z) / 2), z1 = Math.max(footBox.max.z - r, (footBox.min.z + footBox.max.z) / 2);
+        const a = at(ankle, tmp[12]!, cx, cy, z0), c = at(ankle, tmp[13]!, cx, cy, z1);
+        level(a, c, r + 0.004, true, 0.05);
+      }
       // (Only what is over the mattress counts.)
       caps.current = caps.current.filter((c) => Math.min(c.a.y, c.b.y) < MATTRESS_TOP + 0.45 && Math.min(c.a.x, c.b.x) < box.x1 + 0.05);
     }
