@@ -1,8 +1,8 @@
-import { WORLD_HALF, MAIN_ROAD_CENTER, isAvenue, nextStreet, roadLane, type RoadPath, type VehicleKind } from "./config";
+import { WORLD_HALF, MAIN_ROAD_CENTER, VEHICLE_SIZE, isAvenue, nextStreet, roadLane, type RoadPath, type VehicleKind } from "./config";
 
 /** Where a vehicle is headed after a turn: the new road, its direction, and which of its lanes (slot). */
 export type TurnTarget = RoadPath & { slot: number };
-export type TrafficTurn = { start: [number, number]; corner: [number, number]; end: [number, number]; next: TurnTarget; progress: number; radius: number; side: TurnSide };
+export type TrafficTurn = { start: [number, number]; corner: [number, number]; end: [number, number]; c1: [number, number]; c2: [number, number]; next: TurnTarget; progress: number; radius: number; side: TurnSide };
 export type TurnSide = "left" | "right";
 
 /** Traffic keeps right. Heading along +x the right-hand side is +z; heading along +z it is -x. */
@@ -41,7 +41,7 @@ export function arrivalSlot(side: TurnSide, ontoMainRoad: boolean, kind: Vehicle
 export function intersectionAhead(path: RoadPath, t: number) {
   return nextStreet(t, path.dir);
 }
-export function makeTrafficTurn(path: RoadPath, intersection: number, side: TurnSide, kind: VehicleKind = "car"): TrafficTurn {
+export function makeTrafficTurn(path: RoadPath, intersection: number, side: TurnSide, kind: VehicleKind = "car", length = VEHICLE_SIZE[kind][0]): TrafficTurn {
   const nextAxis = path.axis === "x" ? "z" : "x";
   const newDir = turnDir(path, side);
   const slot = arrivalSlot(side, isAvenue(intersection), kind);
@@ -50,15 +50,27 @@ export function makeTrafficTurn(path: RoadPath, intersection: number, side: Turn
   const corner: [number, number] = path.axis === "x" ? [lane, path.lane] : [path.lane, lane];
   const start: [number, number] = path.axis === "x" ? [corner[0] - path.dir * radius, corner[1]] : [corner[0], corner[1] - path.dir * radius];
   const end: [number, number] = nextAxis === "x" ? [corner[0] + newDir * radius, corner[1]] : [corner[0], corner[1] + newDir * radius];
-  return { start, corner, end, next: { axis: nextAxis, dir: newDir, lane, slot }, progress: 0, radius, side };
+  // The curve is a cubic whose handles lie along the two lanes (so it leaves and joins them square). A left turn's
+  // handles reach 2/3 of the way to the corner (the old quadratic). A right turn hugs the corner's kerb, so its
+  // handles reach past the corner — further the longer the vehicle — and the curve swings out from the kerb: a
+  // bus's or truck's ends cut inside the path its middle follows, and this keeps its whole body on the road.
+  const k = side === "right" ? RIGHT_REACH + Math.max(0, length - 4.4) * RIGHT_REACH_PER_M : 2 / 3;
+  const c1: [number, number] = [start[0] + (corner[0] - start[0]) * k, start[1] + (corner[1] - start[1]) * k];
+  const c2: [number, number] = [end[0] + (corner[0] - end[0]) * k, end[1] + (corner[1] - end[1]) * k];
+  return { start, corner, end, c1, c2, next: { axis: nextAxis, dir: newDir, lane, slot }, progress: 0, radius, side };
 }
-/** Quadratic centerline has tangents parallel to both roads, never sideways. */
+/** How far past the corner a right turn's handles reach (per radius), and how much more per metre of length. */
+export const RIGHT_REACH = 1.2, RIGHT_REACH_PER_M = 0.06;
+/** The cubic centerline has tangents parallel to both roads, never sideways. */
 export function turnSample(turn: TrafficTurn, progress: number) {
   const t = Math.max(0, Math.min(1, progress)), u = 1 - t;
-  const x = u * u * turn.start[0] + 2 * u * t * turn.corner[0] + t * t * turn.end[0];
-  const z = u * u * turn.start[1] + 2 * u * t * turn.corner[1] + t * t * turn.end[1];
-  const dx = 2 * (u * (turn.corner[0] - turn.start[0]) + t * (turn.end[0] - turn.corner[0]));
-  const dz = 2 * (u * (turn.corner[1] - turn.start[1]) + t * (turn.end[1] - turn.corner[1]));
+  const [p0, p1, p2, p3] = [turn.start, turn.c1, turn.c2, turn.end];
+  const b0 = u * u * u, b1 = 3 * u * u * t, b2 = 3 * u * t * t, b3 = t * t * t;
+  const x = b0 * p0[0] + b1 * p1[0] + b2 * p2[0] + b3 * p3[0];
+  const z = b0 * p0[1] + b1 * p1[1] + b2 * p2[1] + b3 * p3[1];
+  const d0 = 3 * u * u, d1 = 6 * u * t, d2 = 3 * t * t;
+  const dx = d0 * (p1[0] - p0[0]) + d1 * (p2[0] - p1[0]) + d2 * (p3[0] - p2[0]);
+  const dz = d0 * (p1[1] - p0[1]) + d1 * (p2[1] - p1[1]) + d2 * (p3[1] - p2[1]);
   return { x, z, yaw: Math.atan2(-dz, dx), derivative: Math.hypot(dx, dz) };
 }
 export function mayTurnAt(intersection: number, cross: number) {

@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { SIDEWALK_H, floorHeight, timeInfo, generateCity } from "./config";
 import { aimBox } from "./aim";
 import { InteractionPrompt } from "./InteractionPrompt";
+import { heightScale } from "./bodyHeight";
 import { STOP_REACH, jobInteract, nearBuskSpot, startBusking, stopBusking } from "./jobs";
 import { skillLevel } from "./life";
 import { guideDone, lifeEvent, stepLife } from "./lifeRuntime";
@@ -108,11 +109,16 @@ export function LifeWorld({ state }: { state: GameState }) {
       else {
         const now = state.simulationTime, yaw = state.rotY;
         t.f.set(Math.sin(yaw), 0, Math.cos(yaw)); t.r.set(Math.cos(yaw), 0, -Math.sin(yaw));
-        const strum = Math.sin(now * 11) * 0.07;
+        // The guitar's hold (GUITAR: in the body's frame, x to its left): the right forearm comes over the top of
+        // the lower bout and the hand strums over the sound hole; the left hand comes up from under the neck and
+        // wraps round it. (Worked out against the guitar's shape so neither arm goes through it.)
+        const hs = heightScale(state.life.height), strum = Math.sin(now * 11) * 0.02;
+        const at = (x: number, y: number, z: number) => new THREE.Vector3(p.x, p.y + (state.bodyLift ?? 0) + y * hs, p.z).addScaledVector(t.r, x * hs).addScaledVector(t.f, z * hs);
+        const [gx, gy, gz] = GUITAR.at, nx = Math.sin(GUITAR.tilt), ny = Math.cos(GUITAR.tilt), fr = GUITAR.fret * GUITAR.scale, u = GUITAR.under;
         state.foodScript = {
           x: p.x, z: p.z, yaw, walk: 0, sit: 0, shuffle: 0, lean: 0.04,
-          right: { at: new THREE.Vector3(p.x, p.y + 1.08 + strum, p.z).addScaledVector(t.f, 0.32).addScaledVector(t.r, -0.08), blend: 1, pole: "low" },
-          left: { at: new THREE.Vector3(p.x, p.y + 1.28, p.z).addScaledVector(t.f, 0.42).addScaledVector(t.r, 0.38), blend: 1, pole: "out" },
+          right: { at: at(-0.06, 0.97 + strum, 0.29), blend: 1, pole: "strum" },
+          left: { at: at(gx + nx * fr + ny * u, gy + ny * fr - nx * u, gz + 0.06 * GUITAR.scale - 0.01), blend: 1, pole: "fret" },
         };
         if (now >= b.nextTip) {
           b.nextTip = now + 4 + Math.random() * 7;
@@ -271,6 +277,9 @@ function Parcel({ state }: { state: GameState }) {
   </group>;
 }
 
+/** How the guitar is held (body frame, x to the left, z forward): its middle, its tilt (the neck up to the left,
+ * from upright), its size, and where the left hand frets along the neck (model units) and how far under it. */
+const GUITAR = { at: [-0.02, 1.0, 0.15] as const, tilt: 1.1, scale: 0.7, fret: 0.5, under: 0.05 };
 /** A guitar held across the body while busking. */
 function Guitar({ state }: { state: GameState }) {
   const g = useRef<THREE.Group>(null);
@@ -280,12 +289,12 @@ function Guitar({ state }: { state: GameState }) {
     if (!el) return;
     el.visible = !!state.busking;
     if (!state.busking) return;
-    const p = state.pos, yaw = state.rotY;
-    el.position.set(p.x + Math.sin(yaw) * 0.28, p.y + 1.1, p.z + Math.cos(yaw) * 0.28);
-    el.rotation.set(0, yaw, 0);
+    const p = state.pos, yaw = state.rotY, hs = heightScale(state.life.height), [gx, gy, gz] = GUITAR.at;
+    el.position.set(p.x + (Math.cos(yaw) * gx + Math.sin(yaw) * gz) * hs, p.y + (state.bodyLift ?? 0) + gy * hs, p.z + (-Math.sin(yaw) * gx + Math.cos(yaw) * gz) * hs);
+    el.rotation.set(0, yaw, 0); el.scale.setScalar(GUITAR.scale * hs);
   });
   return <group ref={g} visible={false}>
-    <group rotation-z={-0.9}>
+    <group rotation-z={-GUITAR.tilt}>
       <ModelPart file="lifekit" node="guitar" mats={{ body: m.body, neck: m.neck, hole: m.hole }} />
     </group>
   </group>;

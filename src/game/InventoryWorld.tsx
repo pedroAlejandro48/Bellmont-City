@@ -164,7 +164,7 @@ export function tipToMouth(g: THREE.Object3D, kind: string, head: THREE.Object3D
 export function heldWire(state: GameState): HeldWire {
   if (state.home || state.accident || state.health <= 0) return { r: null, l: null, bag: -1, bk: null };
   const offFloor = !state.level || state.level.floor < 2, kh = state.life.kitchen.hands;
-  const r0 = state.heldTrash ?? heldKind(state) ?? (state.storeHands.right?.kind ?? null) ?? (offFloor && kh.right ? kh.right.ware as Thing : null);
+  const r0 = state.heldTrash ?? heldKind(state) ?? state.storeHands.right?.kind ?? (offFloor && kh.right ? kh.right.ware as Thing : null);
   const l0 = state.heldTrashL ?? state.storeHands.left?.kind ?? (offFloor && kh.left ? kh.left.ware as Thing : null);
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return {
@@ -237,7 +237,7 @@ export function InventoryWorld({ state }: { state: GameState }) {
     const act = state.invAct;
     // (Kitchenware in hand: the apartment's kitchen draws it up on an apartment floor; anywhere else, here.)
     const offFloor = !state.level || state.level.floor < 2, khr = state.life.kitchen.hands;
-    let kind: Thing | null = state.heldTrash ?? heldKind(state) ?? (state.storeHands.right?.kind ?? null) ?? (offFloor && khr.right ? khr.right.ware as Thing : null);
+    let kind: Thing | null = state.heldTrash ?? heldKind(state) ?? state.storeHands.right?.kind ?? (offFloor && khr.right ? khr.right.ware as Thing : null);
     if (kind) kind = shownAs(kind);
     if (act?.kind === "pickup" && act.done && isTrashKind(act.item) && !act.left) kind = shownAs(act.item);
     // To or from the desk: the thing is in the hand until it's set down, or once it's taken.

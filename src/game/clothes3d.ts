@@ -164,24 +164,13 @@ const mtx = (pos: [number, number, number], rot: [number, number, number] = [0, 
   new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...scale));
 
 /** The trunk's layer: straight down the trunk, then turning in over the shoulders to the neck (the profile below). */
-/** How much wider a loose top is at its hem (the trunk is squeezed to 0.9 across: the tops of the legs reach ~0.17 m
- * out, the plain trunk 0.16). */
-const HEM_FLARE = 0.028;
+/** How much wider a loose top is at its hem: just enough to lie over the tops of the trousers' or shorts' legs (the
+ * trunk is squeezed to 0.9 across: their outer edges reach ~0.165 m out, a plain shirt's hem 0.162). */
+const HEM_FLARE = 0.01;
 const tuckedIn = (p: { kind: string }) => p.kind === "dressShirt" || p.kind === "blouse";
 function torsoShell(r: number, grow: number, y0: number, flare = 0) {
   const pts = shellProfile(r, y0, grow, flare).map(([x, y]) => new THREE.Vector2(x, y));
-  const g = mapped(new THREE.LatheGeometry(pts, 40), torsoUV);
-  if (flare > 0) {
-    // (A loose hem also hangs out further front and back than the squeezed trunk — sz 0.64 — so a thigh swinging
-    // forward or back under it in a stride stays inside the shirt instead of poking out of its front or back.)
-    const pos = g.attributes["position"] as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const t = Math.max(0, Math.min(1, (y0 + 0.2 - pos.getY(i)) / 0.2)), e = t * t * (3 - 2 * t);
-      pos.setX(i, pos.getX(i) * (1 + 0.06 * e)); pos.setZ(i, pos.getZ(i) * (1 + 0.42 * e));
-    }
-    pos.needsUpdate = true;
-  }
-  return g;
+  return mapped(new THREE.LatheGeometry(pts, 40), torsoUV);
 }
 /** The band round the neck (collars, turtlenecks, the hood's rim) on its own strip of the drawing. */
 function neckTube(grow: number) {
@@ -268,7 +257,7 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       const plat = asMesh(g, m); plat.material = m; putS(plat);
     }
     // Trousers: their seat closed underneath at the crotch (between the legs, where the shell stops).
-    if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002 + flare, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0], flare > 0 ? [1.06, 1.42, 1] : [1, 1, 1])); owned.push(g); putS(asMesh(g, mat)); }
+    if (bottom && bottom.kind !== "skirt") { const g = mapped(new THREE.CircleGeometry(r + 0.002 + flare, 36), torsoUV, mtx([0, y0 + 0.004, 0], [Math.PI / 2, 0, 0])); owned.push(g); putS(asMesh(g, mat)); }
     // With nothing worn over the waist, the waistband's top edge is closed in to the body, so you never see down
     // inside trousers or a skirt.
     if (bottom && !top && !outer) {
@@ -389,7 +378,12 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
       owned.push(gs); put(`shin${s}`, asMesh(gs, mat));
       // (The ankle's round end, so no skin shows between the leg and the foot.)
       put(`shin${s}`, mesh(G("ankleCup", () => new THREE.SphereGeometry(0.0767, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), footMat, [0, ANKLE_Y, 0]));
-      if (high) { const gt = mapped(new THREE.CylinderGeometry(skin, skin, LEG_SEG, 20, 4, true), tg, mtx([0, -LEG_SEG / 2, 0])); owned.push(gt); put(`thigh${s}`, asMesh(gt, mat)); }
+      if (high) {
+        const gt = mapped(new THREE.CylinderGeometry(skin, skin, LEG_SEG, 20, 4, true), tg, mtx([0, -LEG_SEG / 2, 0])); owned.push(gt); put(`thigh${s}`, asMesh(gt, mat));
+        // (The knee: a ball of sock round the joint, so a bent knee never opens skin between the thigh's tube
+        // and the shin's.)
+        put(`shin${s}`, mesh(G("sockKnee", () => new THREE.SphereGeometry(skin + 0.0005, 20, 14)), footMat, [0, 0, 0]));
+      }
       const foot = mesh(capsule(0.0715, 0.1), footMat, [0, -SEG.shin - 0.06 * Math.sin(th), 0.06 * Math.cos(th)], [Math.PI / 2 + th, 0, 0]);
       foot.userData["foot"] = true; put(`shin${s}`, foot);
     }
@@ -539,7 +533,7 @@ function shellProfile(r: number, y0: number, grow: number, flare = 0): [number, 
   // (Full width up to the shoulder line, then turning in sharply to the neck, so the back runs straight up to the
   // collar instead of doming up in a point between the shoulders. `flare`: a top hanging loose over trousers or
   // shorts widens toward its hem, out past the tops of the legs, so their sides never show beside it.)
-  const hemPts: [number, number][] = flare > 0 ? [[r + 0.004 + flare, y0], [r + 0.003 + flare * 0.7, y0 + 0.04], [r + 0.002 + flare * 0.3, y0 + 0.1], [r + 0.002 + flare * 0.08, y0 + 0.16]] : [[r + 0.004, y0]];
+  const hemPts: [number, number][] = flare > 0 ? [[r + 0.004 + flare, y0], [r + 0.003 + flare * 0.6, y0 + 0.04], [r + 0.002 + flare * 0.15, y0 + 0.09]] : [[r + 0.004, y0]];
   return [...hemPts, [r + 0.002, Math.max((y0 + 0.4) / 2, y0 + 0.2)], [r, 0.4], [r, 0.48], [r * 0.97, 0.53], [r * 0.88, 0.57], [r * 0.7, 0.6], [r * 0.5, 0.615], [0.08 + grow * 0.6, 0.625]];
 }
 

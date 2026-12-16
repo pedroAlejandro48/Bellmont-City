@@ -8,6 +8,10 @@ export const POLES = {
   low: (side: number) => new THREE.Vector3(side * 0.35, -0.6, -0.25),
   out: (side: number) => new THREE.Vector3(side * 0.8, -0.1, -0.3),
   back: (side: number) => new THREE.Vector3(side * 0.35, -0.25, -0.9),
+  /** The strumming arm: the elbow up and out in front, so the forearm comes over the guitar's edge. */
+  strum: (side: number) => new THREE.Vector3(side * 0.6, 0.5, 0.4),
+  /** The fretting arm: the elbow down and out, so the hand comes up from under the neck. */
+  fret: (side: number) => new THREE.Vector3(side * 0.45, -0.8, 0.3),
 };
 
 /** Bends an arm so its hand reaches `world` (as near as it can), blended `blend` of the way from its pose. */
