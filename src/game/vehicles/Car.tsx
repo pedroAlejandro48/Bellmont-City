@@ -7,7 +7,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { warmMirrors } from "../mirrorWarm";
 import { alsoView } from "../viewCull";
 import { quality } from "../quality";
 import { useRapier } from "@react-three/rapier";
@@ -15,11 +14,12 @@ import * as THREE from "three";
 import { aimBox } from "../aim";
 import { InteractionPrompt } from "../InteractionPrompt";
 import { GARAGE, GATE_Y, garageGround } from "../garage";
-import { circleBoxPush, floorHeight, footprintBlocked, scooterFootprint, stickDrive, type SolidBox } from "../config";
+import { carCrashDamage, circleBoxPush, floorHeight, footprintBlocked, MPH_TO_MPS, scooterFootprint, stickDrive, VEHICLE_MASS, type SolidBox } from "../config";
+import { carMass, crash, type CrashBody } from "./crash";
 import { holding, handsFullMessage } from "../handsHeld";
 import { heldKind } from "../invRuntime";
 import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
-import { solidBikes, toast, type CarRun, type GameState } from "../state";
+import { hitByVehicle, solidBikes, toast, type CarRun, type GameState, type VehicleSolid } from "../state";
 import { carGid, carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
 import { CAR_ROLL, GRAVITY, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring, cornerRoll } from "./carDrive";
@@ -74,6 +74,53 @@ export const carMph = (s: GameState) => { const r = drivingCar(s); return r ? Ma
 
 /** How fast a pushed car rolls (m/s): walking into it, running into it. */
 const CAR_PUSH = 0.7, CAR_PUSH_RUN = 1.1;
+
+// ----- crashes -----
+/** How fast tyres scrub off a sideways knock (m/s²). */
+const KICK_SCRUB = 6;
+/** Whose car each of state.carBoxes is (own cars by index, other players' by peer and index; null: fixed). */
+type Who = { own: number } | { peer: string; i: number } | null;
+const boxWho: Who[] = [];
+/** When each car last took a knock from each traffic vehicle (seconds), so one touch counts once. */
+const hitAt = new Map<string, number>();
+function carBody(run: CarRun, spec: ReturnType<typeof carSpec>): CrashBody {
+  const k = run.kick;
+  return { m: carMass(spec.L, spec.W), L: spec.L, W: spec.W, x: run.pos.x, z: run.pos.z, vx: Math.sin(run.yaw) * run.speed + (k?.vx ?? 0), vz: Math.cos(run.yaw) * run.speed + (k?.vz ?? 0) };
+}
+function vehicleBody(v: VehicleSolid): CrashBody {
+  const L = v.box.hz * 2, W = v.box.hx * 2;
+  return { m: v.kind === "car" || v.kind === "taxi" ? carMass(L, W) : VEHICLE_MASS[v.kind], L, W, x: v.box.x, z: v.box.z, vx: v.vx ?? 0, vz: v.vz ?? 0 };
+}
+function whoBody(state: GameState, who: NonNullable<Who>): CrashBody | null {
+  if ("own" in who) { const r = state.cars[who.own]; return r ? carBody(r, carSpec(r.model)) : null; }
+  const w = state.remoteCars.get(who.peer)?.[who.i];
+  if (!w || !w[0]) return null;
+  const spec = carSpec(w[0]);
+  return { m: carMass(spec.L, spec.W), L: spec.L, W: spec.W, x: w[1], z: w[3], vx: 0, vz: 0 };
+}
+/** A change of velocity (world, m/s) and turn on a car: along its length it's its speed, across it a slide. */
+export function kickCar(run: CarRun, dvx: number, dvz: number, spin: number) {
+  const fx = Math.sin(run.yaw), fz = Math.cos(run.yaw), k = run.kick;
+  const vx = fx * run.speed + (k?.vx ?? 0) + dvx, vz = fz * run.speed + (k?.vz ?? 0) + dvz;
+  run.speed = vx * fx + vz * fz;
+  run.kick = { vx: vx - fx * run.speed, vz: vz - fz * run.speed, spin: (k?.spin ?? 0) + spin };
+}
+/** A crash's thump: the body pitches by the change of speed along it (onto its front wheels when stopped going
+ * forward) and the one at the wheel is hurt by how fast it closed (carCrashDamage: none at 25 mph, all at 70). */
+function crashed(state: GameState, run: CarRun, index: number, closing: number, along: number) {
+  run.susp.pv += Math.sign(along) * Math.min(2.6, Math.abs(along) * 0.12);
+  run.susp.hv -= Math.min(0.8, Math.abs(along) * 0.04);
+  if (state.inAuto !== index) return;
+  const dmg = carCrashDamage(closing / MPH_TO_MPS);
+  if (dmg > 0) hitByVehicle(state, performance.now(), dmg);
+}
+/** Another player's car crashed into one of ours (rooms): it takes the knock they worked out. */
+export function carKnocked(state: GameState, i: number, vx: number, vz: number, spin: number, mph: number) {
+  const run = state.cars[i];
+  if (!run) return;
+  kickCar(run, vx, vz, spin);
+  crashed(state, run, i, mph * MPH_TO_MPS, vx * Math.sin(run.yaw) + vz * Math.cos(run.yaw));
+}
 const keyHeld = (s: GameState, i: number) => heldKind(s) === carKeyOf(s.life.cars[i]);
 const hasKey = (s: GameState, i: number) => s.life.inventory.includes(carKeyOf(s.life.cars[i]));
 /** The key is in the car (left in it with the engine running): anyone at the wheel can drive it, and takes it. */
@@ -128,10 +175,11 @@ export function Cars({ state }: { state: GameState }) {
     syncCars(state);
     if (count !== state.cars.length) setCount(state.cars.length);
     // What traffic and people on foot see of them.
-    state.carSpots.length = 0; state.carBoxes.length = 0;
+    state.carSpots.length = 0; state.carBoxes.length = 0; boxWho.length = 0;
     state.cars.forEach((run, i) => {
       const spec = carSpec(run.model), b = carBox(run, spec);
       // (Lent to whoever holds its key: they draw it and make it solid; here it's out of the way, index kept.)
+      boxWho.push(state.lent.has(i) ? null : { own: i });
       if (state.lent.has(i)) { state.carBoxes.push({ ...b, x: 1e6, z: 1e6 }); return; }
       state.carBoxes.push(b);
       outlineSpots(state, `car${i}`, run.pos.x, run.pos.z, run.yaw, spec.L, spec.W, run.speed);
@@ -142,7 +190,7 @@ export function Cars({ state }: { state: GameState }) {
     for (const [peer, rows] of state.remoteCars) rows.forEach((w, i) => {
       if (!w[0]) return;
       const spec = carSpec(w[0]);
-      state.carBoxes.push({ x: w[1], z: w[3], hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: w[4] });
+      state.carBoxes.push({ x: w[1], z: w[3], hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: w[4] }); boxWho.push({ peer, i });
       outlineSpots(state, `rc${peer}:${i}`, w[1], w[3], w[4], spec.L, spec.W, 0);
     });
     const keys = [...state.remoteCars].flatMap(([peer, rows]) => rows.flatMap((w, i) => (w[0] ? [`${peer}|${i}|${w[0]}`] : []))).join(",");
@@ -201,16 +249,22 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   // (so the night's light count never changes), lit while the engine runs.
   const beam = useRef<THREE.SpotLight>(null);
   const beamTarget = useMemo(() => new THREE.Object3D(), []);
-  // Mirrors: one rear view drawn into a small picture each frame while you sit in this car; the three glasses show
-  // their own crops of it (carModel mirror()). Its shaders are built ahead (warmMirrors) so the first look is smooth.
-  const { gl, scene, camera } = useThree();
+  // Mirrors: one rear view drawn each frame while you sit in this car; the three glasses show their own crops of it
+  // (carModel mirror()). It's drawn into a corner of the screen itself, just before the frame (which then paints
+  // over it), and copied into the mirrors' picture: drawn like the screen, it uses the very shaders already built
+  // for the screen — drawing into a separate picture needed a second set for everything in view, built the first
+  // time you sat in, which froze the game for a couple of seconds.
+  const { gl, scene } = useThree();
   const rear = useMemo(() => {
-    const rt = new THREE.WebGLRenderTarget(480, 160, { samples: 0 });
+    const tex = new THREE.FramebufferTexture(480, 160);
+    tex.colorSpace = THREE.SRGBColorSpace;
     const cam = new THREE.PerspectiveCamera(42, 3, 0.15, 400);
-    return { rt, cam, on: false, frame: 0, v: new THREE.Vector3(), t: new THREE.Vector3() };
+    return { tex, cam, on: false, frame: 0, v: new THREE.Vector3(), t: new THREE.Vector3(), at: new THREE.Vector2(0, 0), size: new THREE.Vector2(), vp: new THREE.Vector4() };
   }, []);
-  useEffect(() => { built.mirrors.mat.map = rear.rt.texture; built.mirrors.mat.needsUpdate = true; return () => { built.mirrors.mat.map = null; rear.rt.dispose(); }; }, [built, rear]);
-  useEffect(() => { const id = window.setTimeout(() => warmMirrors(gl, scene, camera, new THREE.Vector3(state.pos.x, 1, state.pos.z), "car"), 6000); return () => window.clearTimeout(id); }, [gl, scene, camera, state]);
+  useEffect(() => {
+    const m = built.mirrors.mat; m.map = rear.tex; m.toneMapped = false; m.needsUpdate = true;
+    return () => { m.map = null; rear.tex.dispose(); };
+  }, [built, rear]);
   useFrame(() => {
     const run = state.cars[index], on = !!run && state.inAuto === index && run.seat !== null;
     if (on !== rear.on) { rear.on = on; built.mirrors.mat.color.setHex(on ? 0xffffff : 0x5d6873); alsoView(on ? rear.cam : null); }
@@ -220,10 +274,18 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     rear.cam.position.copy(built.group.localToWorld(rear.v.set(-L2 - 0.05, c.belt + 0.32, 0)));
     rear.cam.lookAt(built.group.localToWorld(rear.t.set(-L2 - 20, c.belt - 0.9, 0)));
     rear.cam.updateMatrixWorld();
+    const pr = gl.getPixelRatio(); gl.getSize(rear.size);
+    if (rear.size.x * pr < 480 || rear.size.y * pr < 160) return;
     for (const m of built.mirrors.glass) m.visible = false;
     const prev = gl.getRenderTarget(), sh = gl.shadowMap.autoUpdate;
+    gl.getViewport(rear.vp);
     gl.shadowMap.autoUpdate = false;
-    gl.setRenderTarget(rear.rt); gl.render(scene, rear.cam); gl.setRenderTarget(prev);
+    gl.setRenderTarget(null);
+    gl.setViewport(0, 0, 480 / pr, 160 / pr); gl.setScissor(0, 0, 480 / pr, 160 / pr); gl.setScissorTest(true);
+    gl.render(scene, rear.cam);
+    gl.copyFramebufferToTexture(rear.tex, rear.at);
+    gl.setScissorTest(false); gl.setViewport(rear.vp); gl.setScissor(0, 0, rear.size.x, rear.size.y);
+    gl.setRenderTarget(prev);
     gl.shadowMap.autoUpdate = sh;
     for (const m of built.mirrors.glass) m.visible = true;
   }, 0.4);
@@ -373,14 +435,18 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const others = state.others.filter((o) => o.r < 0.5);
       const bikes = solidBikes(state).map((b) => b.box);
       if (state.scooter.id !== null && !state.scooter.riding) bikes.push(scooterFootprint(state.scooter.pos.x, state.scooter.pos.z, state.scooter.yaw, state.scooter.fallen, state.scooter.fallSide));
-      const otherCars = state.carBoxes.filter((_, i) => i !== index);
       // (Something already touching it — a car that ran into it — only stops moves toward it: backing away or
       // steering off it is always free, so two cars nose to nose never lock each other in place.)
       const cur: SolidBox = { x: run.pos.x, z: run.pos.z, hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: run.yaw };
       const closer = (o: { x: number; z: number }) => Math.hypot(nx - o.x, nz - o.z) < Math.hypot(run.pos.x - o.x, run.pos.z - o.z) - 1e-4;
+      const blocks = (o: SolidBox) => footprintBlocked(box, [], [o]) && (!footprintBlocked(cur, [], [o]) || closer(o));
       const solid = others.some((o) => footprintBlocked(box, [o], []) && (!footprintBlocked(cur, [o], []) || closer(o)))
         || state.gateBoxes.some((o) => run.pos.y < GATE_Y + 0.6 && footprintBlocked(box, [], [o]))
-        || [...state.vehicles.map((v) => v.box), ...bikes, ...otherCars].some((o) => footprintBlocked(box, [], [o]) && (!footprintBlocked(cur, [], [o]) || closer(o)));
+        || bikes.some(blocks);
+      // Vehicles it runs into: traffic, its owner's other cars, other players' cars (the dealer's display ones are fixed).
+      const hitVeh = solid ? null : state.vehicles.find((v) => blocks(v.box)) ?? null;
+      let hitCar = -1;
+      if (!solid && !hitVeh) for (let i = 0; i < state.carBoxes.length; i++) if (i !== index && blocks(state.carBoxes[i]!)) { hitCar = i; break; }
       // (The wall test's box is tilted with the car: level, a long car's front on a ramp would hit what's over it.)
       tmp.q.setFromEuler(pitched.set(0, yaw - Math.PI / 2, run.susp.p, "YXZ"));
       const g = run.air ? run.pos.y : garageGround(nx, nz, run.pos.y) ?? floorHeight(nx, nz);
@@ -391,12 +457,58 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); });
         if (wall) break;
       }
-      if (import.meta.env['VITE_TRAFFIC_AUDIT'] && (solid || wall || hitPerson)) (window as unknown as { __carBlock: unknown }).__carBlock = { solid, gate: state.gateBoxes.some((o) => footprintBlocked(box, [], [o])), wall: wall ? { t: wall.parent()?.userData, x: wall.translation().x, y: wall.translation().y, z: wall.translation().z, h: wall.shape.type === rapier.ShapeType.Cuboid ? wall.halfExtents() : null } : null, hitPerson, at: [nx, nz, g] };
-      if (solid || wall || hitPerson) {
-        // A thump: the body rocks on its springs by how hard it stopped.
-        run.susp.pv += -Math.sign(run.speed) * Math.min(0.6, Math.abs(run.speed) * 0.05);
-        run.speed = 0;
+      if (import.meta.env['VITE_TRAFFIC_AUDIT'] && (solid || wall || hitPerson || hitVeh || hitCar >= 0)) (window as unknown as { __carBlock: unknown }).__carBlock = { solid, hitVeh: hitVeh?.index, hitCar, wall: wall ? { t: wall.parent()?.userData } : null, hitPerson, at: [nx, nz, g] };
+      const who = hitCar >= 0 ? boxWho[hitCar] : null;
+      const other = hitVeh ? vehicleBody(hitVeh) : who ? whoBody(state, who) : null;
+      if (other && !wall) {
+        // Two vehicles: the knock shared out by their weights, how fast they close and where they touch.
+        const r = crash(carBody(run, spec), other);
+        if (r) {
+          kickCar(run, r.dv1[0], r.dv1[1], r.spin1);
+          if (hitVeh) state.vehicleImpulses.push({ index: hitVeh.index, vx: r.dv2[0], vz: r.dv2[1], spin: r.spin2 });
+          else if (who && "own" in who) kickCar(state.cars[who.own]!, r.dv2[0], r.dv2[1], r.spin2);
+          else if (who && "peer" in who) state.impacts.push({ kind: "car", id: who.peer, i: who.i, vx: r.dv2[0], vz: r.dv2[1], spin: r.spin2, mph: r.rel / MPH_TO_MPS });
+          crashed(state, run, index, r.rel, r.dv1[0] * Math.sin(run.yaw) + r.dv1[1] * Math.cos(run.yaw));
+        } else { run.susp.pv += -Math.sign(run.speed) * Math.min(0.6, Math.abs(run.speed) * 0.05); run.speed = 0; }
+      } else if (solid || wall || hitPerson || hitVeh || hitCar >= 0) {
+        // Something that doesn't move (a wall, a post, a tree, a parked display car): it stops dead, the body
+        // pitching forward onto its front wheels (or back onto its rear ones) by how fast it hit, and bounces off a little.
+        const v = run.speed;
+        crashed(state, run, index, Math.abs(v), -v);
+        run.speed = Math.abs(v) > 3 ? -0.1 * v : 0;
       } else { run.pos.x = nx; run.pos.z = nz; run.yaw = yaw; }
+    }
+    // Knocked sideways or spun by a crash: it slides on, its tyres scrubbing it to a stop.
+    if (run.kick) {
+      const k = run.kick, kx = run.pos.x + k.vx * dt, kz = run.pos.z + k.vz * dt, ky = run.yaw + k.spin * dt;
+      const kb: SolidBox = { x: kx, z: kz, hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: ky }, kc: SolidBox = { x: run.pos.x, z: run.pos.z, hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: run.yaw };
+      const nearer = (o: SolidBox) => Math.hypot(kx - o.x, kz - o.z) < Math.hypot(run.pos.x - o.x, run.pos.z - o.z);
+      const hits = (o: SolidBox) => footprintBlocked(kb, [], [o]) && (!footprintBlocked(kc, [], [o]) || nearer(o));
+      tmp.q.setFromEuler(pitched.set(0, ky - Math.PI / 2, run.susp.p, "YXZ"));
+      let blocked = state.vehicles.some((v) => hits(v.box)) || state.carBoxes.some((b, i) => i !== index && hits(b));
+      for (const sh of blocked ? [] : wallShapes) {
+        if (world.intersectionWithShape({ x: kx, y: run.pos.y, z: kz }, tmp.q, sh, undefined, undefined, undefined, bodyRef.current ?? undefined,
+          (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); })) { blocked = true; break; }
+      }
+      if (blocked) { k.vx = 0; k.vz = 0; k.spin *= 0.3; } else { run.pos.x = kx; run.pos.z = kz; run.yaw = ky; }
+      // (Sideways the tyres scrub hard; the spin dies away.)
+      const sp = Math.hypot(k.vx, k.vz), cut = Math.max(0, sp - KICK_SCRUB * dt) / (sp || 1);
+      k.vx *= cut; k.vz *= cut; k.spin *= Math.exp(-2.5 * dt);
+      if (sp < 0.05 && Math.abs(k.spin) < 0.02) delete run.kick;
+    }
+    // Traffic (or a car pushed into it) running into this one: it takes the knock.
+    if (!state.lent.has(index)) {
+      const me = carBody(run, spec), mine0: SolidBox = { x: run.pos.x, z: run.pos.z, hx: spec.W / 2 + 0.06, hz: spec.L / 2 + 0.09, yaw: run.yaw };
+      for (const v of state.vehicles) {
+        const k = `${index}|${v.index}`, last = hitAt.get(k) ?? -1e9;
+        if (state.elapsed - last < 0.4 || Math.hypot(v.box.x - run.pos.x, v.box.z - run.pos.z) > 12 || !footprintBlocked(mine0, [], [v.box])) continue;
+        const r = crash(vehicleBody(v), me);
+        if (!r) continue;
+        hitAt.set(k, state.elapsed);
+        state.vehicleImpulses.push({ index: v.index, vx: r.dv1[0], vz: r.dv1[1], spin: r.spin1 });
+        kickCar(run, r.dv2[0], r.dv2[1], r.spin2);
+        crashed(state, run, index, r.rel, r.dv2[0] * Math.sin(run.yaw) + r.dv2[1] * Math.cos(run.yaw));
+      }
     }
     const accel = (run.speed - prev) / Math.max(dt, 1e-3);
     tmp.accel += (accel - tmp.accel) * (1 - Math.exp(-6 * dt)); run.accel = tmp.accel;

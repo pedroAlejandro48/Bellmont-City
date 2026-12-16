@@ -29,3 +29,12 @@ export function isSolidNear(block: [number, number], x: number, z: number) {
   if (Math.abs(bi) > HALF + 1 || Math.abs(bj) > HALF + 1) return false;
   return Math.abs(bi - block[0]) <= SOLID_BLOCKS && Math.abs(bj - block[1]) <= SOLID_BLOCKS;
 }
+
+/** What's drawn in full detail (the Blender buildings, the near trees with shadows, signals' detail) reaches
+ * further than physics: DETAIL_BLOCKS blocks round the character's block. */
+export const DETAIL_BLOCKS = 3;
+export function isDetailNear(block: [number, number], x: number, z: number) {
+  const bi = blockIndex(x), bj = blockIndex(z);
+  if (Math.abs(bi) > HALF + 1 || Math.abs(bj) > HALF + 1) return false;
+  return Math.abs(bi - block[0]) <= DETAIL_BLOCKS && Math.abs(bj - block[1]) <= DETAIL_BLOCKS;
+}

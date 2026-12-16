@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { rng, floorHeight, type Building, type Prop } from "./config";
 import { makeNoise } from "./textures";
-import { isSolidNear, useSolidBlock } from "./nearPhysics";
+import { isDetailNear, useSolidBlock } from "./nearPhysics";
 import type { GameState } from "./state";
 import { partMaterial, usePartGeometry } from "./models";
 
@@ -91,9 +91,9 @@ function TreeBatch({ trees, variant, materials, far = false }: { trees: Prop[]; 
 const NO_TREES: Prop[] = [];
 export function Trees({ trees, horizon = NO_TREES, state, buildings = [] }: { trees: Prop[]; horizon?: Prop[]; state: GameState; buildings?: readonly Building[] }) {
   const block = useSolidBlock(state);
-  const nearTrees = useMemo(() => trees.filter((t) => isSolidNear(block, t.x, t.z)), [trees, block]);
+  const nearTrees = useMemo(() => trees.filter((t) => isDetailNear(block, t.x, t.z)), [trees, block]);
   // (Beyond the streamed blocks, the rest of the city's trees — `horizon` — in the same light 3-blob model.)
-  const farTrees = useMemo(() => [...trees.filter((t) => !isSolidNear(block, t.x, t.z)), ...horizon], [trees, horizon, block]);
+  const farTrees = useMemo(() => [...trees.filter((t) => !isDetailNear(block, t.x, t.z)), ...horizon], [trees, horizon, block]);
   // Blender's bark and leaf-cluster materials (copies: the clipping below is the trees' own), the leaves cut out
   // where the picture is see-through and lit from both sides; the code-made ones until street.glb is in.
   const glb = usePartGeometry("street", "tree0", "leaves");

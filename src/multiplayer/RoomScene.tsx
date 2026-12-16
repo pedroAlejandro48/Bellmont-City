@@ -1,7 +1,7 @@
 import { readBikes, type ParkedBike } from "@/game/life";
 import { CarLend } from "./CarLend";
 import { HandOver } from "./HandOver";
-import { carsWire, hiddenInCar, isCarWire, type CarWire } from "../game/vehicles/Car";
+import { carKnocked, carsWire, hiddenInCar, isCarWire, type CarWire } from "../game/vehicles/Car";
 import { applyTrunkOp, isTrunkOp } from "../game/vehicles/Trunk";
 import { withHair } from "@/game/hair";
 import { withHeight } from "@/game/bodyHeight";
@@ -97,6 +97,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   const lastPillion = useRef<{ peer: string | null; off: number | null }>({ peer: null, off: null });
   const lastCars = useRef<{ at: number; body: string; hid: boolean; inside: boolean }>({ at: 0, body: "", hid: false, inside: false });
   const lastTrunkOps = useRef("");
+  const lastCarHit = useRef(new Map<string, number>());
   const lastHitAt = useRef(Date.now());
   // Until this player first moves, someone found standing on their spawn point (whose position arrived late) and who
   // was here first makes them step to that person's left, as if they had spawned there.
@@ -232,14 +233,25 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
     // Crashing into another player at speed knocks them down too: tell them; and hear when it happens to us.
     for (const impact of state.impacts) {
       if (impact.kind === "player") void channel.presence({ hit: { peer: impact.id, at: now, direction: impact.direction, speed: impact.speed } }).catch(() => {});
+      // (A car crash into another player's car: the knock their car takes, worked out here.)
+      if (impact.kind === "car") void channel.presence({ carHit: { peer: impact.id, i: impact.i, at: now, vx: impact.vx, vz: impact.vz, spin: impact.spin, mph: impact.mph } }).catch(() => {});
     }
-    state.impacts = state.impacts.filter((impact) => impact.kind !== "player");
+    state.impacts = state.impacts.filter((impact) => impact.kind !== "player" && impact.kind !== "car");
     const me = channel.peers().find((p) => p.sameTab)?.peer;
     for (const peer of remotePeers(channel.peers())) {
       const hit = readHit(peer.presence["hit"]);
       if (!hit || hit.peer !== me || hit.at <= lastHitAt.current) continue;
       lastHitAt.current = hit.at;
       knockedByPlayer(state, hit.direction, hit.speed, Math.floor(Math.random() * 1e8));
+    }
+    for (const peer of remotePeers(channel.peers())) {
+      const c = peer.presence["carHit"] as { peer?: unknown; i?: unknown; at?: unknown; vx?: unknown; vz?: unknown; spin?: unknown; mph?: unknown } | undefined;
+      if (!c || c.peer !== me || typeof c.at !== "number" || typeof c.i !== "number" || typeof c.vx !== "number" || typeof c.vz !== "number") continue;
+      const k = `${peer.peer}`;
+      const seen = lastCarHit.current.get(k);
+      if (seen !== undefined ? seen >= c.at : Math.abs(now - c.at) > 3000) { lastCarHit.current.set(k, Math.max(seen ?? 0, c.at)); continue; }
+      lastCarHit.current.set(k, c.at);
+      carKnocked(state, c.i, c.vx, c.vz, typeof c.spin === "number" ? c.spin : 0, typeof c.mph === "number" ? c.mph : 0);
     }
     state.others = others;
     state.otherBikes = bikes;

@@ -1,11 +1,11 @@
 import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
-import { isSolidNear, useSolidBlock } from "./nearPhysics";
+import { DETAIL_BLOCKS, isSolidNear, useSolidBlock } from "./nearPhysics";
 import { useDrawReach } from "./drawReach";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useRoadPaint } from "./City";
-import { blockCenter, CROSSWALK, SIGNALLED, SIGNAL_POLE, SIGNAL_POLES, crosswalks, signalState, stopLineFrom, streetHalfWidth } from "./config";
+import { PITCH, blockCenter, CROSSWALK, SIGNALLED, SIGNAL_POLE, SIGNAL_POLES, crosswalks, signalState, stopLineFrom, streetHalfWidth } from "./config";
 import { makeGlow } from "./textures";
 import type { GameState } from "./state";
 import { usePartGeometry } from "./models";
@@ -16,7 +16,7 @@ const place = (x: number, y: number, z: number, yaw = 0, sx = 1, sy = 1, sz = 1,
   return tmp.matrix.clone();
 };
 
-const DETAIL_REACH = 90;
+const DETAIL_REACH = (DETAIL_BLOCKS + 0.5) * PITCH;
 
 function Instances({ geometry, material, items, refOut }: { geometry: THREE.BufferGeometry; material: THREE.Material; items: THREE.Matrix4[]; refOut?: (m: THREE.InstancedMesh | null) => void }) {
   const ref = useRef<THREE.InstancedMesh>(null);

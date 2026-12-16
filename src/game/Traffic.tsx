@@ -9,7 +9,8 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { TrafficOccupants } from "./vehicles/TrafficOccupants";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
-import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, TRAFFIC_CORNER_SPEED, brakingGap, scooterBypassReady, wildernessCenter, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
+import { CAR_BRAKE } from "./vehicles/carDrive";
+import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, MAIN_ROAD_SPEED, TRAFFIC_CORNER_SPEED, brakingGap, scooterBypassReady, wildernessCenter, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
 
 /** How many vehicles carry real headlight spotlights at once (the ones nearest the player). */
 /** How far a headlight reaches (m). */
@@ -469,6 +470,17 @@ export function Traffic({ state }: { state: GameState }) {
       body.setTranslation({ x: at.x + px * dt, y: at.y, z: at.z + pz * dt }, true);
     }
     state.vehiclePushes.clear();
+    // Players' cars crashing into traffic: each vehicle hit gets its share of the crash (by the two masses and the
+    // angle, worked out by the car) and stops driving a while.
+    for (const im of state.vehicleImpulses) {
+      const body = bodies.current[im.index], v = vehicles[im.index];
+      if (!body || !v) continue;
+      const lv = body.linvel(), av = body.angvel();
+      body.setLinvel({ x: lv.x + im.vx, y: lv.y, z: lv.z + im.vz }, true);
+      body.setAngvel({ x: av.x, y: av.y + im.spin, z: av.z }, true);
+      v.crashUntil = Math.max(v.crashUntil, now + CRASH_STOP_SECONDS);
+    }
+    state.vehicleImpulses.length = 0;
     const solids = state.vehicles;
     solids.length = 0;
     vehicles.forEach((v, i) => {
@@ -478,7 +490,7 @@ export function Traffic({ state }: { state: GameState }) {
       v.x = position.x; v.z = position.z; v.vx = velocity.x; v.vz = velocity.z;
       const q = body.rotation();
       const yaw = steeringScratch.euler.setFromQuaternion(steeringScratch.quaternion.set(q.x, q.y, q.z, q.w), "YXZ").y;
-      solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, yaw, v.kind, v.size), speed: Math.hypot(v.vx, v.vz) });
+      solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, yaw, v.kind, v.size), speed: Math.hypot(v.vx, v.vz), vx: v.vx, vz: v.vz });
     });
     const nextCrashContacts = nextContacts.current;
     nextCrashContacts.clear();
@@ -558,7 +570,7 @@ export function Traffic({ state }: { state: GameState }) {
         yawQuat.setFromAxisAngle(upAxis, pose.yaw);
         body.setTranslation({ x: v.x, y: vehicleSize(v)[1] / 2, z: v.z }, true); body.setRotation(yawQuat, true);
         const speed = Math.hypot(v.vx, v.vz);
-        solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, pose.yaw, v.kind, v.size), speed });
+        solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, pose.yaw, v.kind, v.size), speed, vx: v.vx, vz: v.vz });
         if (g) { g.position.set(v.x, 0, v.z); const child = g.children[0]; if (child) child.quaternion.copy(yawQuat); }
         setBrake(i, v.brake, d);
         // The same accident as with this player's own traffic: swept over this frame's movement.
@@ -728,6 +740,8 @@ export function Traffic({ state }: { state: GameState }) {
       const ownAhead = forwardDistance(v, [v.x, v.z], [bike.pos.x, bike.pos.z]);
       const ownInLane = Math.abs((v.axis === "x" ? bike.pos.z : bike.pos.x) - vehicleCross) < width / 2 + 0.65;
       const bikeOccupied = bike.riding || bike.action !== null;
+      // (The main roads — the + avenues and their country roads — are 45 mph; every other street 30.)
+      v.speed = v.central ? MAIN_ROAD_SPEED : TRAFFIC_SPEED;
       let targetSpeed = trafficTargetSpeed(v, vehicles, state.incidents, now);
       // Test builds: why a vehicle is held (the first rule that brought it to a stop).
       let why = targetSpeed < 0.1 ? "follow" : "";
@@ -809,7 +823,9 @@ export function Traffic({ state }: { state: GameState }) {
       // Traffic lights: stop at the line on yellow and red (unless already on the crossing).
       if (!v.turn || v.turn.progress < 0.02) {
         const toLine = signalStopDistance(v.axis, v.dir, v.t, roadCenterOf(v), length, state.elapsed);
-        if (toLine !== null) targetSpeed = Math.min(targetSpeed, toLine < 1 ? 0 : Math.sqrt(2 * 5 * (toLine - 1)));
+        // (Too close to stop with the brakes it has — the light changed right in front of it — it carries on through.)
+        const sp = Math.hypot(v.vx, v.vz), committed = toLine !== null && sp > 3 && toLine < sp * sp / (2 * CAR_BRAKE * 0.8) - 1;
+        if (toLine !== null && !committed) targetSpeed = Math.min(targetSpeed, toLine < 1 ? 0 : Math.sqrt(2 * 5 * (toLine - 1)));
       }
       // Right of way: wait short of the intersection for whoever this vehicle must give way to.
       const crosser = crossers[i];
@@ -845,14 +861,17 @@ export function Traffic({ state }: { state: GameState }) {
       v.brake = targetSpeed < currentSpeed - 0.25 || targetSpeed < 0.1 || now < v.crashUntil;
       setBrake(i, v.brake, d);
       if ((incident && now - incident.startedAt < (incident.scooterCrash ? 15 : ACCIDENT_STOP_SECONDS)) || stoppedForOther) {
-        body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-        body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        // (Stopping: never harder than a player's car brakes.)
+        const lv = body.linvel(), sp = Math.hypot(lv.x, lv.z), k = sp > 1e-3 ? Math.max(0, sp - CAR_BRAKE * dt) / sp : 0;
+        body.setLinvel({ x: lv.x * k, y: 0, z: lv.z * k }, true);
+        body.setAngvel({ x: 0, y: k > 0 ? body.angvel().y * k : 0, z: 0 }, true);
       } else if (now < v.crashUntil) {
         // Let the crash impulse settle before applying the stopped-vehicle brake.
         const age = CRASH_STOP_SECONDS - (v.crashUntil - now);
         if (age > 0.35) { const decay = Math.exp(-7 * dt); body.setLinvel({ x: v.vx * decay, y: 0, z: v.vz * decay }, true); body.setAngvel({ x: 0, y: body.angvel().y * decay, z: 0 }, true); }
       } else {
-        const interpolated = currentSpeed + (targetSpeed - currentSpeed) * (1 - Math.exp(-(v.brake ? 9 : 1.8) * dt));
+        // (Slowing down is never quicker than a player's car can brake: CAR_BRAKE.)
+        const interpolated = Math.max(currentSpeed - CAR_BRAKE * dt, currentSpeed + (targetSpeed - currentSpeed) * (1 - Math.exp(-(v.brake ? 9 : 1.8) * dt)));
         const speed = targetSpeed === 0 && Math.abs(interpolated) < 0.1 ? 0 : interpolated;
         const q = body.rotation(); const actualYaw = steeringScratch.euler.setFromQuaternion(steeringScratch.quaternion.set(q.x, q.y, q.z, q.w), "YXZ").y;
         // Pure pursuit: aim at a point on the target lane a little way ahead. However crooked or far from its

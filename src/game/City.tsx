@@ -1,7 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { isSolidNear, useSolidBlock } from "./nearPhysics";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isDetailNear, useSolidBlock } from "./nearPhysics";
 import { NearBuildings, isNearBuilding } from "./NearBuildings";
 import { blockCenter, openGroundFloor } from "./config";
 import * as THREE from "three";
@@ -45,7 +45,7 @@ function mat4(x: number, y: number, z: number, ry = 0, sx = 1, sy = 1, sz = 1) {
 /** The rest of the city beyond the streamed neighbourhood: buildings, lamps and trees, so it can be seen from afar. */
 export type FarScenery = { buildings: Building[]; lamps: Prop[]; trees: Prop[] };
 
-export function City({ city, far: allFar, state }: { city: CityT; far: FarScenery; state: GameState }) {
+export function City({ city, far: allFar, lamps: lampsNear = [], state }: { city: CityT; far: FarScenery; lamps?: Prop[]; state: GameState }) {
   // Only what the fog lets anyone see is drawn: by day it hides everything past ~320 m, at night (lit windows and
   // lamps showing far off) it reaches much further. The far city is filtered to that reach round the character's
   // block, refreshed as they cross blocks or as dusk and dawn change the reach (in 100 m steps).
@@ -76,8 +76,12 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   const blankMats = useMemo(() => [0, 1, 2, 3].map((v) => (cityGlb && blender(`blank${v}`)) || new THREE.MeshStandardMaterial({ map: makeBlankWall(v), roughness: 0.9 })), [cityGlb]);
   const roofMat = useMemo(() => (cityGlb && blender("farroof")) || new THREE.MeshStandardMaterial({ color: "#4a4a4c", roughness: 1 }), [cityGlb]);
   // Near the character (its block and the eight round it) buildings are the Blender models.
-  const nearSet = useMemo(() => new Set(cityGlb ? city.buildings.filter((b) => isNearBuilding(b) && isSolidNear(block, b.x, b.z)) : []), [city, block, cityGlb]);
-  const nearList = useMemo(() => [...nearSet], [nearSet]);
+  // (Within DETAIL_BLOCKS of the character's block; NearBuildings builds them a block at a time and says which are
+  // up — the rest stay boxes meanwhile, so nothing is ever missing.)
+  const nearList = useMemo(() => (cityGlb ? city.buildings.filter((b) => isNearBuilding(b) && isDetailNear(block, b.x, b.z)) : []), [city, block, cityGlb]);
+  const [nearUp, setNearUp] = useState<Set<string>>(() => new Set());
+  const onNearUp = useCallback((keys: Set<string>) => setNearUp(keys), []);
+  const nearSet = useMemo(() => new Set(nearList.filter((b) => nearUp.has(`${b.x}:${b.z}`))), [nearList, nearUp]);
   // Box groups: +X, -X, +Y, -Y, +Z, -Z. Instances are rotated so local +X/+Z face the streets; interior sides stay windowless.
   const facadeSets = useMemo(() => facadeMats.map((street, i) => { const blank = blankMats[i % 4] ?? street; return [street, blank, roofMat, roofMat, street, blank]; }), [facadeMats, blankMats, roofMat]);
   const asphalt = useMemo(() => cityAsphalt(), []);
@@ -182,12 +186,14 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
   const dashRef = useRef<THREE.InstancedMesh>(null);
 
   const m = useMemo(() => {
-    const lamps = [...city.lamps, ...far.lamps];
-    // Posts and arms only in the streamed neighbourhood (from further off they are a few pixels at most); the
-    // lamp heads and their pools of light everywhere in sight.
-    const poles = city.lamps.map((l) => mat4(l.x, 3, l.z));
+    // Whole lamps (posts, arms, heads, pools of light) out to 10 blocks (lampsNear) and in the streamed area; past
+    // that only the lit heads and pools, as far as the city is drawn.
+    const seen = new Set<string>(), uniq = (list: Prop[]) => list.filter((l) => { const k = `${l.x}:${l.z}`; if (seen.has(k)) return false; seen.add(k); return true; });
+    const whole = uniq([...city.lamps, ...lampsNear]);
+    const lamps = [...whole, ...uniq(far.lamps)];
+    const poles = whole.map((l) => mat4(l.x, 3, l.z));
     const out = (l: { rot: number }): [number, number] => [Math.sin(l.rot), Math.cos(l.rot)];
-    const arms = city.lamps.map((l) => {
+    const arms = whole.map((l) => {
       const [ox, oz] = out(l);
       return mat4(l.x + ox * 0.7, 5.9, l.z + oz * 0.7, l.rot);
     });
@@ -210,7 +216,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
     const dashes = markings.filter((d) => !d.divider && !d.solid).map((d) => mat4(d.x, 0.02, d.z, d.rot));
     const solids = markings.filter((d) => d.solid).map((d) => mat4(d.x, 0.02, d.z, d.rot));
     return { poles, arms, heads, glows, dashes, laneDashes, solids };
-  }, [city, far]);
+  }, [city, far, lampsNear]);
 
   useInstances(poleRef, m.poles, lampGeo.pole);
   useInstances(armRef, m.arms, lampGeo.arm);
@@ -264,7 +270,7 @@ export function City({ city, far: allFar, state }: { city: CityT; far: FarScener
       {/* Instanced downtown facades keep streamed blocks affordable. */}
       {buildings.map((_, i) => <instancedMesh key={`${i}${facadeSets[i]?.[0]?.uuid}`} ref={(mesh) => { facadeRefs.current[i] = mesh; }} args={[facadeGeo, facadeSets[i], 1024]} castShadow receiveShadow />)}
       <instancedMesh key={roofMat.uuid} ref={roofRef} args={[undefined, roofMat, 2048]} castShadow><boxGeometry args={[1, 1, 1]} /></instancedMesh>
-      <NearBuildings buildings={nearList} state={state} />
+      <NearBuildings buildings={nearList} state={state} onReady={onNearUp} />
       {groundMats.map((mat, i) => <instancedMesh key={`g${i}${mat.uuid}`} ref={(mesh) => { groundRefs.current[i] = mesh; }} args={[unitPlane, mat, 1024]} receiveShadow />)}
       <instancedMesh ref={backDoorRef} args={[unitPlane, backDoorMat, 128]} receiveShadow />
       <group name="perf:restaurants"><Restaurants city={city} state={state} /></group>
