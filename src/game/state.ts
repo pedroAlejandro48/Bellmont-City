@@ -71,7 +71,7 @@ export type Impact =
   | { kind: "player"; id: string; direction: [number, number]; speed: number };
 
 /** A hand reaching for a point in the world, its elbow pointing "low", "out" to the side or "back". */
-export type WorldReach = { at: THREE.Vector3; blend: number; pole: "low" | "out" | "back" };
+export type WorldReach = { at: THREE.Vector3; blend: number; pole: "low" | "out" | "back" | "strum" | "fret" };
 /**
  * A scripted movement this frame (going through a door, sitting on a chair): where the character is and how it
  * holds itself. `walk` is the speed along its facing, for the stepping legs.
@@ -279,6 +279,9 @@ export type GameState = {
   noJump: boolean;
   /** In deep water (the river): swimming — set by Player each frame; energy runs down twice as fast. */
   swimming?: boolean;
+  /** How far the body stands above state.pos this frame (shoe soles, heels: Player's footFix), for things posed
+   * against the body in the world (the busking guitar). */
+  bodyLift?: number;
   camLock: { pos: [number, number, number]; at: [number, number, number]; /** Put there at once (no easing). */ snap?: boolean; /** A field of view while held. */ fov?: number; /** Whose it is (only they let go of it). */ by?: string } | null;
   /** A kitchen panel's answer: a thing to take from the counter, or the cans to cook. */
   kitchenAsk: { rack?: import("./pantry").WareKind; cans?: import("./pantry").CanKind[]; burner?: number; /** Put away the new plates and cups from the bag. */ stow?: boolean } | null;

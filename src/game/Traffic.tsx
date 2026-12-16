@@ -634,7 +634,8 @@ export function Traffic({ state }: { state: GameState }) {
       const activeIncident = state.incidents.some((incident) => incident.vehicleId === v.id && incident.stoodUpAt === null);
       // Local traffic pool recycles outside visibility, not at a world boundary.
       // A street vehicle somehow past the city's edge is off the road: put it back on a street at once.
-      const offRoad = !exitRoad(v) && !v.turn && Math.max(Math.abs(v.x), Math.abs(v.z)) > WORLD_HALF + 8;
+      // (Likewise one whose middle has ended up on a sidewalk in the city — pushed there in a crash, say.)
+      const offRoad = !exitRoad(v) && !v.turn && (Math.max(Math.abs(v.x), Math.abs(v.z)) > WORLD_HALF + 8 || !isTrafficRoad(v.x, v.z, state.worldSeed));
       if ((players.every((q) => Math.hypot(v.x - q.x, v.z - q.z) > 340) || offRoad) && v.crashUntil < now && !activeIncident) {
         // Work out the new road first and only move the vehicle onto it once a clear spot is found,
         // so a vehicle that stays put keeps its own road, lane and flags. In a room, the vehicles are shared
@@ -681,7 +682,7 @@ export function Traffic({ state }: { state: GameState }) {
             const side: TurnSide = edge && !exit
               ? (v.central ? options[0] ?? "right" : turnDir(v, "right") === (v.lane > 0 ? -1 : 1) ? "right" : "left")
               : options[Math.floor(pick * options.length)] ?? "right";
-            if (options.includes(side) || (edge && !exit)) v.turn = makeTrafficTurn(v, v.nextIntersection, side, v.kind);
+            if (options.includes(side) || (edge && !exit)) v.turn = makeTrafficTurn(v, v.nextIntersection, side, v.kind, vehicleSize(v)[0]);
             else v.nextIntersection = nextStreet(v.nextIntersection, v.dir);
           } else v.nextIntersection = nextStreet(v.nextIntersection, v.dir);
         } else if (distance <= -2) v.nextIntersection = intersectionAhead(v, v.t);

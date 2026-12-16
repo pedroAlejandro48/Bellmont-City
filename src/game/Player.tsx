@@ -1142,6 +1142,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           if (ankle) for (const [y, z] of soleContacts(state.life.wearing)) low = Math.min(low, SOLE_V.set(0, y + 0.46, z).applyMatrix4(ankle.matrixWorld).y);
         }
         if (Number.isFinite(low)) { root.current.position.y += p.y - low; s.footLift = root.current.position.y - p.y; }
+        state.bodyLift = root.current.position.y - p.y;
       }
     }
 
