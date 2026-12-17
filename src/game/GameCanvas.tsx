@@ -1,5 +1,5 @@
 import { MoonTalk } from "@/components/MoonTalk";
-import { StarterOutfit } from "@/components/StarterOutfit";
+import { StarterOutfit, starterNeeded } from "@/components/StarterOutfit";
 import { uiBusy } from "@/lib/uiBusy";
 import { patchLightCuts } from "./lightCut";
 import { skipHiddenMatrices } from "./viewCull";
@@ -166,6 +166,12 @@ function PerformanceGuard() {
 /** Whether any drawing code failed to build (three fills in `diagnostics` once a program is first used). */
 const shaderFailed = (gl: THREE.WebGLRenderer) => !!gl.info.programs?.some((pr) => (pr as unknown as { diagnostics?: { runnable: boolean } }).diagnostics?.runnable === false);
 
+/** Drawing code failed with room-light shadows on: the same game is drawn again without them, behind the loading sign
+ * (like a device speed change). It used to reload the page, which dropped the player back on the home page. */
+function rebuildWithoutRoomShadows() {
+  window.setTimeout(() => window.dispatchEvent(new Event("bellmont-quality-change")), 0);
+}
+
 function Precompile() {
   const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
   // (Behind the loading sign, as soon as the world round you is all there, one lighting after another — each waits
@@ -191,7 +197,7 @@ function Precompile() {
       if (step.current < 3) return;
       // A lit material that didn't build means nothing solid would be drawn: if room lights cast shadows here, this
       // device can't take them — start again without (remembered on the device).
-      if (shaderFailed(gl) && roomShadowsFailed()) { window.location.reload(); return; }
+      if (shaderFailed(gl) && roomShadowsFailed()) { rebuildWithoutRoomShadows(); return; }
       setCompiled();
     };
     const timer = window.setTimeout(finish, 10000);
@@ -321,7 +327,7 @@ function ReadyWatch({ state }: { state: GameState }) {
     setFinishing(0.4 + 0.6 * Math.max(m.smooth / 10, (now - m.from) / 3000));
     if (m.smooth >= 10 || now - m.from > 3000) {
       // (The same check as Precompile's, now that everything round you has been drawn.)
-      if (shaderFailed(gl) && roomShadowsFailed()) { window.location.reload(); return; }
+      if (shaderFailed(gl) && roomShadowsFailed()) { rebuildWithoutRoomShadows(); return; }
       m.phase = 3; setWorldReady();
     }
   });
@@ -474,6 +480,9 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   const Overlay = extras?.Overlay, Actions = extras?.Actions;
   // (A new game, or the same one restarted after a death: the world loads again behind the sign.)
   useState(() => { resetLoading(); return 0; });
+  // A save with its look still to choose: only the character panel shows (over the home pages' backdrop), and the
+  // city starts loading once it's confirmed — nothing loads behind it, so the panel stays smooth.
+  const [choosing, setChoosing] = useState(() => starterNeeded(state));
   // The device speed changed in the ⚙ menu: the same game is drawn again with it (behind the loading sign).
   const [sceneKey, setSceneKey] = useState(0);
   const [coverKey, setCoverKey] = useState(0);
@@ -667,7 +676,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
 
   return (
     <div ref={root} className="fixed inset-0 bg-background">
-      {gen !== null && <GameScene key={gen} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
+      {choosing && <div className="auth-bg fixed inset-0 z-50"><StarterOutfit state={state} onDone={() => { resetLoading(); setChoosing(false); }} /></div>}
+      {!choosing && gen !== null && <GameScene key={gen} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
 
       <div className="hud-layer pointer-events-none fixed inset-0 z-10">
         {/* Phones: a smaller day box, centred, the same height as the buttons beside it (placed by fitDayBox). */}
@@ -728,7 +738,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <OrderMenu state={state} />
       <MiniMap state={state} />
       <Toasts state={state} />
-      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><StarterOutfit state={state} /><WallPicker state={state} />
+      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
       <LoadingCover key={coverKey} />

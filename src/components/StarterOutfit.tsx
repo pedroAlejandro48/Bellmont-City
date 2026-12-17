@@ -40,7 +40,9 @@ function BodyPic({ gender, scale, color }: { gender: "female" | "male"; scale: n
   </svg>;
 }
 
-export function StarterOutfit({ state }: { state: GameState }) {
+/** Whether this save still has something to choose (the panel opens, and the city waits for it). */
+export const starterNeeded = (state: GameState) => !state.life.starter || !state.life.hair || state.life.height == null;
+export function StarterOutfit({ state, onDone }: { state: GameState; onDone?: () => void }) {
   // (Asked for whatever this save hasn't chosen yet: a character made before haircuts or heights existed is asked only
   // for those, once. Each world and each room is its own save, so each asks for its own.)
   const [need] = useState(() => ({ clothes: !state.life.starter, hair: !state.life.starter || !state.life.hair, height: state.life.height == null }));
@@ -101,6 +103,7 @@ export function StarterOutfit({ state }: { state: GameState }) {
     if (need.height) state.life.height = height;
     if (state.uiLock === "starter") state.uiLock = null;
     setOpen(false);
+    onDone?.();
   };
   return <div className="starter-back" role="dialog" aria-label="Customize your character" onPointerDown={markUiInput} onPointerMove={(e) => { if (e.buttons) markUiInput(); }} onWheel={markUiInput} onTouchMove={markUiInput}>
     <div className="starter-box">
