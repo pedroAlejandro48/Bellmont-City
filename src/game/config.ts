@@ -647,7 +647,7 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
     for (let i = gx - 18; i <= gx + 18; i++) for (let j = gz - 18; j <= gz + 18; j++) {
       const r = rng(seed ^ Math.imul(i, 83492791) ^ Math.imul(j, 2971215073));
       const x = i * 14 + (r() - 0.5) * 8, z = j * 14 + (r() - 0.5) * 8;
-      if (Math.max(Math.abs(x), Math.abs(z)) < WORLD_HALF + 9 || isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 6)) continue;
+      if (Math.max(Math.abs(x), Math.abs(z)) < WORLD_HALF + 9 || isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 3.2)) continue;
       // (On the land: none in or by the river, on the bridge's line, on cliffs, or past the tree line high up.)
       const y = floorHeight(x, z), slope = Math.hypot(floorHeight(x + 2, z) - floorHeight(x - 2, z), floorHeight(x, z + 2) - floorHeight(x, z - 2)) / 4;
       if (y < -2.6 || y > 430 || slope > 0.85 || (Math.abs(x - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST + 20 && Math.abs(z - MAIN_ROAD_CENTER) < 30)) continue;
@@ -677,10 +677,15 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
 /** Lamps along the country roads (where the + avenues leave the city): every COUNTRY_LAMP_GAP m on alternate
  * sides, just off the road's edge, arms over the road, out to COUNTRY_LAMP_REACH past the city. */
 export const COUNTRY_LAMP_GAP = 42, COUNTRY_LAMP_REACH = 640;
-const countryCache = new Map<number, Prop[]>();
+const countryCache = new Map<string, Prop[]>();
 export function countryLamps(seed: number): Prop[] {
-  let out = countryCache.get(seed);
+  // (Heights from the land as it is now: the cache is keyed by the land's version too — bumped when a world's seed
+  // is set — so lamps placed before the land was known, or on another world's land, are never reused: they stood
+  // in the air.)
+  const key = `${seed}:${outsideVersion}`;
+  let out = countryCache.get(key);
   if (out) return out;
+  if (countryCache.size > 8) countryCache.clear();
   out = [];
   for (const axis of ["x", "z"] as const) for (const sgn of [1, -1]) {
     let k = 0;
@@ -688,18 +693,20 @@ export function countryLamps(seed: number): Prop[] {
       const d = sgn * t, c = wildernessCenter(axis, d, seed), side = k % 2 ? 1 : -1, off = c + side * (MAIN_ROAD_WIDTH / 2 + 1.1);
       // (The arm reaches out over the road: toward −side across it.)
       // (Not on the bridge: its railings line it.)
-      if (axis === "x" && d > 0 && Math.abs(d - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST + 4) continue;
-      if (axis === "x") out.push({ x: d, z: off, rot: side > 0 ? Math.PI : 0, s: 1, y: floorHeight(d, c) });
-      else out.push({ x: off, z: d, rot: -side * Math.PI / 2, s: 1, y: floorHeight(c, d) });
+      if (axis === "x" && d > 0 && Math.abs(d - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST + 10) continue;
+      // (Standing on the ground where the post is.)
+      if (axis === "x") out.push({ x: d, z: off, rot: side > 0 ? Math.PI : 0, s: 1, y: floorHeight(d, off) });
+      else out.push({ x: off, z: d, rot: -side * Math.PI / 2, s: 1, y: floorHeight(off, d) });
     }
   }
-  countryCache.set(seed, out);
+  countryCache.set(key, out);
   return out;
 }
 /** Every street lamp (city and country roads) within `blocks` blocks of (x, z). */
 export function lampsAround(seed: number, x: number, z: number, blocks: number, whole: Prop[]): Prop[] {
   const r = (blocks + 0.5) * PITCH, seen = new Set<string>(), out: Prop[] = [];
-  for (const l of [...whole, ...countryLamps(seed)]) {
+  // (The country lamps first, fresh for the land as it is now: a copy kept in `whole` may be older.)
+  for (const l of [...countryLamps(seed), ...whole]) {
     if (Math.abs(l.x - x) > r || Math.abs(l.z - z) > r) continue;
     const k = `${l.x}:${l.z}`; if (seen.has(k)) continue; seen.add(k); out.push(l);
   }
@@ -718,7 +725,8 @@ export function wholeCity(seed: number) {
   for (const fi of foci) for (const fj of foci) {
     const part = generateCity(seed, blockCenter(fi), blockCenter(fj));
     for (const b of part.buildings) { const key = `b${b.x}:${b.z}`; if (!seen.has(key)) { seen.add(key); buildings.push(b); } }
-    for (const l of part.lamps) { const key = `l${l.x}:${l.z}`; if (!seen.has(key)) { seen.add(key); lamps.push(l); } }
+    // (Only the city's own: the country roads' lamps come from countryLamps, with the land's current heights.)
+    for (const l of part.lamps) { const key = `l${l.x}:${l.z}`; if (Math.max(Math.abs(l.x), Math.abs(l.z)) > WORLD_HALF) continue; if (!seen.has(key)) { seen.add(key); lamps.push(l); } }
     for (const t of part.trees) { const key = `t${t.x}:${t.z}`; if (!seen.has(key)) { seen.add(key); trees.push(t); } }
   }
   return { buildings, lamps, trees };
@@ -736,7 +744,11 @@ export function addFloorDip(f: (x: number, z: number) => number | null) { FLOOR_
 /** The land outside the city (terrain.ts registers it: hills, mountains, the river, the bridge — `y` says where
  * the asker is, so someone under the bridge stands on the river's bed, not its deck). */
 let OUTSIDE: (x: number, z: number, y?: number) => number = () => 0;
-export function setOutsideHeight(f: (x: number, z: number, y?: number) => number) { OUTSIDE = f; }
+/** Bumped whenever the land's heights change (registered, or a new world's seed): cached heights are stale then. */
+let outsideVersion = 0;
+export function setOutsideHeight(f: (x: number, z: number, y?: number) => number) { OUTSIDE = f; outsideVersion++; }
+export function outsideChanged() { outsideVersion++; }
+
 export function floorHeight(x: number, z: number, y?: number) {
   for (const f of FLOOR_DIPS) { const h = f(x, z); if (h !== null) return h; }
   if (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF) return OUTSIDE(x, z, y);

@@ -7,7 +7,7 @@
 // right angle under a bridge, and curving away from the city to either side (always the same way, toward +x), so it
 // never meets another road. Its water is at WATER_Y; its bed deepens irregularly to about RIVER_DEPTH in the middle.
 
-import { BRIDGE_PAST, BRIDGE_X, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF, RIVER_W, WORLD_HALF, setOutsideHeight, wildernessCenter } from "./config";
+import { BRIDGE_PAST, BRIDGE_X, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF, RIVER_W, WORLD_HALF, outsideChanged, setOutsideHeight, wildernessCenter } from "./config";
 export { RIVER_W, RIVER_OFF, BRIDGE_PAST };
 
 /** The water's surface, and how deep the river gets in the middle (about four people). */
@@ -20,7 +20,7 @@ export const SNOW_LINE = 260, SNOW_START = 120;
 let SEED = 1;
 let roadCache = new Map<string, Float32Array>();
 /** The world's seed (set when a game starts; terrain is the same for the same seed). */
-export function setTerrainSeed(seed: number) { if (seed !== SEED) { SEED = seed; roadCache = new Map(); } }
+export function setTerrainSeed(seed: number) { if (seed !== SEED) { SEED = seed; roadCache = new Map(); gridCache = new Map(); outsideChanged(); } }
 export function terrainSeed() { return SEED; }
 
 // ---- noise ----
@@ -87,15 +87,14 @@ export function naturalHeight(x: number, z: number) {
   const roadD = distToRoadLine(x, z);
   const mtn = sstep(1500, 2800, d) * sstep(70, 650, roadD) * (ridged(x / 1100, z / 1100, SEED + 5) * 720 + fbm(x / 260, z / 260, SEED + 6, 3) * 60);
   let h = hills + Math.max(0, mtn);
-  // The river's valley: the land comes down to its banks (wider valley where the land is higher).
+  // The river's valley: the land comes down to its banks (wider valley where the land is higher), and the bed
+  // goes down from the bank's edge smoothly (no step at the waterline) to its irregular depth.
   const o = riverOffset(x, z), a = Math.abs(o) - RIVER_W / 2;
   if (a < 400) {
     const reach = 60 + Math.min(320, Math.max(0, h) * 1.4);
-    const k = sstep(reach, 0, a);
     const bank = WATER_Y + 0.6;
-    h = h + (bank - h) * k;
-    if (a < 0) h = WATER_Y - riverDepth(o, x, z);
-    else if (a < 18) h = Math.min(h, WATER_Y + 0.6 + a * 0.08);
+    if (a >= 0) h = h + (bank - h) * sstep(reach, 0, a);
+    else h = bank - (0.6 + riverDepth(o, x, z)) * sstep(0, 30, -a);
   }
   return h;
 }
@@ -149,28 +148,74 @@ export function onBridge(x: number, z: number, margin = 0) {
   if (x < WORLD_HALF + RIVER_OFF - BRIDGE_PAST - 40) return false;
   return Math.abs(x - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST && Math.abs(z - bridgeZ()) < BRIDGE_HALF + margin;
 }
-/** The bridge deck's half-width across the road (four lanes, two sidewalks). */
-export const BRIDGE_HALF = MAIN_ROAD_WIDTH / 2 + 2.6;
+/** The bridge deck's half-width across the road (four lanes, a strip and the parapet each side; no sidewalks). */
+export const BRIDGE_HALF = MAIN_ROAD_WIDTH / 2 + 1.1;
+/** The parapet along each edge of the deck: a concrete kerb wall PARA_H tall and PARA_W thick at the deck's edge,
+ * with a steel rail on posts over it (RAIL_TOP over the deck). Solid all along (Terrain's BridgePhysics, Player). */
+export const PARA_W = 0.5, PARA_H = 0.55, RAIL_TOP = 1.25;
 
-/** Height of the ground at (x, z) outside the city: the land, cut and filled to lie flat beside the country roads,
- * the road itself (smooth), and the bridge deck over the river. */
-export function terrainHeight(x: number, z: number) {
+/** Height of the land at (x, z) outside the city (never the bridge's deck): the natural land, cut and filled to lie
+ * flat beside the country roads. Under the bridge the valley stays a valley, except at the bridge's two ends, where
+ * an embankment comes down from under the deck (no cliff where the road leaves the land). */
+export function landHeight(x: number, z: number) {
   if (outside(x, z) <= 0) return 0;
-  if (onBridge(x, z)) return roadHeight("x", x);
   let h = naturalHeight(x, z);
   // Beside a road the land meets it: flat across the road and its shoulders, blending out over 30 m.
   const fit = (d: number, rh: number) => { const k = sstep(MAIN_ROAD_WIDTH / 2 + 34, MAIN_ROAD_WIDTH / 2 + 4, d); h = h + (rh - h) * k; };
   if (Math.abs(x) > WORLD_HALF) {
     const d = Math.abs(z - roadCenter("x", x));
-    // (Not under the bridge: the valley stays a valley.)
-    const underBridge = x > 0 && Math.abs(x - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST;
-    if (d < MAIN_ROAD_WIDTH / 2 + 34 && !underBridge) fit(d, roadHeight("x", x));
+    if (d < MAIN_ROAD_WIDTH / 2 + 34) {
+      const rh = roadHeight("x", x), e = x > 0 ? RIVER_W / 2 + BRIDGE_PAST - Math.abs(x - BRIDGE_X) : -1;
+      // (Under the bridge: an embankment from just under the deck at its ends, sloping down to the valley; never
+      // up into the deck.)
+      if (e > 0) fit(d, Math.min(rh - DECK_UNDER, Math.max(h, rh - DECK_UNDER - EMBANK * e)));
+      else fit(d, rh);
+    }
   }
   if (Math.abs(z) > WORLD_HALF) {
     const d = Math.abs(x - roadCenter("z", z));
     if (d < MAIN_ROAD_WIDTH / 2 + 34) fit(d, roadHeight("z", z));
   }
   return h;
+}
+/** How far under the deck's surface the land stays, and the embankment's slope (rise per metre) at the bridge's ends. */
+export const DECK_UNDER = 1.6, EMBANK = 0.6;
+/** Height of the ground at (x, z) outside the city: the land, or the bridge deck over the river. */
+export function terrainHeight(x: number, z: number) {
+  if (outside(x, z) <= 0) return 0;
+  if (onBridge(x, z)) return roadHeight("x", x);
+  return landHeight(x, z);
+}
+
+// ---- the land as drawn: a 4 m grid of triangles ----
+/** The near land is drawn (and is solid in physics) as triangles on a GRID m grid, each square split along the same
+ * diagonal; feet stand on exactly those triangles (landTri), so nobody floats over (or sinks into) the ground drawn. */
+export const GRID = 4;
+let gridCache = new Map<number, number>();
+/** The land's height at grid point (ix, iz) (x = ix · GRID), kept once worked out. */
+export function gridHeight(ix: number, iz: number) {
+  const key = (ix + 60000) * 120001 + (iz + 60000);
+  let h = gridCache.get(key);
+  if (h === undefined) {
+    if (gridCache.size > 400000) gridCache = new Map();
+    h = landHeight(ix * GRID, iz * GRID);
+    gridCache.set(key, h);
+  }
+  return h;
+}
+/** The drawn land's height at (x, z): the grid square's triangle (split from (i+1, j) to (i, j+1)). */
+export function landTri(x: number, z: number) {
+  const fx0 = x / GRID, fz0 = z / GRID, i = Math.floor(fx0), j = Math.floor(fz0), fx = fx0 - i, fz = fz0 - j;
+  const b = gridHeight(i + 1, j), d = gridHeight(i, j + 1);
+  if (fx + fz <= 1) { const a = gridHeight(i, j); return a + (b - a) * fx + (d - a) * fz; }
+  const e = gridHeight(i + 1, j + 1);
+  return e + (d - e) * (1 - fx) + (b - e) * (1 - fz);
+}
+/** The road's surface lies ROAD_TOP over the land under it (WorldRoads' ribbons). */
+export const ROAD_TOP = 0.03;
+function onCountryRoad(x: number, z: number) {
+  if (Math.abs(x) > WORLD_HALF && Math.abs(z - roadCenter("x", x)) < MAIN_ROAD_WIDTH / 2) return true;
+  return Math.abs(z) > WORLD_HALF && Math.abs(x - roadCenter("z", z)) < MAIN_ROAD_WIDTH / 2;
 }
 /** Is (x, z) in the river (under its surface)? And how deep is the water there. */
 export function waterDepth(x: number, z: number) {
@@ -190,9 +235,11 @@ export function terrainSlope(x: number, z: number) {
   return Math.hypot(hx, hz) / (2 * e);
 }
 
-/** The ground under someone at height `y`: on the bridge only from above its deck (under it, the river's valley). */
+/** The ground under someone at height `y` (as drawn): on the bridge only from above its deck (under it, the land),
+ * else the land's triangles (and the road's surface on a road). */
 export function groundUnder(x: number, z: number, y?: number) {
-  if (y !== undefined && onBridge(x, z) && y < roadHeight("x", x) - 1.2) return naturalHeight(x, z);
-  return terrainHeight(x, z);
+  if (outside(x, z) <= 0) return 0;
+  if (onBridge(x, z) && (y === undefined || y >= roadHeight("x", x) - 1.2)) return roadHeight("x", x) + ROAD_TOP;
+  return landTri(x, z) + (onCountryRoad(x, z) ? ROAD_TOP : 0);
 }
 setOutsideHeight(groundUnder);

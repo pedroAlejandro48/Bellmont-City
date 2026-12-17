@@ -268,6 +268,7 @@ export function Traffic({ state }: { state: GameState }) {
   const BEAMS = useMemo(() => quality().beams, []);
   const { world, rapier } = useRapier();
   const mats = useMats();
+  const playerVel = useRef<{ x: number; z: number; vx: number; vz: number; at: number }[]>([]);
   const vehicles = useMemo<Vehicle[]>(() => {
     const r = rng(state.worldSeed + 42);
     // What each vehicle looks like depends only on the world, so everyone in a room sees the same ones.
@@ -620,6 +621,16 @@ export function Traffic({ state }: { state: GameState }) {
     // ---------- running the traffic (alone, or for the whole room) ----------
     // Everyone it is driven around: this player and, in a room, the others.
     const players: { x: number; z: number }[] = [{ x: p.x, z: p.z }, ...state.others.map((o) => ({ x: o.x, z: o.z }))];
+    // How fast each player is going (eased), so traffic can be brought in ahead of someone outrunning it.
+    const pv = playerVel.current;
+    players.forEach((q, k) => {
+      const o = pv[k], dtp = o ? now - o.at : 0;
+      if (!o || dtp > 2 || Math.hypot(q.x - o.x, q.z - o.z) > 60) { pv[k] = { x: q.x, z: q.z, vx: 0, vz: 0, at: now }; return; }
+      if (dtp < 0.05) return;
+      const e = Math.min(1, dtp * 1.5);
+      o.vx += ((q.x - o.x) / dtp - o.vx) * e; o.vz += ((q.z - o.z) / dtp - o.vz) * e; o.x = q.x; o.z = q.z; o.at = now;
+    });
+    pv.length = players.length;
     if (link) for (const id of link.takeHits()) remoteStops.current.set(id, now + ACCIDENT_STOP_SECONDS);
     // Other players riding: traffic follows them like any slow vehicle (their speed worked out as they go).
     const riders: { x: number; z: number; speed: number }[] = [];
@@ -668,8 +679,13 @@ export function Traffic({ state }: { state: GameState }) {
         const slot = central ? v.slot : 0;
         const laneBase = roadLane(axis, v.dir, center, slot);
         const random = rng(state.worldSeed ^ i * 71 ^ Math.floor(now));
+        // Out on a country road, someone driving faster than the traffic in their direction would never see any of
+        // it (it all starts behind them and falls back): about half of it is brought in ahead of them instead, going
+        // the same way, for them to catch up with.
+        const pvel = pv[i % players.length], along = pvel ? (axis === "x" ? pvel.vx : pvel.vz) : 0;
+        const ahead = outside && along * v.dir > 12 && random() < 0.55;
         for (let attempt = 0; attempt < 100; attempt++) {
-          let t = (axis === "x" ? p.x : p.z) - v.dir * (250 + random() * 70);
+          let t = (axis === "x" ? p.x : p.z) + (ahead ? v.dir * (200 + random() * 120) : -v.dir * (250 + random() * 70));
           if (Math.abs(center - MAIN_ROAD_CENTER) > 0.1) t = Math.max(-WORLD_HALF + 14, Math.min(WORLD_HALF - 14, t));
           const lane = central && Math.abs(t) > WORLD_HALF ? countryLane(axis, t, laneBase - MAIN_ROAD_CENTER, state.worldSeed) : laneBase;
           const x = axis === "x" ? t : lane, z = axis === "z" ? t : lane;
