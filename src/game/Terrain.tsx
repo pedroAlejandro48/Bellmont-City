@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { RigidBody, TrimeshCollider, CuboidCollider } from "@react-three/rapier";
 import * as THREE from "three";
 import { WORLD_HALF, RIVER_W, BRIDGE_X, BRIDGE_PAST, MAIN_ROAD_CENTER } from "./config";
-import { terrainHeight, naturalHeight, setTerrainSeed, terrainSeed, riverOffset, riverX, WATER_Y, SNOW_LINE, outside, roadHeight, BRIDGE_HALF } from "./terrain";
+import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, WATER_Y, SNOW_LINE, outside, roadHeight, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP } from "./terrain";
 import { worldReady } from "./loading";
 import type { GameState } from "./state";
 import { quality } from "./quality";
@@ -50,7 +50,8 @@ function buildChunk(level: number, cx: number, cz: number) {
   const H = new Float32Array(W * W);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step;
-    H[j * W + i] = level === 0 ? terrainHeight(x, z) : naturalOrRoad(x, z);
+    // (The near ring is the shared grid — the same heights physics and feet use.)
+    H[j * W + i] = level === 0 ? gridHeight(Math.round(x / GRID), Math.round(z / GRID)) : naturalOrRoad(x, z);
   }
   const verts = (n + 1) * (n + 1), edge = 4 * n;
   const pos = new Float32Array((verts + edge + 4) * 3), nor = new Float32Array((verts + edge + 4) * 3), col = new Float32Array((verts + edge + 4) * 3);
@@ -60,7 +61,7 @@ function buildChunk(level: number, cx: number, cz: number) {
     const x = x0 + i * step, z = z0 + j * step, h = H[(j + 1) * W + i + 1]!;
     const dx = (H[(j + 1) * W + i + 2]! - H[(j + 1) * W + i]!) / (2 * step), dz = (H[(j + 2) * W + i + 1]! - H[j * W + i + 1]!) / (2 * step);
     const k = vi(i, j) * 3, len = Math.hypot(dx, 1, dz);
-    pos[k] = x; pos[k + 1] = h - 0.04; pos[k + 2] = z;
+    pos[k] = x; pos[k + 1] = h; pos[k + 2] = z;
     nor[k] = -dx / len; nor[k + 1] = 1 / len; nor[k + 2] = -dz / len;
     colorAt(x, z, h, Math.hypot(dx, dz), c); col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
   }
@@ -91,7 +92,7 @@ function buildChunk(level: number, cx: number, cz: number) {
   return g;
 }
 /** Coarse rings: the land, with the roads' own height along their lines (so a far road isn't under a hill). */
-const naturalOrRoad = (x: number, z: number) => (outside(x, z) <= 0 ? 0 : terrainHeight(x, z));
+const naturalOrRoad = (x: number, z: number) => (outside(x, z) <= 0 ? 0 : landHeight(x, z));
 
 /** Where a coarser ring must leave the land to the finer one: the finer ring's square of chunks (grid: its corner
  * x, z, the chunk size, how many across) and, per chunk, whether it is built and shown (1) — only those are cut
@@ -102,6 +103,8 @@ type Hole = { grid: THREE.Vector4; mask: Int32Array };
 const HOLE_N = 7; // (2 × ring + 1 of the two finer rings: 49 bits of the shader's uMask)
 function terrainMaterial(level: number, hole: Hole, detail: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, map: detail, fog: true });
+  // (Drawn exactly where feet stand; the roads' ribbons, a few cm over it, win the depth test by this offset.)
+  m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2;
   m.userData["noShadow"] = true;
   const u = { uGrid: { value: hole.grid }, uMask: { value: hole.mask }, uR: { value: 1000 }, uR0: { value: 900 }, uCity: { value: CITY_EDGE } };
   m.userData["u"] = u;
@@ -293,7 +296,7 @@ function RiverRocks({ state }: { state: GameState }) {
       const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0; return ((h ^= h >>> 16) >>> 0) / 4294967296; };
       for (let k = 0; k < 4 && n < ROCK_MAX; k++) {
         const x = gx * 20 + rnd() * 20, z = gz * 20 + rnd() * 20, r = 0.15 + rnd() ** 3 * 1.4;
-        const bed = naturalHeight(x, z);
+        const bed = landHeight(x, z);
         if (bed > WATER_Y + 0.3 || Math.abs(riverOffset(x, z)) > RIVER_W / 2) continue;
         o.position.set(x, bed - r * 0.25, z); o.rotation.set(rnd() * 0.4, rnd() * 6.28, rnd() * 0.4); o.scale.set(r * (0.8 + rnd() * 0.5), r, r * (0.8 + rnd() * 0.5)); o.updateMatrix();
         m.setMatrixAt(n, o.matrix); c.setHSL(0.08 + rnd() * 0.04, 0.12 + rnd() * 0.1, 0.24 + rnd() * 0.16); m.setColorAt(n, c); n++;
@@ -313,41 +316,76 @@ function RiverRocks({ state }: { state: GameState }) {
 const terrainSeedHash = () => Math.imul(terrainSeed() | 0, 2654435761) | 0;
 
 // ---- the bridge ----
-/** The cable-stayed bridge carrying the +x road over the river: a deck with sidewalks and railings, two towers in
- * the river with fans of cables to both edges, and piers under the approaches. One mesh per material. */
+/** At each end: a concrete pillar, then a wing wall sloping down to the ground, flared out from the road. */
+const WING_L = 6, WING_FLARE = 0.22;
+/** The cable-stayed bridge carrying the +x road over the river: a deck with a parapet each side (no sidewalks), two
+ * towers in the river with fans of cables, abutments where it meets the embankments at its ends, and piers under the
+ * approaches standing on the land. One mesh per material. */
 function Bridge() {
   const parts = useMemo(() => {
     const half = RIVER_W / 2 + BRIDGE_PAST, x0 = BRIDGE_X - half, x1 = BRIDGE_X + half, zc = MAIN_ROAD_CENTER, W = BRIDGE_HALF;
-    const concrete: THREE.BufferGeometry[] = [], steel: THREE.BufferGeometry[] = [], cable: THREE.BufferGeometry[] = [], walk: THREE.BufferGeometry[] = [];
-    const box = (list: THREE.BufferGeometry[], w: number, h: number, d: number, x: number, y: number, z: number) => { const b = new THREE.BoxGeometry(w, h, d); b.translate(x, y, z); list.push(b); };
+    const concrete: THREE.BufferGeometry[] = [], steel: THREE.BufferGeometry[] = [], cable: THREE.BufferGeometry[] = [];
+    const box = (list: THREE.BufferGeometry[], w: number, h: number, d: number, x: number, y: number, z: number, yaw = 0) => { const b = new THREE.BoxGeometry(w, h, d); if (yaw) b.rotateY(yaw); b.translate(x, y, z); list.push(b); };
     const deckY = (x: number) => roadHeight("x", x);
-    // The deck in 10 m pieces (it follows the road's height at the approaches), sidewalks either side.
-    for (let x = x0; x < x1; x += 10) {
-      const y = deckY(x + 5);
-      box(concrete, 10.02, 1.4, 2 * W, x + 5, y - 0.72, zc);
+    const pz = W - PARA_W / 2;
+    // The deck in 10 m pieces (it follows the road's height at the approaches), the parapet's kerb wall on each edge.
+    for (let x = x0; x < x1 - 0.01; x += 10) {
+      const w = Math.min(10, x1 - x), y = deckY(x + w / 2);
+      box(concrete, w + 0.02, 1.4, 2 * W, x + w / 2, y - 0.72, zc);
       for (const s of [-1, 1]) {
-        box(walk, 10.02, 0.2, 2.4, x + 5, y + 0.1, zc + s * (W - 1.2));
-        // The railing: posts, a top rail and two lower rails.
-        box(steel, 0.08, 1.1, 0.08, x + 5, y + 0.75, zc + s * (W - 0.08));
-        for (const ry of [0.45, 0.8, 1.25]) box(steel, 10.02, ry === 1.25 ? 0.07 : 0.04, ry === 1.25 ? 0.1 : 0.04, x + 5, y + 0.2 + ry, zc + s * (W - 0.08));
+        box(concrete, w + 0.02, PARA_H, PARA_W, x + w / 2, y + PARA_H / 2 - 0.02, zc + s * pz);
+        // A drip edge under the deck's side.
+        box(concrete, w + 0.02, 0.25, 0.3, x + w / 2, y - 1.5, zc + s * (W - 0.15));
       }
     }
-    // Piers under the approaches and the main span (down to the land or the river's bed).
-    for (let x = x0 + 20; x < x1; x += 60) {
-      if (Math.abs(x - BRIDGE_X) < 150) continue;
-      const top = deckY(x) - 1.4, bottom = Math.min(naturalHeight(x, zc), WATER_Y) - 3;
-      if (top - bottom < 1) continue;
-      for (const s of [-1, 1]) box(concrete, 1.6, top - bottom, 1.6, x, (top + bottom) / 2, zc + s * (W - 3));
-      box(concrete, 2.2, 1.2, 2 * W - 2, x, top - 0.6, zc);
+    // The steel rail on the parapet: posts every 2.5 m, a round-ish top rail and a middle rail (each piece follows
+    // the deck between posts).
+    for (const s of [-1, 1]) {
+      const z = zc + s * pz;
+      for (let x = x0 + 1.2; x <= x1 - 1.2 + 0.01; x += 2.5) box(steel, 0.09, RAIL_TOP - PARA_H, 0.09, x, deckY(x) + (RAIL_TOP + PARA_H) / 2, z);
+      for (let x = x0 + 1.2; x < x1 - 1.2 - 0.01; x += 2.5) {
+        const xb = Math.min(x + 2.5, x1 - 1.2), len = xb - x, ya = deckY(x), yb = deckY(xb), tilt = Math.atan2(yb - ya, len);
+        for (const [ry, t] of [[RAIL_TOP, 0.11], [(RAIL_TOP + PARA_H) / 2, 0.05]] as const) {
+          const g = new THREE.BoxGeometry(Math.hypot(len, yb - ya) + 0.02, t * 0.7, t); g.rotateZ(tilt); g.translate((x + xb) / 2, (ya + yb) / 2 + ry, z); steel.push(g);
+        }
+      }
     }
-    // Two towers (an H of two legs and cross-beams), each in the river, with cables fanning to the deck.
+    // Each end: a pillar where the rail ends, and a wing wall flared out from it, sloping down to the ground.
+    for (const [ex, dir] of [[x0, -1], [x1, 1]] as const) {
+      const y = deckY(ex);
+      for (const s of [-1, 1]) {
+        const z = zc + s * pz, px = ex - dir * 0.45;
+        box(concrete, 0.9, RAIL_TOP + 0.15, 0.9, px, y + (RAIL_TOP + 0.15) / 2 - 0.02, z);
+        box(concrete, 1.05, 0.12, 1.05, px, y + RAIL_TOP + 0.19, z);
+        const shape = new THREE.Shape();
+        shape.moveTo(0, -1.2); shape.lineTo(WING_L, -1.2); shape.lineTo(WING_L, 0.3); shape.quadraticCurveTo(WING_L * 0.45, 0.4, 0, RAIL_TOP - 0.05); shape.lineTo(0, -1.2);
+        const g = new THREE.ExtrudeGeometry(shape, { depth: PARA_W, bevelEnabled: false, curveSegments: 8 });
+        g.translate(0, 0, -PARA_W / 2);
+        // (Out from the end along the road, turned a little away from it.)
+        g.rotateY(dir > 0 ? -s * WING_FLARE : Math.PI + s * WING_FLARE);
+        g.translate(ex + dir * 0.0, y - 0.02, z);
+        concrete.push(g.toNonIndexed()); g.dispose();
+      }
+      // The abutment: a concrete wall under the deck's end, down into the embankment.
+      const ab = ex - dir * 1.4, top = y - 1.42, bottom = y - 7;
+      box(concrete, 2.8, top - bottom, 2 * W + 1.2, ab, (top + bottom) / 2, zc);
+    }
+    // Piers under the approaches and the main span (down to the land or the river's bed), every 60 m.
+    for (let x = x0 + 30; x < x1 - 20; x += 60) {
+      if (Math.abs(x - BRIDGE_X) < 150) continue;
+      const top = deckY(x) - 1.4, ground = Math.min(landHeight(x, zc - W + 3), landHeight(x, zc), landHeight(x, zc + W - 3)), bottom = Math.min(ground, WATER_Y) - 3;
+      if (top - ground < 1.5) continue;
+      for (const s of [-1, 1]) box(concrete, 1.8, top - bottom, 1.8, x, (top + bottom) / 2, zc + s * (W - 3));
+      box(concrete, 2.4, 1.2, 2 * W - 1, x, top - 0.6, zc);
+    }
+    // Two towers (an H of two legs and cross-beams), each in the river, with cables fanning to the deck's edges.
     const TOWER = 62;
     for (const tx of [BRIDGE_X - 130, BRIDGE_X + 130]) {
-      const base = naturalHeight(tx, zc) - 3, y = deckY(tx), top = y + TOWER;
+      const base = landHeight(tx, zc) - 3, y = deckY(tx), top = y + TOWER;
       for (const s of [-1, 1]) box(concrete, 2.6, top - base, 2.6, tx, (top + base) / 2, zc + s * (W + 1.6));
       for (const by of [y - 2.2, y + TOWER * 0.55, top - 3]) box(concrete, 2.4, 2, 2 * W + 3.2, tx, by, zc);
       for (const s of [-1, 1]) for (const dir of [-1, 1]) for (let k = 1; k <= 12; k++) {
-        const ax = tx + dir * (8 + k * 9.5), ay = deckY(ax) + 1.25, az = zc + s * (W - 0.1);
+        const ax = tx + dir * (8 + k * 9.5), ay = deckY(ax) + PARA_H, az = zc + s * (W - 0.05);
         const bx = tx + dir * 0.6, by = top - 4 - k * 1.6, bz = zc + s * (W + 1.6);
         const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz), len = a.distanceTo(b);
         const c = new THREE.CylinderGeometry(0.06, 0.06, len, 5); c.translate(0, len / 2, 0);
@@ -356,20 +394,18 @@ function Bridge() {
       }
     }
     const merge = (l: THREE.BufferGeometry[]) => { const g = mergeAll(l); l.forEach((x) => x.dispose()); return g; };
-    return { concrete: merge(concrete), steel: merge(steel), cable: merge(cable), walk: merge(walk) };
+    return { concrete: merge(concrete), steel: merge(steel), cable: merge(cable) };
   }, []);
   useEffect(() => () => { Object.values(parts).forEach((g) => g.dispose()); }, [parts]);
   const mats = useMemo(() => ({
     concrete: new THREE.MeshStandardMaterial({ color: "#a9a59b", roughness: 0.9 }),
     steel: new THREE.MeshStandardMaterial({ color: "#5d6770", roughness: 0.5, metalness: 0.6 }),
     cable: new THREE.MeshStandardMaterial({ color: "#e4e6e8", roughness: 0.4, metalness: 0.5 }),
-    walk: new THREE.MeshStandardMaterial({ color: "#8f8c86", roughness: 0.95 }),
   }), []);
   const lowQ = quality().far < 800;
   return <group name="perf:bridge">
     <mesh geometry={parts.concrete} material={mats.concrete} castShadow={!lowQ} receiveShadow />
-    <mesh geometry={parts.walk} material={mats.walk} receiveShadow />
-    <mesh geometry={parts.steel} material={mats.steel} />
+    <mesh geometry={parts.steel} material={mats.steel} castShadow={!lowQ} />
     <mesh geometry={parts.cable} material={mats.cable} />
   </group>;
 }
@@ -398,8 +434,10 @@ export function TerrainPhysics({ state }: { state: GameState }) {
   });
   const mesh = useMemo(() => {
     if (!at) return null;
-    const R = 104, S = 4, n = (2 * R) / S, verts: number[] = [], idx: number[] = [];
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = at[0] - R + i * S, z = at[1] - R + j * S; verts.push(x, Math.max(-50, naturalUnderDeck(x, z)), z); }
+    // (The very triangles the land is drawn with — the same grid points, split the same way — so feet, wheels and
+    // the drawn ground meet exactly.)
+    const R = 104, n = (2 * R) / GRID, verts: number[] = [], idx: number[] = [], i0 = (at[0] - R) / GRID, j0 = (at[1] - R) / GRID;
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) verts.push((i0 + i) * GRID, Math.max(-50, gridHeight(i0 + i, j0 + j)), (j0 + j) * GRID);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, d = a + n + 1, e = d + 1; idx.push(a, d, b, b, d, e); }
     return { v: new Float32Array(verts), i: new Uint32Array(idx) };
   }, [at]);
@@ -411,16 +449,23 @@ export function TerrainPhysics({ state }: { state: GameState }) {
     {nearBridge && <BridgePhysics />}
   </>;
 }
-/** The land itself under the bridge (the deck is its own collider). */
-const naturalUnderDeck = (x: number, z: number) => (Math.abs(x - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST && Math.abs(z - MAIN_ROAD_CENTER) < BRIDGE_HALF + 1 ? naturalHeight(x, z) : terrainHeight(x, z));
 function BridgePhysics() {
-  const half = RIVER_W / 2 + BRIDGE_PAST, pieces = useMemo(() => {
+  const half = RIVER_W / 2 + BRIDGE_PAST, x0 = BRIDGE_X - half, x1 = BRIDGE_X + half, zc = MAIN_ROAD_CENTER, pz = BRIDGE_HALF - PARA_W / 2, pieces = useMemo(() => {
     const out: { x: number; y: number }[] = [];
-    for (let x = BRIDGE_X - half; x < BRIDGE_X + half; x += 20) out.push({ x: x + 10, y: roadHeight("x", x + 10) });
+    for (let x = x0; x < x1; x += 10) out.push({ x: x + 5, y: roadHeight("x", x + 5) });
     return out;
-  }, [half]);
+  }, [x0, x1]);
+  // The deck, the parapet as one wall up to the rail's top (nothing slips through the rails), and the end pillars and
+  // wing walls.
   return <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "ground"; }}>
-    {pieces.map((p) => <CuboidCollider key={p.x} args={[10.05, 0.7, BRIDGE_HALF]} position={[p.x, p.y - 0.7, MAIN_ROAD_CENTER]} />)}
-    {pieces.map((p) => [-1, 1].map((s) => <CuboidCollider key={`${p.x}r${s}`} args={[10.05, 0.65, 0.06]} position={[p.x, p.y + 0.65, MAIN_ROAD_CENTER + s * (BRIDGE_HALF - 0.08)]} />))}
+    {pieces.map((p) => <CuboidCollider key={p.x} args={[5.05, 0.7, BRIDGE_HALF]} position={[p.x, p.y - 0.72, zc]} />)}
+    {pieces.map((p) => [-1, 1].map((s) => <CuboidCollider key={`${p.x}r${s}`} args={[5.05, RAIL_TOP / 2, PARA_W / 2]} position={[p.x, p.y + RAIL_TOP / 2, zc + s * pz]} />))}
+    {([[x0, -1], [x1, 1]] as const).map(([ex, dir]) => [-1, 1].map((s) => {
+      const y = roadHeight("x", ex), yaw = dir > 0 ? -s * WING_FLARE : Math.PI + s * WING_FLARE, c = Math.cos(yaw), sn = Math.sin(yaw);
+      return <group key={`${ex}e${s}`}>
+        <CuboidCollider args={[0.45, (RAIL_TOP + 0.15) / 2, 0.45]} position={[ex - dir * 0.45, y + (RAIL_TOP + 0.15) / 2, zc + s * pz]} />
+        <CuboidCollider args={[WING_L / 2, 0.7, PARA_W / 2]} position={[ex + c * WING_L / 2, y + 0.1, zc + s * pz - sn * WING_L / 2]} rotation={[0, yaw, 0]} />
+      </group>;
+    }))}
   </RigidBody>;
 }

@@ -21,7 +21,7 @@ import { poseRig, partAt } from "./vehicles/rigIK";
 import { bikeSeats } from "./vehicles/bikeModel";
 import { bikeFrame, bikeWorld, grips, mountPose, passengerSeated, riderSeated, standing, walkUp, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS, PILLION_MOVE } from "./vehicles/bikeMount";
 import { groundY, kick, standFoot, standOf } from "./vehicles/kickstand";
-import { roadHeight, BRIDGE_HALF, WATER_Y, waterAt } from "./terrain";
+import { roadHeight, BRIDGE_HALF, WATER_Y, waterAt, PARA_W, RAIL_TOP } from "./terrain";
 import { BRIDGE_X, RIVER_W, BRIDGE_PAST, MAIN_ROAD_CENTER as BRIDGE_Z } from "./config";
 /** Only real reversing (faster than this, m/s) turns the rider round to look back: a bike settling or creeping back on a
  * slope used to, which took the hands off the grips. */
@@ -515,8 +515,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
 
     // The bridge's railings: on its deck you stay between them unless you jump over (feet above their top).
     if (!onBike && Math.abs(p.x - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST + 0.5) {
-      const deck = roadHeight("x", p.x), lim = BRIDGE_HALF - 0.32, dz = p.z - BRIDGE_Z;
-      if (p.y > deck - 0.6 && p.y < deck + 1.15 && Math.abs(stepFromZ - BRIDGE_Z) <= lim + 0.01 && Math.abs(dz) > lim) p.z = BRIDGE_Z + Math.sign(dz) * lim;
+      const deck = roadHeight("x", p.x), lim = BRIDGE_HALF - PARA_W - 0.3, dz = p.z - BRIDGE_Z;
+      if (p.y > deck - 0.6 && p.y < deck + RAIL_TOP - 0.05 && Math.abs(stepFromZ - BRIDGE_Z) <= lim + 0.01 && Math.abs(dz) > lim) p.z = BRIDGE_Z + Math.sign(dz) * lim;
     }
     // Walking up onto something more than a kerb's height above the feet (out of a garage's ramp cut onto the
     // sidewalk beside it, say) takes a jump: on foot you only step up so far; otherwise you slide along its edge.
