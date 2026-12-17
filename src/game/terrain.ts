@@ -77,7 +77,7 @@ export function riverDepth(o: number, x: number, z: number) {
 
 // ---- the country roads ----
 type RoadKey = "x+" | "x-" | "z+" | "z-";
-const STEP = 4, ROAD_REACH = 12000;
+const STEP = 4, ROAD_REACH = 40000;
 /** Height of the natural land (hills, mountains, the river's valley), without the roads' cuts and fills. */
 export function naturalHeight(x: number, z: number) {
   const d = outside(x, z);
@@ -176,6 +176,13 @@ export function terrainHeight(x: number, z: number) {
 export function waterDepth(x: number, z: number) {
   if (x < WORLD_HALF + RIVER_OFF - 400) return 0;
   return Math.max(0, WATER_Y - naturalHeight(x, z));
+}
+/** How deep the water is at (x, z) for someone (or something) at height `y`: only in the river itself — land
+ * elsewhere may lie lower than the river's surface (a valley far from it is dry). On the bridge's deck, none. */
+export function waterAt(x: number, z: number, y?: number) {
+  if (x < WORLD_HALF + RIVER_OFF - 400) return 0;
+  if (Math.abs(riverOffset(x, z)) > RIVER_W / 2 + 20) return 0;
+  return Math.max(0, WATER_Y - groundUnder(x, z, y));
 }
 /** The slope of the land at (x, z): rise over run (for vehicles that can't climb mountains). */
 export function terrainSlope(x: number, z: number) {

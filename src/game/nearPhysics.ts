@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
 import { useState } from "react";
-import { HALF, blockIndex } from "./config";
+import { blockIndex } from "./config";
 import type { GameState } from "./state";
 
 /**
@@ -25,8 +25,8 @@ export function useSolidBlock(state: GameState): [number, number] {
 
 /** Whether a point is within the solid area around block (i, j). Off the city's grid, by distance instead. */
 export function isSolidNear(block: [number, number], x: number, z: number) {
+  // (Off the city's grid too — the countryside's trees and lamps: blockIndex carries on past the edge.)
   const bi = blockIndex(x), bj = blockIndex(z);
-  if (Math.abs(bi) > HALF + 1 || Math.abs(bj) > HALF + 1) return false;
   return Math.abs(bi - block[0]) <= SOLID_BLOCKS && Math.abs(bj - block[1]) <= SOLID_BLOCKS;
 }
 
@@ -35,6 +35,5 @@ export function isSolidNear(block: [number, number], x: number, z: number) {
 export const DETAIL_BLOCKS = 3;
 export function isDetailNear(block: [number, number], x: number, z: number) {
   const bi = blockIndex(x), bj = blockIndex(z);
-  if (Math.abs(bi) > HALF + 1 || Math.abs(bj) > HALF + 1) return false;
   return Math.abs(bi - block[0]) <= DETAIL_BLOCKS && Math.abs(bj - block[1]) <= DETAIL_BLOCKS;
 }

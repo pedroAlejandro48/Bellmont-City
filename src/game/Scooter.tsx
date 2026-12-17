@@ -10,13 +10,13 @@ import { crashBike, solidBikes, toast, type GameState } from "./state";
 import { addItem, removeItem } from "./inventory";
 import { bikeKeyOf } from "./life";
 import { MOUNT_SECONDS, DISMOUNT_SECONDS, MOUNT_WALK, MOUNT_MOVE } from "./vehicles/bikeMount";
-import { WATER_Y } from "./terrain";
+import { WATER_Y, waterAt } from "./terrain";
 import { buildStand, standOf, standQuat, kick, PARK_LEAN, FOOT_LEAN } from "./vehicles/kickstand";
 import { bikeModel, bikeSeats, type BuiltBike } from "./vehicles/bikeModel";
 import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
 import { BIKE_SHOVE_SPEED } from "./config";
 import { garageGround, GATE_Y, GARAGE, garages, garageWalls } from "./garage";
-import { wheelGround, spring, GRAVITY, CLIMB, SLOPE_ROLLS, slopeGrip } from "./vehicles/carDrive";
+import { wheelGround, spring, GRAVITY, CLIMB, SLOPE_ROLLS, offRoadGrip } from "./vehicles/carDrive";
 import { bikeWheels } from "./vehicles/bikeModel";
 import { ModelPart } from "./Model";
 import { useModelParts } from "./models";
@@ -236,7 +236,7 @@ export function Scooter({ state }: { state: GameState }) {
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05), bike = state.scooter, now = state.simulationTime;
     // The river: a bike under water (deeper than BIKE_SUNK) is lost — nobody can pick it up or get on.
-    const water = WATER_Y - floorHeight(bike.pos.x, bike.pos.z), sunk = water > BIKE_SUNK;
+    const water = waterAt(bike.pos.x, bike.pos.z), sunk = water > BIKE_SUNK;
     const nearby = !sunk && canInteractScooter([state.pos.x, state.pos.z], [bike.pos.x, bike.pos.z], bike.yaw, bike.fallen, bike.fallSide);
     if (water > 0.3 && bike.riding) {
       // Water kills the engine once it's over the wheels and slows the bike; once it's over the bike the rider lets
@@ -317,7 +317,7 @@ export function Scooter({ state }: { state: GameState }) {
         bike.speed += -GRAVITY * grade * dt;
         const pushing = bike.engine && (dir > 0 ? forward : reverse);
         // (Off the city's roads, steep snowy mountainsides lose grip: the engine's push fades and it slides back.)
-        const grip = Math.max(Math.abs(bike.pos.x), Math.abs(bike.pos.z)) > WORLD_HALF ? slopeGrip(grade) : 1;
+        const grip = offRoadGrip(bike.pos.x, bike.pos.z, grade, state.worldSeed);
         if (pushing && dir * grade > 0) bike.speed += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * (drive ? drive.throttle : 1) * grip * dt;
         if (pushing && dir * grade > 0 && dir * gained > 0) bike.speed -= gained * (1 - grip);
       }

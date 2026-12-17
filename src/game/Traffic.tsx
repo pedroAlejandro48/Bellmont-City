@@ -10,7 +10,7 @@ import { TrafficOccupants } from "./vehicles/TrafficOccupants";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
 import { CAR_BRAKE } from "./vehicles/carDrive";
-import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, MAIN_ROAD_SPEED, COUNTRY_ROAD_SPEED, TRAFFIC_CORNER_SPEED, floorHeight, brakingGap, scooterBypassReady, wildernessCenter, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
+import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, MAIN_ROAD_SPEED, COUNTRY_ROAD_SPEED, TRAFFIC_CORNER_SPEED, floorHeight, brakingGap, scooterBypassReady, wildernessCenter, isWildernessRoad, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
 
 /** How many vehicles carry real headlight spotlights at once (the ones nearest the player). */
 /** How far a headlight reaches (m). */
@@ -246,6 +246,20 @@ function exitRoad(v: Vehicle) {
   return v.central && Math.abs(roadCenterOf(v) - MAIN_ROAD_CENTER) < 0.1;
 }
 
+/** A lane's cross position on a country road at `t` along it: the road's curving middle plus the lane's offset
+ * square to the road (on a slanted stretch that's a little more across the axis). */
+function countryLane(axis: "x" | "z", t: number, offset: number, seed: number) {
+  const c = wildernessCenter(axis, t, seed), m = wildernessCenter(axis, t + 0.5, seed) - wildernessCenter(axis, t - 0.5, seed);
+  return c + offset * Math.sqrt(1 + m * m);
+}
+
+/** Which way a vehicle on its road faces (yaw): along the axis, or along a country road's bend where it is. */
+function roadYaw(v: { axis: "x" | "z"; dir: 1 | -1; t: number; central: boolean }, seed: number) {
+  const m = v.central && Math.abs(v.t) > WORLD_HALF ? wildernessCenter(v.axis, v.t + 0.5, seed) - wildernessCenter(v.axis, v.t - 0.5, seed) : 0;
+  const dx = v.axis === "x" ? v.dir : v.dir * m, dz = v.axis === "x" ? v.dir * m : v.dir;
+  return Math.atan2(-dz, dx);
+}
+
 /** Out on the country roads a vehicle rides the road's height (terrain.ts; the bridge's deck over the river). */
 const roadY = (x: number, z: number) => (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF ? floorHeight(x, z) : 0);
 
@@ -287,7 +301,7 @@ export function Traffic({ state }: { state: GameState }) {
       for (let attempt = 0; attempt < 160; attempt++) {
         if (attempt) t = (axis === "x" ? state.pos.x : state.pos.z) + (r() * 2 - 1) * 320;
         if (s !== MAIN_ROAD_CENTER) t = Math.max(-WORLD_HALF + 14, Math.min(WORLD_HALF - 14, t));
-        const crossLane = central && Math.abs(t) > WORLD_HALF ? wildernessCenter(axis, t, state.worldSeed) + lane - MAIN_ROAD_CENTER : lane;
+        const crossLane = central && Math.abs(t) > WORLD_HALF ? countryLane(axis, t, lane - MAIN_ROAD_CENTER, state.worldSeed) : lane;
         x = axis === "x" ? t : crossLane; z = axis === "z" ? t : crossLane;
         if (isTrafficRoad(x, z, state.worldSeed) && trafficSpawnClear(x, z, len, list)) break;
       }
@@ -414,7 +428,7 @@ export function Traffic({ state }: { state: GameState }) {
     solidNear.current = [];
     vehicles.forEach((v, i) => {
       const [fx, fz] = roadForward(v); v.vx = fx * v.speed; v.vz = fz * v.speed;
-      const yaw = v.axis === "x" ? (v.dir === 1 ? 0 : Math.PI) : v.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
+      const yaw = roadYaw(v, state.worldSeed);
       const body = world.createRigidBody(rapier.RigidBodyDesc.dynamic().setTranslation(v.x, vehicleSize(v)[1] / 2, v.z).setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)).setCcdEnabled(true));
       body.userData = "vehicle";
       body.setEnabledTranslations(true, false, true, false); body.setEnabledRotations(false, true, false, false);
@@ -635,7 +649,10 @@ export function Traffic({ state }: { state: GameState }) {
       // Local traffic pool recycles outside visibility, not at a world boundary.
       // A street vehicle somehow past the city's edge is off the road: put it back on a street at once.
       // (Likewise one whose middle has ended up on a sidewalk in the city — pushed there in a crash, say.)
-      const offRoad = !exitRoad(v) && !v.turn && (Math.max(Math.abs(v.x), Math.abs(v.z)) > WORLD_HALF + 8 || !isTrafficRoad(v.x, v.z, state.worldSeed));
+      const outside = Math.max(Math.abs(v.x), Math.abs(v.z)) > WORLD_HALF + 8;
+      // (Off its road: a street vehicle past the city's edge, or anyone knocked off the road — a country-road one
+      // more than 2 m off its edge onto the grass.)
+      const offRoad = !v.turn && (exitRoad(v) ? outside && !isWildernessRoad(v.x, v.z, state.worldSeed, MAIN_ROAD_WIDTH / 2 + 2) : outside || !isTrafficRoad(v.x, v.z, state.worldSeed));
       if ((players.every((q) => Math.hypot(v.x - q.x, v.z - q.z) > 340) || offRoad) && v.crashUntil < now && !activeIncident) {
         // Work out the new road first and only move the vehicle onto it once a clear spot is found,
         // so a vehicle that stays put keeps its own road, lane and flags. In a room, the vehicles are shared
@@ -654,12 +671,12 @@ export function Traffic({ state }: { state: GameState }) {
         for (let attempt = 0; attempt < 100; attempt++) {
           let t = (axis === "x" ? p.x : p.z) - v.dir * (250 + random() * 70);
           if (Math.abs(center - MAIN_ROAD_CENTER) > 0.1) t = Math.max(-WORLD_HALF + 14, Math.min(WORLD_HALF - 14, t));
-          const lane = central && Math.abs(t) > WORLD_HALF ? wildernessCenter(axis, t, state.worldSeed) + laneBase - MAIN_ROAD_CENTER : laneBase;
+          const lane = central && Math.abs(t) > WORLD_HALF ? countryLane(axis, t, laneBase - MAIN_ROAD_CENTER, state.worldSeed) : laneBase;
           const x = axis === "x" ? t : lane, z = axis === "z" ? t : lane;
           if (!isTrafficRoad(x, z, state.worldSeed) || !trafficSpawnClear(x, z, vehicleSize(v)[0], vehicles.filter((other) => other !== v))) continue;
           v.axis = axis; v.central = central; v.slot = slot;
           v.t = t; v.x = x; v.z = z; v.lane = laneBase; v.turn = null; v.nextIntersection = intersectionAhead(v, t);
-          const angle = v.axis === "x" ? (v.dir === 1 ? 0 : Math.PI) : v.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
+          const angle = roadYaw(v, state.worldSeed);
           body.setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle), true);
           body.setTranslation({ x, y: vehicleSize(v)[1] / 2 + roadY(x, z), z }, true); break;
         }
@@ -757,7 +774,7 @@ export function Traffic({ state }: { state: GameState }) {
       // A street ends at the city's edge: never drive on into the woods, even when a turn could not start yet.
       if (!exitRoad(v) && !v.turn && Math.abs(v.nextIntersection) >= WORLD_HALF - 1 && (v.nextIntersection - v.t) * v.dir < 12) targetSpeed = 0;
       let targetLane = v.central && Math.abs(v.t) > WORLD_HALF
-        ? wildernessCenter(v.axis, v.t + v.dir * 10, state.worldSeed) + v.lane - MAIN_ROAD_CENTER
+        ? countryLane(v.axis, v.t, v.lane - MAIN_ROAD_CENTER, state.worldSeed)
         : v.lane;
       // Traffic always keeps to the right-hand half of its road: every lane it steers for, including to pass
       // something, stays between the centre line and the kerb on its side.
@@ -886,8 +903,14 @@ export function Traffic({ state }: { state: GameState }) {
         // Pure pursuit: aim at a point on the target lane a little way ahead. However crooked or far from its
         // lane a vehicle is (after a turn, a bump, or passing something), this straightens it and brings it back
         // into the lane as it rolls forward, with gentle, speed-scaled curves and no sideways sliding.
-        const look = Math.max(7, Math.max(0, speed) * 1.4);
-        const aimX = v.axis === "x" ? v.x + v.dir * look : targetLane, aimZ = v.axis === "z" ? v.z + v.dir * look : targetLane;
+        // On a curving country road the point aimed at is on the lane where the road will be `look` ahead (the
+        // lane's shift from here to there added to the target, so passing offsets still count), and closer
+        // ahead, so the vehicle follows the bends in its own lane instead of cutting across the centre line.
+        const country = v.central && Math.abs(v.t) > WORLD_HALF && !v.turn;
+        const look = country ? Math.max(8, Math.max(0, speed) * 0.7) : Math.max(7, Math.max(0, speed) * 1.4);
+        const off = v.lane - MAIN_ROAD_CENTER;
+        const aimCross = country ? targetLane + countryLane(v.axis, v.t + v.dir * look, off, state.worldSeed) - countryLane(v.axis, v.t, off, state.worldSeed) : targetLane;
+        const aimX = v.axis === "x" ? v.x + v.dir * look : aimCross, aimZ = v.axis === "z" ? v.z + v.dir * look : aimCross;
         let steerYaw = Math.atan2(-(aimZ - v.z), aimX - v.x);
         const turn = v.turn;
         if (turn) {
