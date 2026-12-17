@@ -12,6 +12,13 @@ const cache = new Map<string, string>();
 const LONG = ["long", "curls", "braids", "boxBraids", "locs", "sideBraid", "halfUp", "sideShave", "ponytail", "waves", "shag"];
 const key = (s: string, color: number, gender: string, size: number) => `${s}|${color}|${gender}|${size}`;
 const storeKey = (k: string) => `bellmont-hairthumb:${VERSION}:${k}`;
+// Older builds' pictures are thrown away (each update used to add a new set, filling the device's storage until
+// nothing else — saves included — could be written).
+try {
+  const old: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith("bellmont-hairthumb:") && !k.startsWith(`bellmont-hairthumb:${VERSION}:`)) old.push(k); }
+  old.forEach((k) => localStorage.removeItem(k));
+} catch { /* no storage */ }
 
 /** A picture already made (this session or kept on the device), or undefined. */
 export function hairThumb(style: string, color: number, gender: "male" | "female", size = 160): string | undefined {

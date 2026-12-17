@@ -96,8 +96,10 @@ const naturalOrRoad = (x: number, z: number) => (outside(x, z) <= 0 ? 0 : terrai
 /** Where a coarser ring must leave the land to the finer one: the finer ring's square of chunks (grid: its corner
  * x, z, the chunk size, how many across) and, per chunk, whether it is built and shown (1) — only those are cut
  * out, so until a near chunk is built the coarse land under it still shows (no hole to see through). */
-type Hole = { grid: THREE.Vector4; mask: Float32Array };
-const HOLE_N = 7; // (2 × ring + 1 of the two finer rings; the shader's uMask[49])
+// (The 49 flags are bits of two ints — a uniform float[49] took 49 uniform slots, more than phones have room for
+// beside the lights, so the land's drawing code failed to build there.)
+type Hole = { grid: THREE.Vector4; mask: Int32Array };
+const HOLE_N = 7; // (2 × ring + 1 of the two finer rings: 49 bits of the shader's uMask)
 function terrainMaterial(level: number, hole: Hole, detail: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, map: detail, fog: true });
   m.userData["noShadow"] = true;
@@ -110,8 +112,8 @@ function terrainMaterial(level: number, hole: Hole, detail: THREE.Texture) {
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTerr = transformed;\n{ vec3 rc = transformed - cameraPosition; float dc = length(rc); vTerrD = dc; if (dc > uR0) { float nd = uR0 + (uR - uR0) * (1.0 - exp(-(dc - uR0) / 4000.0)); transformed = cameraPosition + rc * (nd / dc); } }")
       .replace("#include <uv_vertex>", "#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = position.xz / 9.0;\n#endif");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec4 uGrid;\nuniform float uMask[49];\nuniform float uCity;\nvarying vec3 vTerr;\nvarying float vTerrD;")
-      .replace("void main() {", "void main() {\n  if (max(abs(vTerr.x), abs(vTerr.z)) < uCity) discard;\n  { vec2 gc = floor((vTerr.xz - uGrid.xy) / uGrid.z); if (gc.x >= 0.0 && gc.y >= 0.0 && gc.x < uGrid.w && gc.y < uGrid.w && uMask[int(gc.y * uGrid.w + gc.x)] > 0.5) discard; }")
+      .replace("#include <common>", "#include <common>\nuniform vec4 uGrid;\nuniform ivec2 uMask;\nuniform float uCity;\nvarying vec3 vTerr;\nvarying float vTerrD;\nbool maskBit(int i) { return i < 32 ? ((uMask.x >> i) & 1) == 1 : ((uMask.y >> (i - 32)) & 1) == 1; }")
+      .replace("void main() {", "void main() {\n  if (max(abs(vTerr.x), abs(vTerr.z)) < uCity) discard;\n  { vec2 gc = floor((vTerr.xz - uGrid.xy) / uGrid.z); if (gc.x >= 0.0 && gc.y >= 0.0 && gc.x < uGrid.w && gc.y < uGrid.w && maskBit(int(gc.y * uGrid.w + gc.x))) discard; }")
       // (The far land hazes less than the city's fog — aerial perspective — so the mountains stay on the horizon.)
       .replace("#include <fog_fragment>", "#ifdef USE_FOG\n  float fogK = smoothstep(fogNear, fogFar, vTerrD);\n  float farK = 0.62 + 0.3 * smoothstep(800.0, 9000.0, vTerrD);\n  fogK = min(fogK, mix(1.0, farK, smoothstep(fogFar * 0.5, fogFar, vTerrD)));\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogK);\n#endif");
   };
@@ -133,7 +135,7 @@ export function Terrain({ state }: { state: GameState }) {
   const camera = useThree((t) => t.camera);
   const group = useRef<THREE.Group>(null);
   const detail = useMemo(detailTexture, []);
-  const holes = useMemo<Hole[]>(() => LEVELS.map(() => ({ grid: new THREE.Vector4(1e9, 1e9, 1, 0), mask: new Float32Array(HOLE_N * HOLE_N) })), []);
+  const holes = useMemo<Hole[]>(() => LEVELS.map(() => ({ grid: new THREE.Vector4(1e9, 1e9, 1, 0), mask: new Int32Array(2) })), []);
   const mats = useMemo(() => LEVELS.map((_, i) => terrainMaterial(i, holes[i]!, detail)), [holes, detail]);
   const cache = useRef(new Map<string, Chunk>());
   useEffect(() => () => { for (const c of cache.current.values()) c.mesh.geometry.dispose(); cache.current.clear(); mats.forEach((m) => m.dispose()); detail.dispose(); }, [mats, detail]);
@@ -175,7 +177,12 @@ export function Terrain({ state }: { state: GameState }) {
     for (let li = 1; li < LEVELS.length; li++) {
       const k = li - 1, F = LEVELS[k]!, [ci, cj] = corner[k]!, h = holes[li]!;
       h.grid.set(ci * F.size, cj * F.size, F.size, HOLE_N);
-      for (let a = 0; a < HOLE_N; a++) for (let b = 0; b < HOLE_N; b++) h.mask[b * HOLE_N + a] = cache.current.has(`${k}:${ci + a}:${cj + b}`) ? 1 : 0;
+      h.mask[0] = 0; h.mask[1] = 0;
+      for (let a = 0; a < HOLE_N; a++) for (let b = 0; b < HOLE_N; b++) {
+        if (!cache.current.has(`${k}:${ci + a}:${cj + b}`)) continue;
+        const i = b * HOLE_N + a;
+        if (i < 32) h.mask[0] |= 1 << i; else h.mask[1] |= 1 << (i - 32);
+      }
     }
     // Forget chunks far out of use.
     if (cache.current.size > 260) for (const c of [...cache.current.values()]) if (!want.has(c.key)) { g.remove(c.mesh); c.mesh.geometry.dispose(); cache.current.delete(c.key); if (cache.current.size <= 200) break; }
