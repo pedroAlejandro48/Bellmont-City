@@ -21,7 +21,7 @@ import { poseRig, partAt } from "./vehicles/rigIK";
 import { bikeSeats } from "./vehicles/bikeModel";
 import { bikeFrame, bikeWorld, grips, mountPose, passengerSeated, riderSeated, standing, walkUp, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS, PILLION_MOVE } from "./vehicles/bikeMount";
 import { groundY, kick, standFoot, standOf } from "./vehicles/kickstand";
-import { roadHeight, BRIDGE_HALF, WATER_Y } from "./terrain";
+import { roadHeight, BRIDGE_HALF, WATER_Y, waterAt } from "./terrain";
 import { BRIDGE_X, RIVER_W, BRIDGE_PAST, MAIN_ROAD_CENTER as BRIDGE_Z } from "./config";
 /** Only real reversing (faster than this, m/s) turns the rider round to look back: a bike settling or creeping back on a
  * slope used to, which took the hands off the grips. */
@@ -327,7 +327,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     const sitting = state.bench !== null;
     // Deep water (the river): from where the water reaches the neck, swimming — floating with the head out,
     // strokes in place, the stick/keys swimming that way.
-    const waterBelow = WATER_Y - groundAt(state, p.x, p.z);
+    const waterBelow = waterAt(p.x, p.z, p.y);
     const canSwim = !onBike && !sitting && !incapacitated && !state.script && !state.interior && !state.level && !dead;
     const swimming = canSwim && waterBelow > (state.swimming ? SWIM_OUT : SWIM_IN) && p.y <= WATER_Y - SWIM_FLOAT + 0.4;
     state.swimming = swimming;

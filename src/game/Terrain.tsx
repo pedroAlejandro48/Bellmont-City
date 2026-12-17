@@ -96,13 +96,13 @@ const naturalOrRoad = (x: number, z: number) => (outside(x, z) <= 0 ? 0 : terrai
 function terrainMaterial(level: number, hole: THREE.Vector4, detail: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, map: detail, fog: true });
   m.userData["noShadow"] = true;
-  const u = { uHole: { value: hole }, uR: { value: 1000 }, uCity: { value: CITY_EDGE } };
+  const u = { uHole: { value: hole }, uR: { value: 1000 }, uR0: { value: 900 }, uCity: { value: CITY_EDGE } };
   m.userData["u"] = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uR;\nvarying vec3 vTerr;\nvarying float vTerrD;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTerr = transformed;\n{ vec3 rc = transformed - cameraPosition; float dc = length(rc); vTerrD = dc; if (dc > uR) transformed = cameraPosition + rc * (uR / dc); }")
+      .replace("#include <common>", "#include <common>\nuniform float uR;\nuniform float uR0;\nvarying vec3 vTerr;\nvarying float vTerrD;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTerr = transformed;\n{ vec3 rc = transformed - cameraPosition; float dc = length(rc); vTerrD = dc; if (dc > uR0) { float nd = uR0 + (uR - uR0) * (1.0 - exp(-(dc - uR0) / 4000.0)); transformed = cameraPosition + rc * (nd / dc); } }")
       .replace("#include <uv_vertex>", "#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = position.xz / 9.0;\n#endif");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform vec4 uHole;\nuniform float uCity;\nvarying vec3 vTerr;\nvarying float vTerrD;")
@@ -136,7 +136,10 @@ export function Terrain({ state }: { state: GameState }) {
     const g = group.current; if (!g) return;
     const px = state.pos.x, pz = state.pos.z;
     const far = (camera as THREE.PerspectiveCamera).far;
-    for (const m of mats) (m.userData["u"] as { uR: { value: number } }).uR.value = far * 0.96;
+    // Land past 92% of the far plane is drawn pulled in — every point along its own line of sight, so it looks the
+    // same — into the last bit before the far plane, keeping its order by distance (a ridge in front of a mountain
+    // stays in front). (Pulling it all onto one sphere put every far face at the same depth: they flickered.)
+    for (const m of mats) { const u = m.userData["u"] as { uR: { value: number }; uR0: { value: number } }; u.uR.value = far * 0.997; u.uR0.value = far * 0.92; }
     // What each ring should hold: the chunks round the character, minus the finer ring's square.
     const want = new Set<string>(), todo: [number, number, number, number][] = [];
     let inner: [number, number, number, number] | null = null;

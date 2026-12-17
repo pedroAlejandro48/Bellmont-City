@@ -1,7 +1,7 @@
 // Driving a car (pure): speed, steering, the turn, the suspension's tilt and bounce, and the timeline of getting in
 // and out (which door, which seat, when the door swings).
 
-import { MPH_TO_MPS } from "../config";
+import { MPH_TO_MPS, WORLD_HALF, MAIN_ROAD_WIDTH, isWildernessRoad } from "../config";
 import type { CarSpec } from "./carModel";
 
 /** The front wheels turn at most this far (45°), at walking pace; less as the car goes faster (it would spin). */
@@ -44,6 +44,13 @@ export type DriveInput = { gas: boolean; brake: boolean; steer: number; throttle
  * loose mountainsides — from a 22% grade the tyres slip, and past ~45% nothing climbs (it slides back down).
  */
 export const slopeGrip = (grade: number) => { const g = Math.abs(grade); return g <= 0.22 ? 1 : g >= 0.45 ? 0 : 1 - (g - 0.22) / 0.23; };
+/** Grip for the engine on a slope at (x, z): full in the city and anywhere on (or just beside) a country road —
+ * the roads are paved, however they climb; only loose mountainsides off them slip (slopeGrip). */
+export function offRoadGrip(x: number, z: number, grade: number, seed: number) {
+  if (Math.max(Math.abs(x), Math.abs(z)) <= WORLD_HALF) return 1;
+  if (isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 4)) return 1;
+  return slopeGrip(grade);
+}
 
 export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, gear: Gear, dt: number, grade = 0, grip = 1) {
   const top = spec.mph * MPH_TO_MPS, a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15;
