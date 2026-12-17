@@ -9,9 +9,9 @@ import type { GameState } from "./state";
 import { quality } from "./quality";
 
 // The land outside the city (terrain.ts), drawn as square chunks in three rings round the character — fine near
-// (128 m chunks every 4 m), coarser out to the mountains (512 m every 16 m, 2 km every 85 m). Each ring leaves a
-// hole where the finer one is (discarded in its shader, so nothing overlaps) and each chunk hangs a skirt down from
-// its edges so no crack shows between rings. Chunks are built one or two a frame, in the background, nearest first,
+// (128 m chunks every 4 m), coarser out to the mountains (512 m every 16 m, 2 km every 85 m). Each ring covers its
+// whole square and cuts out (discards in its shader) only the finer ring's chunks that are already built, so nothing
+// overlaps and nothing is ever missing; each chunk hangs a skirt down from its edges so no crack shows between rings. Chunks are built one or two a frame, in the background, nearest first,
 // and kept (the same place always comes out the same from the seed). Far land is drawn pulled in to just inside the
 // camera's far plane (same direction, so it looks the same) and hazed less than the city's fog, so the snowy
 // mountains show on the horizon.
@@ -93,10 +93,15 @@ function buildChunk(level: number, cx: number, cz: number) {
 /** Coarse rings: the land, with the roads' own height along their lines (so a far road isn't under a hill). */
 const naturalOrRoad = (x: number, z: number) => (outside(x, z) <= 0 ? 0 : terrainHeight(x, z));
 
-function terrainMaterial(level: number, hole: THREE.Vector4, detail: THREE.Texture) {
+/** Where a coarser ring must leave the land to the finer one: the finer ring's square of chunks (grid: its corner
+ * x, z, the chunk size, how many across) and, per chunk, whether it is built and shown (1) — only those are cut
+ * out, so until a near chunk is built the coarse land under it still shows (no hole to see through). */
+type Hole = { grid: THREE.Vector4; mask: Float32Array };
+const HOLE_N = 7; // (2 × ring + 1 of the two finer rings; the shader's uMask[49])
+function terrainMaterial(level: number, hole: Hole, detail: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, map: detail, fog: true });
   m.userData["noShadow"] = true;
-  const u = { uHole: { value: hole }, uR: { value: 1000 }, uR0: { value: 900 }, uCity: { value: CITY_EDGE } };
+  const u = { uGrid: { value: hole.grid }, uMask: { value: hole.mask }, uR: { value: 1000 }, uR0: { value: 900 }, uCity: { value: CITY_EDGE } };
   m.userData["u"] = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
@@ -105,8 +110,8 @@ function terrainMaterial(level: number, hole: THREE.Vector4, detail: THREE.Textu
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTerr = transformed;\n{ vec3 rc = transformed - cameraPosition; float dc = length(rc); vTerrD = dc; if (dc > uR0) { float nd = uR0 + (uR - uR0) * (1.0 - exp(-(dc - uR0) / 4000.0)); transformed = cameraPosition + rc * (nd / dc); } }")
       .replace("#include <uv_vertex>", "#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = position.xz / 9.0;\n#endif");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec4 uHole;\nuniform float uCity;\nvarying vec3 vTerr;\nvarying float vTerrD;")
-      .replace("void main() {", "void main() {\n  if (max(abs(vTerr.x), abs(vTerr.z)) < uCity) discard;\n  if (vTerr.x > uHole.x && vTerr.x < uHole.z && vTerr.z > uHole.y && vTerr.z < uHole.w) discard;")
+      .replace("#include <common>", "#include <common>\nuniform vec4 uGrid;\nuniform float uMask[49];\nuniform float uCity;\nvarying vec3 vTerr;\nvarying float vTerrD;")
+      .replace("void main() {", "void main() {\n  if (max(abs(vTerr.x), abs(vTerr.z)) < uCity) discard;\n  { vec2 gc = floor((vTerr.xz - uGrid.xy) / uGrid.z); if (gc.x >= 0.0 && gc.y >= 0.0 && gc.x < uGrid.w && gc.y < uGrid.w && uMask[int(gc.y * uGrid.w + gc.x)] > 0.5) discard; }")
       // (The far land hazes less than the city's fog — aerial perspective — so the mountains stay on the horizon.)
       .replace("#include <fog_fragment>", "#ifdef USE_FOG\n  float fogK = smoothstep(fogNear, fogFar, vTerrD);\n  float farK = 0.62 + 0.3 * smoothstep(800.0, 9000.0, vTerrD);\n  fogK = min(fogK, mix(1.0, farK, smoothstep(fogFar * 0.5, fogFar, vTerrD)));\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogK);\n#endif");
   };
@@ -128,7 +133,7 @@ export function Terrain({ state }: { state: GameState }) {
   const camera = useThree((t) => t.camera);
   const group = useRef<THREE.Group>(null);
   const detail = useMemo(detailTexture, []);
-  const holes = useMemo(() => LEVELS.map(() => new THREE.Vector4(1e9, 1e9, -1e9, -1e9)), []);
+  const holes = useMemo<Hole[]>(() => LEVELS.map(() => ({ grid: new THREE.Vector4(1e9, 1e9, 1, 0), mask: new Float32Array(HOLE_N * HOLE_N) })), []);
   const mats = useMemo(() => LEVELS.map((_, i) => terrainMaterial(i, holes[i]!, detail)), [holes, detail]);
   const cache = useRef(new Map<string, Chunk>());
   useEffect(() => () => { for (const c of cache.current.values()) c.mesh.geometry.dispose(); cache.current.clear(); mats.forEach((m) => m.dispose()); detail.dispose(); }, [mats, detail]);
@@ -140,22 +145,21 @@ export function Terrain({ state }: { state: GameState }) {
     // same — into the last bit before the far plane, keeping its order by distance (a ridge in front of a mountain
     // stays in front). (Pulling it all onto one sphere put every far face at the same depth: they flickered.)
     for (const m of mats) { const u = m.userData["u"] as { uR: { value: number }; uR0: { value: number } }; u.uR.value = far * 0.997; u.uR0.value = far * 0.92; }
-    // What each ring should hold: the chunks round the character, minus the finer ring's square.
+    // What each ring should hold: every chunk of its square round the character — the coarse ones under the
+    // finer ring too, so wherever a fine chunk isn't built yet (driving fast) the coarse land is there instead of a
+    // hole; where the fine one is built, the coarse one is cut away (the masks below).
     const want = new Set<string>(), todo: [number, number, number, number][] = [];
-    let inner: [number, number, number, number] | null = null;
+    const corner: [number, number][] = [];
     LEVELS.forEach((L, li) => {
       const ccx = Math.floor(px / L.size), ccz = Math.floor(pz / L.size);
-      const sq: [number, number, number, number] = [(ccx - L.ring) * L.size, (ccz - L.ring) * L.size, (ccx + L.ring + 1) * L.size, (ccz + L.ring + 1) * L.size];
-      if (inner) holes[li]!.set(inner[0], inner[1], inner[2], inner[3]); else holes[li]!.set(1e9, 1e9, -1e9, -1e9);
+      corner[li] = [ccx - L.ring, ccz - L.ring];
       for (let i = ccx - L.ring; i <= ccx + L.ring; i++) for (let j = ccz - L.ring; j <= ccz + L.ring; j++) {
         const x0 = i * L.size, z0 = j * L.size, x1 = x0 + L.size, z1 = z0 + L.size;
-        if (inner && x0 >= inner[0] && x1 <= inner[2] && z0 >= inner[1] && z1 <= inner[3]) continue;
         // (Wholly inside the city: nothing to draw.)
         if (Math.max(Math.abs(x0), Math.abs(x1)) < CITY_EDGE && Math.max(Math.abs(z0), Math.abs(z1)) < CITY_EDGE) continue;
         const key = `${li}:${i}:${j}`; want.add(key);
         if (!cache.current.has(key)) todo.push([li, i, j, Math.hypot(x0 + L.size / 2 - px, z0 + L.size / 2 - pz)]);
       }
-      inner = sq;
     });
     // Build the nearest missing chunks (more while the loading sign is up).
     todo.sort((a, b) => a[3] - b[3]);
@@ -167,6 +171,12 @@ export function Terrain({ state }: { state: GameState }) {
       const key = `${li}:${i}:${j}`; cache.current.set(key, { key, level: li, mesh }); g.add(mesh);
     }
     for (const c of cache.current.values()) c.mesh.visible = want.has(c.key);
+    // Each coarser ring cuts out exactly the finer ring's chunks that are built (shown).
+    for (let li = 1; li < LEVELS.length; li++) {
+      const k = li - 1, F = LEVELS[k]!, [ci, cj] = corner[k]!, h = holes[li]!;
+      h.grid.set(ci * F.size, cj * F.size, F.size, HOLE_N);
+      for (let a = 0; a < HOLE_N; a++) for (let b = 0; b < HOLE_N; b++) h.mask[b * HOLE_N + a] = cache.current.has(`${k}:${ci + a}:${cj + b}`) ? 1 : 0;
+    }
     // Forget chunks far out of use.
     if (cache.current.size > 260) for (const c of [...cache.current.values()]) if (!want.has(c.key)) { g.remove(c.mesh); c.mesh.geometry.dispose(); cache.current.delete(c.key); if (cache.current.size <= 200) break; }
   });

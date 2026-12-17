@@ -10,7 +10,7 @@ import { TrafficOccupants } from "./vehicles/TrafficOccupants";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
 import { CAR_BRAKE } from "./vehicles/carDrive";
-import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, MAIN_ROAD_SPEED, COUNTRY_ROAD_SPEED, TRAFFIC_CORNER_SPEED, floorHeight, brakingGap, scooterBypassReady, wildernessCenter, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
+import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, MAIN_ROAD_SPEED, COUNTRY_ROAD_SPEED, TRAFFIC_CORNER_SPEED, floorHeight, brakingGap, scooterBypassReady, wildernessCenter, isWildernessRoad, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
 
 /** How many vehicles carry real headlight spotlights at once (the ones nearest the player). */
 /** How far a headlight reaches (m). */
@@ -649,7 +649,10 @@ export function Traffic({ state }: { state: GameState }) {
       // Local traffic pool recycles outside visibility, not at a world boundary.
       // A street vehicle somehow past the city's edge is off the road: put it back on a street at once.
       // (Likewise one whose middle has ended up on a sidewalk in the city — pushed there in a crash, say.)
-      const offRoad = !exitRoad(v) && !v.turn && (Math.max(Math.abs(v.x), Math.abs(v.z)) > WORLD_HALF + 8 || !isTrafficRoad(v.x, v.z, state.worldSeed));
+      const outside = Math.max(Math.abs(v.x), Math.abs(v.z)) > WORLD_HALF + 8;
+      // (Off its road: a street vehicle past the city's edge, or anyone knocked off the road — a country-road one
+      // more than 2 m off its edge onto the grass.)
+      const offRoad = !v.turn && (exitRoad(v) ? outside && !isWildernessRoad(v.x, v.z, state.worldSeed, MAIN_ROAD_WIDTH / 2 + 2) : outside || !isTrafficRoad(v.x, v.z, state.worldSeed));
       if ((players.every((q) => Math.hypot(v.x - q.x, v.z - q.z) > 340) || offRoad) && v.crashUntil < now && !activeIncident) {
         // Work out the new road first and only move the vehicle onto it once a clear spot is found,
         // so a vehicle that stays put keeps its own road, lane and flags. In a room, the vehicles are shared
