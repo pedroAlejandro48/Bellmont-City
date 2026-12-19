@@ -711,7 +711,9 @@ export type CarRun = {
   /** The seat you sit in (null: not in it). */
   seat: number | null;
   /** Getting in or out: which seat, when it started, where you were. */
-  act: { kind: "in" | "out"; seat: number; at: number; origin: THREE.Vector3; yaw: number; walk: number } | null;
+  act: { kind: "in" | "out" | "swim"; seat: number; at: number; origin: THREE.Vector3; yaw: number; walk: number } | null;
+  /** The door someone swam out of once it sank (seat index): left open for good (saved as OwnedCar.flood). */
+  flood?: number;
   /** The drawn model and its figure-frame group (set by Car.tsx), and the pose for the body in it this frame. */
   view: { built: import("./vehicles/carModel").BuiltCar; frame: THREE.Object3D } | null;
   pose: import("./vehicles/rigIK").Pose | null;

@@ -13,7 +13,11 @@ import { ankleOf, levelFeet } from "./feet";
 
 /** One NPC outfit build a frame (the frame told by the clock's time, the same for every callback in it). */
 let buildFrame = -1;
-function takeBuild(t: number) { if (t === buildFrame) return false; buildFrame = t; return true; }
+// (At most one NPC outfit is built a frame, and none within BUILD_GAP ms of the last: right after loading dozens of
+// people come into view at once, and one each frame kept a phone's every frame long for many seconds.)
+const BUILD_GAP = 120;
+let buildAt = 0;
+function takeBuild(t: number) { const now = performance.now(); if (t === buildFrame || now - buildAt < BUILD_GAP) return false; buildFrame = t; buildAt = now; return true; }
 
 type Worn = { dressed: Dressed; holders: THREE.Object3D[]; sway?: HairSway | null };
 

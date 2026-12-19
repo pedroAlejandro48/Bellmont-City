@@ -1446,5 +1446,6 @@
   "Received from {0}",
   "Received from {0} (your request)",
   "Delete",
-  "Credits"
+  "Credits",
+  "A part of the game hit an error and was skipped. Please send a screenshot of this:"
 ]

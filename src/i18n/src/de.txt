@@ -1393,3 +1393,4 @@
 1445|Von {0} erhalten (deine Anfrage)
 1446|Löschen
 1447|Danksagungen
+1448|Ein Teil des Spiels hatte einen Fehler und wurde übersprungen. Bitte schick einen Screenshot davon:

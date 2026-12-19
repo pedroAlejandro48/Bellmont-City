@@ -1393,3 +1393,4 @@
 1445|Reçu de {0} (ta demande)
 1446|Effacer
 1447|Crédits
+1448|Une partie du jeu a rencontré une erreur et a été ignorée. Envoie une capture d'écran de ceci :

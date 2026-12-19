@@ -24,7 +24,7 @@ import { hitByVehicle, solidBikes, toast, type CarRun, type GameState, type Vehi
 import { carGid, carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
 import { CAR_ROLL, GRAVITY, NEUTRAL, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring, cornerRoll, offRoadGrip } from "./carDrive";
-import { inKeys, outsideSpot, posePath, seatedPose, stand } from "./carMoves";
+import { inKeys, outsideSpot, posePath, seatedPose, stand, SWIM_OUT, SWIM_OUT_FLOAT, swimOutPose, swimOutSpot } from "./carMoves";
 import { walkUp } from "./bikeMount";
 import { keepBed } from "./beds";
 import { isTrunkThing, type TrunkThing } from "./trunkThings";
@@ -44,6 +44,7 @@ function runOf(c: OwnedCar): CarRun {
   return {
     model: c.model, pos: new THREE.Vector3(c.x, c.y, c.z), yaw: c.yaw, speed: 0, steer: 0, spin: 0, engine: false, park: c.park, gear: c.park ? 0 : 2, locked: c.locked,
     braking: false, accel: 0, doors: [0, 0, 0, 0], seat: null, act: null, susp: { h: c.y, hv: 0, p: 0, pv: 0, r: 0, rv: 0 }, flashUntil: 0, view: null, pose: null, lid: 0,
+    ...(c.flood !== undefined ? { flood: c.flood } : {}),
   };
 }
 
@@ -185,7 +186,7 @@ export function Cars({ state }: { state: GameState }) {
       state.carBoxes.push(b);
       outlineSpots(state, `car${i}`, run.pos.x, run.pos.z, run.yaw, spec.L, spec.W, run.speed);
       // Kept in the save as it is.
-      const own = life[i]; if (own) { own.x = run.pos.x; own.y = run.pos.y; own.z = run.pos.z; own.yaw = run.yaw; own.locked = run.locked; own.park = run.park; own.model = run.model; }
+      const own = life[i]; if (own) { own.x = run.pos.x; own.y = run.pos.y; own.z = run.pos.z; own.yaw = run.yaw; own.locked = run.locked; own.park = run.park; own.model = run.model; if (run.flood !== undefined) own.flood = run.flood; }
     });
     // Other players' cars (rooms): solid, and seen by traffic.
     for (const [peer, rows] of state.remoteCars) rows.forEach((w, i) => {
@@ -316,7 +317,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       run.speed *= Math.exp(-dt * Math.min(water, 2) * 0.8);
     }
     if (mine && sunk && run.act === null && run.seat !== null) {
-      run.act = { kind: "out", seat: run.seat, at: now, origin: state.pos.clone(), yaw: state.rotY, walk: 0 }; run.seat = null;
+      run.act = { kind: "swim", seat: run.seat, at: now, origin: state.pos.clone(), yaw: state.rotY, walk: 0 }; run.seat = null;
       toast(state, "Your car sank", "warn", "It's at the bottom of the river now — there's no getting it back.");
     }
     // ----- input: getting in, out, the engine, Park, the lock -----
@@ -336,7 +337,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     }
     if (state.inAuto === null) {
       const near = Math.hypot(run.pos.x - state.pos.x, run.pos.z - state.pos.z) < 14;
-      if (state.carLockQueued && near && keyHeld(state, index) && !run.locked) { state.carLockQueued = false; run.locked = true; run.flashUntil = now + 0.7; }
+      if (state.carLockQueued && near && !sunk && keyHeld(state, index) && !run.locked) { state.carLockQueued = false; run.locked = true; run.flashUntil = now + 0.7; }
       if (state.interactQueued && !busy(state) && !state.trunk && !sunk) {
         const door0 = doorAt(state, run), dT = trunkDistance(state, run, built);
         // The boot when you're nearer it than any door.
@@ -377,6 +378,17 @@ function CarView({ state, index }: { state: GameState; index: number }) {
             const own = state.life.cars[index];
             if (a.seat === 0 && own?.keyIn && addItem(state.life.inventory, carKeyOf(own)) >= 0) own.keyIn = false;
           }
+        }
+      } else if (a.kind === "swim") {
+        // Sunk: the inner hand opens the door from the inside and the body swims out sideways, up to the surface;
+        // the door is left open (for good: run.flood).
+        const surf = WATER_Y - SWIM_OUT_FLOAT + 0.95 - run.pos.y;
+        run.pose = swimOutPose(built, a.seat, t, surf, keys);
+        run.doors[a.seat] = Math.max(run.doors[a.seat]!, Math.min(1, Math.max(0, (t - SWIM_OUT.open) / 0.6)));
+        if (t >= SWIM_OUT.end) {
+          const o = swimOutSpot(built, a.seat), w = carToWorld(run, o.x, 0, o.z);
+          state.pos.set(w.x, WATER_Y - SWIM_OUT_FLOAT, w.z); state.rotY = run.yaw + (built.doors[a.seat]!.side < 0 ? Math.PI / 2 : -Math.PI / 2);
+          run.act = null; run.flood = a.seat; run.doors[a.seat] = 1; state.inAuto = null; run.pose = null;
         }
       } else {
         const tt = IN_SECONDS - t;
@@ -575,6 +587,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     }
     built.wheelTurn.rotation.x = -run.steer * 2.2;
     built.needle.rotation.z = needleAngle(Math.abs(run.speed) * 2.236936);
+    if (run.flood !== undefined) run.doors[run.flood] = 1;
     built.doors.forEach((d, i) => { d.open = run.doors[i]!; d.piv.rotation.y = d.side * d.open * 1.1; });
     if (built.lid) built.lid.rotation.z = -built.trunk.open * run.lid;
     // Lights: headlights while the engine runs; tail lights grey-red off, deeper red on, bright red braking.
@@ -616,7 +629,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   const lock = () => {
     const run = state.cars[index]; if (!run || !run.view) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
     const spec = built.spec, w = carToWorld(run, (spec.rf + spec.rr) / 2, spec.roof + 0.35, 0);
-    const show = state.inAuto === null && run.locked && !busy(state) && !!doorAt(state, run);
+    const show = state.inAuto === null && run.locked && run.flood === undefined && waterAt(run.pos.x, run.pos.z) <= spec.roof - 0.1 && !busy(state) && !!doorAt(state, run);
     return { visible: show, x: w.x, y: w.y, z: w.z, time: state.simulationTime, label: keyHeld(state, index) ? "E  LOCKED" : "LOCKED", box: aimBox(run.pos.x, run.pos.y, run.pos.z, spec.W, spec.roof, spec.L, run.yaw) };
   };
   return <>

@@ -1393,3 +1393,4 @@
 1445|Ricevuto da {0} (tua richiesta)
 1446|Cancella
 1447|Crediti
+1448|Una parte del gioco ha avuto un errore ed è stata saltata. Invia uno screenshot di questo:
