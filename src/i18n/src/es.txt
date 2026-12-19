@@ -1446,3 +1446,4 @@
 1445|Recibido de {0} (tu solicitud)
 1446|Borrar
 1447|Créditos
+1448|Una parte del juego tuvo un error y se omitió. Envía una captura de pantalla de esto:

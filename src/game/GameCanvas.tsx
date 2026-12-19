@@ -17,7 +17,7 @@ import { useGameFullscreen } from "@/lib/gameFullscreen";
 import { useBack } from "@/lib/useBack";
 import { touchMode } from "./touchMode";
 import * as THREE from "three";
-import { Canvas, unmountComponentAtNode, useThree } from "@react-three/fiber";
+import { createRoot, events, extend, unmountComponentAtNode, useThree, type ReconcilerRoot } from "@react-three/fiber";
 import { flushSync } from "react-dom";
 import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { roomShadowsFailed, wallShadowPass } from "./roomLight";
@@ -58,6 +58,7 @@ import { PhysicsGround, RestaurantWalls } from "./PhysicsGround";
 import type { GameExtras } from "./CloudGame";
 import { lookSupport } from "./mouseLook";
 import { DrinkPill, TouchControls } from "./TouchControls";
+import { frameError, frameErrors, guardFrames, onFrameError } from "./frameError";
 import { LifeWorld } from "./LifeWorld";
 import { Billboards } from "./Billboards";
 import { RoofAccess } from "./Roof";
@@ -368,12 +369,108 @@ function LoadingCover() {
 // (One canvas for the whole game: a device speed change rebuilds everything inside it — `speed` re-keys SceneParts —
 // but never the canvas. Swapping the canvas left the old one on the page, still drawing its whole world under the
 // new one: the game ran at a fraction of its speed until it was left and opened again.)
+// (What <Canvas> did for us: every three.js class usable as a JSX element.)
+extend(THREE as unknown as Parameters<typeof extend>[0]);
+/** The game's one canvas and 3D root (see GameScene). */
+let shared3d: { canvas: HTMLCanvasElement; root: ReconcilerRoot<HTMLCanvasElement>; div: HTMLDivElement; ro: ResizeObserver; ready: boolean; wake?: (() => void) | undefined; events?: (d: HTMLDivElement) => void } | null = null;
+
 const GameScene = memo(function GameScene({ state, x, z, Extra, speed, canvas }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"]; speed: number; canvas: React.RefObject<HTMLCanvasElement | null> }) {
   const q = useMemo(() => { void speed; return startQuality(); }, [speed]);
-  return <Canvas ref={canvas} shadows={q.shadows} dpr={q.dpr} gl={{ antialias: q.antialias, powerPreference: "high-performance" }} camera={{ fov: 60, near: 0.1, far: q.far }}>
-    <SceneParts key={speed} q={q} state={state} x={x} z={z} Extra={Extra} />
-  </Canvas>;
+  // The canvas and its 3D root are made here by hand (R3F's createRoot) rather than with <Canvas>: <Canvas> kept
+  // being mounted again by React while the game ran — a new canvas each time, some with a whole new renderer and
+  // scene, the old ones left on the page — each one freezing the game for seconds and leaving the character to a
+  // copy of the scene that wasn't the one on screen.
+  const host = useRef<HTMLDivElement>(null), root = useRef<ReconcilerRoot<HTMLCanvasElement> | null>(null);
+  const [live, setLive] = useState(() => shared3d ? 1 : 0);
+  useLayoutEffect(() => {
+    const div = host.current!;
+    // React sometimes mounts this scene afresh while the game runs without ever taking the last one down (its box
+    // stays on the page, its clean-up never runs). The 3D world made last time is then carried over into the new
+    // box — never a second canvas and renderer (each one froze the game for many seconds and drew a copy of the
+    // world, the first one staying on screen with a character that no longer moved).
+    let mine = shared3d;
+    if (mine) {
+      const old = mine.div;
+      div.appendChild(mine.canvas); mine.div = div; mine.ro.disconnect(); mine.ro.observe(div);
+      mine.events?.(div);
+      if (old !== div && old.isConnected) old.style.display = "none";
+    } else {
+      const c = document.createElement("canvas");
+      c.style.display = "block"; c.style.width = "100%"; c.style.height = "100%";
+      div.appendChild(c);
+      const r = createRoot(c);
+      const size = (d: HTMLDivElement) => ({ width: d.clientWidth || window.innerWidth, height: d.clientHeight || window.innerHeight, top: 0, left: 0 });
+      const store = () => (r as unknown as { store?: { getState(): { setSize(w: number, h: number, t?: number, l?: number): void } } }).store?.getState();
+      const ro = new ResizeObserver(() => { const z = size(mine!.div); store()?.setSize(z.width, z.height, 0, 0); });
+      mine = shared3d = { canvas: c, root: r, div, ro, ready: false };
+      ro.observe(div);
+      const m = mine;
+      void r.configure({ shadows: q.shadows, dpr: q.dpr, gl: { antialias: q.antialias, powerPreference: "high-performance" }, camera: { fov: 60, near: 0.1, far: q.far }, events, size: size(div),
+        onCreated: (st) => { m.events = (d) => { st.events.disconnect?.(); st.events.connect?.(d); }; st.events.connect?.(m.div); } }).then(() => { m.ready = true; m.wake?.(); });
+    }
+    const m = mine;
+    canvas.current = m.canvas; root.current = m.root;
+    m.wake = () => setLive((n) => n + 1);
+    if (m.ready) setLive((n) => n + 1);
+    return () => {
+      // (A real unmount — leaving the game, or a new canvas for a change of smoothing.)
+      if (shared3d !== m || m.div !== div) return;
+      shared3d = null; m.wake = undefined; m.ro.disconnect(); m.root.unmount();
+      if (canvas.current === m.canvas) canvas.current = null; root.current = null; m.canvas.remove();
+    };
+  }, []);
+  // (Device speed changed mid-game: the same canvas, the new pixel ratio and shadows.)
+  useLayoutEffect(() => {
+    const r = root.current; if (!r || !live) return;
+    const st = (r as unknown as { store?: { getState(): { setDpr(d: number | [number, number]): void; gl: THREE.WebGLRenderer } } }).store?.getState();
+    st?.setDpr(q.dpr); if (st) st.gl.shadowMap.enabled = q.shadows;
+  }, [q, live]);
+  useLayoutEffect(() => {
+    if (!live) return;
+    root.current?.render(<>
+      <FrameGuard />
+      {/* (Anything inside that suspends stops here, inside the 3D root.) */}
+      <Suspense fallback={null}>
+        <SceneParts key={speed} q={q} state={state} x={x} z={z} Extra={Extra} />
+      </Suspense>
+    </>);
+  });
+  return <div ref={host} style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }} />;
 });
+
+/** A mistake while playing (a frame that threw, or any uncaught error) shows here, small, so a screenshot of it
+ * tells what went wrong; ✕ hides it. */
+function ErrorNotice() {
+  const list = useSyncExternalStore(onFrameError, frameErrors);
+  const [n, setN] = useState(0), [, bump] = useState(0);
+  useEffect(() => onFrameError(() => bump((v) => v + 1)), []);
+  useEffect(() => {
+    const err = (e: ErrorEvent) => frameError("page", e.error ?? e.message);
+    const rej = (e: PromiseRejectionEvent) => { const r = e.reason as unknown; if (r instanceof Error && /fetch|network|load/i.test(r.message)) return; frameError("promise", r); };
+    window.addEventListener("error", err); window.addEventListener("unhandledrejection", rej);
+    return () => { window.removeEventListener("error", err); window.removeEventListener("unhandledrejection", rej); };
+  }, []);
+  const shown = list.slice(n);
+  if (!shown.length) return null;
+  return <div className="error-notice pointer-events-auto fixed left-1/2 top-14 z-50 w-[min(92vw,34rem)] -translate-x-1/2 rounded-lg bg-red-900/90 p-2 text-xs text-white shadow-lg">
+    <div className="flex items-start gap-2">
+      <div className="flex-1">
+        <div className="font-semibold">A part of the game hit an error and was skipped. Please send a screenshot of this:</div>
+        {shown.map((e, i) => <div key={i} data-no-translate className="mt-1 break-all font-mono opacity-90">{e.where}: {e.text}</div>)}
+      </div>
+      <button type="button" className="px-1 text-base leading-none" onClick={() => setN(list.length)}>✕</button>
+    </div>
+  </div>;
+}
+
+/** Mounted before everything else in the canvas: from then on a useFrame callback that throws is skipped for that
+ * frame instead of stopping the whole frame (frameError.ts). */
+function FrameGuard() {
+  // (During render, not in an effect: useFrame reads `subscribe` when its component renders, which for everything
+  // after this comes later in the same pass.)
+  guardFrames(useThree((t) => t.internal) as unknown as Parameters<typeof guardFrames>[0]);
+  return null;
+}
 
 /** Walls, slabs and door leaves always cast shadows (on Low only they do) — checked over the whole scene every 45 frames. */
 function ObjectShadowGuard() {
@@ -733,6 +830,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       {fpHint && <div className="pointer-events-none fixed left-1/2 top-1/2 z-20 -translate-x-1/2 translate-y-10 rounded-md bg-black/55 px-3 py-1.5 text-xs font-semibold text-white">Press any key or click to look around freely</div>}
       <AimDot state={state} />
       {!dead && <TouchControls state={state} />}
+      <ErrorNotice />
       {!dead && <DrinkPill state={state} />}
       {!dead && <CarHud state={state} />}
       <OrderMenu state={state} />

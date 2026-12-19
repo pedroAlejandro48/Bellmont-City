@@ -112,7 +112,7 @@ export type Life = {
    *  "carKey") opens them. A save without this gets the Metro parked by the park and its key. */
   cars: OwnedCar[];
 };
-export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean; /** Another player's car you hold the key of (rooms): its "uid~id"; never saved — its owner keeps it. */ from?: string };
+export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean; /** Sank with someone in it: the door they swam out of stays open for good (seat index). */ flood?: number; /** Another player's car you hold the key of (rooms): its "uid~id"; never saved — its owner keeps it. */ from?: string };
 /** A motorcycle of yours that isn't the one in use: where it stands and how it looks. */
 export const DESK_MAX = 12;
 export type ParkedBike = { id: string; model: string; paint: string | null; x: number; y: number; z: number; yaw: number; fallen?: boolean; side?: 1 | -1; keyIn?: boolean };
@@ -179,7 +179,7 @@ export function readCars(v: unknown): OwnedCar[] | null {
   return (v as OwnedCar[]).filter((c) => c && typeof c.model === "string" && ok(c.x) && ok(c.y) && ok(c.z) && ok(c.yaw)).slice(0, 12)
     .map((c) => {
       const l = c.loan, loan = l && ok(l.each) && ok(l.left) && ok(l.due) && l.left > 0 ? { each: l.each, left: Math.round(l.left), due: l.due, name: typeof l.name === "string" ? l.name : "Car" } : undefined;
-      return { ...(typeof c.id === "string" && c.id ? { id: c.id } : {}), ...(loan ? { loan } : {}), model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false, trunk: Array.isArray(c.trunk) ? c.trunk.filter(isTrunkThing).slice(0, 10) : [], ...(c.keyIn === true ? { keyIn: true } : {}) };
+      return { ...(typeof c.id === "string" && c.id ? { id: c.id } : {}), ...(loan ? { loan } : {}), model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false, trunk: Array.isArray(c.trunk) ? c.trunk.filter(isTrunkThing).slice(0, 10) : [], ...(c.keyIn === true ? { keyIn: true } : {}), ...(typeof c.flood === "number" && c.flood >= 0 && c.flood < 4 ? { flood: Math.round(c.flood) } : {}) };
     });
 }
 export type Clothing = { name: string; part: "upper" | "lower"; color: string };

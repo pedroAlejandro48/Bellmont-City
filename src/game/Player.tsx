@@ -43,6 +43,7 @@ import { GARAGE, GATE_Y, garageWalls, garages, underground } from "./garage";
 import { rayProps, roomItems, roomProps, type Prop } from "./props";
 import { BED_FALL_HURT, BED_FALL_SPEED, bedLocal, bedWorld, clampInBed, overBed, pruneBeds } from "./vehicles/beds";
 import { toast } from "./state";
+import { frameError } from "./frameError";
 /** Hip height (above the floor) sat on a bed's edge, and lying on it. */
 const NO_KEYS: ReadonlySet<string> = new Set();
 export const BED_SIT_HIPS = 0.62, BED_LIE_HIPS = 0.71;
@@ -197,7 +198,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
 
   });
 
-  useFrame((_, raw) => {
+  const playerFrame = (_: unknown, raw: number) => {
     const dt = Math.min(raw, 0.05);
     const s = sim.current;
     // (Choosing a haircut: no walking at all — keys and joystick do nothing; a drag only turns the body round.)
@@ -523,11 +524,14 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // (In the air, the feet have to be over its top, or you meet its side.)
     if (!sitting && !onBike && !incapacitated && !script && !room && !state.level && !state.stairGround) {
       const rise = s.grounded ? MAX_STEP : 0.04;
+      // (Measured from where the feet are, or — standing — the ground under them if that's higher: feet left below
+      // the ground (a save from before the land changed shape there) must never wall you in on every side.)
+      const base = s.grounded ? Math.max(Math.min(stepFromY, p.y), groundAt(state, stepFromX, stepFromZ)) : Math.min(stepFromY, p.y);
       // (Measured at the body's front edge, the way it moves.)
       const tooHigh = (x: number, z: number) => {
         const dx = x - stepFromX, dz = z - stepFromZ, d = Math.hypot(dx, dz);
         const ex = d > 1e-6 ? x + dx / d * RADIUS : x, ez = d > 1e-6 ? z + dz / d * RADIUS : z;
-        return d > 1e-6 && groundAt(state, ex, ez) - Math.min(stepFromY, p.y) > rise;
+        return d > 1e-6 && groundAt(state, ex, ez) - base > rise;
       };
       if (tooHigh(p.x, p.z)) {
         if (!tooHigh(p.x, stepFromZ)) p.z = stepFromZ;
@@ -1146,7 +1150,10 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       }
     }
 
-  });
+  };
+  // (A mistake in a frame must never freeze the character for good — or, since nothing after it would run, the whole
+  // game: it's reported on screen (frameError) and the next frame tries again.)
+  useFrame((st, raw) => { try { playerFrame(st, raw); } catch (e) { frameError("player", e); } });
 
   return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height)} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /></>;
 }
