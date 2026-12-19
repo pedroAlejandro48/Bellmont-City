@@ -774,7 +774,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   return (
     <div ref={root} className="fixed inset-0 bg-background">
       {choosing && <div className="auth-bg fixed inset-0 z-50"><StarterOutfit state={state} onDone={() => { resetLoading(); setChoosing(false); }} /></div>}
-      {!choosing && gen !== null && <GameScene key={gen} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
+      {!choosing && gen !== null && <GameScene key={`scene${gen}`} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
 
       <div className="hud-layer pointer-events-none fixed inset-0 z-10">
         {/* Phones: a smaller day box, centred, the same height as the buttons beside it (placed by fitDayBox). */}
@@ -839,7 +839,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
-      <LoadingCover key={coverKey} />
+      <LoadingCover key={`cover${coverKey}`} />
       {dead && (
         <div role="alert" className="death-screen pointer-events-auto fixed inset-0 z-20 flex items-center justify-center">
           <h1 className="font-display text-5xl text-destructive sm:text-7xl">YOU DIED</h1>

@@ -46,7 +46,7 @@ export function Storefronts({ shops }: { shops: Place[] }) {
   return <group>
     {shops.map((s, i) => {
       const look = looks[i]!;
-      return <group key={s.kind} position={[s.door.x, 0, s.door.z]} rotation-y={s.door.yaw}>
+      return <group key={`${s.kind}:${i}`} position={[s.door.x, 0, s.door.z]} rotation-y={s.door.yaw}>
         {/* Local +z points out of the wall; the wall is 1.2 m back. */}
         <mesh material={look.sign} position={[0, 3.55, -1.12]}><planeGeometry args={[3.6, 0.9]} /></mesh>
         <mesh material={trim} position={[0, 3.55, -1.17]}><boxGeometry args={[3.8, 1.05, 0.08]} /></mesh>
