@@ -601,8 +601,10 @@ export function Traffic({ state }: { state: GameState }) {
         const jump = Math.hypot(v.x - px, v.z - pz) > 15;
         const x0 = Math.min(v.x, jump ? v.x : px), x1 = Math.max(v.x, jump ? v.x : px), z0 = Math.min(v.z, jump ? v.z : pz), z1 = Math.max(v.z, jump ? v.z : pz);
         const along = length / 2, across = width / 2;
-        if (v.axis === "x") { boxes.vehicle.min.set(x0 - along, 0, z0 - across); boxes.vehicle.max.set(x1 + along, height, z1 + across); }
-        else { boxes.vehicle.min.set(x0 - across, 0, z0 - along); boxes.vehicle.max.set(x1 + across, height, z1 + along); }
+        // (From the road's own height: out on a country road it's well above 0, where the box used to sit — no hits.)
+        const ry = roadY(v.x, v.z);
+        if (v.axis === "x") { boxes.vehicle.min.set(x0 - along, ry, z0 - across); boxes.vehicle.max.set(x1 + along, ry + height, z1 + across); }
+        else { boxes.vehicle.min.set(x0 - across, ry, z0 - along); boxes.vehicle.max.set(x1 + across, ry + height, z1 + along); }
         const ridingContact = state.scooter.riding && Math.hypot(v.x - state.scooter.pos.x, v.z - state.scooter.pos.z) < length / 2 + 0.85;
         if (!state.accident && state.bedOver !== `t${i}` && vehicleContactHurts(speed) && (boxes.player.intersectsBox(boxes.vehicle) || ridingContact && Math.abs((v.axis === "x" ? state.scooter.pos.z - v.z : state.scooter.pos.x - v.x)) < width / 2 + 0.3)) {
           if (!contacts.current.has(i)) {
@@ -663,7 +665,10 @@ export function Traffic({ state }: { state: GameState }) {
       const outside = Math.max(Math.abs(v.x), Math.abs(v.z)) > WORLD_HALF + 8;
       // (Off its road: a street vehicle past the city's edge, or anyone knocked off the road — a country-road one
       // more than 2 m off its edge onto the grass.)
-      const offRoad = !v.turn && (exitRoad(v) ? outside && !isWildernessRoad(v.x, v.z, state.worldSeed, MAIN_ROAD_WIDTH / 2 + 2) : outside || !isTrafficRoad(v.x, v.z, state.worldSeed));
+      // In the city this counts every vehicle, turning or not, main-road ones too (every turn's curve lies on the
+      // road): a taxi pushed onto the sidewalk on a main road used to stay parked there for good — main-road traffic
+      // was only checked past the city's edge, and turning traffic not at all.
+      const offRoad = outside ? !exitRoad(v) || !v.turn && !isWildernessRoad(v.x, v.z, state.worldSeed, MAIN_ROAD_WIDTH / 2 + 2) : !isTrafficRoad(v.x, v.z, state.worldSeed);
       if ((players.every((q) => Math.hypot(v.x - q.x, v.z - q.z) > 340) || offRoad) && v.crashUntil < now && !activeIncident) {
         // Work out the new road first and only move the vehicle onto it once a clear spot is found,
         // so a vehicle that stays put keeps its own road, lane and flags. In a room, the vehicles are shared
@@ -733,12 +738,15 @@ export function Traffic({ state }: { state: GameState }) {
       const start = jumped ? v.t : previous;
       const lo = Math.min(start, v.t) - length / 2;
       const hi = Math.max(start, v.t) + length / 2;
+      // (Standing on the road's own height — a country road is metres above 0, where the box used to be, so nothing
+      // out there was ever hit.)
+      const ry = roadY(v.x, v.z);
       if (v.axis === "x") {
-        boxes.vehicle.min.set(lo, 0, v.z - width / 2);
-        boxes.vehicle.max.set(hi, height, v.z + width / 2);
+        boxes.vehicle.min.set(lo, ry, v.z - width / 2);
+        boxes.vehicle.max.set(hi, ry + height, v.z + width / 2);
       } else {
-        boxes.vehicle.min.set(v.x - width / 2, 0, lo);
-        boxes.vehicle.max.set(v.x + width / 2, height, hi);
+        boxes.vehicle.min.set(v.x - width / 2, ry, lo);
+        boxes.vehicle.max.set(v.x + width / 2, ry + height, hi);
       }
       // NPCs hit faster than 10 mph are knocked down (the vehicle stops a moment); slower, they are just pushed.
       if (vehicleContactHurts(Math.hypot(v.vx, v.vz))) for (const n of state.npcs) {

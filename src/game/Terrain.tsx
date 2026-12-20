@@ -458,9 +458,25 @@ export function TerrainPhysics({ state }: { state: GameState }) {
 }
 function BridgePhysics() {
   // (Every solid part of the bridge — deck, parapets up to the rail's top, end pillars, wing walls, abutments, piers,
-  // towers — from the same list that keeps people on foot out of them.)
-  const seed = terrainSeed(), solids = useMemo(() => bridgeSolids(), [seed]);
-  return <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "ground"; }}>
-    {solids.map((s, i) => <CuboidCollider key={i} args={[s.box.hx, (s.y1 - s.y0) / 2, s.box.hz]} position={[s.box.x, (s.y0 + s.y1) / 2, s.box.z]} rotation={[0, s.box.yaw, 0]} />)}
+  // towers — from the same list that keeps people on foot out of them. Tagged "bridge", not "ground": cars' and bikes'
+  // wall tests skip the ground, so a car used to drive straight through the parapets, pillars and wing walls. The
+  // deck is laid in tilted pieces following the road's height, so a car driving on it never meets its top as a wall.)
+  const seed = terrainSeed();
+  const { solids, deck } = useMemo(() => {
+    const all = bridgeSolids(), half = RIVER_W / 2 + BRIDGE_PAST, x0 = BRIDGE_X - half, x1 = BRIDGE_X + half;
+    const deck: { x: number; y: number; hx: number; tilt: number }[] = [];
+    for (let x = x0; x < x1 - 0.01; x += 10) {
+      const w = Math.min(10, x1 - x), ya = roadHeight("x", x), yb = roadHeight("x", x + w), tilt = Math.atan2(yb - ya, w);
+      deck.push({ x: x + w / 2, y: (ya + yb) / 2, hx: Math.hypot(w, yb - ya) / 2 + 0.02, tilt });
+    }
+    return { solids: all.filter((s) => !s.deck), deck };
+  }, [seed]);
+  return <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "bridge"; }}>
+    {solids.map((s, i) => <CuboidCollider key={`s${i}`} args={[s.box.hx, (s.y1 - s.y0) / 2, s.box.hz]} position={[s.box.x, (s.y0 + s.y1) / 2, s.box.z]} rotation={[0, s.box.yaw, 0]} />)}
+    {deck.map((d, i) => {
+      // (A tilted box's top through the deck's surface at both ends: its middle sits 0.71 below, square to the tilt.)
+      const c = Math.cos(d.tilt), sn = Math.sin(d.tilt);
+      return <CuboidCollider key={`d${i}`} args={[d.hx, 0.71, BRIDGE_HALF]} position={[d.x + 0.71 * sn, d.y - 0.71 * c, MAIN_ROAD_CENTER]} rotation={[0, 0, d.tilt]} />;
+    })}
   </RigidBody>;
 }
