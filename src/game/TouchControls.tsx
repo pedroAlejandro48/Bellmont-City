@@ -28,19 +28,22 @@ export function TouchControls({ state }: { state: GameState }) {
   // (A passenger has no pedals: only E, with the health bars and the inventory.)
   const [inCar, setInCar] = useState(false), [driving, setDriving] = useState(false);
   useEffect(() => { const id = window.setInterval(() => { setInCar(state.inAuto !== null); setDriving(state.inAuto !== null && state.cars[state.inAuto]?.seat === 0); }, 150); return () => window.clearInterval(id); }, [state]);
+  // (On a bike — riding it or behind its rider — only E, to get off.)
+  const [onBike, setOnBike] = useState(false);
+  useEffect(() => { const id = window.setInterval(() => setOnBike(!!(state.scooter.riding || state.pillion)), 150); return () => window.clearInterval(id); }, [state]);
   useEffect(() => { if (inCar) { state.stick = null; state.stickRun = false; } }, [inCar, state]);
   if (!show || salon) return null;
   return <>
     {inCar ? driving && <CarPedals state={state} /> : <Joystick state={state} />}
     <div className={`touch-buttons${inCar ? " in-car" : ""} pointer-events-none fixed z-20 flex items-center gap-3`} aria-label="Actions">
-      {!inCar && <ActionButton label="⤒" title="Jump (Space)" onPress={() => {
+      {!inCar && !onBike && <ActionButton label="⤒" title="Jump (Space)" onPress={() => {
         if (state.health === 0 || state.accident) return;
         // Like Space: up from a seat, otherwise a jump (not on the bike).
         if (state.seat || state.script) { state.standQueued = true; return; }
         if (state.bench || state.scooter.riding || state.scooter.action) return;
         state.jumpQueued = true;
       }} />}
-      {!inCar && <ActionButton label="Q" title="Put down (Q)" onPress={() => { if (state.health > 0 && !state.accident) queueDrop(state); }} />}
+      {!inCar && !onBike && <ActionButton label="Q" title="Put down (Q)" onPress={() => { if (state.health > 0 && !state.accident) queueDrop(state); }} />}
       <ActionButton label="E" title="Interact (E)" primary onPress={() => {
         if (state.health === 0 || state.accident) return;
         // Sitting at a table there's no Space key to get up with: E does it.

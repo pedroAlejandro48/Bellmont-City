@@ -1200,14 +1200,16 @@ export function recenterOrbit(orbit: number, movingForward: boolean, dt: number)
 }
 /** `throttle` (0..1, the joystick's push): how much of full speed is asked for. Keys always ask for all of it. */
 /** `max` (m/s) and `accel` (m/s²) are the bike's own (a bought motorcycle's top speed and pull); the scooter's by default. */
+/** Braking (m/s²): the same as the cars' (vehicles/carDrive.ts CAR_BRAKE). */
+export const BIKE_BRAKE = 22;
 export function scooterSpeed(current: number, forward: boolean, reverse: boolean, dt: number, throttle = 1, max = SCOOTER_MAX_SPEED, accel = 3.8) {
   const t = Math.max(0, Math.min(1, throttle));
   const requested = forward === reverse ? 0 : reverse ? -SCOOTER_REVERSE_SPEED * t : max * t;
   // Brake completely before changing direction; never jump across zero in one step.
   const braking = current * requested < 0;
   const target = braking ? 0 : requested;
-  // (Faster bikes brake harder too.)
-  const acceleration = braking || (forward && reverse) ? Math.max(14, accel * 1.6) : reverse ? 2.4 : forward ? accel : 1.8;
+  // (Bikes brake as hard as cars: BIKE_BRAKE = carDrive's CAR_BRAKE.)
+  const acceleration = braking || (forward && reverse) ? BIKE_BRAKE : reverse ? 2.4 : forward ? accel : 1.8;
   return Math.max(-SCOOTER_REVERSE_SPEED, Math.min(max, current + Math.sign(target - current) * Math.min(Math.abs(target - current), acceleration * dt)));
 }
 
