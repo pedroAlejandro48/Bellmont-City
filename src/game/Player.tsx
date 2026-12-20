@@ -1112,8 +1112,18 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         if (fd > 0.001 && ankR) {
           // Down ahead of the seat and out to the side (beside the footboard / in front of the peg), so the leg comes
           // forward off the seat's front edge and clears the cushion instead of dropping through its side.
-          const fz = 0.42, fx = Math.max(R.seat[0] + 0.32, R.feet[0] + 0.04), ground = groundY(-fz, bike.lean);
-          ankR.lerp(new THREE.Vector3(fx, ground + 0.075, fz), fd * fd * (3 - 2 * fd));
+          const e = fd * fd * (3 - 2 * fd), sc = root.current.scale.y || 1;
+          const fz = 0.38, fx = Math.max(R.seat[0] + 0.26, R.feet[0] + 0.04), ground = groundY(-fz, bike.lean);
+          const foot = new THREE.Vector3(fx, ground + 0.075 * sc, fz);
+          // (Flat on the ground, never on tiptoe: if the straightened leg can't reach from the seat, the hips slide
+          // over to that side and down off the seat's edge, as a rider does, until it can.)
+          const joint = pose.hip.clone().add(new THREE.Vector3(0, 0, hipX * sc)), reach = 0.92 * sc * 0.985;
+          const short = joint.distanceTo(foot) - reach;
+          if (short > 0) {
+            const slide = foot.clone().sub(joint).setX(0).normalize().multiplyScalar(Math.min(short * 1.15, 0.2) * e);
+            pose = { ...pose, hip: pose.hip.clone().add(slide) };
+          }
+          ankR.lerp(foot, e);
         }
       }
       if (kTilt < 1) {

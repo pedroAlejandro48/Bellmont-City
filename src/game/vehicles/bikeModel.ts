@@ -8,6 +8,7 @@ import { bakeStatic } from "../bake";
 import { cloneModel, modelReady, plainGeometry } from "../models";
 import { paintOf, vehicleMats } from "./carModel";
 import { SCOOTER_SEATS, type BikeSeats } from "./bikeMount";
+import { bikeDrop, lowerBike } from "./bikeLower";
 
 export type BikeRider = { seat: [number, number]; pass: [number, number]; feet: [number, number, number]; pfeet: [number, number, number]; grip: [number, number, number]; lean: number; plean: number };
 export type BuiltBike = { group: THREE.Group; wheels: { spin: THREE.Group; front: boolean }[]; steer: THREE.Group | null; tail: THREE.MeshStandardMaterial; head: THREE.MeshStandardMaterial; rider: BikeRider; length: number; width: number; height: number };
@@ -23,13 +24,15 @@ const LEAN: Record<string, number> = { scooter: 0.04, corsa: 0.2, ridge: 0.1, va
 
 /** Where the rider and passenger go on a bike (figure frame). */
 export function bikeRider(id: string): BikeRider {
-  if (!PARAMS[id]) return { seat: [-0.05, 0.87], pass: [-0.47, 0.88], feet: [0.22, 0.45, 0.16], pfeet: [-0.2, 0.52, 0.25], grip: [0.46, 1.1, 0.36], lean: 0.04, plean: 0.18 };
+  if (!PARAMS[id]) return { seat: [-0.05, 0.81], pass: [-0.47, 0.82], feet: [0.22, 0.45, 0.16], pfeet: [-0.2, 0.52, 0.25], grip: [0.46, 1.1, 0.36], lean: 0.04, plean: 0.18 };
   const P = PARAMS[id]!, [, sy, sz, syy, szz] = P.seat as [number, number, number, number, number], bar = P.bar, s = id === "strada", l = LEAN[id]!;
-  return {
-    seat: [s ? -0.27 : szz + sz * 0.35, s ? 1.0 : syy + sy], pass: [s ? -0.64 : szz - sz * 0.75, s ? 1.04 : syy + sy + 0.01],
-    feet: [s ? -0.12 : -0.02, s ? 0.5 : 0.42, 0.17], pfeet: [s ? -0.4 : id === "ridge" ? -0.33 : -0.4, s ? 0.6 : 0.5, 0.23],
-    grip: [bar[2]!, bar[1]!, bar[0]! * 0.85], lean: l, plean: l * 0.6 + 0.15,
-  };
+  // (Every point let down with the bike's shape — bikeLower.ts.)
+  const d = (x: number, y: number) => y - bikeDrop(id, y, x);
+  const seat: [number, number] = [s ? -0.27 : szz + sz * 0.35, s ? 1.0 : syy + sy], pass: [number, number] = [s ? -0.64 : szz - sz * 0.75, s ? 1.04 : syy + sy + 0.01];
+  const feet: [number, number, number] = [s ? -0.12 : -0.02, s ? 0.5 : 0.42, 0.17], pfeet: [number, number, number] = [s ? -0.4 : id === "ridge" ? -0.33 : -0.4, s ? 0.6 : 0.5, 0.23];
+  const grip: [number, number, number] = [bar[2]!, bar[1]!, bar[0]! * 0.85];
+  seat[1] = d(seat[0], seat[1]); pass[1] = d(pass[0], pass[1]); feet[1] = d(feet[0], feet[1]); pfeet[1] = d(pfeet[0], pfeet[1]); grip[1] = d(grip[0], grip[1]);
+  return { seat, pass, feet, pfeet, grip, lean: l, plean: l * 0.6 + 0.15 };
 }
 
 const geoCache = new Map<string, BuiltBike>();
@@ -75,7 +78,7 @@ function buildBike(id: string, color: string): BuiltBike {
   const g = new THREE.Group(), inner = new THREE.Group(); inner.rotation.y = Math.PI / 2; g.add(inner);
   const fork = new THREE.Group(); inner.add(fork); fork.userData["steer"] = true;
   const mesh = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, par: THREE.Object3D = inner) => {
-    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = false; o.receiveShadow = true; par.add(o); return o;
+    const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; par.add(o); return o;
   };
   const rod = (a: THREE.Vector3, c: THREE.Vector3, r: number, m: THREE.Material, par: THREE.Object3D = inner) => {
     const d = c.clone().sub(a), o = mesh(new THREE.CylinderGeometry(r, r, d.length(), 12), m, 0, 0, 0, par);
@@ -123,9 +126,9 @@ function buildBike(id: string, color: string): BuiltBike {
   // tail
   if (id !== "strada") bx(0.12, 0.04, 0.02, tail, 0, P.seat[3]! + 0.02, -0.78);
   const fender = mesh(new THREE.TorusGeometry(P.rw + 0.03, 0.04, 6, 16, Math.PI * 0.55), id === "ridge" || id === "strada" ? p : M.dark, 0, P.rw, P.fz, fork);
-  fender.rotation.y = Math.PI / 2; fender.rotation.x = -Math.PI * 0.05; fender.scale.x = 0.9;
+  fender.name = "fender"; fender.rotation.y = Math.PI / 2; fender.rotation.x = -Math.PI * 0.05; fender.scale.x = 0.9;
   if (id !== "strada") {
-    const rf2 = mesh(new THREE.TorusGeometry(P.r + 0.035, 0.045, 6, 18, Math.PI * 0.62), id === "ridge" ? p : M.dark, 0, P.r, P.rz); rf2.rotation.y = Math.PI / 2; rf2.rotation.x = -0.12; rf2.scale.x = 1.1;
+    const rf2 = mesh(new THREE.TorusGeometry(P.r + 0.035, 0.045, 6, 18, Math.PI * 0.62), id === "ridge" ? p : M.dark, 0, P.r, P.rz); rf2.name = "rearfender"; rf2.rotation.y = Math.PI / 2; rf2.rotation.x = -0.12; rf2.scale.x = 1.1;
     bx(0.12, 0.16, 0.015, M.tire, 0, P.r * 0.55, P.rz - P.r - 0.05);
   }
   if (P.head === "round" || P.head === "cafe") {
@@ -164,9 +167,10 @@ function buildBike(id: string, color: string): BuiltBike {
   if (front) fork.add(front);
   fork.position.set(0, 0, P.hz);
   for (const o of fork.children) o.position.z -= P.hz;
+  lowerBike(g, inner, id);
   g.userData["blender"] = blenderBike(id, g, fork, inner, { paint: p, headlight: head, taillight: tail, glass: M.glass });
-  // (Bikes cast no shadows at all; noShadow keeps the shadow passes from turning it back on.)
-  g.traverse((o) => { o.castShadow = false; o.userData["noShadow"] = true; });
+  // (Bikes cast shadows, glass aside.)
+  g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; o.castShadow = !m.transparent; o.receiveShadow = true; } });
   const box3 = new THREE.Box3().setFromObject(g);
   const size = box3.getSize(new THREE.Vector3());
   return { group: g, wheels: [], steer: null, tail, head, rider: bikeRider(id), length: size.x, width: size.z, height: size.y };
@@ -186,6 +190,8 @@ function blenderBike(id: string, g: THREE.Group, fork: THREE.Group, inner: THREE
   // (Its baked side stand goes: the game draws its own, turning about its bolt — vehicles/kickstand.ts.)
   src.getObjectByName("sidestand")?.removeFromParent();
   src.updateMatrixWorld(true);
+  g.updateMatrixWorld(true);
+  lowerBike(src, inner, id);
   // The frame, the fork and each wheel as one mesh per material (they move as wholes): far fewer draws.
   const moving = (x: THREE.Object3D) => /^(wheelFSpin|wheelRSpin|fork)$/.test(x.name);
   const roots: THREE.Object3D[] = [src];

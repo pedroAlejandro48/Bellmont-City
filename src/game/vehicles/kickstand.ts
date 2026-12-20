@@ -49,7 +49,7 @@ export function buildStand(s: StandSpec, mat: THREE.Material) {
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.016, s.len, 10), mat); rod.position.y = -s.len / 2; g.add(rod);
   const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.04, 12), mat); bolt.rotation.z = Math.PI / 2; g.add(bolt);
   const foot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.04), mat); foot.position.y = -s.len + 0.004; g.add(foot);
-  g.traverse((o) => { o.castShadow = false; o.userData["noShadow"] = true; o.userData["noBake"] = true; });
+  g.traverse((o) => { o.castShadow = true; o.userData["noBake"] = true; });
   g.quaternion.copy(standQuat(s, 1));
   return g;
 }

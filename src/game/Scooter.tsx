@@ -20,6 +20,9 @@ import { wheelGround, spring, GRAVITY, CLIMB, SLOPE_ROLLS, offRoadGrip } from ".
 import { bikeWheels } from "./vehicles/bikeModel";
 import { ModelPart } from "./Model";
 import { useModelParts } from "./models";
+import { lowerGeometry } from "./vehicles/bikeLower";
+
+const IDENT = new THREE.Matrix4();
 
 type BikeState = GameState["scooter"];
 /** The ground under a bike: the garage's ramp and hall where it's in one, else the city's floor (kerbs, ramps, lots). */
@@ -159,16 +162,18 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     seat: new THREE.MeshStandardMaterial({ color: "#353d39", roughness: 0.85 }),
     light: new THREE.MeshStandardMaterial({ color: "#fff0cb", emissive: "#fff0cb", emissiveIntensity: 0.65 }),
   }), []);
-  // (Bikes cast no shadows at all; noShadow keeps the shadow passes from turning it back on.)
+  // (Bikes cast shadows: every mesh of whichever model is drawn, set again after each change of model.)
   const rootG = useRef<THREE.Group | null>(null);
-  const noShadow = (g: THREE.Group | null) => { rootG.current = g; g?.traverse((o) => { o.castShadow = false; o.userData["noShadow"] = true; }); };
-  useEffect(() => { const t = setTimeout(() => noShadow(rootG.current), 0); return () => clearTimeout(t); });
-  return <group ref={noShadow}>
+  const shadows = (g: THREE.Group | null) => { rootG.current = g; g?.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } }); };
+  useEffect(() => { const t = setTimeout(() => shadows(rootG.current), 0); return () => clearTimeout(t); });
+  const body = useModelParts("scooter", "scooter");
+  const lowered = useMemo(() => body?.map((p) => ({ ...p, geometry: lowerGeometry(p.geometry, IDENT, "scooter") })) ?? null, [body]);
+  return <group ref={shadows}>
     {built && <group rotation-y={-Math.PI / 2}><primitive object={built.group} /></group>}
     {!built && <primitive object={stand} />}
     {!built && blender && <>
-      <ModelPart file="scooter" node="scooter" mats={{ paint: materials.paint, rubber: materials.rubber, chrome: materials.chrome, light: materials.light, taillight: tailMat }} shadow={false} />
-      <group ref={(el) => { if (el) { front.current = el; frontRef?.(el); } }} position={[0, 0.28, 0.65]}><ModelPart file="scooter" node="scooterFront" mats={{ paint: materials.paint, rubber: materials.rubber, chrome: materials.chrome, light: materials.light }} shadow={false} /></group>
+      {lowered?.map((p, i) => { const m: Record<string, THREE.Material> = { paint: materials.paint, rubber: materials.rubber, chrome: materials.chrome, light: materials.light, taillight: tailMat }; return <mesh key={i} geometry={p.geometry} material={m[p.name] ?? p.material} castShadow receiveShadow />; })}
+      <group ref={(el) => { if (el) { front.current = el; frontRef?.(el); } }} position={[0, 0.28, 0.65]}><ModelPart file="scooter" node="scooterFront" mats={{ paint: materials.paint, rubber: materials.rubber, chrome: materials.chrome, light: materials.light }} /></group>
     </>}
     <group visible={!built && !blender}>
     {!blender && [-0.65].map((z) => <group key={z} position={[0, 0.28, z]} rotation-y={Math.PI / 2}>
