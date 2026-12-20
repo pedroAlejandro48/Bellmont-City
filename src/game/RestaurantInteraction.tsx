@@ -1,4 +1,5 @@
 import { aimBox, rayBox, type AimBox } from "./aim";
+import { useBuildings } from "./stableBuildings";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -17,7 +18,7 @@ import {
  */
 export function RestaurantInteraction({ state, city }: { state: GameState; city: City }) {
   // Every room with a door: the restaurants and the venues (shops, hospital, police).
-  const here = useMemo(() => city.buildings.filter((b) => openGroundFloor(b)), [city]);
+  const here = useBuildings(city, (b) => openGroundFloor(b));
   const prompt = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string | undefined; box?: AimBox | null }>({ visible: false, x: 0, y: 0, z: 0, label: undefined as string | undefined });
   const last = useRef<{ x: number; z: number; walk: number } | null>(null);
   /** This player's door uses (shared in a room), and a door it is waiting on to finish closing. */

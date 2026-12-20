@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { RigidBody, TrimeshCollider, CuboidCollider } from "@react-three/rapier";
 import * as THREE from "three";
-import { WORLD_HALF, RIVER_W, BRIDGE_X, BRIDGE_PAST, MAIN_ROAD_CENTER } from "./config";
-import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, WATER_Y, SNOW_LINE, outside, roadHeight, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP } from "./terrain";
+import { WORLD_HALF, RIVER_W, BRIDGE_X, BRIDGE_PAST, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH } from "./config";
+import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, WATER_Y, SNOW_LINE, outside, roadHeight, roadCenter, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP, WING_L, WING_FLARE, TOWER, TOWER_DX, bridgeSolids } from "./terrain";
 import { worldReady } from "./loading";
 import type { GameState } from "./state";
 import { quality } from "./quality";
@@ -51,7 +51,7 @@ function buildChunk(level: number, cx: number, cz: number) {
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
     const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step;
     // (The near ring is the shared grid — the same heights physics and feet use.)
-    H[j * W + i] = level === 0 ? gridHeight(Math.round(x / GRID), Math.round(z / GRID)) : naturalOrRoad(x, z);
+    H[j * W + i] = level === 0 ? gridHeight(Math.round(x / GRID), Math.round(z / GRID)) : naturalOrRoad(x, z, step);
   }
   const verts = (n + 1) * (n + 1), edge = 4 * n;
   const pos = new Float32Array((verts + edge + 4) * 3), nor = new Float32Array((verts + edge + 4) * 3), col = new Float32Array((verts + edge + 4) * 3);
@@ -91,8 +91,17 @@ function buildChunk(level: number, cx: number, cz: number) {
   g.computeBoundingSphere();
   return g;
 }
-/** Coarse rings: the land, with the roads' own height along their lines (so a far road isn't under a hill). */
-const naturalOrRoad = (x: number, z: number) => (outside(x, z) <= 0 ? 0 : landHeight(x, z));
+/** Coarse rings: the land, kept at or under the road's height within a cell and a half of a country road — their
+ * long triangles would otherwise reach from the hillside beside a cutting over the road's edges and cover them (the
+ * road looked narrower, then jumped back as the near land came in). */
+function naturalOrRoad(x: number, z: number, step: number) {
+  if (outside(x, z) <= 0) return 0;
+  let h = landHeight(x, z);
+  const reach = MAIN_ROAD_WIDTH / 2 + step * 1.5;
+  if (Math.abs(x) > WORLD_HALF && Math.abs(z - roadCenter("x", x)) < reach) h = Math.min(h, roadHeight("x", x) - 0.2);
+  if (Math.abs(z) > WORLD_HALF && Math.abs(x - roadCenter("z", z)) < reach) h = Math.min(h, roadHeight("z", z) - 0.2);
+  return h;
+}
 
 /** Where a coarser ring must leave the land to the finer one: the finer ring's square of chunks (grid: its corner
  * x, z, the chunk size, how many across) and, per chunk, whether it is built and shown (1) — only those are cut
@@ -317,7 +326,6 @@ const terrainSeedHash = () => Math.imul(terrainSeed() | 0, 2654435761) | 0;
 
 // ---- the bridge ----
 /** At each end: a concrete pillar, then a wing wall sloping down to the ground, flared out from the road. */
-const WING_L = 6, WING_FLARE = 0.22;
 /** The cable-stayed bridge carrying the +x road over the river: a deck with a parapet each side (no sidewalks), two
  * towers in the river with fans of cables, abutments where it meets the embankments at its ends, and piers under the
  * approaches standing on the land. One mesh per material. */
@@ -379,8 +387,7 @@ function Bridge() {
       box(concrete, 2.4, 1.2, 2 * W - 1, x, top - 0.6, zc);
     }
     // Two towers (an H of two legs and cross-beams), each in the river, with cables fanning to the deck's edges.
-    const TOWER = 62;
-    for (const tx of [BRIDGE_X - 130, BRIDGE_X + 130]) {
+    for (const tx of [BRIDGE_X - TOWER_DX, BRIDGE_X + TOWER_DX]) {
       const base = landHeight(tx, zc) - 3, y = deckY(tx), top = y + TOWER;
       for (const s of [-1, 1]) box(concrete, 2.6, top - base, 2.6, tx, (top + base) / 2, zc + s * (W + 1.6));
       for (const by of [y - 2.2, y + TOWER * 0.55, top - 3]) box(concrete, 2.4, 2, 2 * W + 3.2, tx, by, zc);
@@ -450,22 +457,10 @@ export function TerrainPhysics({ state }: { state: GameState }) {
   </>;
 }
 function BridgePhysics() {
-  const half = RIVER_W / 2 + BRIDGE_PAST, x0 = BRIDGE_X - half, x1 = BRIDGE_X + half, zc = MAIN_ROAD_CENTER, pz = BRIDGE_HALF - PARA_W / 2, pieces = useMemo(() => {
-    const out: { x: number; y: number }[] = [];
-    for (let x = x0; x < x1; x += 10) out.push({ x: x + 5, y: roadHeight("x", x + 5) });
-    return out;
-  }, [x0, x1]);
-  // The deck, the parapet as one wall up to the rail's top (nothing slips through the rails), and the end pillars and
-  // wing walls.
+  // (Every solid part of the bridge — deck, parapets up to the rail's top, end pillars, wing walls, abutments, piers,
+  // towers — from the same list that keeps people on foot out of them.)
+  const seed = terrainSeed(), solids = useMemo(() => bridgeSolids(), [seed]);
   return <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "ground"; }}>
-    {pieces.map((p) => <CuboidCollider key={p.x} args={[5.05, 0.7, BRIDGE_HALF]} position={[p.x, p.y - 0.72, zc]} />)}
-    {pieces.map((p) => [-1, 1].map((s) => <CuboidCollider key={`${p.x}r${s}`} args={[5.05, RAIL_TOP / 2, PARA_W / 2]} position={[p.x, p.y + RAIL_TOP / 2, zc + s * pz]} />))}
-    {([[x0, -1], [x1, 1]] as const).map(([ex, dir]) => [-1, 1].map((s) => {
-      const y = roadHeight("x", ex), yaw = dir > 0 ? -s * WING_FLARE : Math.PI + s * WING_FLARE, c = Math.cos(yaw), sn = Math.sin(yaw);
-      return <group key={`${ex}e${s}`}>
-        <CuboidCollider args={[0.45, (RAIL_TOP + 0.15) / 2, 0.45]} position={[ex - dir * 0.45, y + (RAIL_TOP + 0.15) / 2, zc + s * pz]} />
-        <CuboidCollider args={[WING_L / 2, 0.7, PARA_W / 2]} position={[ex + c * WING_L / 2, y + 0.1, zc + s * pz - sn * WING_L / 2]} rotation={[0, yaw, 0]} />
-      </group>;
-    }))}
+    {solids.map((s, i) => <CuboidCollider key={i} args={[s.box.hx, (s.y1 - s.y0) / 2, s.box.hz]} position={[s.box.x, (s.y0 + s.y1) / 2, s.box.z]} rotation={[0, s.box.yaw, 0]} />)}
   </RigidBody>;
 }

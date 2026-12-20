@@ -7,7 +7,7 @@
 // right angle under a bridge, and curving away from the city to either side (always the same way, toward +x), so it
 // never meets another road. Its water is at WATER_Y; its bed deepens irregularly to about RIVER_DEPTH in the middle.
 
-import { BRIDGE_PAST, BRIDGE_X, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF, RIVER_W, WORLD_HALF, outsideChanged, setOutsideHeight, wildernessCenter } from "./config";
+import { BRIDGE_PAST, BRIDGE_X, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF, RIVER_W, WORLD_HALF, outsideChanged, setOutsideHeight, wildernessCenter, type SolidBox } from "./config";
 export { RIVER_W, RIVER_OFF, BRIDGE_PAST };
 
 /** The water's surface, and how deep the river gets in the middle (about four people). */
@@ -153,6 +153,70 @@ export const BRIDGE_HALF = MAIN_ROAD_WIDTH / 2 + 1.1;
 /** The parapet along each edge of the deck: a concrete kerb wall PARA_H tall and PARA_W thick at the deck's edge,
  * with a steel rail on posts over it (RAIL_TOP over the deck). Solid all along (Terrain's BridgePhysics, Player). */
 export const PARA_W = 0.5, PARA_H = 0.55, RAIL_TOP = 1.25;
+/** Each end of the bridge: a wing wall WING_L long, flared WING_FLARE out from the road, sloping down to the land. */
+export const WING_L = 6, WING_FLARE = 0.22;
+/** The bridge's towers: TOWER_DX either side of its middle, TOWER over the deck. */
+export const TOWER_DX = 130, TOWER = 62;
+/** The wing wall's top over the deck's end height, u metres out from the end (the drawn shape's quadratic). */
+export function wingTop(u: number) {
+  // (Bezier from (0, RAIL_TOP − 0.05) via (WING_L·0.45, 0.4) to (WING_L, 0.3), solved for t at this u.)
+  const a = 0, b = WING_L * 0.45, c = WING_L, A = a - 2 * b + c, B = 2 * (b - a);
+  const t = Math.abs(A) < 1e-9 ? u / B : (-B + Math.sqrt(Math.max(0, B * B + 4 * A * (u - a)))) / (2 * A);
+  const y0 = RAIL_TOP - 0.05, y1 = 0.4, y2 = 0.3, k = Math.max(0, Math.min(1, t));
+  return (1 - k) * (1 - k) * y0 + 2 * (1 - k) * k * y1 + k * k * y2 - 0.02;
+}
+/** Everything solid of the bridge as upright boxes: its footprint (`box`), bottom `y0` and top `y1`; `deck` pieces'
+ * top is the road's height wherever you are on them; `stand`: its top can be stood on (else, like the parapet with
+ * its rail, it's only a wall up to its top). The same list makes the bridge's physics colliders and keeps people on
+ * foot (and swimming) out of the deck, parapets, pillars, wing walls, abutments, piers and towers. */
+export type BridgeSolid = { box: SolidBox; y0: number; y1: number; stand: boolean; deck?: boolean };
+let solidsCache: { seed: number; list: BridgeSolid[] } | null = null;
+export function bridgeSolids(): BridgeSolid[] {
+  if (solidsCache && solidsCache.seed === SEED) return solidsCache.list;
+  const list: BridgeSolid[] = [];
+  const half = RIVER_W / 2 + BRIDGE_PAST, x0 = BRIDGE_X - half, x1 = BRIDGE_X + half, zc = MAIN_ROAD_CENTER, W = BRIDGE_HALF, pz = W - PARA_W / 2;
+  const deckY = (x: number) => roadHeight("x", x);
+  const add = (x: number, z: number, hx: number, hz: number, y0: number, y1: number, stand = true, yaw = 0, deck = false) => list.push({ box: { x, z, hx, hz, yaw }, y0, y1, stand, ...(deck ? { deck } : {}) });
+  for (let x = x0; x < x1 - 0.01; x += 10) {
+    const w = Math.min(10, x1 - x), y = deckY(x + w / 2);
+    add(x + w / 2, zc, w / 2 + 0.01, W, y - 1.42, y, true, 0, true);
+    for (const s of [-1, 1]) add(x + w / 2, zc + s * pz, w / 2 + 0.01, PARA_W / 2, y - 1.42, y + RAIL_TOP, false);
+  }
+  for (const [ex, dir] of [[x0, -1], [x1, 1]] as const) {
+    const y = deckY(ex);
+    for (const s of [-1, 1]) {
+      const z = zc + s * pz;
+      add(ex - dir * 0.45, z, 0.525, 0.525, y - 1.42, y + RAIL_TOP + 0.25);
+      const yaw = dir > 0 ? -s * WING_FLARE : Math.PI + s * WING_FLARE, c = Math.cos(yaw), sn = Math.sin(yaw);
+      // (In 0.75 m pieces, each as tall as the curve's highest point over it.)
+      const n = 8, seg = WING_L / n;
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.5) * seg, top = y + Math.max(wingTop(i * seg), wingTop((i + 1) * seg));
+        add(ex + c * u, z - sn * u, seg / 2 + 0.02, PARA_W / 2, y - 1.22, top, true, yaw);
+      }
+    }
+    add(ex - dir * 1.4, zc, 1.4, W + 0.6, y - 7, y - 1.42);
+  }
+  for (let x = x0 + 30; x < x1 - 20; x += 60) {
+    if (Math.abs(x - BRIDGE_X) < 150) continue;
+    const top = deckY(x) - 1.4, ground = Math.min(landHeight(x, zc - W + 3), landHeight(x, zc), landHeight(x, zc + W - 3)), bottom = Math.min(ground, WATER_Y) - 3;
+    if (top - ground < 1.5) continue;
+    for (const s of [-1, 1]) add(x, zc + s * (W - 3), 0.9, 0.9, bottom, top);
+    add(x, zc, 1.2, W - 0.5, top - 1.2, top);
+  }
+  for (const tx of [BRIDGE_X - TOWER_DX, BRIDGE_X + TOWER_DX]) {
+    const base = landHeight(tx, zc) - 3, y = deckY(tx), top = y + TOWER;
+    for (const s of [-1, 1]) add(tx, zc + s * (W + 1.6), 1.3, 1.3, base, top);
+    for (const by of [y - 2.2, y + TOWER * 0.55, top - 3]) add(tx, zc, 1.2, W + 1.6, by - 1, by + 1);
+  }
+  solidsCache = { seed: SEED, list };
+  return list;
+}
+/** The bridge's solids near (x, z) (within `r` of their footprint's middle plus its reach). */
+export function bridgeSolidsNear(x: number, z: number, r: number) {
+  if (Math.abs(x - BRIDGE_X) > RIVER_W / 2 + BRIDGE_PAST + 20 || Math.abs(z - MAIN_ROAD_CENTER) > BRIDGE_HALF + 20) return [];
+  return bridgeSolids().filter((s) => Math.abs(s.box.x - x) < s.box.hx + s.box.hz + r && Math.abs(s.box.z - z) < s.box.hx + s.box.hz + r);
+}
 
 /** Height of the land at (x, z) outside the city (never the bridge's deck): the natural land, cut and filled to lie
  * flat beside the country roads. Under the bridge the valley stays a valley, except at the bridge's two ends, where

@@ -21,7 +21,7 @@ import { poseRig, partAt } from "./vehicles/rigIK";
 import { bikeSeats } from "./vehicles/bikeModel";
 import { bikeFrame, bikeWorld, grips, mountPose, passengerSeated, riderSeated, standing, walkUp, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS, PILLION_MOVE } from "./vehicles/bikeMount";
 import { groundY, kick, standFoot, standOf } from "./vehicles/kickstand";
-import { roadHeight, BRIDGE_HALF, WATER_Y, waterAt, PARA_W, RAIL_TOP } from "./terrain";
+import { roadHeight, BRIDGE_HALF, WATER_Y, waterAt, PARA_W, RAIL_TOP, bridgeSolidsNear, type BridgeSolid } from "./terrain";
 import { BRIDGE_X, RIVER_W, BRIDGE_PAST, MAIN_ROAD_CENTER as BRIDGE_Z } from "./config";
 /** Only real reversing (faster than this, m/s) turns the rider round to look back: a bike settling or creeping back on a
  * slope used to, which took the hands off the grips. */
@@ -169,6 +169,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     grounded: true,
     /** How far the body stood above `pos` to put its shoes on the floor (kept while in the air). */
     footLift: 0,
+    /** Running: the body's lift over `pos` averaged over the strides (the up and down is kept to half round it). */
+    runLift: 0,
     phase: 0,
     runBlend: 0,
     moveBlend: 0,
@@ -519,6 +521,15 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       const deck = roadHeight("x", p.x), lim = BRIDGE_HALF - PARA_W - 0.3, dz = p.z - BRIDGE_Z;
       if (p.y > deck - 0.6 && p.y < deck + RAIL_TOP - 0.05 && Math.abs(stepFromZ - BRIDGE_Z) <= lim + 0.01 && Math.abs(dz) > lim) p.z = BRIDGE_Z + Math.sign(dz) * lim;
     }
+    // Every other part of the bridge is solid too (pillars, wing walls, abutments, piers, towers, the deck from
+    // beside or below): pushed out of whatever the body overlaps in height; tops can be stood on once over them.
+    const bridgeNear = !onBike && !sitting ? bridgeSolidsNear(p.x, p.z, RADIUS + 0.5) : [];
+    const solidTop = (b: BridgeSolid) => (b.deck ? roadHeight("x", p.x) : b.y1);
+    for (const b of bridgeNear) {
+      const top = solidTop(b);
+      if (p.y >= top - (b.stand ? 0.25 : 0.05) || p.y + 1.8 <= b.y0) continue;
+      const [bx, bz] = circleBoxPush(p.x, p.z, RADIUS, b.box); p.x += bx; p.z += bz;
+    }
     // Walking up onto something more than a kerb's height above the feet (out of a garage's ramp cut onto the
     // sidewalk beside it, say) takes a jump: on foot you only step up so far; otherwise you slide along its edge.
     // (In the air, the feet have to be over its top, or you meet its side.)
@@ -545,6 +556,14 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     if (!sitting && !onBike && !incapacitated) {
       const fallen = [...(bike.fallen && bike.id !== null ? [scooterFootprint(bike.pos.x, bike.pos.z, bike.yaw, true, bike.fallSide)] : []), ...solidBikes(state).filter((b) => b.fallen).map((b) => b.box)];
       for (const box of fallen) standOn = Math.max(standOn, fallenBikeStandHeight(p.x, p.z, p.y - ground, box));
+    }
+    // The top of a bridge part underfoot (a pillar's cap, a wing wall, a beam), once the feet are over it.
+    if (!sitting && !onBike && !incapacitated) for (const b of bridgeNear) {
+      if (!b.stand || b.deck) continue;
+      const top = solidTop(b);
+      if (p.y < top - 0.25 || top <= ground) continue;
+      const [bx, bz] = circleBoxPush(p.x, p.z, 0.001, b.box);
+      if (bx === 0 && bz === 0) standOn = Math.max(standOn, top - ground);
     }
     // A pickup's bed underfoot.
     let bedHere: [string, NonNullable<typeof bedNow>] | null = null;
@@ -1145,7 +1164,42 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           const ankle = ankleOf(shin);
           if (ankle) for (const [y, z] of soleContacts(state.life.wearing)) low = Math.min(low, SOLE_V.set(0, y + 0.46, z).applyMatrix4(ankle.matrixWorld).y);
         }
-        if (Number.isFinite(low)) { root.current.position.y += p.y - low; s.footLift = root.current.position.y - p.y; }
+        if (Number.isFinite(low)) {
+          const target = root.current.position.y + p.y - low;
+          // Running, the planted foot used to throw the body up and down by the whole change in the legs' reach —
+          // too much: the body rides at half that round its average height, and the knee of a foot that would then
+          // be under the floor bends just enough to keep it on it (a foot over it is simply in the air, as runners'
+          // are between steps).
+          const rk = Math.max(0, Math.min(1, run * mv));
+          s.runLift = rk > 0.01 ? damp(s.runLift, target - p.y, 5, dt) : target - p.y;
+          const held = rk > 0.01 ? p.y + s.runLift + (target - p.y - s.runLift) * (1 - 0.62 * rk) : target;
+          if (held < target - 0.002 && thighL.current && thighR.current) {
+            const lows: number[] = [];
+            for (const shin of [shinL.current, shinR.current]) {
+              const ankle = ankleOf(shin); let m = Infinity;
+              if (ankle) for (const [y, z] of soleContacts(state.life.wearing)) m = Math.min(m, SOLE_V.set(0, y + 0.46, z).applyMatrix4(ankle.matrixWorld).y);
+              lows.push(m);
+            }
+            const legsOf: [THREE.Object3D, THREE.Object3D][] = [[thighL.current, shinL.current], [thighR.current, shinR.current]];
+            legsOf.forEach(([thigh, shin], i) => {
+              // (How far this foot must come up: the body comes down by target − held.)
+              const need = (target - held) - ((lows[i] ?? Infinity) - low);
+              if (!(need > 0.002)) return;
+              const k0 = shin.rotation.x, h0 = thigh.rotation.x, ankle = ankleOf(shin);
+              if (!ankle) return;
+              const lowAt = (dk: number) => {
+                shin.rotation.x = k0 + dk; thigh.rotation.x = h0 - dk / 2; thigh.updateMatrixWorld(true);
+                let m = Infinity; for (const [y, z] of soleContacts(state.life.wearing)) m = Math.min(m, SOLE_V.set(0, y + 0.46, z).applyMatrix4(ankle.matrixWorld).y);
+                return m;
+              };
+              const base = lows[i]!;
+              let dk = 0.15, got = lowAt(dk) - base;
+              for (let it = 0; it < 3 && got > 1e-4; it++) { dk = Math.min(1.2, dk * need / got); got = lowAt(dk) - base; }
+              if (!(got > 0)) lowAt(0);
+            });
+          }
+          root.current.position.y = held; s.footLift = held - p.y;
+        }
         state.bodyLift = root.current.position.y - p.y;
       }
     }

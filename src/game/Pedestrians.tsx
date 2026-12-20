@@ -1,4 +1,5 @@
 import { NpcOutfit } from "./Outfit";
+import { useBuildings } from "./stableBuildings";
 import { ATMS } from "./places";
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
@@ -122,10 +123,11 @@ function putAway(npc: Npc, seats: Map<number, string>) {
  */
 export function Pedestrians({ state, city }: { state: GameState; city: City }) {
   /** The apartment buildings: the block each stands on, and its street door (outside it, on the sidewalk). */
-  const apts = useMemo(() => city.buildings.filter((b) => b.venue === "apartments").map((b) => {
+  const aptBuildings = useBuildings(city, (b) => b.venue === "apartments");
+  const apts = useMemo(() => aptBuildings.map((b) => {
     const L = venueLayout(b), door = toWorld(L.frame, LOBBY_IN[0], LOBBY_IN[1]) as [number, number], i = blockIndex(b.x), j = blockIndex(b.z);
     return { key: aptKey(b), i, j, door, ring: ringPoint(i, j, door) };
-  }), [city]);
+  }), [aptBuildings]);
   const npcs = useMemo<Npc[]>(() => {
     const list: Npc[] = [];
     const fi = blockIndex(state.pos.x), fj = blockIndex(state.pos.z);

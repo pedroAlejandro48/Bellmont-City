@@ -1,4 +1,5 @@
 import { ModelPart } from "./Model";
+import { useBuildings } from "./stableBuildings";
 import { useModelParts } from "./models";
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
@@ -783,10 +784,11 @@ function lightSpots(layout: RoomLayout) {
 export function Restaurants({ city, state }: { city: City; state: GameState }) {
   const ready = useFontsReady();
   const mats = useRestaurantMaterials(ready);
-  const here = useMemo(() => city.buildings.filter((b) => b.restaurant), [city]);
-  const venues = useMemo(() => city.buildings.filter((b) => b.venue), [city]);
+  const here = useBuildings(city, (b) => !!b.restaurant);
+  const venues = useBuildings(city, (b) => !!b.venue);
   // The lights follow the nearest room: a restaurant's, or a venue's (lit all the time).
-  const layouts = useMemo(() => city.buildings.filter((b) => openGroundFloor(b)).map((b) => roomLayout(b)), [city]);
+  const open = useBuildings(city, (b) => openGroundFloor(b));
+  const layouts = useMemo(() => open.map((b) => roomLayout(b)), [open]);
   const lights = useRef<(THREE.PointLight | null)[]>([]);
   useFrame(() => {
     const { hours } = timeInfo(state.elapsed), d = state.darkness;

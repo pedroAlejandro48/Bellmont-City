@@ -6,7 +6,8 @@ import { roadHeight } from "./terrain";
 
 /** Centre-line samples every STEP metres; short enough that the ribbon's curves look smooth. */
 const STEP = 2;
-const REACH = 900;
+const REACH = 1100;
+const ANCHOR = 250;
 /** The countryside road starts just inside the city's own street surface, so the two overlap seamlessly. */
 const START = WORLD_HALF + 6 - 1;
 
@@ -64,7 +65,10 @@ function toGeometry(r: Ribbon) {
  * as continuous strips with the city's asphalt and markings. (The ring road around the city is part of the
  * city's own street surface.)
  */
-export function WorldRoads({ x, z, seed }: { x: number; z: number; seed: number }) {
+export function WorldRoads({ x: bx, z: bz, seed }: { x: number; z: number; seed: number }) {
+  // (Rebuilt only every ANCHOR m moved, not every block: at 70 mph a block is crossed in under two seconds, and
+  // rebuilding ~2 km of ribbons each time stuttered the drive. REACH − ANCHOR is still well past the fog.)
+  const x = Math.round(bx / ANCHOR) * ANCHOR, z = Math.round(bz / ANCHOR) * ANCHOR;
   const assets = useMemo(() => {
     const road: Ribbon = { positions: [], uvs: [], indices: [] };
     const yellow: Ribbon = { positions: [], uvs: [], indices: [] };

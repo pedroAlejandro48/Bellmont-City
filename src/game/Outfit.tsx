@@ -55,6 +55,7 @@ function skinOf(o: THREE.Object3D | null): THREE.Material | undefined {
 export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => readonly number[]; ragdoll?: () => readonly (THREE.Object3D | null)[]; low?: () => boolean }) {
   const key = useRef<string | null>(null), onBody = useRef<Worn | null>(null), onRagdoll = useRef<Worn | null>(null), ragdollKey = useRef<string>("");
   useEffect(() => () => { detach(onBody.current); detach(onRagdoll.current); onBody.current = onRagdoll.current = null; key.current = null; }, []);
+  const tick = useRef(Math.floor(Math.random() * 4));
   useFrame((state, dt) => {
     const lo = !!low?.(), list = worn(), k = `${list.join(",")}|${lo ? "low" : "full"}`;
     if (!rig.root.current) return;
@@ -92,7 +93,11 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
     const b = onBody.current;
     // Long hair swings with the head.
     if (!culled && b?.sway && rig.head.current && rig.root.current.visible) b.sway.update(rig.head.current, dt);
-    if (!culled && b?.dressed.skirts.length && rig.hips.current && rig.thighL.current && rig.shinL.current && rig.thighR.current && rig.shinR.current && rig.root.current.visible)
+    // (Skirts are refitted round the legs every frame for the player; people in the street every other frame, and
+    // every fourth once they're far enough for the low-detail outfit — a crowd coming into view as you drive used
+    // to spend most of the frame on this.)
+    const every = low ? (lo ? 4 : 2) : 1;
+    if (!culled && (tick.current++ % every) === 0 && b?.dressed.skirts.length && rig.hips.current && rig.thighL.current && rig.shinL.current && rig.thighR.current && rig.shinR.current && rig.root.current.visible)
       for (const s of b.dressed.skirts) fitSkirt(s, rig.hips.current, [{ thigh: rig.thighL.current, shin: rig.shinL.current }, { thigh: rig.thighR.current, shin: rig.shinR.current }], rig.torso.current ? { obj: rig.torso.current, dy: 0 } : undefined);
     const r = onRagdoll.current, p = parts;
     if (r?.dressed.skirts.length && p[1]?.visible && p[3] && p[4] && p[5] && p[6])
