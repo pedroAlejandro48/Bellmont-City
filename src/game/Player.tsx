@@ -61,7 +61,7 @@ const SWIM_IN = 1.45, SWIM_OUT = 1.3, SWIM_FLOAT = 1.42, SWIM_SPEED = 1.35;
 const SWIM_PITCH = 1.3, SWIM_HIPS = 0.06, SWIM_PULL = 0.55;
 /** Running cadence (radians of the stride cycle per metre: slower than the old 2.4 by 0.6, same speed, longer strides),
  * each foot's share of a cycle on the ground, and how high the body flies between steps. */
-const RUN_RATE = 2.4 * 0.6, RUN_STANCE = 0.25, RUN_HOP = 0.06;
+const RUN_RATE = 2.4 * 0.6 * 1.3, RUN_STANCE = 0.25, RUN_HOP = 0.06;
 /** One running leg at `u` (0..1) of its cycle: thigh angle (negative = forward) and knee bend. Planted for the first
  * RUN_STANCE — landing a little ahead, the knee giving a bit, pushing off straight behind — then the swing. */
 function runLeg(u: number) {
@@ -1110,8 +1110,10 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         if (w > 0 && ankR) ankR.lerp(toFig(standFoot(st, k)).add(new THREE.Vector3(-0.06, 0.075, 0.02)), w);
         const fd = !bike.action ? bike.footDown ?? 0 : 0;
         if (fd > 0.001 && ankR) {
-          const fz = 0.34, ground = groundY(-fz, bike.lean);
-          ankR.lerp(new THREE.Vector3(R.seat[0] + 0.12, ground + 0.075, fz), fd * fd * (3 - 2 * fd));
+          // Down ahead of the seat and out to the side (beside the footboard / in front of the peg), so the leg comes
+          // forward off the seat's front edge and clears the cushion instead of dropping through its side.
+          const fz = 0.42, fx = Math.max(R.seat[0] + 0.32, R.feet[0] + 0.04), ground = groundY(-fz, bike.lean);
+          ankR.lerp(new THREE.Vector3(fx, ground + 0.075, fz), fd * fd * (3 - 2 * fd));
         }
       }
       if (kTilt < 1) {
