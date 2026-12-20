@@ -61,18 +61,18 @@ const SWIM_IN = 1.45, SWIM_OUT = 1.3, SWIM_FLOAT = 1.42, SWIM_SPEED = 1.35;
 const SWIM_PITCH = 1.3, SWIM_HIPS = 0.06, SWIM_PULL = 0.55;
 /** Running cadence (radians of the stride cycle per metre: slower than the old 2.4 by 0.6, same speed, longer strides),
  * each foot's share of a cycle on the ground, and how high the body flies between steps. */
-const RUN_RATE = 2.4 * 0.6, RUN_STANCE = 0.18, RUN_HOP = 0.06;
+const RUN_RATE = 2.4 * 0.6, RUN_STANCE = 0.25, RUN_HOP = 0.06;
 /** One running leg at `u` (0..1) of its cycle: thigh angle (negative = forward) and knee bend. Planted for the first
  * RUN_STANCE — landing a little ahead, the knee giving a bit, pushing off straight behind — then the swing. */
 function runLeg(u: number) {
   const sm = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
   if (u < RUN_STANCE) {
     const s = u / RUN_STANCE;
-    return { hip: -0.5 + 0.95 * s, knee: 0.25 - 0.2 * s + 0.3 * Math.sin(Math.PI * s) };
+    return { hip: -0.65 + 1.35 * s, knee: 0.28 - 0.22 * s + 0.32 * Math.sin(Math.PI * s) };
   }
   const w = (u - RUN_STANCE) / (1 - RUN_STANCE);
-  const hip = w < 0.7 ? 0.45 - 1.2 * sm(w / 0.7) : -0.75 + 0.25 * sm((w - 0.7) / 0.3);
-  const knee = w < 0.38 ? 0.05 + 1.9 * sm(w / 0.38) : 1.95 - 1.7 * sm((w - 0.38) / 0.62);
+  const hip = w < 0.68 ? 0.7 - 1.8 * sm(w / 0.68) : -1.1 + 0.45 * sm((w - 0.68) / 0.32);
+  const knee = w < 0.38 ? 0.06 + 2.14 * sm(w / 0.38) : 2.2 - 1.92 * sm((w - 0.38) / 0.62);
   return { hip, knee };
 }
 const JUMP_V = 7.2;
@@ -680,7 +680,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     let shL = sin * (0.4 + run * 0.6) * mv;
     let shR = -sin * (0.4 + run * 0.6) * mv;
     let elbow = -0.15 - run * 1.35 - (1 - mv) * 0.05;
-    let lean = run * 0.32 * mv + mv * 0.05;
+    let lean = run * 0.5 * mv + mv * 0.05;
     // (No idle bob: standing still, the body stays put — the feet never leave the floor.)
     const breathe = 0;
     let bob = -Math.abs(cos) * (0.035 + run * 0.06) * mv + breathe;
@@ -695,8 +695,10 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       const L = runLeg(u), R = runLeg(uR);
       hipL += (L.hip - hipL) * k; hipR += (R.hip - hipR) * k;
       kneeL += (L.knee - kneeL) * k; kneeR += (R.knee - kneeR) * k;
-      shL += (-0.12 + 0.85 * R.hip - shL) * k; shR += (-0.12 + 0.85 * L.hip - shR) * k;
-      elbow += (-1.5 - elbow) * k;
+      // Arms swing wide and smoothly against the legs: each shoulder furthest back as its own leg is furthest forward.
+      const armR = -0.3 + 1.05 * Math.cos(2 * Math.PI * (u - 0.3)), armL = -0.3 + 1.05 * Math.cos(2 * Math.PI * (uR - 0.3));
+      shL += (armL - shL) * k; shR += (armR - shR) * k;
+      elbow += (-1.45 - elbow) * k;
       const q = (u * 2) % 1;
       gait.k = k;
       if (q >= 2 * RUN_STANCE) { gait.flight = (q - 2 * RUN_STANCE) / (1 - 2 * RUN_STANCE); gait.inLeft = u >= 0.5; }

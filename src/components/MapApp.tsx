@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, Bike, Building2, Car, ChevronDown, ChevronUp, Cross, Dumbbell, House, LocateFixed, MapPin, Minus, Music, Navigation, Plus, Scissors, Shield, Shirt, ShoppingCart, SquareParking, Trees, Utensils, Waves, X, type LucideIcon } from "lucide-react";
-import { BLOCK, BRIDGE_X, HALF, LOT, PARKING_LOTS, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_W, WORLD_HALF, clockHour, streetCenter, timeInfo, wildernessCenter } from "@/game/config";
+import { BLOCK, BRIDGE_X, PITCH, HALF, LOT, PARKING_LOTS, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_W, WORLD_HALF, clockHour, streetCenter, timeInfo, wildernessCenter } from "@/game/config";
 import { addressOf, homePlace, mapWorld, streetName, type Place, type PlaceIcon } from "@/game/mapPlaces";
 import { inVehicle, routeTo } from "@/game/route";
 import { riverX, setTerrainSeed } from "@/game/terrain";
@@ -209,6 +209,7 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
     };
     const down = (e: PointerEvent) => {
       e.preventDefault();
+      cancelAnimationFrame(anim.current);
       try { c.setPointerCapture(e.pointerId); } catch { /* fine */ }
       const p = local(e); pts.set(e.pointerId, p);
       if (pts.size === 1) {
@@ -255,6 +256,7 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
       }
     };
     const wheel = (e: WheelEvent) => {
+      cancelAnimationFrame(anim.current);
       e.preventDefault();
       const { x: mx, y: my } = local(e), w = toWorld(mx, my), v = view.current, { W, H } = size();
       v.s *= Math.exp(-e.deltaY * 0.0015); clampView();
@@ -268,7 +270,30 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
   }, [places]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { draw.current(); }, [sel, listOpen]);
 
-  const zoom = (f: number) => { view.current.s *= f; clampView(); draw.current(); };
+  /** Eases the view to a centre and zoom (the zoom in equal steps of scale, the centre so the move reads smoothly). */
+  const anim = useRef(0);
+  const flyTo = (to: { cx?: number; cz?: number; s?: number }, ms = 450) => {
+    cancelAnimationFrame(anim.current);
+    const v = view.current, from = { cx: v.cx, cz: v.cz, s: v.s };
+    const end = { cx: to.cx ?? v.cx, cz: to.cz ?? v.cz, s: to.s ?? v.s };
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / ms), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      v.s = from.s * Math.pow(end.s / from.s, e);
+      v.cx = from.cx + (end.cx - from.cx) * e; v.cz = from.cz + (end.cz - from.cz) * e;
+      draw.current();
+      if (t < 1) anim.current = requestAnimationFrame(step);
+    };
+    anim.current = requestAnimationFrame(step);
+  };
+  useEffect(() => () => cancelAnimationFrame(anim.current), []);
+  const zoom = (f: number) => {
+    const v = view.current, { W, H } = size(), R = extent();
+    const target = Math.max(Math.min(W, H) / (2 * R), Math.min(MAX_S, v.s * f));
+    flyTo({ s: target }, 320);
+  };
+  /** Where you are, close up: about two blocks across the map's height. */
+  const locate = () => { const { H } = size(); flyTo({ cx: state.pos.x, cz: state.pos.z, s: Math.min(MAX_S, H / (2 * PITCH)) }, 700); };
   const focus = (p: Place) => { selRef.current = p; setSel(p); const v = view.current; v.cx = p.x; v.cz = p.z; v.s = Math.max(v.s, 1.6); setListOpen(false); draw.current(); };
   const navigate = (p: Place) => { state.waypoint = { x: p.x, z: p.z, label: p.name }; state.phoneFull = false; onPick(); };
   const here = state.pos, dist = (p: Place) => Math.hypot(p.x - here.x, p.z - here.z);
@@ -288,7 +313,7 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
       <div className="map-tools">
         <button type="button" aria-label="Zoom in" onClick={() => zoom(1.5)}><Plus size={16} /></button>
         <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}><Minus size={16} /></button>
-        <button type="button" aria-label="Show where you are" onClick={() => { view.current.cx = state.pos.x; view.current.cz = state.pos.z; draw.current(); }}><LocateFixed size={16} /></button>
+        <button type="button" aria-label="Show where you are" onClick={locate}><LocateFixed size={16} /></button>
       </div>
       {sel && <div className="map-card">
         <div className="map-card-head">

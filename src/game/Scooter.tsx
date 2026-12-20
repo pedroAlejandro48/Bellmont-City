@@ -5,7 +5,7 @@ import { footBox } from "./aim";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { Headlight } from "./Headlight";
 import * as THREE from "three";
-import { canInteractScooter, scooterSide, floorHeight, headingVelocity, smoothSteer, stickDrive, scooterNextAction, scooterSpeed, scooterCanDismount, scooterTurn, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, nearestBenchSeat, scooterTipStep, SCOOTER_MASS, SCOOTER_COLLISION_PARTS, SCOOTER_COLLISION_GROUPS, bikeOutOfBoxes, fallenBikeOutOfBoxes, bikeCanPushVehicle, BIKE_PUSH_SPEED, bikeImpactCrashes, bikeTouchesCircle, footprintBlocked, scooterFootprint, WORLD_HALF } from "./config";
+import { canInteractScooter, scooterSide, floorHeight, headingVelocity, smoothSteer, stickDrive, scooterNextAction, scooterSpeed, scooterCanDismount, scooterTurn, scooterTurnRadius, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, nearestBenchSeat, scooterTipStep, SCOOTER_MASS, SCOOTER_COLLISION_PARTS, SCOOTER_COLLISION_GROUPS, bikeOutOfBoxes, fallenBikeOutOfBoxes, bikeCanPushVehicle, BIKE_PUSH_SPEED, bikeImpactCrashes, bikeTouchesCircle, footprintBlocked, scooterFootprint, WORLD_HALF } from "./config";
 import { crashBike, solidBikes, toast, type GameState } from "./state";
 import { addItem, removeItem } from "./inventory";
 import { bikeKeyOf } from "./life";
@@ -323,7 +323,8 @@ export function Scooter({ state }: { state: GameState }) {
       }
       bike.braking = Math.abs(bike.speed) < Math.abs(previousSpeed) - 0.001 && brakingInput || forward && reverse;
       turnRate.current = smoothSteer(turnRate.current, steerInput, dt, bike.speed);
-      bike.steering += (steerInput * 0.5 - bike.steering) * (1 - Math.exp(-8 * dt));
+      // The bars turn as far as a car's front wheels would for this turn (wide when slow, a touch at speed).
+      bike.steering += (turnRate.current * Math.atan(2.6 / scooterTurnRadius(bike.speed)) - bike.steering) * (1 - Math.exp(-12 * dt));
       bike.yaw = scooterTurn(bike.yaw, turnRate.current, bike.speed, dt);
       // What the bike runs into: above 20 mph anything (vehicles, people, bikes, buildings, trees, lamps)
       // makes it crash; slower, cars and taxis are shoved slowly, and everything else just stops it.
