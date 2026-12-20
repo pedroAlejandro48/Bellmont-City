@@ -56,7 +56,7 @@ export function LifeWorld({ state }: { state: GameState }) {
     let walked = 0, ridden = 0;
     if (prev && !state.home) {
       const d = Math.hypot(p.x - prev.x, p.z - prev.z);
-      if (d < 5) { if (state.scooter.riding) ridden = d; else if (!state.script && !state.accident) walked = d; }
+      if (d < 5 && state.inAuto === null) { if (state.scooter.riding) ridden = d; else if (!state.script && !state.accident) walked = d; }
     }
     last.current = { x: p.x, z: p.z };
     // Inside a venue, stepping up to its counter (or the police desk) brings up what it offers; it comes up again

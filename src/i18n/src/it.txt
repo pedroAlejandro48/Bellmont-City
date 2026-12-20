@@ -308,7 +308,7 @@
 336|Allenamento in corso…
 337|Torna domani
 338|Allenati · {0}
-339|Un allenamento al giorno. Anche correre ovunque allena la forma.
+339|Una sessione al giorno. Solo gli allenamenti qui migliorano la forma fisica.
 340|Salute
 341|Cure in ospedale
 342|Cure in ospedale (assicurato)
