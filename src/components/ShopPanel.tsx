@@ -251,7 +251,7 @@ function Gym({ state, refresh }: Props) {
         if (!startWorkout(state, key)) return;
         refresh();
       }}>{done ? "Come back tomorrow" : "Work out"}</button>
-      <p className="phone-note">One session a day. Running anywhere trains fitness too.</p>
+      <p className="phone-note">One session a day. Only workouts here train fitness.</p>
       <div className="phone-job"><div><b>Member</b><p>{`${money(GYM_PRICE)} every 30 days from your bank · ${life.gymDue! - day} days left.`}</p></div>
         <button type="button" className="phone-btn ghost" onClick={() => { life.gymDue = null; toast(state, "Membership cancelled", "info"); refresh(); }}>Cancel</button></div>
     </> : <div className="phone-job"><div><b>Membership</b><p>{`${money(GYM_PRICE)} a month (every 30 days, from your bank after the first). Work out as a member.`}</p></div>

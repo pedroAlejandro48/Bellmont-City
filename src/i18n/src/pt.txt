@@ -308,7 +308,7 @@
 336|Treinando…
 337|Volte amanhã
 338|Treinar · {0}
-339|Um treino por dia. Correr em qualquer lugar também treina.
+339|Uma sessão por dia. Só os treinos aqui melhoram a forma física.
 340|Saúde
 341|Tratamento no hospital
 342|Tratamento no hospital (coberto)

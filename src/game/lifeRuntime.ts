@@ -66,8 +66,8 @@ export function stepLife(state: GameState, dt: number, moved: { walked: number; 
   for (const id of settleApplications(life, Date.now(), APPLY_WAIT_MS)) toast(state, "Application accepted!", "money", `You got the job: ${JOBS[id].name}. Start it from the phone's Jobs app.`);
   if (day !== life.questDay) { life.quests = rollQuests(day); life.questDay = day; toast(state, "New day, new goals", "quest", "See them in the phone's Goals app."); }
   if (moved.walked > 0) {
+    // (Fitness only comes from the gym's workouts, never from walking or running about.)
     lifeEvent(state, "walk", moved.walked);
-    skillUp(state, "fitness", gainSkill(life, "fitness", moved.walked * (moved.ran ? 0.05 : 0.02)));
   }
   if (moved.ridden > 0) {
     lifeEvent(state, "ride", moved.ridden);

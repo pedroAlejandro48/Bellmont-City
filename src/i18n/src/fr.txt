@@ -308,7 +308,7 @@
 336|Entraînement…
 337|Reviens demain
 338|S'entraîner · {0}
-339|Une séance par jour. Courir n'importe où entraîne aussi.
+339|Une séance par jour. Seuls les entraînements ici améliorent la forme.
 340|Santé
 341|Soins à l'hôpital
 342|Soins à l'hôpital (assuré)

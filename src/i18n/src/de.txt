@@ -308,7 +308,7 @@
 336|Training läuft…
 337|Komm morgen wieder
 338|Trainieren · {0}
-339|Eine Einheit pro Tag. Laufen trainiert die Fitness auch überall.
+339|Eine Einheit pro Tag. Fitness gibt es nur durch das Training hier.
 340|Gesundheit
 341|Behandlung im Krankenhaus
 342|Behandlung im Krankenhaus (versichert)
