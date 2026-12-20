@@ -1394,3 +1394,40 @@
 1446|Apagar
 1447|Créditos
 1448|Uma parte do jogo teve um erro e foi ignorada. Envie uma captura de tela disto:
+1449|Mensagens
+1450|Entre para conversar com seus amigos.
+1451|Ainda sem amigos. Adicione amigos no menu principal.
+1452|Deixar o celular em tela cheia
+1453|Diminuir o celular
+1454|Aproximar
+1455|Afastar
+1456|Mostrar onde você está
+1457|Ir até lá
+1458|Ir para casa
+1459|Encontrar um lugar
+1460|Marcador
+1461|Um lugar que você marcou
+1462|a {0}
+1463|Aberto agora
+1464|Fechado
+1465|{0} lugares · o mais próximo a {1}
+1466|Estacionamento · 10 vagas
+1467|Caixa eletrônico
+1468|Toque música por gorjetas
+1469|Parques
+1470|Parque
+1471|Parque Central
+1472|Parque · o obelisco
+1473|Ponte do rio
+1474|A ponte sobre o rio, fora da cidade a leste
+1475|Casa
+1476|Seu apartamento · andar {0}
+1477|Restaurante
+1478|Mercearia
+1479|Loja de roupas
+1480|Loja de bicicletas
+1481|Academia
+1482|Hospital
+1483|Delegacia
+1484|Salão de beleza
+1485|Concessionária

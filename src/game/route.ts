@@ -1,7 +1,7 @@
 // GPS routes (pure). On foot the target is a point on a sidewalk and the route is straight there (through buildings,
 // over the park: whatever is shortest); on a vehicle the target is the side of the nearest street and the route
 // follows the streets (the shortest way along the grid, intersection to intersection).
-import { BLOCK, HALF, blockCenter, blockIndex, streetCenter, streetHalfWidth } from "./config";
+import { BLOCK, HALF, MAIN_ROAD_CENTER, WORLD_HALF, blockCenter, blockIndex, streetCenter, streetHalfWidth, wildernessCenter } from "./config";
 
 /** Every street's centre line across one axis, in order (the outermost two are the ring road). */
 export const STREETS = Array.from({ length: 2 * HALF + 2 }, (_, i) => streetCenter(i - HALF - 1));
@@ -38,13 +38,56 @@ export function curbPoint(x: number, z: number): [number, number] {
   return s.axis === "x" ? [c + off, s.along] : [s.along, c + off];
 }
 
-/** Where a route to (x, z) ends: on the sidewalk on foot, at the kerb on a vehicle. */
-export const routeTarget = (x: number, z: number, vehicle: boolean) => (vehicle ? curbPoint(x, z) : sidewalkPoint(x, z));
+// ---- out of town: the four country roads leave the city along the +MAIN_ROAD_CENTER avenues ----
+/** Beyond the city's edge (the ring road and its sidewalk). */
+export const outOfTown = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF + 8;
+type Country = { axis: "x" | "z"; sign: 1 | -1; along: number; across: number };
+/** The country road a point out of town is nearest to (and where along it). */
+export function countryRoadOf(x: number, z: number, seed: number): Country {
+  const c: Country[] = [];
+  for (const axis of ["x", "z"] as const) {
+    const along = axis === "x" ? x : z, across = axis === "x" ? z : x;
+    if (Math.abs(along) < WORLD_HALF) continue;
+    c.push({ axis, sign: along > 0 ? 1 : -1, along, across: wildernessCenter(axis, along, seed) });
+  }
+  const off = (k: Country) => Math.abs((k.axis === "x" ? z : x) - k.across);
+  return c.sort((a, b) => off(a) - off(b))[0] ?? { axis: "x", sign: x > 0 ? 1 : -1, along: x, across: MAIN_ROAD_CENTER };
+}
+const roadPoint = (axis: "x" | "z", t: number, seed: number): [number, number] => { const c = wildernessCenter(axis, t, seed); return axis === "x" ? [t, c] : [c, t]; };
+/** Along a country road from where it leaves the city to `along` (or back), every 25 m. */
+function alongRoad(axis: "x" | "z", sign: 1 | -1, along: number, seed: number, outward: boolean): [number, number][] {
+  const pts: [number, number][] = [], edge = sign * WORLD_HALF, n = Math.max(1, Math.ceil(Math.abs(along - edge) / 25));
+  for (let i = 0; i <= n; i++) { const t = edge + (along - edge) * (i / n); pts.push(roadPoint(axis, t, seed)); }
+  return outward ? pts : pts.reverse();
+}
 
-/** The way from `from` to the target for (x, z), as points to draw a line through. */
-export function routeTo(from: [number, number], to: [number, number], vehicle: boolean): [number, number][] {
+/** Where a route to (x, z) ends: on the sidewalk on foot, at the kerb on a vehicle (out of town: the place itself,
+ * or for a vehicle its country road beside it). */
+export function routeTarget(x: number, z: number, vehicle: boolean, seed = 0): [number, number] {
+  if (outOfTown(x, z)) { if (!vehicle) return [x, z]; const k = countryRoadOf(x, z, seed); return roadPoint(k.axis, k.along, seed); }
+  return vehicle ? curbPoint(x, z) : sidewalkPoint(x, z);
+}
+
+/** The way from `from` to the target for (x, z), as points to draw a line through (on a vehicle, out of town along
+ * the country roads to the city's edge and back out along another). */
+export function routeTo(from: [number, number], to: [number, number], vehicle: boolean, seed = 0): [number, number][] {
+  if (!vehicle) return [from, routeTarget(to[0], to[1], false, seed)];
+  const fromOut = outOfTown(from[0], from[1]), toOut = outOfTown(to[0], to[1]);
+  if (fromOut || toOut) {
+    const a = fromOut ? countryRoadOf(from[0], from[1], seed) : null, b = toOut ? countryRoadOf(to[0], to[1], seed) : null;
+    // (Both out on the same road: just along it.)
+    if (a && b && a.axis === b.axis && a.sign === b.sign) {
+      const pts: [number, number][] = [from], n = Math.max(1, Math.ceil(Math.abs(b.along - a.along) / 25));
+      for (let i = 0; i <= n; i++) pts.push(roadPoint(a.axis, a.along + (b.along - a.along) * (i / n), seed));
+      return pts;
+    }
+    const gate = (k: Country): [number, number] => (k.axis === "x" ? [k.sign * (WORLD_HALF - 2), MAIN_ROAD_CENTER] : [MAIN_ROAD_CENTER, k.sign * (WORLD_HALF - 2)]);
+    const head: [number, number][] = a ? [from, ...alongRoad(a.axis, a.sign, a.along, seed, false)] : [];
+    const tail: [number, number][] = b ? alongRoad(b.axis, b.sign, b.along, seed, true) : [];
+    const mid = routeTo(a ? gate(a) : from, b ? gate(b) : to, true, seed);
+    return [...(a ? head : []), ...(a ? mid.slice(1) : mid), ...tail];
+  }
   const end = routeTarget(to[0], to[1], vehicle);
-  if (!vehicle) return [from, end];
   const n = STREETS.length, a = onStreet(from[0], from[1]), b = onStreet(end[0], end[1]);
   const at = (s: ReturnType<typeof onStreet>): [number, number] => (s.axis === "x" ? [STREETS[s.line]!, s.along] : [s.along, STREETS[s.line]!]);
   const p0 = at(a), p1 = at(b);
@@ -96,7 +139,7 @@ const blockOf2 = (x: number, z: number) => `${blockIndex(x)},${blockIndex(z)}`;
  */
 export function nextTurn(pts: [number, number][], heading: number, vehicle: boolean, target: [number, number]): Turn {
   const here = pts[0]!;
-  if (blockOf2(here[0], here[1]) === blockOf2(target[0], target[1])) return "arrive";
+  if (outOfTown(target[0], target[1]) ? Math.hypot(target[0] - here[0], target[1] - here[1]) < 30 : blockOf2(here[0], here[1]) === blockOf2(target[0], target[1])) return "arrive";
   const fx = Math.sin(heading), fz = Math.cos(heading);
   const side = (dx: number, dz: number): Turn => {
     const l = Math.hypot(dx, dz) || 1, ahead = (dx * fx + dz * fz) / l, cross = (fx * dz - fz * dx) / l;
@@ -115,4 +158,13 @@ export function nextTurn(pts: [number, number][], heading: number, vehicle: bool
   if (along < -0.7) return "uturn";
   if (Math.abs(turn) < 0.5) return "straight";
   return turn > 0 ? "right" : "left";
+}
+
+/** Riding a bike or driving a car (the route follows the streets). */
+export const inVehicle = (state: { scooter: { riding: boolean }; cars: { seat: number | null }[] }) => state.scooter.riding || state.cars.some((c) => c.seat === 0);
+/** Which way you're heading: the bike's, the car's you drive, or your own. */
+export function heading(state: { scooter: { riding: boolean; yaw: number }; cars: { seat: number | null; yaw: number }[]; rotY: number }) {
+  if (state.scooter.riding) return state.scooter.yaw;
+  const c = state.cars.find((k) => k.seat === 0);
+  return c ? c.yaw : state.rotY;
 }

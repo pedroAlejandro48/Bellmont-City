@@ -101,7 +101,7 @@ function RackPanel({ state, onClose }: { state: GameState; onClose: () => void }
   const newOnes = (state.groceryBag ?? []).filter((w) => w === "plate" || w === "bowl" || w === "cup" || w === "glass" || w === "silverware").length;
   const opts: [WareKind, string, string][] = [["plate", "🍽️", "Plate"], ["bowl", "🥣", "Bowl"], ["cup", "☕", "Cup"], ["glass", "🥛", "Glass"], ["silverware", "🍴", "Silverware"]];
   return <div className="home-panel" role="dialog" aria-label="Counter">
-    <div className="home-panel-head"><b>Counter</b><button type="button" onClick={onClose} aria-label="Close">✕</button></div>
+    <div className="home-panel-head"><b>Counter</b><button type="button" className="x-red" onClick={onClose} aria-label="Close"><X size={16} /></button></div>
     {newOnes > 0 && <button type="button" className="phone-btn" onClick={() => { state.kitchenAsk = { stow: true }; onClose(); }}>Put away the new ones from your bag ({newOnes})</button>}
     <div className="kitchen-choices">
       {opts.map(([w, icon, name]) => <button key={w} type="button" className="kitchen-choice" disabled={!count(w)} onClick={() => take(w)}>
@@ -119,7 +119,7 @@ function CookPanel({ state, onClose }: { state: GameState; onClose: () => void }
   const drop = (i: number) => setPick(pick.filter((_, j) => j !== i));
   const fill = mealEffect(pick.length);
   return <div className="home-panel" role="dialog" aria-label="Cook">
-    <div className="home-panel-head"><b>Cook in the {ware}</b><button type="button" onClick={onClose} aria-label="Close">✕</button></div>
+    <div className="home-panel-head"><b>Cook in the {ware}</b><button type="button" className="x-red" onClick={onClose} aria-label="Close"><X size={16} /></button></div>
     <p className="phone-note">Up to {cap} cans. Takes 30 minutes; take it off within 10 more or it burns.</p>
     <ul className="phone-list">{have.map(({ c, n }) => <li key={c}><span>🥫 {CAN_INFO[c].name} <small>×{n}</small></span><button type="button" className="phone-btn" disabled={pick.length >= cap} onClick={() => add(c)}>Add</button></li>)}</ul>
     <p className="phone-label">In the {ware} · {pick.length}/{cap}</p>

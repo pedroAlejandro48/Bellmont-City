@@ -1,6 +1,6 @@
 import { ModelPart } from "./Model";
 import { useFrame } from "@react-three/fiber";
-import { routeTarget } from "./route";
+import { inVehicle, routeTarget } from "./route";
 import { useMemo, useRef } from "react";
 import { FINE, LAW_ENABLED, limitAt, newWatch, watchRider } from "./law";
 import { addFine } from "./life";
@@ -75,7 +75,7 @@ export function LifeWorld({ state }: { state: GameState }) {
     // A marked place (not a job's stop, which the job clears) is done with once you're there.
     const w = state.waypoint;
     // (Its spot: on the sidewalk on foot, at the kerb on a vehicle.)
-    const wt = w ? routeTarget(w.x, w.z, state.scooter.riding) : null;
+    const wt = w ? routeTarget(w.x, w.z, inVehicle(state), state.worldSeed) : null;
     if (w && wt && !state.job && w.label !== "Busking spot" && (Math.hypot(w.x - p.x, w.z - p.z) < 3 || Math.hypot(wt[0] - p.x, wt[1] - p.z) < 3.5)) { state.waypoint = null; toast(state, `You've arrived: ${w.label}`, "info"); }
 
     // ---- traffic law: speeding and red lights on the bike ----
@@ -239,7 +239,7 @@ function Beacon({ state }: { state: GameState }) {
     el.visible = !!w && !state.home;
     if (!w) return;
     // Marked places stand on the sidewalk (on foot) or by the kerb (on a vehicle); a job's stop where it is.
-    const [tx, tz] = state.job || w.label === "Busking spot" ? [w.x, w.z] : routeTarget(w.x, w.z, state.scooter.riding);
+    const [tx, tz] = state.job || w.label === "Busking spot" ? [w.x, w.z] : routeTarget(w.x, w.z, inVehicle(state), state.worldSeed);
     el.position.set(tx, floorHeight(tx, tz) + 0.03, tz);
     const k = (state.simulationTime * 0.7) % 1;
     ring.current?.scale.setScalar(0.6 + k * 1.2);

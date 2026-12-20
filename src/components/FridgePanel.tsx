@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useState } from "react";
 import { isDrinkName } from "@/game/food";
 import { ITEMS, addItem, itemInfo, kindByName } from "@/game/inventory";
@@ -54,7 +55,7 @@ export function FridgePanel({ state, onClose }: { state: GameState; onClose: () 
   const list = (items: string[], verb: string) => items.length === 0 ? <p className="phone-note">Empty.</p> :
     <ul className="phone-list">{items.map((f, i) => <li key={i}><span>{canByName(f) ? `🥫 ${f}` : f}</span>{canByName(f) ? <span className="phone-note">Cook it on the stove</span> : <button type="button" className="phone-btn" onClick={() => eat(f)}>{verb}</button>}</li>)}</ul>;
   return <div className="home-panel" role="dialog" aria-label="Fridge">
-    <div className="home-panel-head"><b>Fridge</b><button type="button" onClick={onClose} aria-label="Close">✕</button></div>
+    <div className="home-panel-head"><b>Fridge</b><button type="button" className="x-red" onClick={onClose} aria-label="Close"><X size={16} /></button></div>
     <p className="phone-label">Shelves · {food.length}/{FRIDGE_FOOD}</p>
     {list(food, "Take")}
     <p className="phone-label">Door · {drinks.length}/{FRIDGE_DRINKS}</p>

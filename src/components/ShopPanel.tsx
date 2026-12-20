@@ -47,7 +47,7 @@ export function ShopPanel({ state }: { state: GameState }) {
   return <div className={`shop-panel ${state.shop ? "open" : ""} ${kind === "salon" ? "salon" : ""}`} role="dialog" aria-label={shop.name} aria-hidden={!state.shop}>
     <div className="shop-head" style={{ background: shop.color === "#ffffff" ? "#d62f3a" : shop.color }}>
       <div><b>{shop.name}</b><small>{shop.blurb}</small></div>
-      <button type="button" aria-label="Close" onClick={close}><X size={18} /></button>
+      <button type="button" className="x-red" aria-label="Close" onClick={close}><X size={18} /></button>
     </div>
     <div className="shop-wallet"><span>Cash <b>{money(state.cash)}</b></span><span>Bank <b>{money(state.life.bank)}</b></span></div>
     <div className={`phone-body shop-body ${kind === "grocery" ? "grocery" : ""}`}>

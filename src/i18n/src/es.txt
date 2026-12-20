@@ -1447,3 +1447,40 @@
 1446|Borrar
 1447|Créditos
 1448|Una parte del juego tuvo un error y se omitió. Envía una captura de pantalla de esto:
+1449|Mensajes
+1450|Inicia sesión para escribir a tus amigos.
+1451|Aún no tienes amigos. Agrega amigos desde el menú principal.
+1452|Poner el teléfono en pantalla completa
+1453|Hacer el teléfono más pequeño
+1454|Acercar
+1455|Alejar
+1456|Mostrar dónde estás
+1457|Ir allí
+1458|Ir a casa
+1459|Buscar un lugar
+1460|Marcador
+1461|Un lugar que marcaste
+1462|a {0}
+1463|Abierto ahora
+1464|Cerrado
+1465|{0} lugares · el más cercano a {1}
+1466|Estacionamiento · 10 plazas
+1467|Cajero automático
+1468|Toca música por propinas
+1469|Parques
+1470|Parque
+1471|Parque Central
+1472|Parque · el obelisco
+1473|Puente del río
+1474|El puente sobre el río, fuera de la ciudad al este
+1475|Casa
+1476|Tu apartamento · piso {0}
+1477|Restaurante
+1478|Supermercado
+1479|Tienda de ropa
+1480|Tienda de bicicletas
+1481|Gimnasio
+1482|Hospital
+1483|Comisaría
+1484|Peluquería
+1485|Concesionario de coches

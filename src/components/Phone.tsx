@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Banknote, Briefcase, CircleUser, ListChecks, Map as MapIcon, ReceiptText, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Banknote, Briefcase, Check, CircleUser, ListChecks, Map as MapIcon, Maximize2, MessageCircle, Minimize2, ReceiptText, X } from "lucide-react";
+import { MapApp } from "@/components/MapApp";
+import { Chat } from "@/components/Chat";
+import { ChatButton, useFriends } from "@/components/Friends";
+import { acceptRequest, discardRequest } from "@/platform/friends";
+import type { Account } from "@/platform/account";
 import { pay } from "@/components/ShopPanel";
 import { BILL_DAYS, LOAN_RATE, bills, canPayAhead, payAhead, payCarAhead, payBikeAhead, type BillId } from "@/game/life";
-import { HALF, blockCenter, formatClock, generateCity, timeInfo, BLOCK, PARKING_LOTS } from "@/game/config";
+import { formatClock, timeInfo } from "@/game/config";
 import { FINE_DAYS, finesOwed, payFines, GUIDE, JOBS, QUEST_TEXT, SKILLS, SKILL_NAMES, applyForJob, borrow, deposit, jobStatus, levelOf, loanLimit, repay, skillLevel, withdraw, type JobId } from "@/game/life";
 import { canStart, quitJob, startJob } from "@/game/jobs";
-import { ATMS, BUSK_SPOT, doorOf } from "@/game/places";
 import { APPLY_WAIT_MS, guideDone, lifeEvent } from "@/game/lifeRuntime";
 import { toast, type GameState } from "@/game/state";
 import { Avatar } from "@/components/Avatar";
@@ -13,7 +17,6 @@ import { LiveName } from "@/platform/liveNames";
 import { MAX_TRANSFER } from "@/platform/transfers";
 import { moneyText } from "@/multiplayer/RoomMoney";
 import { WEATHER_NAME } from "@/game/weather";
-import { SHOPS, shopPlaces } from "@/game/shops";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 const APPS = [
@@ -21,6 +24,7 @@ const APPS = [
   { id: "bills", name: "Bills", icon: ReceiptText, color: "#7a4fd1" },
   { id: "jobs", name: "Jobs", icon: Briefcase, color: "#e07a1f" },
   { id: "map", name: "Map", icon: MapIcon, color: "#2e9d5b" },
+  { id: "messages", name: "Messages", icon: MessageCircle, color: "#25a35a" },
   { id: "goals", name: "Goals", icon: ListChecks, color: "#d6455d" },
   { id: "profile", name: "Profile", icon: CircleUser, color: "#3a8fb7" },
 ] as const;
@@ -48,13 +52,17 @@ export function Phone({ state }: { state: GameState }) {
   const [, tick] = useState(0);
   useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 250); return () => window.clearInterval(id); }, []);
   const ph = state.phone, open = ph.open;
-  const close = () => { state.phone = { open: false, app: null, atm: false }; tick((n) => n + 1); };
-  const go = (app: string | null) => { state.phone = { ...state.phone, app }; tick((n) => n + 1); };
+  const close = () => { state.phone = { open: false, app: null, atm: false }; state.phoneFull = false; state.phoneChat = null; tick((n) => n + 1); };
+  const go = (app: string | null) => { state.phone = { ...state.phone, app }; state.phoneChat = null; tick((n) => n + 1); };
+  // (Closed some other way — Escape, P, putting it down — it comes back at its own size next time.)
+  useEffect(() => { if (!open && (state.phoneFull || state.phoneChat)) { state.phoneFull = false; state.phoneChat = null; } }, [open, state]);
+  useVisibleHeight();
   const { hours, day } = timeInfo(state.elapsed);
   const app = APPS.find((a) => a.id === ph.app);
   const scale = usePhoneScale();
   const asks = state.roomMoney ? state.roomMoney.list.filter((t) => t.kind === "request" && t.to === state.roomMoney!.uid && t.status === "pending").length : 0;
-  return <div className={`phone ${open ? "open" : ""}`} style={{ "--phone-scale": scale } as React.CSSProperties} aria-hidden={!open} role="dialog" aria-label="Phone">
+  const full = state.phoneFull, chatting = ph.app === "messages" && !!state.phoneChat;
+  return <div className={`phone ${open ? "open" : ""} ${full ? "full" : ""}`} style={{ "--phone-scale": scale } as React.CSSProperties} aria-hidden={!open} role="dialog" aria-label="Phone">
     <div className="phone-status"><span>{formatClock(hours)}</span><span>Day {day} · {WEATHER_NAME[state.weather.kind]}</span><span>{money(state.cash)} cash</span></div>
     <div className="phone-screen">
       <div className={`phone-page phone-home ${ph.app ? "behind" : ""}`}>
@@ -71,20 +79,66 @@ export function Phone({ state }: { state: GameState }) {
       </div>
       <div className={`phone-page phone-appview ${ph.app ? "in" : ""}`}>
         {app && <>
-          <div className="phone-appbar"><button type="button" aria-label="Back" onClick={() => go(null)}><ArrowLeft size={18} /></button><b>{app.name}</b><span /></div>
-          <div className="phone-body">
+          {!chatting && <div className="phone-appbar"><button type="button" aria-label="Back" onClick={() => go(null)}><ArrowLeft size={18} /></button><b>{app.name}</b><span /></div>}
+          <div className={`phone-body ${ph.app === "map" ? "map-body" : ""} ${chatting ? "chat-body" : ""}`}>
             {ph.app === "bank" && <BankApp state={state} atm={ph.atm} />}
             {ph.app === "bills" && <BillsApp state={state} />}
             {ph.app === "jobs" && <JobsApp state={state} onDone={close} />}
             {ph.app === "map" && <MapApp state={state} onPick={close} />}
+            {ph.app === "messages" && <MessagesApp state={state} redraw={() => tick((n) => n + 1)} />}
             {ph.app === "goals" && <GoalsApp state={state} />}
             {ph.app === "profile" && <ProfileApp state={state} />}
           </div>
         </>}
       </div>
     </div>
+    {/* ⤢ makes the phone fill the screen, ⤡ brings it back (0.5 s either way); ✕ puts it away. */}
+    <button type="button" className="phone-full-btn" aria-label={full ? "Make the phone smaller" : "Make the phone fill the screen"} onClick={() => { state.phoneFull = !full; tick((n) => n + 1); }}>{full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
     <button type="button" className="phone-close" aria-label="Close phone" onClick={close}><X size={18} /></button>
   </div>;
+}
+
+/** Full screen follows the visible part of the screen (above a phone's keyboard): --vvh on the page's root. */
+function useVisibleHeight() {
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const set = () => document.documentElement.style.setProperty("--vvh", `${Math.round(vv ? vv.height : window.innerHeight)}px`);
+    set();
+    vv?.addEventListener("resize", set); window.addEventListener("resize", set);
+    return () => { vv?.removeEventListener("resize", set); window.removeEventListener("resize", set); };
+  }, []);
+}
+
+/**
+ * Messages: your friends (requests to answer on top), each with the count of messages you haven't seen; tapping one
+ * opens your chat with them — the same chat as on the menu — and the phone grows to fill the screen (0.5 s); back
+ * out of it and it goes back to the size it was.
+ */
+function MessagesApp({ state, redraw }: { state: GameState; redraw: () => void }) {
+  if (!state.account) return <p className="phone-note">Sign in to message your friends.</p>;
+  return <Messages state={state} account={state.account} redraw={redraw} />;
+}
+function Messages({ state, account, redraw }: { state: GameState; account: Account; redraw: () => void }) {
+  const data = useFriends(account);
+  const wasFull = useRef(false);
+  const open = (uid: string) => { wasFull.current = state.phoneFull; state.phoneChat = uid; state.phoneFull = true; redraw(); };
+  const back = () => { state.phoneChat = null; state.phoneFull = wasFull.current; redraw(); };
+  const friend = state.phoneChat ? data.friends.find((f) => f.uid === state.phoneChat) : null;
+  if (friend) return <Chat account={account} friend={friend} friends={data.friends} onBack={back} />;
+  return <ul className="friends-list phone-friends">
+    {data.requests.map((r) => <li key={`r${r.uid}`} className="friends-row request">
+      <Avatar uid={r.uid} photo={r.photo} name={r.name} />
+      <span><b><LiveName uid={r.uid} fallback={r.name} /></b><small>wants to be friends</small></span>
+      <button type="button" className="ok" aria-label={`Accept ${r.name}`} onClick={() => void acceptRequest(account, r).catch(() => {})}><Check size={15} /></button>
+      <button type="button" className="x-red" aria-label={`Discard ${r.name}'s request`} onClick={() => void discardRequest(account, r.uid).catch(() => {})}><X size={15} /></button>
+    </li>)}
+    {data.friends.map((f) => <li key={f.uid} className="friends-row tap" onClick={() => open(f.uid)}>
+      <Avatar uid={f.uid} photo={f.photo} name={f.name} />
+      <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
+      <ChatButton account={account} friend={f} onOpen={() => open(f.uid)} />
+    </li>)}
+    {data.ready && !data.friends.length && !data.requests.length && <li className="friends-empty">No friends yet. Add friends from the main menu.</li>}
+  </ul>;
 }
 
 /** Rooms only: the room's people with Send / Request, requests waiting for your answer, and the number pad. */
@@ -292,66 +346,6 @@ function JobsApp({ state, onDone }: { state: GameState; onDone: () => void }) {
     <p className="phone-note">Playing in the park needs no application. The others are applied for here (the shop clerk at Fresh Market's counter) and accepted after 24 in-game hours.</p>
     {msg && <p className="phone-note bad">{msg}</p>}
     <p className="phone-note">Pay goes into your bank, after 10% income tax. Tips are cash.</p>
-  </>;
-}
-
-/** The city from above: blocks, the park, restaurants, ATMs, home, the busking spot; tap anywhere for a route. */
-function MapApp({ state, onPick }: { state: GameState; onPick: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const city = useMemo(() => generateCity(state.worldSeed, 0, 0), [state.worldSeed]);
-  const shops = useMemo(() => shopPlaces(state.worldSeed), [state.worldSeed]);
-  const span = blockCenter(4) + BLOCK / 2 + 10;
-  useEffect(() => {
-    const c = canvas.current; if (!c) return;
-    const draw = () => {
-      const g = c.getContext("2d")!, W = c.width, H = c.height, s = W / (2 * span);
-      const X = (x: number) => W / 2 + x * s, Y = (z: number) => H / 2 + z * s;
-      g.fillStyle = "#2a2d33"; g.fillRect(0, 0, W, H);
-      for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
-        const cx = blockCenter(i), cz = blockCenter(j);
-        g.fillStyle = i === 0 && j === 0 ? "#3f7a43" : "#4a4f58";
-        g.fillRect(X(cx - BLOCK / 2), Y(cz - BLOCK / 2), BLOCK * s, BLOCK * s);
-      }
-      const dot = (x: number, z: number, color: string, r = 4) => { g.fillStyle = color; g.beginPath(); g.arc(X(x), Y(z), r, 0, Math.PI * 2); g.fill(); };
-      city.buildings.filter((b) => b.restaurant).forEach((b) => dot(b.x, b.z, "#ff9f43", 5));
-      ATMS.forEach((a) => dot(a.x, a.z, "#4fb3ff", 3.5));
-      dot(BUSK_SPOT.x, BUSK_SPOT.z, "#ffd166", 3.5);
-      shops.forEach((s) => { dot(s.door.x, s.door.z, "#ffffff", 5); dot(s.door.x, s.door.z, SHOPS[s.kind].color === "#ffffff" ? "#d62f3a" : SHOPS[s.kind].color, 3.6); });
-      // The apartment buildings (purple), and the one with your home ringed.
-      city.buildings.filter((b) => b.venue === "apartments").forEach((b) => { const d = doorOf(b); dot(d.x, d.z, "#b388ff", 4.5); if (state.life.home?.building === `${b.x}:${b.z}`) { g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.beginPath(); g.arc(X(d.x), Y(d.z), 8, 0, Math.PI * 2); g.stroke(); } });
-      // The free parking lots: a blue square with a white P.
-      PARKING_LOTS.forEach((l) => {
-        const x = X((l.x0 + l.x1) / 2), y = Y((l.z0 + l.z1) / 2);
-        g.fillStyle = "#1f6fd1"; g.fillRect(x - 8, y - 8, 16, 16);
-        g.fillStyle = "#ffffff"; g.font = "bold 13px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("P", x, y + 1);
-      });
-      const w = state.waypoint;
-      if (w) { g.strokeStyle = "#5ec8ff"; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(X(state.pos.x), Y(state.pos.z)); g.lineTo(X(w.x), Y(w.z)); g.stroke(); g.setLineDash([]); dot(w.x, w.z, "#5ec8ff", 6); }
-      // You: an arrow the way you face.
-      const a = state.rotY; g.save(); g.translate(X(state.pos.x), Y(state.pos.z)); g.rotate(-a + Math.PI);
-      g.fillStyle = "#ffffff"; g.beginPath(); g.moveTo(0, -8); g.lineTo(6, 6); g.lineTo(0, 3); g.lineTo(-6, 6); g.closePath(); g.fill(); g.restore();
-    };
-    draw();
-    const id = window.setInterval(draw, 300);
-    return () => window.clearInterval(id);
-  }, [city, shops, span, state]);
-  const pick = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const r = e.currentTarget.getBoundingClientRect(), s = r.width / (2 * span);
-    const x = (e.clientX - r.left - r.width / 2) / s, z = (e.clientY - r.top - r.height / 2) / s;
-    if (Math.abs(x) > HALF * 60 || Math.abs(z) > HALF * 60) return;
-    state.waypoint = { x, z, label: "Marked place" };
-    onPick();
-  };
-  return <>
-    <canvas ref={canvas} className="phone-map" width={600} height={600} onPointerDown={pick} />
-    <div className="phone-legend"><span><i style={{ background: "#ff9f43" }} />Restaurants</span><span><i style={{ background: "#4fb3ff" }} />ATMs</span><span><i style={{ background: "#b388ff" }} />Apartments</span><span><i style={{ background: "#ffd166" }} />Busking</span><span><i style={{ background: "#1f6fd1", borderRadius: 2 }} />Free parking</span><span><i style={{ background: "#fff", boxShadow: "inset 0 0 0 3px #2e9d5b" }} />Shops</span></div>
-    <p className="phone-note">Tap the map to set a route. </p>
-    <button type="button" className="phone-btn" onClick={() => {
-      // The nearest free lot: routed to its middle.
-      const best = [...PARKING_LOTS].sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - state.pos.x, (a.z0 + a.z1) / 2 - state.pos.z) - Math.hypot((b.x0 + b.x1) / 2 - state.pos.x, (b.z0 + b.z1) / 2 - state.pos.z))[0];
-      if (best) { state.waypoint = { x: (best.x0 + best.x1) / 2, z: (best.z0 + best.z1) / 2, label: "Free parking" }; onPick(); }
-    }}>Route to free parking</button>
-    {state.waypoint && <button type="button" className="phone-btn ghost" onClick={() => { state.waypoint = null; }}>Clear route</button>}
   </>;
 }
 

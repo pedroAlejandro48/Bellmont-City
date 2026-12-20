@@ -1394,3 +1394,40 @@
 1446|Löschen
 1447|Danksagungen
 1448|Ein Teil des Spiels hatte einen Fehler und wurde übersprungen. Bitte schick einen Screenshot davon:
+1449|Nachrichten
+1450|Melde dich an, um deinen Freunden zu schreiben.
+1451|Noch keine Freunde. Füge Freunde im Hauptmenü hinzu.
+1452|Handy auf Vollbild
+1453|Handy verkleinern
+1454|Vergrößern
+1455|Verkleinern
+1456|Zeigen, wo du bist
+1457|Dorthin navigieren
+1458|Nach Hause navigieren
+1459|Ort finden
+1460|Markierung
+1461|Ein Ort, den du markiert hast
+1462|{0} entfernt
+1463|Jetzt geöffnet
+1464|Geschlossen
+1465|{0} Orte · der nächste {1}
+1466|Parkplatz · 10 Plätze
+1467|Geldautomat
+1468|Musik für Trinkgeld spielen
+1469|Parks
+1470|Park
+1471|Zentralpark
+1472|Park · der Obelisk
+1473|Flussbrücke
+1474|Die Brücke über den Fluss, außerhalb der Stadt im Osten
+1475|Zuhause
+1476|Deine Wohnung · Etage {0}
+1477|Restaurant
+1478|Lebensmittelladen
+1479|Bekleidungsgeschäft
+1480|Fahrradladen
+1481|Fitnessstudio
+1482|Krankenhaus
+1483|Polizeiwache
+1484|Friseursalon
+1485|Autohaus

@@ -1394,3 +1394,40 @@
 1446|Effacer
 1447|Crédits
 1448|Une partie du jeu a rencontré une erreur et a été ignorée. Envoie une capture d'écran de ceci :
+1449|Messages
+1450|Connecte-toi pour écrire à tes amis.
+1451|Pas encore d'amis. Ajoute des amis depuis le menu principal.
+1452|Mettre le téléphone en plein écran
+1453|Réduire le téléphone
+1454|Zoomer
+1455|Dézoomer
+1456|Montrer où tu es
+1457|Y aller
+1458|Rentrer à la maison
+1459|Trouver un lieu
+1460|Repère
+1461|Un lieu que tu as marqué
+1462|à {0}
+1463|Ouvert
+1464|Fermé
+1465|{0} lieux · le plus proche à {1}
+1466|Parking · 10 places
+1467|Distributeur de billets
+1468|Joue de la musique pour des pourboires
+1469|Parcs
+1470|Parc
+1471|Parc central
+1472|Parc · l'obélisque
+1473|Pont de la rivière
+1474|Le pont sur la rivière, hors de la ville à l'est
+1475|Maison
+1476|Ton appartement · étage {0}
+1477|Restaurant
+1478|Épicerie
+1479|Magasin de vêtements
+1480|Magasin de vélos
+1481|Salle de sport
+1482|Hôpital
+1483|Commissariat
+1484|Salon de coiffure
+1485|Concessionnaire automobile

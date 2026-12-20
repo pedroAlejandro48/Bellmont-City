@@ -1,0 +1,309 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Banknote, Bike, Building2, Car, ChevronDown, ChevronUp, Cross, Dumbbell, House, LocateFixed, MapPin, Minus, Music, Navigation, Plus, Scissors, Shield, Shirt, ShoppingCart, SquareParking, Trees, Utensils, Waves, X, type LucideIcon } from "lucide-react";
+import { BLOCK, BRIDGE_X, HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_W, WORLD_HALF, clockHour, streetCenter, timeInfo, wildernessCenter } from "@/game/config";
+import { addressOf, homePlace, mapWorld, streetName, type Place, type PlaceIcon } from "@/game/mapPlaces";
+import { inVehicle, routeTo } from "@/game/route";
+import { riverX, setTerrainSeed } from "@/game/terrain";
+import type { GameState } from "@/game/state";
+
+const ICONS: Record<PlaceIcon, LucideIcon> = { food: Utensils, cart: ShoppingCart, shirt: Shirt, bike: Bike, gym: Dumbbell, hospital: Cross, police: Shield, salon: Scissors, car: Car, building: Building2, parking: SquareParking, atm: Banknote, music: Music, park: Trees, bridge: Waves, home: House, pin: MapPin };
+const ICON_KEYS = Object.keys(ICONS) as PlaceIcon[];
+const distText = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+/** Most zoomed in: pixels (CSS) per metre. */
+const MAX_S = 8;
+const HOLD_MS = 500;
+
+type View = { cx: number; cz: number; s: number };
+type Pointer = { x: number; y: number };
+
+/**
+ * The phone's map: the whole city from above (blocks, buildings, parks in green, every place with its colour and
+ * icon) and, out of town, the country roads and the river with its bridge — the map reaches further the further
+ * from the city you are. One finger (or the mouse) drags it, two fingers (or the wheel) zoom; tapping a place shows
+ * what it is, its address and "Navigate there"; pressing and holding anywhere drops a pin there with the same.
+ * Under it: "Navigate home" (with a home) and "Find a place", a list that folds away (the map then fills the
+ * phone) or opens to half of it; places with several of a kind drop their list, nearest first.
+ */
+export function MapApp({ state, onPick }: { state: GameState; onPick: () => void }) {
+  const seed = state.worldSeed;
+  setTerrainSeed(seed);
+  const world = useMemo(() => mapWorld(seed), [seed]);
+  const home = homePlace(seed, state.life.home);
+  const places = useMemo(() => (home ? [home, ...world.places] : world.places), [world, home?.x, home?.z]); // eslint-disable-line react-hooks/exhaustive-deps
+  const wrap = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), iconHost = useRef<HTMLDivElement>(null);
+  const view = useRef<View>({ cx: state.pos.x, cz: state.pos.z, s: 0 });
+  const icons = useRef(new Map<PlaceIcon, HTMLImageElement>());
+  const [sel, setSel] = useState<Place | null>(null);
+  const selRef = useRef<Place | null>(null); selRef.current = sel;
+  const [listOpen, setListOpen] = useState(false);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const draw = useRef<() => void>(() => {});
+
+  // The icons, as pictures for the canvas (the same drawings as the list's).
+  useEffect(() => {
+    const host = iconHost.current; if (!host) return;
+    host.querySelectorAll<SVGSVGElement>("svg[data-k]").forEach((svg) => {
+      const k = svg.getAttribute("data-k") as PlaceIcon;
+      const src = svg.outerHTML.replace(/currentColor/g, "#ffffff").replace("<svg", svg.outerHTML.includes("xmlns=") ? "<svg" : '<svg xmlns="http://www.w3.org/2000/svg"');
+      const img = new Image(); img.onload = () => draw.current(); img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(src)}`;
+      icons.current.set(k, img);
+    });
+  }, []);
+
+  /** How far out the map reaches (half a side): the city, and as far out as you are (or what's picked). */
+  const extent = () => {
+    const p = state.pos, s = selRef.current;
+    return Math.max(WORLD_HALF + 220, Math.max(Math.abs(p.x), Math.abs(p.z)) + 450, s ? Math.max(Math.abs(s.x), Math.abs(s.z)) + 350 : 0);
+  };
+  const size = () => { const c = canvas.current; return c ? { W: c.clientWidth, H: c.clientHeight } : { W: 1, H: 1 }; };
+  const clampView = () => {
+    const v = view.current, { W, H } = size(), R = extent();
+    const sMin = Math.min(W, H) / (2 * R);
+    v.s = Math.max(sMin, Math.min(MAX_S, v.s || Math.min(W, H) / 600));
+    v.cx = Math.max(-R, Math.min(R, v.cx)); v.cz = Math.max(-R, Math.min(R, v.cz));
+  };
+  const toWorld = (px: number, py: number) => { const v = view.current, { W, H } = size(); return { x: v.cx + (px - W / 2) / v.s, z: v.cz + (py - H / 2) / v.s }; };
+  /** Places drawn at this zoom (ATMs and the busking spot only close up). */
+  const shown = (p: Place, s: number) => (p.icon === "atm" || p.icon === "music" ? s > 0.9 : p.icon === "park" ? s > 0.35 : true);
+
+  useEffect(() => {
+    const c = canvas.current, box = wrap.current; if (!c || !box) return;
+    let routeCache: { key: string; pts: [number, number][] } | null = null;
+    draw.current = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
+      if (!W || !H) return;
+      if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+      clampView();
+      const v = view.current, s = v.s, g = c.getContext("2d")!;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const X = (x: number) => W / 2 + (x - v.cx) * s, Y = (z: number) => H / 2 + (z - v.cz) * s;
+      const x0 = v.cx - W / 2 / s, x1 = v.cx + W / 2 / s, z0 = v.cz - H / 2 / s, z1 = v.cz + H / 2 / s;
+      // The land out of town, then the city's streets.
+      g.fillStyle = "#2f4a33"; g.fillRect(0, 0, W, H);
+      const edge = WORLD_HALF + 6;
+      // The river (out to the east), and the country roads.
+      if (x1 > WORLD_HALF + 600) {
+        g.fillStyle = "#2b6aa3"; g.beginPath();
+        const zs: number[] = []; for (let z = Math.floor(z0 / 25) * 25 - 50; z <= z1 + 50; z += 25) zs.push(z);
+        zs.forEach((z, i) => { const x = riverX(z) - RIVER_W / 2; if (i) g.lineTo(X(x), Y(z)); else g.moveTo(X(x), Y(z)); });
+        [...zs].reverse().forEach((z) => g.lineTo(X(riverX(z) + RIVER_W / 2), Y(z)));
+        g.closePath(); g.fill();
+      }
+      g.strokeStyle = "#5b616b"; g.lineCap = "butt"; g.lineJoin = "round";
+      g.lineWidth = Math.max(3, MAIN_ROAD_WIDTH * s);
+      for (const axis of ["x", "z"] as const) for (const sign of [-1, 1]) {
+        const lo = axis === "x" ? x0 : z0, hi = axis === "x" ? x1 : z1, a = Math.max(WORLD_HALF, sign > 0 ? lo : -hi), b = sign > 0 ? hi : -lo;
+        if (b < WORLD_HALF) continue;
+        const step = Math.max(4, 6 / s);
+        g.beginPath();
+        for (let t = a, i = 0; t <= b + step; t += step, i++) { const tt = sign * t, cc = wildernessCenter(axis, tt, seed), [x, z] = axis === "x" ? [tt, cc] : [cc, tt]; if (i) g.lineTo(X(x), Y(z)); else g.moveTo(X(x), Y(z)); }
+        g.stroke();
+      }
+      // The bridge over the river.
+      g.strokeStyle = "#c9ced6"; g.lineWidth = Math.max(4, (MAIN_ROAD_WIDTH + 2) * s);
+      g.beginPath(); g.moveTo(X(BRIDGE_X - RIVER_W / 2 - 70), Y(MAIN_ROAD_CENTER)); g.lineTo(X(BRIDGE_X + RIVER_W / 2 + 70), Y(MAIN_ROAD_CENTER)); g.stroke();
+      g.fillStyle = "#3a3e46"; g.fillRect(X(-edge), Y(-edge), 2 * edge * s, 2 * edge * s);
+      for (const b of world.city.blocks) {
+        if (b.x + b.w / 2 < x0 || b.x - b.w / 2 > x1 || b.z + b.d / 2 < z0 || b.z - b.d / 2 > z1) continue;
+        g.fillStyle = "#737a85"; g.fillRect(X(b.x - b.w / 2), Y(b.z - b.d / 2), b.w * s, b.d * s);
+        g.fillStyle = b.park ? "#3f8f4a" : "#50555e"; g.fillRect(X(b.x - b.w / 2 + 3), Y(b.z - b.d / 2 + 3), (b.w - 6) * s, (b.d - 6) * s);
+      }
+      if (s > 0.25) for (const b of world.city.buildings) {
+        if (b.x + b.w / 2 < x0 || b.x - b.w / 2 > x1 || b.z + b.d / 2 < z0 || b.z - b.d / 2 > z1) continue;
+        g.fillStyle = b.restaurant ? "#b3753a" : b.venue === "apartments" ? "#6a55a3" : b.venue ? "#8a6f73" : "#666c76";
+        g.fillRect(X(b.x - b.w / 2), Y(b.z - b.d / 2), b.w * s, b.d * s);
+      }
+      // The parking lots.
+      for (const p of places) if (p.icon === "parking") { g.fillStyle = "#2f5f9e"; g.fillRect(X(p.x - 15), Y(p.z - 15), 30 * s, 30 * s); }
+      // Street names, close up.
+      if (s > 1.8) {
+        g.font = "600 10px Manrope, Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(235,238,245,0.85)";
+        for (let k = -HALF - 1; k <= HALF; k++) {
+          const c0 = streetCenter(k);
+          for (const axis of ["x", "z"] as const) {
+            const name = streetName(axis, k), every = 2 * BLOCK + 24;
+            const lo = axis === "x" ? x0 : z0, hi = axis === "x" ? x1 : z1, across = axis === "x" ? Y(c0) : X(c0);
+            if (across < -20 || across > (axis === "x" ? H : W) + 20) continue;
+            for (let t = Math.ceil(lo / every) * every + 26; t < hi; t += every) {
+              if (Math.abs(t) > edge) continue;
+              g.save(); if (axis === "x") g.translate(X(t), Y(c0)); else { g.translate(X(c0), Y(t)); g.rotate(-Math.PI / 2); }
+              g.fillText(name, 0, 0); g.restore();
+            }
+          }
+        }
+      }
+      // The route you're following.
+      const w = state.waypoint;
+      if (w) {
+        const veh = inVehicle(state), key = `${w.x},${w.z},${veh},${Math.round(state.pos.x / 10)},${Math.round(state.pos.z / 10)}`;
+        if (routeCache?.key !== key) routeCache = { key, pts: routeTo([state.pos.x, state.pos.z], [w.x, w.z], veh, seed) };
+        g.strokeStyle = "#3d8bff"; g.lineWidth = 4; g.lineCap = "round";
+        g.beginPath(); routeCache.pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Y(z)) : g.moveTo(X(x), Y(z)))); g.stroke();
+      }
+      // Every place: a coloured round icon (its name under it close up).
+      const pin = (x: number, y: number, color: string, k: PlaceIcon, r: number, ring?: string) => {
+        g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+        g.lineWidth = 2; g.strokeStyle = ring ?? "rgba(0,0,0,0.45)"; g.stroke();
+        const img = icons.current.get(k);
+        if (img?.complete) { const q = r * 1.15; g.drawImage(img, x - q / 2, y - q / 2, q, q); }
+      };
+      g.font = "700 10px Manrope, Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "top";
+      for (const p of places) {
+        if (!shown(p, s)) continue;
+        const x = X(p.x), y = Y(p.z);
+        if (x < -30 || y < -30 || x > W + 30 || y > H + 30) continue;
+        pin(x, y, p.color === "#ffffff" ? "#f2f3f7" : p.color, p.icon, 11, p.icon === "home" ? "#3d8bff" : undefined);
+        if (p.icon === "home") { const img = icons.current.get("home"); g.fillStyle = "#1d2333"; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill(); if (img?.complete) g.drawImage(img, x - 6.5, y - 6.5, 13, 13); }
+        if (s > 1.6 || p.icon === "bridge") { g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,0.7)"; g.strokeText(p.name, x, y + 13); g.fillStyle = "#ffffff"; g.fillText(p.name, x, y + 13); }
+      }
+      // The waypoint, and what's picked (a red pin).
+      if (w) { g.fillStyle = "#ffffff"; g.beginPath(); g.arc(X(w.x), Y(w.z), 6, 0, Math.PI * 2); g.fill(); g.fillStyle = "#3d8bff"; g.beginPath(); g.arc(X(w.x), Y(w.z), 4, 0, Math.PI * 2); g.fill(); }
+      const sp = selRef.current;
+      if (sp) {
+        const x = X(sp.x), y = Y(sp.z);
+        g.fillStyle = "#e5383b"; g.strokeStyle = "#ffffff"; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x - 4, y - 8, x - 11, y - 13, x - 11, y - 21); g.arc(x, y - 21, 11, Math.PI, 0); g.bezierCurveTo(x + 11, y - 13, x + 4, y - 8, x, y); g.fill(); g.stroke();
+        g.fillStyle = "#ffffff"; g.beginPath(); g.arc(x, y - 21, 4, 0, Math.PI * 2); g.fill();
+      }
+      // You: a white arrow pointing the way you face.
+      const yaw = state.scooter.riding ? state.scooter.yaw : state.rotY;
+      g.save(); g.translate(X(state.pos.x), Y(state.pos.z)); g.rotate(-yaw + Math.PI);
+      g.fillStyle = "#ffffff"; g.strokeStyle = "rgba(0,0,0,0.55)"; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 7); g.lineTo(0, 3); g.lineTo(-7, 7); g.closePath(); g.fill(); g.stroke(); g.restore();
+    };
+    const ro = new ResizeObserver(() => draw.current()); ro.observe(box);
+    draw.current();
+    const id = window.setInterval(() => draw.current(), 250);
+    return () => { ro.disconnect(); window.clearInterval(id); };
+  }, [state, world, places, seed]);
+
+  // Dragging, pinching, the wheel, taps and long presses.
+  useEffect(() => {
+    const c = canvas.current; if (!c) return;
+    const pts = new Map<number, Pointer>();
+    let pinch: { d: number; s: number; wx: number; wz: number } | null = null;
+    let tap: { x: number; y: number; at: number; moved: boolean; timer: number } | null = null;
+    const local = (e: PointerEvent): Pointer => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const startPinch = () => {
+      const [a, b] = [...pts.values()] as [Pointer, Pointer];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, w = toWorld(mid.x, mid.y);
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: view.current.s, wx: w.x, wz: w.z };
+    };
+    const down = (e: PointerEvent) => {
+      e.preventDefault();
+      try { c.setPointerCapture(e.pointerId); } catch { /* fine */ }
+      const p = local(e); pts.set(e.pointerId, p);
+      if (pts.size === 1) {
+        const timer = window.setTimeout(() => {
+          if (!tap || tap.moved) return;
+          const w = toWorld(tap.x, tap.y);
+          setSel({ id: `pin:${w.x.toFixed(1)}:${w.z.toFixed(1)}`, group: "", name: "Dropped pin", kind: "A place you marked", icon: "pin", color: "#e5383b", x: w.x, z: w.z, address: addressOf(w.x, w.z) });
+          tap = null; draw.current();
+        }, HOLD_MS);
+        tap = { x: p.x, y: p.y, at: performance.now(), moved: false, timer };
+      } else { if (tap) { window.clearTimeout(tap.timer); tap = null; } if (pts.size === 2) startPinch(); }
+    };
+    const move = (e: PointerEvent) => {
+      const old = pts.get(e.pointerId); if (!old) return;
+      const p = local(e); pts.set(e.pointerId, p);
+      const v = view.current;
+      if (pts.size >= 2 && pinch) {
+        const [a, b] = [...pts.values()] as [Pointer, Pointer];
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, { W, H } = size();
+        v.s = pinch.s * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); clampView();
+        v.cx = pinch.wx - (mid.x - W / 2) / v.s; v.cz = pinch.wz - (mid.y - H / 2) / v.s;
+      } else {
+        if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > 8) { tap.moved = true; window.clearTimeout(tap.timer); }
+        if (tap && !tap.moved) return;
+        v.cx -= (p.x - old.x) / v.s; v.cz -= (p.y - old.y) / v.s;
+      }
+      draw.current();
+    };
+    const up = (e: PointerEvent) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = null;
+      if (pts.size === 1) { const [only] = [...pts.values()] as [Pointer]; tap = { x: only.x, y: only.y, at: 0, moved: true, timer: 0 }; }
+      if (pts.size === 0 && tap) {
+        window.clearTimeout(tap.timer);
+        if (!tap.moved && performance.now() - tap.at < HOLD_MS) {
+          // A tap: the nearest place under it, or nothing (closes the card).
+          const v = view.current, { W, H } = size();
+          let best: Place | null = null, bd = 20;
+          for (const pl of places) { if (!shown(pl, v.s)) continue; const d = Math.hypot(W / 2 + (pl.x - v.cx) * v.s - tap.x, H / 2 + (pl.z - v.cz) * v.s - tap.y); if (d < bd) { bd = d; best = pl; } }
+          setSel(best); draw.current();
+        }
+        tap = null;
+      }
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, w = toWorld(mx, my), v = view.current, { W, H } = size();
+      v.s *= Math.exp(-e.deltaY * 0.0015); clampView();
+      v.cx = w.x - (mx - W / 2) / v.s; v.cz = w.z - (my - H / 2) / v.s;
+      draw.current();
+    };
+    c.addEventListener("pointerdown", down); c.addEventListener("pointermove", move);
+    c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
+    c.addEventListener("wheel", wheel, { passive: false });
+    return () => { c.removeEventListener("pointerdown", down); c.removeEventListener("pointermove", move); c.removeEventListener("pointerup", up); c.removeEventListener("pointercancel", up); c.removeEventListener("wheel", wheel); };
+  }, [places]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { draw.current(); }, [sel, listOpen]);
+
+  const zoom = (f: number) => { view.current.s *= f; clampView(); draw.current(); };
+  const focus = (p: Place) => { selRef.current = p; setSel(p); const v = view.current; v.cx = p.x; v.cz = p.z; v.s = Math.max(v.s, 1.6); setListOpen(false); draw.current(); };
+  const navigate = (p: Place) => { state.waypoint = { x: p.x, z: p.z, label: p.name }; state.phoneFull = false; onPick(); };
+  const here = state.pos, dist = (p: Place) => Math.hypot(p.x - here.x, p.z - here.z);
+  // "Find a place": the groups (A–Z), each with its places nearest first.
+  const groups = useMemo(() => {
+    const m = new Map<string, Place[]>();
+    for (const p of places) { if (p.group === "Home") continue; const l = m.get(p.group) ?? []; l.push(p); m.set(p.group, l); }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [places]);
+  const hours = sel?.hours ? (() => { const h = timeInfo(state.elapsed).hours; return { open: h >= sel.hours!.opens && h < sel.hours!.closes, text: `${clockHour(sel.hours!.opens)} – ${clockHour(sel.hours!.closes)}` }; })() : null;
+  const Icon = ({ k, color, size = 16 }: { k: PlaceIcon; color: string; size?: number }) => { const I = ICONS[k]; return <span className="map-ico" style={{ background: color === "#ffffff" ? "#f2f3f7" : color, color: color === "#ffffff" ? "#1d2333" : "#fff" }}><I size={size} /></span>; };
+
+  return <div className="map-app">
+    <div ref={iconHost} hidden aria-hidden>{ICON_KEYS.map((k) => { const I = ICONS[k]; return <I key={k} data-k={k} size={24} strokeWidth={2.4} />; })}</div>
+    <div ref={wrap} className="map-wrap">
+      <canvas ref={canvas} className="map-canvas" aria-label="Map" />
+      <div className="map-tools">
+        <button type="button" aria-label="Zoom in" onClick={() => zoom(1.5)}><Plus size={16} /></button>
+        <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / 1.5)}><Minus size={16} /></button>
+        <button type="button" aria-label="Show where you are" onClick={() => { view.current.cx = state.pos.x; view.current.cz = state.pos.z; draw.current(); }}><LocateFixed size={16} /></button>
+      </div>
+      {sel && <div className="map-card">
+        <div className="map-card-head">
+          <Icon k={sel.icon} color={sel.color} />
+          <span><b>{sel.name}</b><small>{sel.kind}</small></span>
+          <button type="button" className="x-red" aria-label="Close" onClick={() => setSel(null)}><X size={15} /></button>
+        </div>
+        <p className="map-card-address" data-no-translate>{sel.address}</p>
+        <p className="map-card-meta"><span>{`${distText(dist(sel))} away`}</span>{hours && <> · <span>{hours.open ? "Open now" : "Closed"}</span> · <span data-no-translate>{hours.text}</span></>}</p>
+        <button type="button" className="phone-btn" onClick={() => navigate(sel)}><Navigation size={14} /> Navigate there</button>
+      </div>}
+    </div>
+    {home && <button type="button" className="phone-btn map-home" onClick={() => navigate(home)}><House size={15} /> Navigate home</button>}
+    {state.waypoint && <button type="button" className="phone-btn ghost map-clear" onClick={() => { state.waypoint = null; draw.current(); }}>Clear route</button>}
+    <div className={`map-find ${listOpen ? "open" : ""}`}>
+      <button type="button" className="map-find-head" aria-expanded={listOpen} onClick={() => setListOpen((v) => !v)}>
+        <span>Find a place</span>{listOpen ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+      </button>
+      {listOpen && <ul className="map-find-list">
+        {groups.map(([name, list]) => {
+          const sorted = [...list].sort((a, b) => dist(a) - dist(b)), first = sorted[0]!, many = list.length > 1;
+          return <li key={name}>
+            <button type="button" className="map-find-row" onClick={() => (many ? setOpenGroup((g) => (g === name ? null : name)) : focus(first))}>
+              <Icon k={first.icon} color={first.color} />
+              <span><b>{name}</b><small>{many ? `${list.length} places · nearest ${distText(dist(first))}` : distText(dist(first))}</small></span>
+              {many && <ChevronDown size={16} className={openGroup === name ? "rotate-180 transition-transform" : "transition-transform"} />}
+            </button>
+            {many && openGroup === name && <ul className="map-find-sub">
+              {sorted.map((p) => <li key={p.id}><button type="button" onClick={() => focus(p)}><span><b data-no-translate>{p.address}</b><small>{distText(dist(p))}</small></span></button></li>)}
+            </ul>}
+          </li>;
+        })}
+      </ul>}
+    </div>
+  </div>;
+}

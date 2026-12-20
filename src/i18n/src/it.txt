@@ -1394,3 +1394,40 @@
 1446|Cancella
 1447|Crediti
 1448|Una parte del gioco ha avuto un errore ed è stata saltata. Invia uno screenshot di questo:
+1449|Messaggi
+1450|Accedi per scrivere ai tuoi amici.
+1451|Ancora nessun amico. Aggiungi amici dal menu principale.
+1452|Telefono a schermo intero
+1453|Rimpicciolisci il telefono
+1454|Ingrandisci
+1455|Rimpicciolisci
+1456|Mostra dove sei
+1457|Vai lì
+1458|Vai a casa
+1459|Trova un luogo
+1460|Segnaposto
+1461|Un luogo che hai segnato
+1462|a {0}
+1463|Aperto ora
+1464|Chiuso
+1465|{0} luoghi · il più vicino a {1}
+1466|Parcheggio · 10 posti
+1467|Bancomat
+1468|Suona musica per le mance
+1469|Parchi
+1470|Parco
+1471|Parco Centrale
+1472|Parco · l'obelisco
+1473|Ponte sul fiume
+1474|Il ponte sul fiume, fuori città a est
+1475|Casa
+1476|Il tuo appartamento · piano {0}
+1477|Ristorante
+1478|Alimentari
+1479|Negozio di abbigliamento
+1480|Negozio di bici
+1481|Palestra
+1482|Ospedale
+1483|Stazione di polizia
+1484|Parrucchiere
+1485|Concessionaria auto

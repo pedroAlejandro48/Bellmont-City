@@ -32,7 +32,9 @@ function ribbon(axis: "x" | "z", from: number, to: number, offset: number, width
     for (const side of [-1, 1]) {
       const x = px + nx * side * width / 2, z = pz + nz * side * width / 2;
       // (On the land's smooth road height outside the city — over the bridge too.)
-      out.positions.push(x, y + roadHeight(axis, t) + (y > 0.005 ? 0.04 : 0.03), z);
+      // (Each edge at the road's height where that edge is — on a curve the edges sit metres further along or
+      // back than the middle, and on a slope the middle's height left one edge under the land, which covered it.)
+      out.positions.push(x, y + roadHeight(axis, axis === "x" ? x : z) + (y > 0.005 ? 0.04 : 0.03), z);
       out.uvs.push(0.5 + x / CITY_GROUND_SIZE, 0.5 - z / CITY_GROUND_SIZE);
     }
     if (rows > 0) {

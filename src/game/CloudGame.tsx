@@ -60,7 +60,7 @@ function useCloudGame(account: Account, world?: WorldSlot) {
     if (fresh) parsed = freshSave(world);
     else if (world) parsed = { ...parsed, worldSeed: world.seed, elapsed: world.elapsed() };
     const loaded = createState(parsed);
-    loaded.bodyColor = bodyColor(account.gender); loaded.gender = account.gender ?? null;
+    loaded.bodyColor = bodyColor(account.gender); loaded.gender = account.gender ?? null; loaded.account = account;
     activeState.current = loaded;
     setState(loaded);
     return loaded;
@@ -144,7 +144,7 @@ function useCloudGame(account: Account, world?: WorldSlot) {
     const prev = activeState.current, fresh = { ...freshSave(world, prev?.worldSeed), ...(prev ? { ground: toSave(prev).ground ?? [] } : {}) };
     retained.current = {};
     const newState = createState(fresh);
-    newState.bodyColor = bodyColor(account.gender); newState.gender = account.gender ?? null;
+    newState.bodyColor = bodyColor(account.gender); newState.gender = account.gender ?? null; newState.account = account;
     activeState.current = newState;
     setState(newState);
     setRound((value) => value + 1);
