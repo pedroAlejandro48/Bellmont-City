@@ -609,7 +609,7 @@ export function Traffic({ state }: { state: GameState }) {
             const direction = speed > 0.1 ? [v.vx / speed, v.vz / speed] as [number, number] : roadForward(v);
             if (knockDown(state, i, v, [v.x, v.z], direction, THROW_DISTANCE * 1.75, Math.floor(Math.random() * 1e8))) {
               const reach = length / 2 + 0.65;
-              state.pos.x = v.x + direction[0] * reach; state.pos.z = v.z + direction[1] * reach;
+              moveToBumper(state, v.x + direction[0] * reach, v.z + direction[1] * reach);
               link.sendHit(i);
             }
           }
@@ -654,7 +654,7 @@ export function Traffic({ state }: { state: GameState }) {
     vehicles.forEach((v, i) => {
       const body = bodies.current[i];
       if (!body) return;
-      const previous = v.t;
+      const previous = v.t, prevAxis = v.axis, prevX = v.x, prevZ = v.z;
       v.t = v.axis === "x" ? v.x : v.z;
       const activeIncident = state.incidents.some((incident) => incident.vehicleId === v.id && incident.stoodUpAt === null);
       // Local traffic pool recycles outside visibility, not at a world boundary.
@@ -726,8 +726,11 @@ export function Traffic({ state }: { state: GameState }) {
       const yaw = v.axis === "x" ? (v.dir === 1 ? 0 : Math.PI) : v.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
       const child = g.children[0]; if (child) child.quaternion.copy(body.rotation());
       const [length, height, width] = vehicleSize(v);
-      // Sweep the moving box across this frame; never sweep across a world wrap.
-      const start = Math.abs(v.t - previous) > span / 2 ? v.t : previous;
+      // Sweep the moving box across this frame's driving only: a vehicle that was recycled (moved hundreds of
+      // metres) or finished a turn (its `t` switched axis) jumped, so it isn't swept — the old sweep made a box
+      // from its old spot to its new one, knocking down a player anywhere along it and then moving them there.
+      const jumped = prevAxis !== v.axis || Math.hypot(v.x - prevX, v.z - prevZ) > 6 || Math.abs(v.t - previous) > span / 2;
+      const start = jumped ? v.t : previous;
       const lo = Math.min(start, v.t) - length / 2;
       const hi = Math.max(start, v.t) + length / 2;
       if (v.axis === "x") {
@@ -752,7 +755,7 @@ export function Traffic({ state }: { state: GameState }) {
           if (success) {
             // Move the contact to the bumper so the falling body cannot start inside the vehicle.
             const reach = length / 2 + 0.65;
-            state.pos.x = v.x + direction[0] * reach; state.pos.z = v.z + direction[1] * reach;
+            moveToBumper(state, v.x + direction[0] * reach, v.z + direction[1] * reach);
             body.setLinvel({ x: 0, y: 0, z: 0 }, true); body.setAngvel({ x: 0, y: 0, z: 0 }, true);
             v.vx = 0; v.vz = 0;
             const incident = state.incidents[state.incidents.length - 1];
@@ -996,4 +999,11 @@ export function Traffic({ state }: { state: GameState }) {
       <TrafficOccupants state={state} vehicles={vehicles} models={carModels} shown={shownNear} />
     </>
   );
+}
+
+/** The hit body starts at the vehicle's bumper (never inside it) — but only a short step from where the player
+ *  is: a contact can never carry them across the city. */
+function moveToBumper(state: GameState, x: number, z: number) {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot(x - state.pos.x, z - state.pos.z) > 4) return;
+  state.pos.x = x; state.pos.z = z;
 }
