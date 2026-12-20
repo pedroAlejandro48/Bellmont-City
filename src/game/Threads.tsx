@@ -8,8 +8,7 @@
 import { useThree, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { warmMirrors } from "./mirrorWarm";
+import { screenMirror } from "./screenMirror";
 import { POLES, handWorld, reachArm } from "./arms";
 import { BODY_PARTS, CharacterBody, useBodyRig, type BodyRig } from "./CharacterBody";
 import { bodyColor } from "@/platform/account";
@@ -125,11 +124,6 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     const f = layout.frame, now = state.simulationTime, thr = state.thr, p = state.pos, dt = Math.min(0.1, raw);
     const dNear = Math.hypot(p.x - f.ox, p.z - f.oz) < INTERIOR_REACH * quality().detail + 15;
     if (dNear !== near) setNear(dNear);
-    // (Near the store, the fitting-room mirrors' shaders are built ahead, so opening a curtain doesn't freeze.)
-    if (!dNear) nearSince.current = -1; else if (nearSince.current < 0) nearSince.current = now;
-    if (dNear && now - nearSince.current > 2.5 && T.rooms.length) { const r0 = T.rooms[0]!, [mx, mz] = toWorld(f, r0.x, r0.mirrorZ); warmMirrors(gl, scene, camera, v.c.set(mx, SIDEWALK_H + 1.15, mz), "store"); }
-    // (…and again once the view is close to a fitting room, with what's in sight then.)
-    if (dNear && T.rooms.length) { const [cx, cz] = toLocal(f, camera.position.x, camera.position.z); const r1 = T.rooms.find((r) => Math.hypot(cx - r.x, cz - (r.curtainZ + 0.4)) < 6); if (r1) { const [mx, mz] = toWorld(f, r1.x, r1.mirrorZ); warmMirrors(gl, scene, camera, v.c.set(mx, SIDEWALK_H + 1.15, mz), "room"); } }
     prompt.current.visible = false; prompt.current.box = null;
     const inside = state.interior?.key === layout.key && state.interior.phase === "inside";
     const W = (x: number, z: number) => toWorld(f, x, z), Y = (y: number) => SIDEWALK_H + y;
@@ -818,8 +812,8 @@ function sockStack(p: Piece): THREE.Group {
 
 /** The mirror in the fitting room you're in: a real reflection (only that one, only while you're in it). */
 function FitMirror({ x, z, full }: { x: number; z: number; full: boolean }) {
-  const reflector = useMemo(() => { const lo = quality().detail < 1 || !full; return new Reflector(new THREE.PlaneGeometry(0.56, 1.76), { textureWidth: lo ? 256 : 512, textureHeight: lo ? 800 : 1600, color: 0xd8dfe3, clipBias: 0.003 }); }, [full]);
-  useEffect(() => () => { reflector.getRenderTarget().dispose(); reflector.dispose(); }, [reflector]);
+  const reflector = useMemo(() => { const lo = quality().detail < 1 || !full; return screenMirror(new THREE.PlaneGeometry(0.56, 1.76), { textureWidth: lo ? 256 : 512, textureHeight: lo ? 800 : 1600, color: 0xd8dfe3, clipBias: 0.003 }); }, [full]);
+  useEffect(() => () => { reflector.dispose(); }, [reflector]);
   return <primitive object={reflector} position={[x, 1.15, z + 0.045]} />;
 }
 

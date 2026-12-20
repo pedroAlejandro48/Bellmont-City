@@ -56,13 +56,16 @@ export function Phone({ state }: { state: GameState }) {
   const go = (app: string | null) => { state.phone = { ...state.phone, app }; state.phoneChat = null; tick((n) => n + 1); };
   // (Closed some other way — Escape, P, putting it down — it comes back at its own size next time.)
   useEffect(() => { if (!open && (state.phoneFull || state.phoneChat)) { state.phoneFull = false; state.phoneChat = null; } }, [open, state]);
-  useVisibleHeight();
+  const vvh = useVisibleHeight();
   const { hours, day } = timeInfo(state.elapsed);
   const app = APPS.find((a) => a.id === ph.app);
   const scale = usePhoneScale();
   const asks = state.roomMoney ? state.roomMoney.list.filter((t) => t.kind === "request" && t.to === state.roomMoney!.uid && t.status === "pending").length : 0;
   const full = state.phoneFull, chatting = ph.app === "messages" && !!state.phoneChat;
-  return <div className={`phone ${open ? "open" : ""} ${full ? "full" : ""}`} style={{ "--phone-scale": scale } as React.CSSProperties} aria-hidden={!open} role="dialog" aria-label="Phone">
+  // Full screen keeps the phone's proportions inside: everything grows with it (the screen's width or height over
+  // the phone's own 360 × 640, whichever is reached first; never smaller than the phone was).
+  const fullScale = Math.max(scale, Math.min(window.innerWidth / 360, vvh / 640));
+  return <div className={`phone ${open ? "open" : ""} ${full ? "full" : ""}`} style={{ "--phone-scale": full ? fullScale : scale } as React.CSSProperties} aria-hidden={!open} role="dialog" aria-label="Phone">
     <div className="phone-status"><span>{formatClock(hours)}</span><span>Day {day} · {WEATHER_NAME[state.weather.kind]}</span><span>{money(state.cash)} cash</span></div>
     <div className="phone-screen">
       <div className={`phone-page phone-home ${ph.app ? "behind" : ""}`}>
@@ -100,13 +103,15 @@ export function Phone({ state }: { state: GameState }) {
 
 /** Full screen follows the visible part of the screen (above a phone's keyboard): --vvh on the page's root. */
 function useVisibleHeight() {
+  const [h, setH] = useState(() => window.visualViewport?.height ?? window.innerHeight);
   useEffect(() => {
     const vv = window.visualViewport;
-    const set = () => document.documentElement.style.setProperty("--vvh", `${Math.round(vv ? vv.height : window.innerHeight)}px`);
+    const set = () => { const v = Math.round(vv ? vv.height : window.innerHeight); document.documentElement.style.setProperty("--vvh", `${v}px`); setH(v); };
     set();
     vv?.addEventListener("resize", set); window.addEventListener("resize", set);
     return () => { vv?.removeEventListener("resize", set); window.removeEventListener("resize", set); };
   }, []);
+  return h;
 }
 
 /**

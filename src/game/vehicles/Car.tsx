@@ -259,12 +259,16 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   const { gl, scene } = useThree();
   const rear = useMemo(() => {
     const tex = new THREE.FramebufferTexture(480, 160);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    // (A copy of the screen can only go into a plain 8-bit picture — an sRGB one refuses the copy and stayed
+    // black — so it holds the screen's colours as they are, and the glass shows them unchanged: no conversion.)
+    tex.colorSpace = THREE.NoColorSpace;
     const cam = new THREE.PerspectiveCamera(42, 3, 0.15, 150);
     return { tex, cam, on: false, frame: 0, v: new THREE.Vector3(), t: new THREE.Vector3(), at: new THREE.Vector2(0, 0), size: new THREE.Vector2(), vp: new THREE.Vector4() };
   }, []);
   useEffect(() => {
-    const m = built.mirrors.mat; m.map = rear.tex; m.toneMapped = false; m.needsUpdate = true;
+    const m = built.mirrors.mat; m.map = rear.tex; m.toneMapped = false;
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <colorspace_fragment>", ""); };
+    m.customProgramCacheKey = () => "screen-copy"; m.needsUpdate = true;
     return () => { m.map = null; rear.tex.dispose(); };
   }, [built, rear]);
   useFrame(() => {

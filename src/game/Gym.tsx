@@ -8,7 +8,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+import { screenMirror } from "./screenMirror";
 import { serverNow } from "@/lib/serverTime";
 import { RENDER_DELAY_MS } from "@/multiplayer/pose";
 import { handWorld } from "./arms";
@@ -223,9 +223,9 @@ export function Gym({ state, city }: { state: GameState; city: City }) {
 function GymMirror({ at, w }: { at: { position: [number, number, number]; rotation: [number, number, number] }; w: number }) {
   const reflector = useMemo(() => {
     const lo = quality().detail < 1, h = 2;
-    return new Reflector(new THREE.PlaneGeometry(w, h), { textureWidth: lo ? 512 : 1024, textureHeight: Math.round((lo ? 512 : 1024) * h / w), color: 0xd8dfe3, clipBias: 0.003 });
+    return screenMirror(new THREE.PlaneGeometry(w, h), { textureWidth: lo ? 512 : 1024, textureHeight: Math.round((lo ? 512 : 1024) * h / w), color: 0xd8dfe3, clipBias: 0.003 });
   }, [w]);
-  useEffect(() => () => { reflector.getRenderTarget().dispose(); reflector.dispose(); }, [reflector]);
+  useEffect(() => () => { reflector.dispose(); }, [reflector]);
   return <group position={at.position} rotation={at.rotation}><primitive object={reflector} position={[0, 1.4, 0.045]} /></group>;
 }
 

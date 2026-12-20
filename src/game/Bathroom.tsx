@@ -2,7 +2,7 @@ import { ModelPart } from "./Model";
 import { useModelParts } from "./models";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+import { screenMirror } from "./screenMirror";
 import { quality } from "./quality";
 import * as THREE from "three";
 import type { AptFloor } from "./aptRoom";
@@ -125,8 +125,8 @@ export function BathroomThings({ fl, state, link, m, lightOn = () => true }: { l
   useEffect(() => () => floorGeo.dispose(), [floorGeo]);
   const water = useWaterMaterial();
   // The mirror's reflection: only while the player is on this floor, as it draws the room again (smaller on Low).
-  const reflector = useMemo(() => { const lo = quality().detail < 1; return new Reflector(new THREE.PlaneGeometry(0.54, 0.68), { textureWidth: lo ? 256 : 512, textureHeight: lo ? 320 : 640, color: 0xd2dade, clipBias: 0.003 }); }, []);
-  useEffect(() => () => { reflector.getRenderTarget().dispose(); reflector.dispose(); }, [reflector]);
+  const reflector = useMemo(() => { const lo = quality().detail < 1; return screenMirror(new THREE.PlaneGeometry(0.54, 0.68), { textureWidth: lo ? 256 : 512, textureHeight: lo ? 320 : 640, color: 0xd2dade, clipBias: 0.003 }); }, []);
+  useEffect(() => () => { reflector.dispose(); }, [reflector]);
   const [reflect, setReflect] = useState(false);
   useFrame(() => {
     const on = state.level?.building === fl.key.split("#")[0] && state.level?.floor === fl.upper;

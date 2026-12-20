@@ -1,3 +1,6 @@
+import { hairTex, type HairTexKind } from "./hairTex";
+import { screenMirror, stepMirrors } from "./screenMirror";
+import { installLightKeeper, keepLightCounts } from "./lightKeeper";
 import { MoonTalk } from "@/components/MoonTalk";
 import { StarterOutfit, starterNeeded } from "@/components/StarterOutfit";
 import { uiBusy } from "@/lib/uiBusy";
@@ -78,6 +81,7 @@ import { useFrame } from "@react-three/fiber";
 
 // (Lights cut off at doorways: set up before any lit material is built.)
 patchLightCuts();
+const HAIR_KINDS: HairTexKind[] = ["stubble", "short", "combed", "slick", "straight", "wavy", "coil", "curl", "braid", "wrap"];
 skipHiddenMatrices();
 patchInstanceCulling();
 
@@ -88,9 +92,9 @@ function SceneHook() {
   const scene = useThree((t) => t.scene), camera = useThree((t) => t.camera), gl = useThree((t) => t.gl);
   useEffect(() => {
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] !== "1") return;
-    Object.assign(window, { __scene: scene, __camera: camera, __gl: gl, __THREE: THREE });
+    Object.assign(window, { __scene: scene, __camera: camera, __gl: gl, __THREE: THREE, __screenMirror: screenMirror, __stepMirrors: stepMirrors });
     // ?norender: run the game without drawing it, so logic checks see a realistic frame rate.
-    if (new URLSearchParams(location.search).has("norender")) gl.render = () => {};
+    if (new URLSearchParams(location.search).has("norender")) gl.render = (s, c) => { if ((s as THREE.Scene).isScene) keepLightCounts(s as THREE.Scene, c); };
   }, [scene, camera, gl]);
   return null;
 }
@@ -177,10 +181,13 @@ function Precompile() {
   const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
   // (Behind the loading sign, as soon as the world round you is all there, one lighting after another — each waits
   // for the last to finish. Someone tapping through the starter outfit's panel meanwhile: it waits for a pause.)
-  const step = useRef(0), busy = useRef(false);
+  const step = useRef(0), busy = useRef(false), hair = useRef(0);
   useFrame(() => {
     if (step.current >= 3 || busy.current || !nearPartsLoaded()) return;
     if (uiBusy()) return;
+    // (Hair pictures are painted once per kind of hair, the first time someone with it shows up — up to half a
+    // second each on a phone, mid-game. They're all painted here, behind the loading sign, one a frame.)
+    if (hair.current < HAIR_KINDS.length) { hairTex(HAIR_KINDS[hair.current++]!); return; }
     busy.current = true;
     const hidden: THREE.Object3D[] = [];
     scene.traverse((o) => { if (!o.visible && !(o as THREE.Light).isLight) { hidden.push(o); o.visible = true; } });
@@ -213,10 +220,19 @@ function Precompile() {
  * Drawing code for things that come in while playing (streamed blocks, restaurants and venues, NPC outfits, cars…)
  * is built in the background before they're drawn: a few times a second it looks for materials that have never been
  * drawn, keeps their meshes off the view (a spare layer) while the browser builds their code on its own threads
- * (KHR_parallel_shader_compile) for every lighting (day, by a restaurant, night) and the current one, then lets them
+ * (KHR_parallel_shader_compile) once (every lighting uses the same code: lightKeeper.ts), then lets them
  * show. Before, the first frame that saw one built its code there and then — seconds frozen on a slow device.
  */
 const HOLD_LAYER = 1 << 30;
+/** Mirrors' views (screenMirror) are drawn into the screen's corner and copied just before each frame is drawn. */
+function MirrorStep() {
+  // (Installed with the scene's first render: every draw and compile keeps the light counts — lightKeeper.ts.)
+  const gl = useThree((t) => t.gl);
+  useMemo(() => installLightKeeper(gl), [gl]);
+  useFrame(({ gl, scene, camera }) => stepMirrors(gl, scene, camera), 0.95);
+  return null;
+}
+
 function ShaderWarmer() {
   const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
   const seen = useRef(new WeakSet<THREE.Material>()), n = useRef(0);
@@ -251,18 +267,8 @@ function ShaderWarmer() {
     const held = objs.filter((o) => o.layers.mask === 1).map((o) => ({ o, mask: o.layers.mask }));
     for (const h of held) h.o.layers.mask = HOLD_LAYER;
     const subset = { traverse: (cb: (o: THREE.Object3D) => void) => objs.forEach(cb), traverseVisible: () => {} } as unknown as THREE.Object3D;
-    const lights: THREE.Light[] = [];
-    scene.traverse((o) => { const l = o as THREE.Light; if ((l as THREE.PointLight).isPointLight || (l as THREE.SpotLight).isSpotLight) lights.push(l); });
-    const was = lights.map((l) => l.visible);
-    const restaurant = lights.filter((l) => (l as THREE.PointLight).isPointLight && !!l.userData["restaurant"]);
-    try {
-      for (const on of [() => false, (l: THREE.Light) => restaurant.includes(l), () => true] as ((l: THREE.Light) => boolean)[]) {
-        lights.forEach((l) => { l.visible = !!l.userData["always"] || on(l); });
-        gl.compile(subset, camera, scene);
-      }
-    } catch { /* a material that can't build: drawn (and reported) as before */ }
-    lights.forEach((l, i) => { l.visible = was[i] ?? l.visible; });
-    try { gl.compile(subset, camera, scene); } catch { /* as above */ }
+    // (One build serves every lighting: the light counts never change — lightKeeper.ts.)
+    try { gl.compile(subset, camera, scene); } catch { /* a material that can't build: drawn (and reported) as before */ }
     pending.current = { objs: held, mats: [...mats], until: performance.now() + (parallel ? 6000 : 300) };
   });
   return null;
@@ -537,6 +543,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
     <ObjectShadowGuard />
     <Precompile />
     <ShaderWarmer />
+    <MirrorStep />
     <ReadyWatch state={state} />
     <AimTracker />
     <RenderGate state={state} /><StarterThrottle state={state} />

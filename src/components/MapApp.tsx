@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, Bike, Building2, Car, ChevronDown, ChevronUp, Cross, Dumbbell, House, LocateFixed, MapPin, Minus, Music, Navigation, Plus, Scissors, Shield, Shirt, ShoppingCart, SquareParking, Trees, Utensils, Waves, X, type LucideIcon } from "lucide-react";
-import { BLOCK, BRIDGE_X, HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_W, WORLD_HALF, clockHour, streetCenter, timeInfo, wildernessCenter } from "@/game/config";
+import { BLOCK, BRIDGE_X, HALF, LOT, PARKING_LOTS, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_W, WORLD_HALF, clockHour, streetCenter, timeInfo, wildernessCenter } from "@/game/config";
 import { addressOf, homePlace, mapWorld, streetName, type Place, type PlaceIcon } from "@/game/mapPlaces";
 import { inVehicle, routeTo } from "@/game/route";
 import { riverX, setTerrainSeed } from "@/game/terrain";
@@ -53,7 +53,8 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
   /** How far out the map reaches (half a side): the city, and as far out as you are (or what's picked). */
   const extent = () => {
     const p = state.pos, s = selRef.current;
-    return Math.max(WORLD_HALF + 220, Math.max(Math.abs(p.x), Math.abs(p.z)) + 450, s ? Math.max(Math.abs(s.x), Math.abs(s.z)) + 350 : 0);
+    // (Always far enough out to see the river and its bridge, east of town.)
+    return Math.max(WORLD_HALF + 220, BRIDGE_X + RIVER_W / 2 + 400, Math.max(Math.abs(p.x), Math.abs(p.z)) + 450, s ? Math.max(Math.abs(s.x), Math.abs(s.z)) + 350 : 0);
   };
   const size = () => { const c = canvas.current; return c ? { W: c.clientWidth, H: c.clientHeight } : { W: 1, H: 1 }; };
   const clampView = () => {
@@ -70,8 +71,10 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
     const c = canvas.current, box = wrap.current; if (!c || !box) return;
     let routeCache: { key: string; pts: [number, number][] } | null = null;
     draw.current = () => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
+      const W = c.clientWidth, H = c.clientHeight;
       if (!W || !H) return;
+      // Sharp at the phone's drawn size (it's scaled up in full screen).
+      const dpr = Math.min(3, (window.devicePixelRatio || 1) * Math.max(1, c.getBoundingClientRect().width / W));
       if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
       clampView();
       const v = view.current, s = v.s, g = c.getContext("2d")!;
@@ -114,7 +117,21 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
         g.fillRect(X(b.x - b.w / 2), Y(b.z - b.d / 2), b.w * s, b.d * s);
       }
       // The parking lots.
-      for (const p of places) if (p.icon === "parking") { g.fillStyle = "#2f5f9e"; g.fillRect(X(p.x - 15), Y(p.z - 15), 30 * s, 30 * s); }
+      // The parking lots: the paved corner of their block and the driveway to the street, with the bays.
+      for (const l of PARKING_LOTS) {
+        if (l.x1 < x0 || l.x0 > x1 || l.z1 < z0 || l.z0 > z1) continue;
+        g.fillStyle = "#2f5f9e";
+        g.fillRect(X(l.x0), Y(l.z0), (l.x1 - l.x0) * s, (l.z1 - l.z0) * s);
+        const d = l.drive; g.fillRect(X(d.x0), Y(d.z0), (d.x1 - d.x0) * s, (d.z1 - d.z0) * s);
+        const r = l.ramp; g.fillRect(X(r.x0), Y(r.z0), (r.x1 - r.x0) * s, (r.z1 - r.z0) * s);
+        if (s > 1.2) {
+          g.strokeStyle = "rgba(255,255,255,0.55)"; g.lineWidth = 1;
+          const bw = (l.x1 - l.x0) / LOT.spots;
+          for (const [za, zb] of [[l.z0, l.z0 + LOT.row], [l.z1 - LOT.row, l.z1]] as [number, number][]) for (let k = 1; k < LOT.spots; k++) {
+            const x = X(l.x0 + bw * k); g.beginPath(); g.moveTo(x, Y(za)); g.lineTo(x, Y(zb)); g.stroke();
+          }
+        }
+      }
       // Street names, close up.
       if (s > 1.8) {
         g.font = "600 10px Manrope, Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(235,238,245,0.85)";
@@ -183,7 +200,8 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
     const pts = new Map<number, Pointer>();
     let pinch: { d: number; s: number; wx: number; wz: number } | null = null;
     let tap: { x: number; y: number; at: number; moved: boolean; timer: number } | null = null;
-    const local = (e: PointerEvent): Pointer => { const r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    // The phone is drawn scaled (--phone-scale): screen pixels are turned back into the canvas's own pixels.
+    const local = (e: { clientX: number; clientY: number }): Pointer => { const r = c.getBoundingClientRect(), kx = c.clientWidth / (r.width || 1), ky = c.clientHeight / (r.height || 1); return { x: (e.clientX - r.left) * kx, y: (e.clientY - r.top) * ky }; };
     const startPinch = () => {
       const [a, b] = [...pts.values()] as [Pointer, Pointer];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, w = toWorld(mid.x, mid.y);
@@ -238,7 +256,7 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
     };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
-      const r = c.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, w = toWorld(mx, my), v = view.current, { W, H } = size();
+      const { x: mx, y: my } = local(e), w = toWorld(mx, my), v = view.current, { W, H } = size();
       v.s *= Math.exp(-e.deltaY * 0.0015); clampView();
       v.cx = w.x - (mx - W / 2) / v.s; v.cz = w.z - (my - H / 2) / v.s;
       draw.current();
