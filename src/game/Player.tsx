@@ -56,6 +56,25 @@ const GRAVITY = 22;
 // Swimming: the water must reach the neck (SWIM_IN deep) to start, and get shallower than SWIM_OUT to stand again;
 // afloat the feet are SWIM_FLOAT under the surface (head out). Swimming pace in m/s.
 const SWIM_IN = 1.45, SWIM_OUT = 1.3, SWIM_FLOAT = 1.42, SWIM_SPEED = 1.35;
+/** Front crawl: how far the body tips forward (radians from upright), how deep the hips ride under the surface, and
+ * each arm's share of its circle spent pulling under the water. */
+const SWIM_PITCH = 1.3, SWIM_HIPS = 0.06, SWIM_PULL = 0.55;
+/** Running cadence (radians of the stride cycle per metre: slower than the old 2.4 by 0.6, same speed, longer strides),
+ * each foot's share of a cycle on the ground, and how high the body flies between steps. */
+const RUN_RATE = 2.4 * 0.6, RUN_STANCE = 0.18, RUN_HOP = 0.06;
+/** One running leg at `u` (0..1) of its cycle: thigh angle (negative = forward) and knee bend. Planted for the first
+ * RUN_STANCE — landing a little ahead, the knee giving a bit, pushing off straight behind — then the swing. */
+function runLeg(u: number) {
+  const sm = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+  if (u < RUN_STANCE) {
+    const s = u / RUN_STANCE;
+    return { hip: -0.5 + 0.95 * s, knee: 0.25 - 0.2 * s + 0.3 * Math.sin(Math.PI * s) };
+  }
+  const w = (u - RUN_STANCE) / (1 - RUN_STANCE);
+  const hip = w < 0.7 ? 0.45 - 1.2 * sm(w / 0.7) : -0.75 + 0.25 * sm((w - 0.7) / 0.3);
+  const knee = w < 0.38 ? 0.05 + 1.9 * sm(w / 0.38) : 1.95 - 1.7 * sm((w - 0.38) / 0.62);
+  return { hip, knee };
+}
 const JUMP_V = 7.2;
 /** The top of the head above the feet (standing), and the elevator car's clear height. */
 const HEAD_TOP = 1.9, CAR_CLEAR = 2.4;
@@ -169,8 +188,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     grounded: true,
     /** How far the body stood above `pos` to put its shoes on the floor (kept while in the air). */
     footLift: 0,
-    /** Running: the body's lift over `pos` averaged over the strides (the up and down is kept to half round it). */
-    runLift: 0,
+    /** Running: the body's height when its last foot left the ground (the flight between steps starts there). */
+    runTO: 0,
     phase: 0,
     runBlend: 0,
     moveBlend: 0,
@@ -197,6 +216,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     bedMomentum: 0,
     swim: 0, // 0..1: how far into swimming (eased)
     swimPh: 0, // the strokes' cycle
+    swimGo: 0, // 0..1: treading water → swimming along (eased)
 
   });
 
@@ -391,7 +411,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       // First person: backing up or stepping aside is slower than walking ahead.
       const fpOnFoot = state.firstPerson;
       const fpPace = fpOnFoot ? (direction < -0.1 ? 0.62 : Math.abs(sideways) > Math.abs(direction) ? 0.75 : 1) : 1;
-      const pace = swimming ? SWIM_SPEED * (useStick ? Math.min(1, 0.35 + stickPush * 0.75) : 1) : Math.min(exhausted ? TIRED_WALK : Infinity, (useStick && !running ? WALK * Math.min(1, 0.35 + stickPush * 0.75) : running ? run : WALK) * fpPace) * (state.stairFeet ? STAIR_PACE : 1);
+      const pace = swimming ? (running ? run : SWIM_SPEED * (useStick ? Math.min(1, 0.35 + stickPush * 0.75) : 1)) : Math.min(exhausted ? TIRED_WALK : Infinity, (useStick && !running ? WALK * Math.min(1, 0.35 + stickPush * 0.75) : running ? run : WALK) * fpPace) * (state.stairFeet ? STAIR_PACE : 1);
       const [vx, vz] = cameraRelativeVelocity(state.camYaw, direction, sideways, pace);
       s.vel.set(damp(s.vel.x, vx, ACCEL, dt), 0, damp(s.vel.z, vz, ACCEL, dt));
       // In first person the body always faces where the view does (the camera turns it); it walks backward or
@@ -562,8 +582,10 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       if (!b.stand || b.deck) continue;
       const top = solidTop(b);
       if (p.y < top - 0.25 || top <= ground) continue;
-      const [bx, bz] = circleBoxPush(p.x, p.z, 0.001, b.box);
-      if (bx === 0 && bz === 0) standOn = Math.max(standOn, top - ground);
+      // (Only when the feet are really over it: the old test — no push out of it — was also true for anything merely
+      // near, so you stood on the top of a pillar or wing wall beside you, in the air.)
+      const c = Math.cos(b.box.yaw), sn = Math.sin(b.box.yaw), dx = p.x - b.box.x, dz = p.z - b.box.z;
+      if (Math.abs(dx * c - dz * sn) <= b.box.hx && Math.abs(dx * sn + dz * c) <= b.box.hz) standOn = Math.max(standOn, top - ground);
     }
     // A pickup's bed underfoot.
     let bedHere: [string, NonNullable<typeof bedNow>] | null = null;
@@ -580,7 +602,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     if (riding && !s.grounded && p.y < floor) p.y = Math.max(p.y, floor - 0.05);
     if (swimming) {
       // Floating: the body rides at the water's surface (a jump in — off the bridge too — just lands in it).
-      const swimY = WATER_Y - SWIM_FLOAT + 0.1 * s.swim * Math.min(1, Math.hypot(s.vel.x, s.vel.z) / SWIM_SPEED);
+      const swimY = WATER_Y - SWIM_FLOAT;
       if (!s.grounded) { s.vy = 0; s.fallTop = null; s.grounded = true; }
       p.y = Math.abs(p.y - swimY) < 0.02 ? swimY : p.y + (swimY - p.y) * (1 - Math.exp(-6 * dt));
     } else if (!s.grounded) {
@@ -631,7 +653,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     s.moveBlend = damp(s.moveBlend, s.grounded && !swimming ? Math.min(1, hSpeed / (exhausted && !script ? TIRED_WALK : WALK)) : 0, 10, dt);
     s.runBlend = damp(s.runBlend, Math.max(0, Math.min(1, (hSpeed - WALK) / (RUN - WALK))), 8, dt);
     s.airBlend = damp(s.airBlend, s.grounded ? 0 : 1, 14, dt);
-    if (s.grounded) s.phase += dt * (script ? script.walk : hSpeed) * (s.runBlend > 0.5 ? 2.4 : 4.2);
+    if (s.grounded) s.phase += dt * (script ? script.walk : hSpeed) * (s.runBlend > 0.5 ? RUN_RATE : 4.2);
 
     const ph = s.phase;
     const run = s.runBlend;
@@ -662,6 +684,23 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // (No idle bob: standing still, the body stays put — the feet never leave the floor.)
     const breathe = 0;
     let bob = -Math.abs(cos) * (0.035 + run * 0.06) * mv + breathe;
+    // Running (blended in by speed): each leg has its own cycle — planted from landing ahead of the hips until it has
+    // pushed off fully behind them (the foot behind is on the ground right to the end), then a quick swing with the
+    // heel kicked up and the knee driven forward; the two legs half a cycle apart, so for a moment between steps
+    // neither foot is down (footFix lifts the body over that flight). Arms swing against the legs, elbows bent.
+    const gait = { k: 0, flight: -1, inLeft: false };
+    if (run > 0.001 && mv > 0.001 && !script) {
+      const k = run * mv * Math.max(0, Math.min(1, along));
+      const u = ((ph / (2 * Math.PI)) % 1 + 1) % 1, uR = (u + 0.5) % 1;
+      const L = runLeg(u), R = runLeg(uR);
+      hipL += (L.hip - hipL) * k; hipR += (R.hip - hipR) * k;
+      kneeL += (L.knee - kneeL) * k; kneeR += (R.knee - kneeR) * k;
+      shL += (-0.12 + 0.85 * R.hip - shL) * k; shR += (-0.12 + 0.85 * L.hip - shR) * k;
+      elbow += (-1.5 - elbow) * k;
+      const q = (u * 2) % 1;
+      gait.k = k;
+      if (q >= 2 * RUN_STANCE) { gait.flight = (q - 2 * RUN_STANCE) / (1 - 2 * RUN_STANCE); gait.inLeft = u >= 0.5; }
+    }
 
     // jump pose
     const rising = s.vy > 0 ? 1 : 0;
@@ -679,29 +718,47 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     elbow = THREE.MathUtils.lerp(elbow, -0.5, air);
     lean = THREE.MathUtils.lerp(lean, s.airStyle ? 0.25 : 0.1, air);
     bob = THREE.MathUtils.lerp(bob, 0.05, air);
-    // Swimming: treading water in place (slow bicycle kicks, hands sculling out to the sides) and, moving, a
-    // breaststroke with the head up — body leaning into it, arms sweeping out and back, legs kicking.
+    // Swimming: treading water in place (slow bicycle kicks, hands sculling out to the sides) and, moving, a front
+    // crawl lying flat in the water with the head held up out of it — the legs kicking up and down all the time, each
+    // arm going round in a circle: reaching fully straight ahead, pulling down under the body to the hip with the elbow
+    // a little bent, then swung out to the side and forward over the water. Sprinting (the run key / double tap) swims
+    // at running speed, the strokes faster.
     s.swim = damp(s.swim, swimming ? 1 : 0, 6, dt);
-    let armOut = 0;
+    let armOutL = 0, armOutR = 0, elbowL: number | null = null, elbowR: number | null = null, swimPitch = 0;
     if (s.swim > 0.001) {
-      const go = Math.min(1, Math.hypot(s.vel.x, s.vel.z) / SWIM_SPEED), k = s.swim;
-      s.swimPh += dt * (2.6 + 1.6 * go);
+      const spd = Math.hypot(s.vel.x, s.vel.z), k = s.swim;
+      const go = Math.min(1, spd / SWIM_SPEED), fast = Math.max(0, Math.min(1, (spd - SWIM_SPEED) / (RUN - SWIM_SPEED)));
+      s.swimGo = damp(s.swimGo, go, 3, dt);
+      const g = s.swimGo;
+      s.swimPh += dt * (2.6 + (2 * Math.PI / 1.4 - 2.6 + (2 * Math.PI / 0.8 - 2 * Math.PI / 1.4) * fast) * g);
       const t = s.swimPh, st = Math.sin(t), ct = Math.cos(t);
       const tread = { hipL: -0.55 + 0.35 * st, hipR: -0.55 - 0.35 * st, kneeL: 0.9 - 0.45 * st, kneeR: 0.9 + 0.45 * st, sh: -1.25 + 0.12 * ct, out: 0.75 + 0.35 * st, elbow: -0.55, lean: 0.12 };
-      const pull = Math.max(0, st), recover = Math.max(0, -st);
-      const stroke = { hipL: -0.15 - 0.5 * recover, hipR: -0.15 - 0.5 * recover, kneeL: 0.25 + 1.3 * recover, kneeR: 0.25 + 1.3 * recover, sh: -2.3 + 0.9 * pull - 0.2 * recover, out: 0.2 + 0.95 * pull, elbow: -0.2 - 1.1 * recover, lean: 0.75 };
-      const mix = (a: number, b: number) => a + (b - a) * go;
-      hipL = THREE.MathUtils.lerp(hipL, mix(tread.hipL, stroke.hipL), k);
-      hipR = THREE.MathUtils.lerp(hipR, mix(tread.hipR, stroke.hipR), k);
-      kneeL = THREE.MathUtils.lerp(kneeL, mix(tread.kneeL, stroke.kneeL), k);
-      kneeR = THREE.MathUtils.lerp(kneeR, mix(tread.kneeR, stroke.kneeR), k);
-      shL = THREE.MathUtils.lerp(shL, mix(tread.sh, stroke.sh), k);
-      shR = THREE.MathUtils.lerp(shR, mix(tread.sh, stroke.sh), k);
-      elbow = THREE.MathUtils.lerp(elbow, mix(tread.elbow, stroke.elbow), k);
-      lean = THREE.MathUtils.lerp(lean, mix(tread.lean, stroke.lean), k);
-      bob = THREE.MathUtils.lerp(bob, 0.03 * Math.sin(t * 2), k);
-      armOut = mix(tread.out, stroke.out) * k;
-    }
+      // Each arm's place in its circle (the right half a stroke behind the left).
+      const sm = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
+      const arm = (c: number) => {
+        if (c < SWIM_PULL) { const r = c / SWIM_PULL; return { sh: -Math.PI + Math.PI * sm(r), out: 0.1 * Math.sin(Math.PI * r), elbow: -0.42 * Math.sin(Math.PI * r) }; }
+        const r = (c - SWIM_PULL) / (1 - SWIM_PULL);
+        return { sh: -Math.PI * sm(r), out: 1.6 * Math.sin(Math.PI * r), elbow: -0.55 * Math.sin(Math.PI * r) };
+      };
+      const cyc = t / (2 * Math.PI), aL = arm(((cyc % 1) + 1) % 1), aR = arm((((cyc + 0.5) % 1) + 1) % 1);
+      // Flutter kick: three beats a leg per stroke, small and quick, knees a little loose.
+      const kick = Math.sin(3 * t);
+      const crawl = { hipL: 0.05 + 0.3 * kick, hipR: 0.05 - 0.3 * kick, kneeL: 0.18 + 0.3 * Math.max(0, -kick), kneeR: 0.18 + 0.3 * Math.max(0, kick) };
+      const mix = (a: number, b: number) => a + (b - a) * g;
+      hipL = THREE.MathUtils.lerp(hipL, mix(tread.hipL, crawl.hipL), k);
+      hipR = THREE.MathUtils.lerp(hipR, mix(tread.hipR, crawl.hipR), k);
+      kneeL = THREE.MathUtils.lerp(kneeL, mix(tread.kneeL, crawl.kneeL), k);
+      kneeR = THREE.MathUtils.lerp(kneeR, mix(tread.kneeR, crawl.kneeR), k);
+      shL = THREE.MathUtils.lerp(shL, mix(tread.sh, aL.sh), k);
+      shR = THREE.MathUtils.lerp(shR, mix(tread.sh, aR.sh), k);
+      elbowL = THREE.MathUtils.lerp(elbow, mix(tread.elbow, aL.elbow), k);
+      elbowR = THREE.MathUtils.lerp(elbow, mix(tread.elbow, aR.elbow), k);
+      lean = THREE.MathUtils.lerp(lean, tread.lean * (1 - g), k);
+      // Flat in the water, hips just under the surface (so the head, tipped up, stays out of it).
+      swimPitch = SWIM_PITCH * g * k;
+      bob = THREE.MathUtils.lerp(bob, mix(0.03 * Math.sin(t * 2), SWIM_FLOAT - 0.95 - SWIM_HIPS), k);
+      armOutL = mix(tread.out, aL.out) * k; armOutR = mix(tread.out, aR.out) * k;
+    } else s.swimGo = 0;
 
     // Exhausted: knees bent all the time, bent forward over them, breathing hard (the back heaving), short slow
     // steps, the head heavy and loose.
@@ -848,7 +905,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       // lying or riding, a shorter or taller body keeps its hips where the seat puts them.
       const seated = sitting || (script && (script.sit > 0.01 || script.bed)) || state.venueSeat || state.workout;
       const sc = heightScale(state.life.height);
-      footFix = !seated && !dead && !incapacitated && !onBike && !state.ladder && script?.y == null && !script?.legs && !state.stairFeet;
+      footFix = !seated && !dead && !incapacitated && !onBike && !state.ladder && script?.y == null && !script?.legs && !state.stairFeet && s.swim < 0.01;
       if (seated || onBike) root.current.position.y += HIPS_Y * (1 - sc);
       else if (footFix) root.current.position.y += s.footLift;
       else if (!footFix && !dead && !incapacitated) root.current.position.y += heelLift(state.life.wearing);
@@ -882,11 +939,11 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // On the stairs' steps: the legs reach each foot where it's planted on its tread (or on its way to the next).
     const sf = !script && s.grounded && !dead ? state.stairFeet : null;
     if (sf) { hipL = sf.hipL; kneeL = sf.kneeL; hipR = sf.hipR; kneeR = sf.kneeR; bob = -sf.drop; }
-    if (hips.current) { hips.current.position.y = 0.95 + bob + riderOffset; hips.current.rotation.x = bed ? -Math.PI / 2 * bed.lie : 0; }
+    if (hips.current) { hips.current.position.y = 0.95 + bob + riderOffset; hips.current.rotation.x = bed ? -Math.PI / 2 * bed.lie : swimPitch; }
     // Leaning in over the counter while reaching for food.
     if (grabbing && !script && !onBike && !lowGrab) lean = Math.max(lean, 0.3 * grabReach(grabT));
     if (torso.current) torso.current.rotation.set(lean, s.reverseBlend * 0.65, 0);
-    if (head.current) head.current.rotation.set(-lean * 0.5 + tk * (0.24 + 0.07 * Math.sin(tt * 1.7) - 0.03 * breath), s.reverseBlend * 1.05 + tk * 0.07 * Math.sin(tt * 0.55), tk * 0.1 * Math.sin(tt * 0.8));
+    if (head.current) head.current.rotation.set(-lean * 0.5 - swimPitch * 0.95 + tk * (0.24 + 0.07 * Math.sin(tt * 1.7) - 0.03 * breath), s.reverseBlend * 1.05 + tk * 0.07 * Math.sin(tt * 0.55), tk * 0.1 * Math.sin(tt * 0.8));
     // (A little sway from step to step.)
     if (root.current && tk > 0.001 && !dead) root.current.rotation.z += tk * 0.035 * Math.sin(ph) * mv;
     const splay = bed ? 0.15 : 1;
@@ -903,10 +960,10 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     }
     shinL.current?.rotation.set(kneeL, 0, 0);
     shinR.current?.rotation.set(kneeR, 0, 0);
-    armL.current?.rotation.set(shL, 0, (0.12 + air * 0.2) * (1 - sitHands) - 0.1 * sitHands + armOut);
-    armR.current?.rotation.set(shR, 0, (-0.12 - air * 0.2) * (1 - sitHands) + 0.1 * sitHands - armOut);
-    foreL.current?.rotation.set(elbow, 0, 0);
-    foreR.current?.rotation.set(elbow, 0, 0);
+    armL.current?.rotation.set(shL, 0, (0.12 + air * 0.2) * (1 - sitHands) - 0.1 * sitHands + armOutL);
+    armR.current?.rotation.set(shR, 0, (-0.12 - air * 0.2) * (1 - sitHands) + 0.1 * sitHands - armOutR);
+    foreL.current?.rotation.set(elbowL ?? elbow, 0, 0);
+    foreR.current?.rotation.set(elbowR ?? elbow, 0, 0);
     // Carrying food: the hand stays at the waist (the forearm bends to keep it there) while the upper arm swings
     // as usual and the other arm moves freely.
     const onFoot = !onBike && !dead && !incapacitated && !sitting && !script;
@@ -1165,42 +1222,25 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           if (ankle) for (const [y, z] of soleContacts(state.life.wearing)) low = Math.min(low, SOLE_V.set(0, y + 0.46, z).applyMatrix4(ankle.matrixWorld).y);
         }
         if (Number.isFinite(low)) {
-          const target = root.current.position.y + p.y - low;
-          // Running, the planted foot used to throw the body up and down by the whole change in the legs' reach —
-          // too much: the body rides at half that round its average height, and the knee of a foot that would then
-          // be under the floor bends just enough to keep it on it (a foot over it is simply in the air, as runners'
-          // are between steps).
-          const rk = Math.max(0, Math.min(1, run * mv));
-          s.runLift = rk > 0.01 ? damp(s.runLift, target - p.y, 5, dt) : target - p.y;
-          const held = rk > 0.01 ? p.y + s.runLift + (target - p.y - s.runLift) * (1 - 0.62 * rk) : target;
-          if (held < target - 0.002 && thighL.current && thighR.current) {
-            const lows: number[] = [];
-            for (const shin of [shinL.current, shinR.current]) {
-              const ankle = ankleOf(shin); let m = Infinity;
-              if (ankle) for (const [y, z] of soleContacts(state.life.wearing)) m = Math.min(m, SOLE_V.set(0, y + 0.46, z).applyMatrix4(ankle.matrixWorld).y);
-              lows.push(m);
+          let y = root.current.position.y + p.y - low;
+          // Running: between steps both feet are off the ground for a moment (gait below). From the push-off of the
+          // foot behind until the other lands, the body flies: from where it left the ground to where the landing
+          // foot will put it, in a small arc, never letting either foot through the floor.
+          if (gait.k > 0.01) {
+            if (gait.flight < 0) s.runTO = y;
+            else {
+              let lowIn = Infinity;
+              const ankle = ankleOf(gait.inLeft ? shinL.current : shinR.current);
+              if (ankle) for (const [cy, cz] of soleContacts(state.life.wearing)) lowIn = Math.min(lowIn, SOLE_V.set(0, cy + 0.46, cz).applyMatrix4(ankle.matrixWorld).y);
+              const yIn = Number.isFinite(lowIn) ? root.current.position.y + p.y - lowIn : y, f = gait.flight;
+              const fly = s.runTO + (yIn - s.runTO) * f + RUN_HOP * Math.sin(Math.PI * f);
+              y += Math.max(0, fly - y) * gait.k;
             }
-            const legsOf: [THREE.Object3D, THREE.Object3D][] = [[thighL.current, shinL.current], [thighR.current, shinR.current]];
-            legsOf.forEach(([thigh, shin], i) => {
-              // (How far this foot must come up: the body comes down by target − held.)
-              const need = (target - held) - ((lows[i] ?? Infinity) - low);
-              if (!(need > 0.002)) return;
-              const k0 = shin.rotation.x, h0 = thigh.rotation.x, ankle = ankleOf(shin);
-              if (!ankle) return;
-              const lowAt = (dk: number) => {
-                shin.rotation.x = k0 + dk; thigh.rotation.x = h0 - dk / 2; thigh.updateMatrixWorld(true);
-                let m = Infinity; for (const [y, z] of soleContacts(state.life.wearing)) m = Math.min(m, SOLE_V.set(0, y + 0.46, z).applyMatrix4(ankle.matrixWorld).y);
-                return m;
-              };
-              const base = lows[i]!;
-              let dk = 0.15, got = lowAt(dk) - base;
-              for (let it = 0; it < 3 && got > 1e-4; it++) { dk = Math.min(1.2, dk * need / got); got = lowAt(dk) - base; }
-              if (!(got > 0)) lowAt(0);
-            });
-          }
-          root.current.position.y = held; s.footLift = held - p.y;
+          } else s.runTO = y;
+          root.current.position.y = y; s.footLift = y - p.y;
         }
         state.bodyLift = root.current.position.y - p.y;
+        if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __gait?: number[][] }).__gait?.push([+(root.current.position.y - p.y + (hips.current?.position.y ?? 0)).toFixed(3), +gait.flight.toFixed(2), +gait.k.toFixed(2)]);
       }
     }
 
