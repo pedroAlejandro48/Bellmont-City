@@ -720,6 +720,9 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
     const down = (e: KeyboardEvent) => {
       // (Nothing moves until the world round you has loaded.)
       if (!worldReady()) return;
+      // (Typing in a text box — the phone's Messages — is just typing.)
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       // The phone: P opens and closes it, Escape closes it; while it's open the character stays put.
       // The phone is slot 1 of the inventory: P (or 1) takes it out and puts it away.
       // The car: P puts it in Park (and out), Enter starts or stops the engine, L locks it with the key in hand.

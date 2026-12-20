@@ -98,7 +98,7 @@ export function MoonTalk({ state }: { state: GameState }) {
           <b>{who.name}</b>
           <div className="moon-hearts" aria-label={`Bond ${Math.round(bond.affection)} of 100`}>{Array.from({ length: 5 }, (_, i) => <span key={i} className={i < hearts ? "on" : ""}>♥</span>)}</div>
         </div>
-        <button type="button" className="moon-close" onClick={close} aria-label="Close">✕</button>
+        <button type="button" className="moon-close x-red" onClick={close} aria-label="Close">✕</button>
       </div>
       {said && <p className="moon-said">“{said}”</p>}
       <p className="moon-line">{line}</p>

@@ -309,6 +309,12 @@ export type GameState = {
   bodyColor: string;
   /** The player's gender (from the account; null for guests). */
   gender: "female" | "male" | null;
+  /** The signed-in account (null for guests): the phone's Messages app chats with its friends. */
+  account: import("@/platform/account").Account | null;
+  /** The phone drawn over the whole screen (its ⤢ button, or a chat opened in Messages). */
+  phoneFull: boolean;
+  /** The friend whose chat is open in the phone's Messages (null: the list). */
+  phoneChat: string | null;
   /** Where the moon is in the sky (a unit vector from the viewer), kept by Sky. */
   moonDir: THREE.Vector3;
   /** Talking to the moon: her face in the sky (mood, blush 0..1) and until when it shows. */
@@ -619,7 +625,7 @@ export function createState(save: SaveData): GameState {
     interactQueued: false, hoodUp: false, hairPreview: null, hoodMove: null,
     avatar: { body: [], ragdoll: [], scooter: [] },
     // (Guests stay white; their gender — for the clothes — comes from the starter outfit they chose.)
-    bodyColor: "#ffffff", gender: guestGender(save.life), moonDir: new THREE.Vector3(0, 1, 0), moonFace: null,
+    bodyColor: "#ffffff", gender: guestGender(save.life), account: null, phoneFull: false, phoneChat: null, moonDir: new THREE.Vector3(0, 1, 0), moonFace: null,
     others: [],
     otherBikes: [],
     parkedBikes: [],

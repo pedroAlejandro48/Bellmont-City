@@ -15,6 +15,7 @@ const REACH = 46;
 export function TouchControls({ state }: { state: GameState }) {
   const [show, setShow] = useState(false);
   useEffect(() => watchTouchMode(setShow), []);
+  useEffect(() => installNoLongPress(), []);
   const use = useInHandUse(state);
   useEffect(() => { if (!show) state.stick = null; }, [show, state]);
   useEffect(() => () => { state.stick = null; }, [state]);
@@ -73,6 +74,17 @@ export function useInHandUse(state: GameState) {
   return use;
 }
 
+/** Long presses on the game's touch buttons (pedals, gears, the action buttons, the joystick) must not start the
+ * browser's own long-press (text selection / context menu, with its little vibration): their touchstart's default is
+ * cancelled (natively, not passive). Pointer events still come, so the buttons work as before. */
+const HOLD = ".car-foot, .car-pedal, .car-gear, .car-engine, .car-p, .touch-zone, .touch-act, .touch-use";
+let holdInstalled = false;
+export function installNoLongPress() {
+  if (holdInstalled || typeof document === "undefined") return;
+  holdInstalled = true;
+  document.addEventListener("touchstart", (e) => { if ((e.target as Element | null)?.closest?.(HOLD)) e.preventDefault(); }, { passive: false, capture: true });
+}
+
 /** Held down, a driving button holds its arrow key (Car.tsx reads state.keys). */
 function CarPedals({ state }: { state: GameState }) {
   useEffect(() => () => { for (const k of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) state.keys.delete(k); }, [state]);
@@ -99,7 +111,7 @@ function Pedal({ state, code, label, title, foot }: { state: GameState; code: st
 function ActionButton({ label, title, primary, small, tone, onPress }: { label: string; title: string; primary?: boolean; small?: boolean; tone?: "drink" | "eat"; onPress: () => void }) {
   const [down, setDown] = useState(false);
   return <button type="button" aria-label={title}
-    className={`pointer-events-auto flex h-16 w-16 select-none items-center justify-center rounded-full border-2 font-sans text-2xl font-extrabold shadow-lg transition-transform ${small ? "!text-xs tracking-wide" : ""} ${primary ? "border-[#ffb547] bg-[#ffb547]/85 text-[#1b1206]" : tone === "eat" ? "border-[#9be37a] bg-[#2f7d2a]/85 text-white" : small ? "border-[#7fd3ff] bg-[#0e5f8a]/80 text-white" : "border-white/70 bg-black/45 text-white"} ${down ? "scale-90" : ""}`}
+    className={`touch-act pointer-events-auto flex h-16 w-16 select-none items-center justify-center rounded-full border-2 font-sans text-2xl font-extrabold shadow-lg transition-transform ${small ? "!text-xs tracking-wide" : ""} ${primary ? "border-[#ffb547] bg-[#ffb547]/85 text-[#1b1206]" : tone === "eat" ? "border-[#9be37a] bg-[#2f7d2a]/85 text-white" : small ? "border-[#7fd3ff] bg-[#0e5f8a]/80 text-white" : "border-white/70 bg-black/45 text-white"} ${down ? "scale-90" : ""}`}
     style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
     onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); setDown(true); onPress(); }}
     onPointerUp={() => setDown(false)} onPointerCancel={() => setDown(false)} onPointerLeave={() => setDown(false)}

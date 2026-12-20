@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BLOCK, HALF, blockCenter, blockIndex } from "@/game/config";
-import { nextTurn, routeLength, routeTarget, routeTo, type Turn } from "@/game/route";
+import { heading, inVehicle, nextTurn, routeLength, routeTarget, routeTo, type Turn } from "@/game/route";
+import { MAIN_ROAD_WIDTH, WORLD_HALF, wildernessCenter } from "@/game/config";
 import type { GameState } from "@/game/state";
 import { watchTouchMode } from "@/game/touchMode";
 
@@ -40,13 +41,13 @@ export function MiniMap({ state }: { state: GameState }) {
       last = now;
       const g = c.getContext("2d");
       if (!g) return;
-      const vehicle = state.scooter.riding, p = state.pos;
+      const vehicle = inVehicle(state), p = state.pos, seed = state.worldSeed;
       // The route, worked out again every half second (or when the target or the way of travelling changes).
       const key = `${w.x},${w.z},${vehicle}`;
-      if (!route || route.key !== key || now % 500 < 70) route = { key, pts: routeTo([p.x, p.z], [w.x, w.z], vehicle) };
+      if (!route || route.key !== key || now % 500 < 70) route = { key, pts: routeTo([p.x, p.z], [w.x, w.z], vehicle, seed) };
       const pts = route.pts.slice(); pts[0] = [p.x, p.z];
       // The badge: how far along the route (not as the crow flies), and what to do at the next corner.
-      const metres = routeLength(pts), turnNext = nextTurn(pts, vehicle ? state.scooter.yaw : state.rotY, vehicle, routeTarget(w.x, w.z, vehicle));
+      const metres = routeLength(pts), turnNext = nextTurn(pts, heading(state), vehicle, routeTarget(w.x, w.z, vehicle, seed));
       if (distance.current) distance.current.textContent = metres < 1000 ? `${Math.round(metres)} m` : `${(metres / 1000).toFixed(1)} km`;
       if (icon.current && shownTurn.current !== turnNext) { shownTurn.current = turnNext; icon.current.innerHTML = TURN_ICON[turnNext]; badge.current?.setAttribute("aria-label", `${TURN_LABEL[turnNext]}, ${distance.current?.textContent ?? ""}`); badge.current?.classList.toggle("arrive", turnNext === "arrive"); }
       const S = c.width, R = S / 2, k = R / REACH;
@@ -66,15 +67,28 @@ export function MiniMap({ state }: { state: GameState }) {
         g.fillStyle = "#8d94a0"; g.fillRect(cx - BLOCK / 2, cz - BLOCK / 2, BLOCK, BLOCK);
         g.fillStyle = i === 0 && j === 0 ? "#4f8f52" : "#5d636e"; g.fillRect(cx - BLOCK / 2 + 4, cz - BLOCK / 2 + 4, BLOCK - 8, BLOCK - 8);
       }
+      // The country roads round about (out of town).
+      g.strokeStyle = "#8d94a0"; g.lineWidth = MAIN_ROAD_WIDTH; g.lineCap = "butt";
+      for (const axis of ["x", "z"] as const) {
+        const along = axis === "x" ? p.x : p.z;
+        if (Math.abs(along) < WORLD_HALF - REACH * 1.5) continue;
+        g.beginPath();
+        for (let t = along - REACH * 1.5, i = 0; t <= along + REACH * 1.5; t += 6, i++) {
+          if (Math.abs(t) < WORLD_HALF) { i = -1; continue; }
+          const c = wildernessCenter(axis, t, seed), [x, z] = axis === "x" ? [t, c] : [c, t];
+          if (i <= 0) g.moveTo(x, z); else g.lineTo(x, z);
+        }
+        g.stroke();
+      }
       // The route.
       g.strokeStyle = "#2f7bff"; g.lineWidth = 5 / k; g.lineJoin = "round"; g.lineCap = "round";
       g.beginPath(); pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.stroke();
-      const [tx, tz] = routeTarget(w.x, w.z, vehicle);
+      const [tx, tz] = routeTarget(w.x, w.z, vehicle, seed);
       g.fillStyle = "#ffffff"; g.beginPath(); g.arc(tx, tz, 6 / k, 0, Math.PI * 2); g.fill();
       g.fillStyle = "#2f7bff"; g.beginPath(); g.arc(tx, tz, 4 / k, 0, Math.PI * 2); g.fill();
       g.restore();
       // You: a white arrow in the middle, pointing the way you face.
-      const yaw = vehicle ? state.scooter.yaw : state.rotY, hx = Math.sin(yaw), hz = Math.cos(yaw);
+      const yaw = heading(state), hx = Math.sin(yaw), hz = Math.cos(yaw);
       const a = Math.atan2(hz, hx) + turn + Math.PI / 2;
       g.save(); g.translate(R, R); g.rotate(a);
       g.fillStyle = "#ffffff"; g.strokeStyle = "rgba(0,0,0,0.5)"; g.lineWidth = 2;

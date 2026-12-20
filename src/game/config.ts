@@ -1054,7 +1054,9 @@ export const BRIDGE_X = WORLD_HALF + RIVER_OFF + RIVER_W / 2;
 export function wildernessCenter(axis: "x" | "z", distance: number, seed: number) {
   const beyond = Math.max(0, Math.abs(distance) - WORLD_HALF);
   const phase = (seed % 1000) * 0.01 + (axis === "x" ? 0 : 2);
-  const fade = 1 - Math.exp(-beyond / 150);
+  // (Eased in from zero slope: the road leaves the city square to its edge, straight on from the avenue — with a
+  // plain exponential it left at an angle and its first edge left a triangle of grass at the ring road.)
+  const fade = 1 - Math.exp(-(beyond / 150) * (beyond / 150));
   const c = MAIN_ROAD_CENTER + fade * (45 * Math.sin(beyond / 240 + phase) + 20 * Math.sin(beyond / 97 + phase));
   if (axis !== "x" || distance <= 0) return c;
   // (Straight across the river and well past both banks, square to it.)

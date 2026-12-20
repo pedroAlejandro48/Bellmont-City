@@ -314,6 +314,16 @@ body:has(.touch-use) .minimap.touch { bottom: calc(164px + 64px + 12px + 64px + 
 
 .phone { position: fixed; right: 0.5rem; bottom: 0.5rem; z-index: 40; width: 360px; height: 640px; transform-origin: bottom right; display: flex; flex-direction: column; border-radius: 2rem; padding: 0.55rem; background: #121318; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 24px 60px rgba(0,0,0,0.55), inset 0 0 0 2px #2a2c34; color: #f2f3f7; font-family: Manrope, Arial, sans-serif; transform: translateY(calc(100% + 3rem)) rotate(4deg) scale(var(--phone-scale, 1)); opacity: 0; pointer-events: none; transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.3s ease; }
 .phone.open { transform: scale(var(--phone-scale, 1)); opacity: 1; pointer-events: auto; }
+/* Full screen (⤢, or a chat in Messages): the phone grows to the whole visible screen in 0.5 s, and back. */
+.phone { transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.3s ease, width 0.5s cubic-bezier(0.4, 0, 0.2, 1), height 0.5s cubic-bezier(0.4, 0, 0.2, 1), right 0.5s cubic-bezier(0.4, 0, 0.2, 1), bottom 0.5s cubic-bezier(0.4, 0, 0.2, 1), border-radius 0.5s ease, padding 0.5s ease; }
+.phone.full { right: 0; bottom: 0; width: calc(100vw / var(--phone-scale, 1)); height: calc(var(--vvh, 100dvh) / var(--phone-scale, 1)); border-radius: 0; padding: 0.3rem; }
+.phone.full .phone-screen { border-radius: 0.6rem; }
+.phone-full-btn { position: absolute; top: -0.6rem; right: 1.85rem; width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: #2a2c34; border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 4px 10px rgba(0,0,0,0.4); color: #f2f3f7; transition: top 0.5s, right 0.5s, background 0.15s; }
+.phone-full-btn:hover { background: #3a3d48; }
+.phone.full .phone-close { top: 0.5rem; right: 0.6rem; transition: top 0.5s, right 0.5s; }
+.phone.full .phone-full-btn { top: 0.5rem; right: 3rem; }
+.phone.full .phone-status { padding-right: 5.6rem; }
+.phone-close { transition: top 0.5s, right 0.5s, background 0.15s; }
 .phone-status { display: flex; justify-content: space-between; padding: 0.35rem 1rem 0.45rem; font-size: 0.72rem; font-weight: 700; opacity: 0.85; }
 .phone-screen { position: relative; flex: 1; overflow: hidden; border-radius: 1.5rem; background: radial-gradient(120% 80% at 20% 0%, #2c3e70 0%, #1a1f33 55%, #121420 100%); }
 .phone-page { position: absolute; inset: 0; overflow-y: auto; padding: 1rem; transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.3s ease, filter 0.3s; }
@@ -324,8 +334,8 @@ body:has(.touch-use) .minimap.touch { bottom: calc(164px + 64px + 12px + 64px + 
 .phone-appbar button { width: 2rem; height: 2rem; display: grid; place-items: center; border-radius: 50%; }
 .phone-appbar button:hover { background: rgba(255,255,255,0.1); }
 .phone-body { flex: 1; overflow-y: auto; padding: 0.9rem; display: flex; flex-direction: column; gap: 0.6rem; }
-.phone-close { position: absolute; top: -0.6rem; right: -0.6rem; width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: #2a2c34; border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 4px 10px rgba(0,0,0,0.4); }
-.phone-close:hover { background: #3a3d48; }
+.phone-close { position: absolute; top: -0.6rem; right: -0.6rem; width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: #d93a3a; color: #fff; border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 4px 10px rgba(0,0,0,0.4); }
+.phone-close:hover { background: #e5484d; }
 .phone-guide { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 0.2rem; padding: 0.75rem 0.9rem; margin-bottom: 1rem; border-radius: 1rem; background: linear-gradient(135deg, #ffb547, #ff7a59); color: #241307; font-size: 0.85rem; font-weight: 700; box-shadow: 0 6px 16px rgba(255,122,89,0.3); animation: phone-pulse 2.4s ease-in-out infinite; }
 .phone-guide-step { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.75; }
 @keyframes phone-pulse { 50% { transform: scale(1.02); } }
@@ -430,8 +440,8 @@ body:has(.touch-use) .minimap.touch { bottom: calc(164px + 64px + 12px + 64px + 
 .shop-head > div { display: flex; flex-direction: column; }
 .shop-head b { font-size: 1.1rem; }
 .shop-head small { opacity: 0.85; font-size: 0.75rem; }
-.shop-head button { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,0.25); flex-shrink: 0; }
-.shop-head button:hover { background: rgba(0,0,0,0.4); }
+.shop-head button { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: #d93a3a; color: #fff; border: 1px solid rgba(255,255,255,0.35); flex-shrink: 0; }
+.shop-head button:hover { background: #e5484d; }
 .shop-wallet { display: flex; justify-content: space-between; padding: 0.5rem 1rem; font-size: 0.78rem; background: rgba(255,255,255,0.04); border-bottom: 1px solid rgba(255,255,255,0.06); }
 .shop-wallet b { font-variant-numeric: tabular-nums; }
 .shop-body { overflow-y: auto; }
@@ -1072,8 +1082,8 @@ body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(saf
 
 /* First person: the white dot in the middle of the view (what E acts on). */
 .aim-dot { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,0.45); z-index: 12; pointer-events: none; }
-.wall-pick-close { width: 2.4rem; height: 2.4rem; flex: none; border-radius: 50%; display: grid; place-items: center; background: #2a2c34; color: #f1eee6; border: 1px solid rgba(255,255,255,0.2); font-size: 1.05rem; cursor: pointer; }
-.wall-pick-close:hover { background: #3a3d48; }
+.wall-pick-close { width: 2.4rem; height: 2.4rem; flex: none; border-radius: 50%; display: grid; place-items: center; background: #d93a3a; color: #fff; border: 1px solid rgba(255,255,255,0.2); font-size: 1.05rem; cursor: pointer; }
+.wall-pick-close:hover { background: #e5484d; }
 
 /* The salon: styles in two columns, tabs for men's and women's; on wide screens the panel stands at the right so
    the face (the camera is on it) shows beside it. */
@@ -1262,3 +1272,45 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .money-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.45rem; margin-top: auto; }
 .money-key { height: 3rem; border-radius: 0.9rem; background: rgba(255,255,255,0.09); font-size: 1.3rem; font-weight: 700; transition: background 0.12s, transform 0.08s; }
 .money-key:active { transform: scale(0.95); background: rgba(255,255,255,0.18); }
+
+/* Every close (✕) button in the game is red. */
+.x-red, .home-panel-head > button { width: 2rem; height: 2rem; flex: none; border-radius: 50%; display: grid; place-items: center; background: #d93a3a !important; color: #fff !important; border: 1px solid rgba(255,255,255,0.25); opacity: 1 !important; }
+.x-red:hover, .home-panel-head > button:hover { background: #e5484d !important; }
+.fit-x, .shop-list li > button, .checkout-row > button, .phone-list li > button[aria-label="Put back"] { color: #fff !important; background: #d93a3a !important; border-radius: 999px; }
+.friends-row .x-red { width: 1.8rem; height: 1.8rem; }
+
+/* The phone's Map: the map fills the app; under it Navigate home and the "Find a place" list (folded: just its
+   bar; open: half the phone). */
+.phone-body.map-body { padding: 0; gap: 0; overflow: hidden; }
+.map-app { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.map-wrap { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.map-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.map-canvas:active { cursor: grabbing; }
+.map-tools { position: absolute; top: 0.5rem; right: 0.5rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.map-tools button { width: 2rem; height: 2rem; border-radius: 0.6rem; display: grid; place-items: center; background: rgba(18,20,28,0.85); border: 1px solid rgba(255,255,255,0.18); color: #fff; }
+.map-card { position: absolute; left: 0.5rem; right: 0.5rem; bottom: 0.5rem; display: flex; flex-direction: column; gap: 0.3rem; padding: 0.7rem; border-radius: 1rem; background: rgba(20,23,33,0.96); border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 8px 24px rgba(0,0,0,0.45); font-size: 0.78rem; }
+.map-card-head { display: flex; align-items: center; gap: 0.55rem; }
+.map-card-head > span:not(.map-ico) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.map-card-head small { opacity: 0.7; font-size: 0.7rem; }
+.map-card-address { font-weight: 700; }
+.map-card-meta { opacity: 0.7; font-size: 0.72rem; }
+.map-card .phone-btn, .map-home { display: flex; align-items: center; justify-content: center; gap: 0.4rem; }
+.map-ico { width: 1.9rem; height: 1.9rem; flex: none; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 2px rgba(0,0,0,0.25); }
+.map-home, .map-clear { flex: none; margin: 0.45rem 0.6rem 0; }
+.map-find { flex: none; display: flex; flex-direction: column; min-height: 0; margin-top: 0.45rem; border-top: 1px solid rgba(255,255,255,0.1); background: #171a24; transition: height 0.3s ease; }
+.map-find.open { height: 50%; }
+.map-find-head { display: flex; align-items: center; justify-content: space-between; padding: 0.65rem 0.9rem; font-weight: 800; font-size: 0.85rem; }
+.map-find-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0.5rem 0.6rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.map-find-row { width: 100%; display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.4rem; border-radius: 0.7rem; text-align: left; font-size: 0.8rem; }
+.map-find-row:hover, .map-find-sub button:hover { background: rgba(255,255,255,0.07); }
+.map-find-row > span:not(.map-ico), .map-find-sub span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.map-find-row small, .map-find-sub small { opacity: 0.6; font-size: 0.68rem; }
+.map-find-sub { margin: 0 0 0.3rem 2.9rem; display: flex; flex-direction: column; border-left: 2px solid rgba(255,255,255,0.12); }
+.map-find-sub button { width: 100%; text-align: left; padding: 0.4rem 0.6rem; border-radius: 0.6rem; font-size: 0.76rem; }
+
+/* Messages: the friends list, and a chat filling the (full-screen) phone. */
+.phone-friends { margin-top: 0; }
+.friends-row.tap { cursor: pointer; }
+.friends-row.tap:hover { background: rgba(255,255,255,0.06); }
+.phone-body.chat-body { padding: 0; gap: 0; overflow: hidden; }
+.phone-body.chat-body > .chat { flex: 1; height: auto; }

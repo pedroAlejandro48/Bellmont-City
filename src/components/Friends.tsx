@@ -270,7 +270,7 @@ function ChatPopup({ children }: { children: React.ReactNode }) {
 }
 
 /** A friend row's message icon, with a yellow count of the messages from them not seen yet (gone once opened). */
-function ChatButton({ account, friend, onOpen }: { account: Account; friend: Friend; onOpen: () => void }) {
+export function ChatButton({ account, friend, onOpen }: { account: Account; friend: Friend; onOpen: () => void }) {
   const [unread, setUnread] = useState(0);
   useEffect(() => watchUnread(account, friend.uid, setUnread), [account, friend.uid]);
   return <button type="button" className="chat-open" aria-label={`Message ${friend.name}`} onClick={onOpen}>
