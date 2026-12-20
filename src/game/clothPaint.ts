@@ -80,7 +80,7 @@ const LW = 1.8;
 export class Sheet {
   readonly cv: HTMLCanvasElement; readonly g: CanvasRenderingContext2D;
   constructor(readonly W: number, readonly H: number, readonly kx: number, readonly ky: number, readonly yAt: (y: number) => number, readonly wrap: number) {
-    this.cv = document.createElement("canvas"); this.cv.width = W; this.cv.height = H; this.g = this.cv.getContext("2d")!;
+    this.cv = document.createElement("canvas"); this.cv.width = W; this.cv.height = H; this.g = this.cv.getContext("2d", { willReadFrequently: true })!;
     this.g.lineJoin = "round"; this.g.lineCap = "round";
   }
   /** Where a limb's outer side seam sits: a quarter turn round from the front. */

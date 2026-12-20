@@ -56,13 +56,12 @@ function pylonTexture() {
 
 export function Dealer({ city, state }: { city: City; state: GameState }) {
   const shown = useMemo(() => near(city), [city]);
-  // (Once built the lot stays mounted, only hidden while it's out of the neighbourhood: driving past it used to
-  // build — and bake — it all again every time it came back in.)
-  const seen = useRef(false); if (shown) seen.current = true;
+  // (The lot is built once, behind the loading sign, and stays mounted — only hidden while it's out of the
+  // neighbourhood: building and baking it when it first came near froze the game for a moment mid-play.)
   useDealerSale(state);
   return <>
     <DisplaySolids state={state} />
-    {seen.current && <group visible={shown}><DealerLot state={state} /></group>}
+    <group visible={shown}><DealerLot state={state} /></group>
     <HandedKey state={state} />
   </>;
 }
