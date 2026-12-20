@@ -1,6 +1,7 @@
 // The apartment buildings' stairs while playing (see stairs.ts): the stairwell drawn for the building you're in, and
 // walking it — what's underfoot (the steps are walked like a slope by the body; the feet step tread to tread), the
 // floor you're on changing as you go up or down, and the lobby's opening shut while you're up in the stairwell.
+import { useBuildings } from "./stableBuildings";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -166,7 +167,7 @@ const CLIMB_CROUCH = 0.07;
 const TOE_RISE = 0.05;
 
 export function Stairs({ state, city }: { state: GameState; city: City }) {
-  const buildings = useMemo(() => city.buildings.filter((b) => b.venue === "apartments"), [city]);
+  const buildings = useBuildings(city, (b) => b.venue === "apartments");
   const byKey = useMemo(() => new Map(buildings.map((b) => [aptKey(b), b])), [buildings]);
   const [shown, setShown] = useState<Building | null>(null);
   const plans = useRef(new Map<string, { plan: StairPlan; layout: VenueLayout }>());

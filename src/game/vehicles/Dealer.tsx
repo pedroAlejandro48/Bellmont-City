@@ -56,10 +56,13 @@ function pylonTexture() {
 
 export function Dealer({ city, state }: { city: City; state: GameState }) {
   const shown = useMemo(() => near(city), [city]);
+  // (Once built the lot stays mounted, only hidden while it's out of the neighbourhood: driving past it used to
+  // build — and bake — it all again every time it came back in.)
+  const seen = useRef(false); if (shown) seen.current = true;
   useDealerSale(state);
   return <>
     <DisplaySolids state={state} />
-    {shown && <DealerLot state={state} />}
+    {seen.current && <group visible={shown}><DealerLot state={state} /></group>}
     <HandedKey state={state} />
   </>;
 }
@@ -68,6 +71,8 @@ const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(
 const at = (x: number, y: number, z: number, sx: number, sz: number) => m4.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(0, 0, 0)), new THREE.Vector3(sx, 1, sz)).clone();
 
 const FAR_LOT = 55;
+type LotModel = { v: (typeof cars)[number] | (typeof bikes)[number]; spot: { x: number; z: number; yaw: number }; group: THREE.Group; front: number };
+const lotCache: { models?: LotModel[]; cards?: THREE.MeshStandardMaterial[]; far?: { geometry: THREE.BufferGeometry | null; mid: THREE.Vector3; mat: THREE.MeshStandardMaterial } } = {};
 
 function DealerLot({ state }: { state: GameState }) {
   const mats = useMemo(() => makeLotMats(), []);
@@ -84,14 +89,16 @@ function DealerLot({ state }: { state: GameState }) {
     };
   }, []);
   const unit = useMemo(() => new THREE.BoxGeometry(1, 0.008, 1), []);
-  const models = useMemo(() => [
+  // (Built once and kept: driving past the lot mounts it again and again, and rebuilding every model and its far
+  // copy each time stalled the game for most of a second.)
+  const models = useMemo(() => (lotCache.models ??= [
     ...cars.map((v, i) => ({ v, spot: DEALER.cars[i]!, group: trafficCar(v.id, v.color, false).group, front: carSpec(v.id).L / 2 + 0.55 })),
     ...bikes.map((v, i) => ({ v, spot: DEALER.bikes[i]!, group: bikeModel(v.id, v.color).group, front: 1.35 })),
-  ], []);
-  const cards = useMemo(() => models.map((m) => new THREE.MeshStandardMaterial({ map: cardTexture(m.v), roughness: 0.6 })), [models]);
+  ]), []);
+  const cards = useMemo(() => (lotCache.cards ??= models.map((m) => new THREE.MeshStandardMaterial({ map: cardTexture(m.v), roughness: 0.6 }))), [models]);
   // From afar the display vehicles are one thinned vertex-coloured mesh (like far traffic): the full Blender
   // models are only drawn within FAR_LOT of the lot's middle.
-  const far = useMemo(() => {
+  const far = useMemo(() => lotCache.far ??= (() => {
     const parts: THREE.BufferGeometry[] = [], m4 = new THREE.Matrix4();
     for (const m of models) {
       const g = mergeColored(m.group); if (!g) continue;
@@ -100,7 +107,7 @@ function DealerLot({ state }: { state: GameState }) {
     const geometry = parts.length ? mergeGeometries(parts) : null; parts.forEach((p) => p.dispose());
     const all = [...DEALER.cars, ...DEALER.bikes], mid = new THREE.Vector3(all.reduce((a, p) => a + p.x, 0) / all.length, 0, all.reduce((a, p) => a + p.z, 0) / all.length);
     return { geometry, mid, mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 }) };
-  }, [models]);
+  })(), [models]);
   const nearRef = useRef<THREE.Group>(null), farRef = useRef<THREE.Mesh>(null);
   useFrame(({ camera }) => {
     const close = camera.position.distanceTo(far.mid) < FAR_LOT || !far.geometry;

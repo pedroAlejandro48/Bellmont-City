@@ -671,7 +671,24 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
   // The country roads' lamps within reach (so they're solid and light the road like the city's).
   const reachM = (radius + 0.5) * PITCH;
   for (const l of countryLamps(seed)) if (Math.abs(l.x - blockCenter(fi)) <= reachM && Math.abs(l.z - blockCenter(fj)) <= reachM) city.lamps.push(l);
+  // The same building is the same object every time the neighbourhood is generated (as you move from block to
+  // block), so what's worked out from one (a shop's layout, its displays) isn't worked out again each block.
+  city.buildings = city.buildings.map((b) => internBuilding(seed, b));
   return city;
+}
+const buildingIntern = new Map<string, Building>();
+function internBuilding(seed: number, b: Building) {
+  const key = `${seed}|${b.x.toFixed(3)}|${b.z.toFixed(3)}`, sig = `${b.w}|${b.d}|${b.h}|${b.variant}|${b.venue ?? ""}|${b.restaurant ?? ""}|${b.door ?? ""}`;
+  const old = buildingIntern.get(key);
+  if (old && (old as Building & { sig?: string }).sig === sig) return old;
+  if (buildingIntern.size > 20000) buildingIntern.clear();
+  Object.defineProperty(b, "sig", { value: sig, enumerable: false });
+  buildingIntern.set(key, b);
+  return b;
+}
+/** The same list as last time when it holds the very same things (keeps what's worked out from it). */
+export function sameList<T>(prev: T[] | null, next: T[]): T[] {
+  return prev && prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next;
 }
 
 /** Lamps along the country roads (where the + avenues leave the city): every COUNTRY_LAMP_GAP m on alternate

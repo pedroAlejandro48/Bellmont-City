@@ -1,4 +1,5 @@
 import { Model, ModelPart } from "./Model";
+import { useBuildings } from "./stableBuildings";
 import { modelParts, useModelParts } from "./models";
 import { LIGHTS_OFF } from "./life";
 import { pieceByN } from "./clothes";
@@ -1151,7 +1152,7 @@ const KEY = { walk: 0.9, reach: 0.55, turn: 0.45, back: 0.4 };
  * the bed (sleep) and the fridge.
  */
 export function Apartments({ state, city }: { state: GameState; city: City }) {
-  const buildings = useMemo(() => city.buildings.filter((b) => b.venue === "apartments"), [city]);
+  const buildings = useBuildings(city, (b) => b.venue === "apartments");
   const m = useFloorMats();
   const move = useRef<Move | null>(null);
   /** Asleep (or getting into or out of bed) from first person: the view's distance to go back to. */

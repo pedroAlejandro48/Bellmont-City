@@ -4,6 +4,7 @@ import { aimBox, type AimBox } from "./aim";
 // hatch on the roof climbs down (turned round first; the camera above, following down through the hatch). The roof
 // is a place to walk about: walk into the hatch and you fall through it (hurt, down, up again); walk off the edge
 // and you fall all the way down.
+import { useBuildings } from "./stableBuildings";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -27,7 +28,8 @@ const CAM_BACK = 1.3;
 const smooth = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
 
 export function RoofAccess({ state, city }: { state: GameState; city: City }) {
-  const byKey = useMemo(() => new Map(city.buildings.filter((b) => b.venue === "apartments").map((b) => [aptKey(b), b])), [city]);
+  const apts = useBuildings(city, (b) => b.venue === "apartments");
+  const byKey = useMemo(() => new Map(apts.map((b) => [aptKey(b), b])), [apts]);
   const plans = useRef(new Map<string, { plan: RoofPlan; room: Room & { roof: true; walls: [] } }>());
   const prompt = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string; box?: AimBox | null }>({ visible: false, x: 0, y: 0, z: 0 });
   const from = useRef<{ x: number; z: number; yaw: number } | null>(null);

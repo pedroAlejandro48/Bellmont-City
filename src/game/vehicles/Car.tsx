@@ -260,7 +260,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   const rear = useMemo(() => {
     const tex = new THREE.FramebufferTexture(480, 160);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const cam = new THREE.PerspectiveCamera(42, 3, 0.15, 400);
+    const cam = new THREE.PerspectiveCamera(42, 3, 0.15, 150);
     return { tex, cam, on: false, frame: 0, v: new THREE.Vector3(), t: new THREE.Vector3(), at: new THREE.Vector2(0, 0), size: new THREE.Vector2(), vp: new THREE.Vector4() };
   }, []);
   useEffect(() => {
@@ -270,7 +270,9 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   useFrame(() => {
     const run = state.cars[index], on = !!run && state.inAuto === index && run.seat !== null;
     if (on !== rear.on) { rear.on = on; built.mirrors.mat.color.setHex(on ? 0xffffff : 0x5d6873); alsoView(on ? rear.cam : null); }
-    if (!on || (quality().detail < 1 && rear.frame++ % 2)) return;
+    // (A second picture of the scene costs about as much as the screen's own: drawn every third frame — every sixth
+    // on Low — and only 150 m back, so getting in a car doesn't slow the game down.)
+    if (!on || rear.frame++ % (quality().detail < 1 ? 6 : 3)) return;
     const L2 = built.spec.L / 2, c = built.spec;
     built.group.updateMatrixWorld();
     rear.cam.position.copy(built.group.localToWorld(rear.v.set(-L2 - 0.05, c.belt + 0.32, 0)));
@@ -284,7 +286,10 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     gl.shadowMap.autoUpdate = false;
     gl.setRenderTarget(null);
     gl.setViewport(0, 0, 480 / pr, 160 / pr); gl.setScissor(0, 0, 480 / pr, 160 / pr); gl.setScissorTest(true);
+    // (The scene's matrices are already this frame's; walking all ~30,000 objects again for the mirror isn't needed.)
+    const auto = scene.matrixWorldAutoUpdate; scene.matrixWorldAutoUpdate = false;
     gl.render(scene, rear.cam);
+    scene.matrixWorldAutoUpdate = auto;
     gl.copyFramebufferToTexture(rear.tex, rear.at);
     gl.setScissorTest(false); gl.setViewport(rear.vp); gl.setScissor(0, 0, rear.size.x, rear.size.y);
     gl.setRenderTarget(prev);
