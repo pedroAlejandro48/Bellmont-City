@@ -10,7 +10,7 @@ import { TrafficOccupants } from "./vehicles/TrafficOccupants";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
 import { CAR_BRAKE } from "./vehicles/carDrive";
-import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, MAIN_ROAD_SPEED, COUNTRY_ROAD_SPEED, TRAFFIC_CORNER_SPEED, floorHeight, brakingGap, scooterBypassReady, wildernessCenter, isWildernessRoad, roadForward, roadLeft, forwardDistance, roadLane, trafficSpawnClear, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
+import { HALF, PITCH, WORLD_HALF, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, STREET, roadLaneOffsets, streetCenter, nextStreet, rng, VEHICLE_SIZE, vehicleSize, VEHICLE_MASS, VEHICLE_COLLISION_GROUPS, vehicleContactHurts, vehicleFootprint, THROW_DISTANCE, ACCIDENT_STOP_SECONDS, CRASH_STOP_SECONDS, TRAFFIC_SPEED, MAIN_ROAD_SPEED, COUNTRY_ROAD_SPEED, TRAFFIC_CORNER_SPEED, floorHeight, brakingGap, wildernessCenter, isWildernessRoad, roadForward, forwardDistance, roadLane, trafficSpawnClear, COUNTRY_SPAWN_GAP, isTrafficRoad, isAvenue, isSignalled, onCrosswalk, type VehicleKind } from "./config";
 
 /** How many vehicles carry real headlight spotlights at once (the ones nearest the player). */
 /** How far a headlight reaches (m). */
@@ -34,7 +34,7 @@ import { allowedTurns, intersectionAhead, makeTrafficTurn, pointAlongTurn, progr
 
 import { makeText } from "./textures";
 import { bedOf, keepBed } from "./vehicles/beds";
-import { CAR_SPECS, trafficCar, trafficCarSize, taxiSignMaterial } from "./vehicles/carModel";
+import { CAR_SPECS, carSpec, trafficCar, trafficCarSize, taxiSignMaterial } from "./vehicles/carModel";
 import { knockDown, solidBikes, type GameState } from "./state";
 import { TRAFFIC_SEND_SECONDS, TrafficBuffer, trafficRow } from "./trafficShare";
 import { crossingOf, crossingStopDistance, holdAccidentQueue, signalStopDistance, trafficTargetSpeed, type CrossingAgent, type TrafficAgent } from "./trafficLogic";
@@ -263,6 +263,14 @@ function roadYaw(v: { axis: "x" | "z"; dir: 1 | -1; t: number; central: boolean 
 /** Out on the country roads a vehicle rides the road's height (terrain.ts; the bridge's deck over the river). */
 const roadY = (x: number, z: number) => (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF ? floorHeight(x, z) : 0);
 
+/** How hard a traffic vehicle can speed up at `speed` (m/s²): a car as a player would drive it, buses and trucks slowly. */
+function trafficPull(v: { kind: string; spec: string }, speed: number) {
+  if (v.kind === "bus") return 1.0;
+  if (v.kind === "truck") return 0.9;
+  const c = carSpec(v.spec), mps = 0.44704, top = c.mph * mps;
+  return (60 * mps) / c.z60 * 1.15 * Math.max(0.05, 1 - (Math.max(0, speed) / top) ** 2);
+}
+
 export function Traffic({ state }: { state: GameState }) {
   /** How many of the nearest vehicles carry real headlight spotlights (by device speed). */
   const BEAMS = useMemo(() => quality().beams, []);
@@ -304,10 +312,10 @@ export function Traffic({ state }: { state: GameState }) {
         if (s !== MAIN_ROAD_CENTER) t = Math.max(-WORLD_HALF + 14, Math.min(WORLD_HALF - 14, t));
         const crossLane = central && Math.abs(t) > WORLD_HALF ? countryLane(axis, t, lane - MAIN_ROAD_CENTER, state.worldSeed) : lane;
         x = axis === "x" ? t : crossLane; z = axis === "z" ? t : crossLane;
-        if (isTrafficRoad(x, z, state.worldSeed) && trafficSpawnClear(x, z, len, list)) break;
+        if (isTrafficRoad(x, z, state.worldSeed) && trafficSpawnClear(x, z, len, list, Math.abs(t) > WORLD_HALF ? COUNTRY_SPAWN_GAP : undefined)) break;
       }
       // Nowhere clear: parked far away for now (it is brought back onto a road straight away).
-      if (!isTrafficRoad(x, z, state.worldSeed) || !trafficSpawnClear(x, z, len, list)) { x = axis === "x" ? 100_000 + i * 30 : lane; z = axis === "z" ? 100_000 + i * 30 : lane; t = axis === "x" ? x : z; }
+      if (!isTrafficRoad(x, z, state.worldSeed) || !trafficSpawnClear(x, z, len, list, Math.abs(t) > WORLD_HALF ? COUNTRY_SPAWN_GAP : undefined)) { x = axis === "x" ? 100_000 + i * 30 : lane; z = axis === "z" ? 100_000 + i * 30 : lane; t = axis === "x" ? x : z; }
       const base = TRAFFIC_SPEED;
       list.push({
         id: i, x, z, vx: 0, vz: 0, heldBy: null, crashUntil: 0, brake: false,
@@ -694,7 +702,7 @@ export function Traffic({ state }: { state: GameState }) {
           if (Math.abs(center - MAIN_ROAD_CENTER) > 0.1) t = Math.max(-WORLD_HALF + 14, Math.min(WORLD_HALF - 14, t));
           const lane = central && Math.abs(t) > WORLD_HALF ? countryLane(axis, t, laneBase - MAIN_ROAD_CENTER, state.worldSeed) : laneBase;
           const x = axis === "x" ? t : lane, z = axis === "z" ? t : lane;
-          if (!isTrafficRoad(x, z, state.worldSeed) || !trafficSpawnClear(x, z, vehicleSize(v)[0], vehicles.filter((other) => other !== v))) continue;
+          if (!isTrafficRoad(x, z, state.worldSeed) || !trafficSpawnClear(x, z, vehicleSize(v)[0], vehicles.filter((other) => other !== v), Math.abs(t) > WORLD_HALF ? COUNTRY_SPAWN_GAP : undefined)) continue;
           v.axis = axis; v.central = central; v.slot = slot;
           v.t = t; v.x = x; v.z = z; v.lane = laneBase; v.turn = null; v.nextIntersection = intersectionAhead(v, t);
           const angle = roadYaw(v, state.worldSeed);
@@ -806,36 +814,12 @@ export function Traffic({ state }: { state: GameState }) {
       // Traffic always keeps to the right-hand half of its road: every lane it steers for, including to pass
       // something, stays between the centre line and the kerb on its side.
       const keepRight = rightHalf(v, targetLane, width);
-      // Passing an obstacle at `cross`: on whichever side of it the right-hand half leaves room (else null).
-      const passLane = (cross: number, clearance: number) => {
-        const [lx, lz] = roadLeft(v);
-        const left = v.axis === "x" ? lz : lx;
-        for (const side of [left, -left]) {
-          const lane = keepRight(cross + side * clearance);
-          if (Math.abs(lane - cross) >= clearance - 0.35) return lane;
-        }
-        return null;
-      };
       const wait = bikeWait.current.get(i)?.since;
       if (bikeObstacle && obstacle && wait !== undefined) {
-        // A fallen bike: stop short of it, and only go round once it has lain there a while (or never, while
-        // someone is at it); an upright one is passed slowly.
-        if (obstacle.occupied || (obstacle.fallen && !scooterBypassReady(wait, now)) || Math.hypot(state.pos.x - obstacle.x, state.pos.z - obstacle.z) < 1.6 && state.accident) {
-          // Brake to a stop a few metres short of it (not wherever it was first seen).
-          const gap = bikeAhead - length / 2 - 3;
-          targetSpeed = Math.min(targetSpeed, gap < 0.5 ? 0 : Math.sqrt(2 * 4 * gap));
-        }
-        else {
-          // (A car is gone round from its middle, clear of its whole body.)
-          const lane = obstacle.across !== undefined ? passLane(v.axis === "x" ? obstacle.cz! : obstacle.cx!, width / 2 + obstacle.across + 0.5) : passLane(bikeCross, width / 2 + 1.25);
-          if (lane === null) targetSpeed = 0; else targetLane = lane;
-          targetSpeed = Math.min(targetSpeed, 3.5);
-          // Too close to swerve forward around it: wait instead of pivoting in place.
-          if (Math.abs(vehicleCross - bikeCross) < width / 2 + 0.9 && bikeAhead > 0 && bikeAhead < length / 2 + 2) targetSpeed = 0;
-          const [fx, fz] = roadForward(v);
-          const blockedPass = vehicles.some((other) => other.id !== i && Math.abs(forwardDistance(v, [v.x, v.z], [other.x, other.z])) < length + 4 && Math.abs((v.axis === "x" ? other.z : other.x) - targetLane) < width / 2 + vehicleSize(other)[2] / 2 + 0.5);
-          if (blockedPass) { targetSpeed = 0; targetLane = vehicleCross; }
-        }
+        // A bike or car standing in the lane (fallen, parked, left there): traffic never swerves round it — it
+        // brakes to a stop a few metres short of it (not wherever it was first seen) and waits until it's gone.
+        const gap = bikeAhead - length / 2 - 3;
+        targetSpeed = Math.min(targetSpeed, gap < 0.5 ? 0 : Math.sqrt(2 * 4 * gap));
       }
       // A ridden/occupied bike is part of traffic: follow it like a leader, never bypass it.
       const riderInLane = Math.abs((v.axis === "x" ? state.pos.z : state.pos.x) - vehicleCross) < width / 2 + 0.9;
@@ -862,15 +846,11 @@ export function Traffic({ state }: { state: GameState }) {
       if (incident) {
         if (now - incident.startedAt < (incident.scooterCrash ? 15 : ACCIDENT_STOP_SECONDS)) targetSpeed = 0;
         else {
+          // (Never driven round: it waits while the person is still in its way, then carries on in its lane.)
           const bodyAhead = forwardDistance(v, [v.x, v.z], [state.pos.x, state.pos.z]);
           const crossBody = v.axis === "x" ? state.pos.z : state.pos.x;
-          const offset = width / 2 + 1.5;
-          targetLane = passLane(crossBody, offset) ?? targetLane;
-          targetSpeed = Math.min(targetSpeed, 3.2);
-          // First make lateral clearance while stopped, then creep past the body.
-          const cross = v.axis === "x" ? v.z : v.x;
-          if (bodyAhead > -length / 2 - 2 && Math.abs(cross - crossBody) < offset - 0.25) targetSpeed = 0;
-          if (bodyAhead < -length / 2 - 2) { incident.passed = true; targetLane = v.lane; }
+          const inWay = bodyAhead > -length / 2 - 1 && bodyAhead < length / 2 + 12 && Math.abs(vehicleCross - crossBody) < width / 2 + 1.2;
+          if (inWay) targetSpeed = 0; else incident.passed = true;
         }
       }
       // Traffic lights: stop at the line on yellow and red (unless already on the crossing).
@@ -924,7 +904,10 @@ export function Traffic({ state }: { state: GameState }) {
         if (age > 0.35) { const decay = Math.exp(-7 * dt); body.setLinvel({ x: v.vx * decay, y: 0, z: v.vz * decay }, true); body.setAngvel({ x: 0, y: body.angvel().y * decay, z: 0 }, true); }
       } else {
         // (Slowing down is never quicker than a player's car can brake: CAR_BRAKE.)
-        const interpolated = Math.max(currentSpeed - CAR_BRAKE * dt, currentSpeed + (targetSpeed - currentSpeed) * (1 - Math.exp(-(v.brake ? 9 : 1.8) * dt)));
+        // (Speeding up is never quicker than the same car driven by a player: its 0–60 time, tapering toward its top
+        // speed — carDrive carSpeed's pull. Buses and trucks pull slowly.)
+        const eased = currentSpeed + (targetSpeed - currentSpeed) * (1 - Math.exp(-(v.brake ? 9 : 1.8) * dt));
+        const interpolated = Math.min(Math.max(currentSpeed - CAR_BRAKE * dt, eased), Math.max(currentSpeed, 0) + trafficPull(v, currentSpeed) * dt);
         const speed = targetSpeed === 0 && Math.abs(interpolated) < 0.1 ? 0 : interpolated;
         const q = body.rotation(); const actualYaw = steeringScratch.euler.setFromQuaternion(steeringScratch.quaternion.set(q.x, q.y, q.z, q.w), "YXZ").y;
         // Pure pursuit: aim at a point on the target lane a little way ahead. However crooked or far from its

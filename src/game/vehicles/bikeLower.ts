@@ -8,6 +8,7 @@
 // follows the new shape. Coordinates: the bike's build frame — x across, y up (ground 0), z forward.
 
 import * as THREE from "three";
+import { plainGeometry } from "../models";
 
 /** How far each bike's seat comes down (m). Seats end up ~0.80–0.85 m from the ground. */
 export const BIKE_DROP: Record<string, number> = { corsa: 0.15, vandal: 0.125, strada: 0.2, ridge: 0.26, scooter: 0.06 };
@@ -34,7 +35,9 @@ export function lowerGeometry(geo: THREE.BufferGeometry, toBike: THREE.Matrix4, 
   let per = done.get(geo);
   const have = per?.get(key);
   if (have) return have;
-  const g = geo.clone(), pos = g.getAttribute("position") as THREE.BufferAttribute;
+  // (A loaded model's positions are quantized — normalized integers whose range is the part's own box — so moving
+  // them in place clamps anything that leaves that box: warp a float copy.)
+  const g = plainGeometry(geo).clone(), pos = g.getAttribute("position") as THREE.BufferAttribute;
   M.copy(toBike); Mi.copy(toBike).invert();
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i).applyMatrix4(M);

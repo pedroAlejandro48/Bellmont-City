@@ -247,8 +247,10 @@ export function isTrafficRoad(x: number, z: number, seed: number) {
   const onStreet = (v: number) => { const c = nearestStreet(v); return Math.abs(v - c) <= streetHalfWidth(c); };
   return onStreet(x) || onStreet(z) || Math.abs(Math.abs(x) - WORLD_HALF) <= 6 || Math.abs(Math.abs(z) - WORLD_HALF) <= 6;
 }
-export function trafficSpawnClear(x: number, z: number, length: number, all: { x: number; z: number; kind: VehicleKind; size?: VehicleDims | undefined }[]) {
-  return all.every((v) => Math.hypot(x - v.x, z - v.z) >= (length + vehicleSize(v)[0]) / 2 + TRAFFIC_SPAWN_GAP);
+/** (Out on a country road, where traffic is fast, vehicles are placed at least COUNTRY_SPAWN_GAP apart.) */
+export const COUNTRY_SPAWN_GAP = 45;
+export function trafficSpawnClear(x: number, z: number, length: number, all: { x: number; z: number; kind: VehicleKind; size?: VehicleDims | undefined }[], gap = TRAFFIC_SPAWN_GAP) {
+  return all.every((v) => Math.hypot(x - v.x, z - v.z) >= (length + vehicleSize(v)[0]) / 2 + gap);
 }
 
 // ---------- traffic lights ----------

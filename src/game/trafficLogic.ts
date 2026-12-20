@@ -56,9 +56,13 @@ export function trafficTargetSpeed(vehicle: TrafficAgent, all: TrafficAgent[], i
     const halfOther = other.axis === vehicle.axis && !swinging ? vehicleSize(other)[0] / 2 : swinging ? vehicleSize(other)[0] / 2 : vehicleSize(other)[2] / 2;
     const crossOther = other.axis === vehicle.axis && !swinging ? vehicleSize(other)[2] / 2 : vehicleSize(other)[0] / 2;
     const gap = ahead - vehicleSize(vehicle)[0] / 2 - halfOther;
-    if (ahead > 0 && lateral < vehicleSize(vehicle)[2] / 2 + crossOther + 0.4 && gap < brakingGap(Math.hypot(vehicle.vx, vehicle.vz))) {
+    if (ahead > 0 && lateral < vehicleSize(vehicle)[2] / 2 + crossOther + 0.4 && gap < Math.max(brakingGap(mySpeed), TRAFFIC_FOLLOW_GAP + 2 * length + mySpeed * 0.6 + 4)) {
       const leaderSpeed = Math.max(0, other.vx * fx + other.vz * fz);
-      target = Math.min(target, gap < TRAFFIC_FOLLOW_GAP ? 0 : leaderSpeed + Math.max(0, gap - TRAFFIC_FOLLOW_GAP) * 0.5);
+      // (Moving, it keeps at least two car lengths plus a little over half a second of road between them — more
+      // the faster it goes — so on the open road nobody rides on anybody's bumper; queued up it still closes to
+      // TRAFFIC_FOLLOW_GAP.)
+      const keep = TRAFFIC_FOLLOW_GAP + Math.min(1, mySpeed / 5) * (2 * length + mySpeed * 0.6);
+      target = Math.min(target, gap < TRAFFIC_FOLLOW_GAP ? 0 : leaderSpeed + (gap - keep) * 0.5);
     }
     // Yield predictively at crossings, using stable ID priority to avoid deadlock.
     if (other.axis !== vehicle.axis && vehicle.id > other.id) {
