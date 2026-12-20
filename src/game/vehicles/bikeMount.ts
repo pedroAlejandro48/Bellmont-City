@@ -22,7 +22,7 @@ export type BikeSeats = {
 };
 
 /** The moped everyone starts with (Scooter.tsx's model). */
-export const SCOOTER_SEATS: BikeSeats = { seat: [-0.05, 0.87], pass: [-0.47, 0.88], feet: [0.22, 0.45, 0.16], pfeet: [-0.2, 0.52, 0.25], grip: [0.46, 1.1, 0.36], pivot: [0.65, 0.28], lean: 0.04, plean: 0.18 };
+export const SCOOTER_SEATS: BikeSeats = { seat: [-0.05, 0.81], pass: [-0.47, 0.82], feet: [0.22, 0.45, 0.16], pfeet: [-0.2, 0.52, 0.25], grip: [0.46, 1.1, 0.36], pivot: [0.65, 0.28], lean: 0.04, plean: 0.18 };
 
 /** How long getting on takes (the walk up included), and getting off. */
 export const MOUNT_WALK = 0.45, MOUNT_MOVE = 1.8, MOUNT_SECONDS = MOUNT_WALK + MOUNT_MOVE, DISMOUNT_SECONDS = MOUNT_MOVE;
