@@ -1188,10 +1188,10 @@ export function stickDrive(stick: { x: number; y: number } | null) {
   return { forward: !reverse, reverse, throttle: Math.min(1, (push - 0.12) / 0.8), steer };
 }
 export const BIKE_PULL = 11;
-/** The bars ease toward the input: as quick as ever up to ~10 mph, more slowly (softer) the faster the bike goes. */
-export function smoothSteer(steer: number, input: number, dt: number, speed = 0) {
-  const rate = 10 / (1 + Math.max(0, Math.abs(speed) - 4.5) / 5);
-  return steer + (input - steer) * (1 - Math.exp(-rate * dt));
+/** The bars ease toward the input, as quickly at any speed (like a car's wheel: easy to steer fast). The turn itself
+ * is held to the same sideways pull as a car's (scooterTurnRadius ≥ v² / BIKE_PULL, BIKE_PULL = STEER_PULL). */
+export function smoothSteer(steer: number, input: number, dt: number, _speed = 0) {
+  return steer + (input - steer) * (1 - Math.exp(-10 * dt));
 }
 export function recenterOrbit(orbit: number, movingForward: boolean, dt: number) {
   if (!movingForward) return orbit;
