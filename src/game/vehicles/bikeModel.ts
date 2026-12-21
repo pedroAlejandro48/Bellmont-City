@@ -4,6 +4,7 @@
 // passenger's seat and pegs, for when they're ridden.
 
 import * as THREE from "three";
+import { addLampGlows, glowMaterial, headGlowOpacity } from "./lampGlow";
 import { bakeStatic } from "../bake";
 import { cloneModel, modelReady, plainGeometry } from "../models";
 import { paintOf, vehicleMats } from "./carModel";
@@ -227,4 +228,28 @@ export function bikeWheels(id: string | null | undefined): { rz: number; fz: num
   const P = id ? PARAMS[id] : undefined;
   if (!P) return { rz: -0.65, fz: 0.65, rr: 0.275, fr: 0.275 };
   return { rz: P.rz, fz: P.fz, rr: P.r, fr: P.rw };
+}
+
+/**
+ * A bike with its own lights: its own head and tail materials, a white halo round the headlight and a red one round
+ * the tail light (opacity 0 until setBikeLights turns them on).
+ */
+export type LitBike = BuiltBike & { headGlow: THREE.SpriteMaterial; tailGlow: THREE.SpriteMaterial };
+export function litBike(id: string, color: string): LitBike {
+  const b = bikeModel(id, color), tail = b.tail.clone(), head = b.head.clone();
+  b.group.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (m.material === b.tail) m.material = tail; else if (m.material === b.head) m.material = head; });
+  const headGlow = glowMaterial("white"), tailGlow = glowMaterial("red");
+  addLampGlows(b.group, (m) => m.material === head, headGlow, 0.7, 0.3, 0.06);
+  addLampGlows(b.group, (m) => m.material === tail, tailGlow, 0.6, 0.3, 0.06);
+  return { ...b, tail, head, headGlow, tailGlow };
+}
+/** A bike's lamps: the headlight (and its halo) while the engine runs; the tail light dim red while on, bright red
+ * with a red halo while braking — the same as the cars'. */
+export function setBikeLights(l: { head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; headGlow?: THREE.SpriteMaterial; tailGlow?: THREE.SpriteMaterial }, on: boolean, braking: boolean, dark: number) {
+  l.head.emissiveIntensity = on ? 1.4 + dark * 2.5 : 0.35;
+  if (l.headGlow) l.headGlow.opacity = headGlowOpacity(on, dark);
+  l.tail.color.setHex(braking ? 0xff0000 : on ? 0x9a1510 : 0x5a2220);
+  l.tail.emissive.setHex(0xff1505);
+  l.tail.emissiveIntensity = braking ? 2.2 : on ? 0.45 + dark * 0.8 : 0.04;
+  if (l.tailGlow) l.tailGlow.opacity = braking ? 0.9 : 0;
 }

@@ -372,7 +372,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
       <directionalLight ref={moon} color="#b8c9f2" {...shadow} />
       {/* The sun: a blinding ball of light with soft edges rather than a disc. */}
       <group ref={sunMesh}>
-        <sprite material={bodies.sun} scale={[150, 150, 1]} renderOrder={-19} />
+        <sprite material={bodies.sun} scale={[85, 85, 1]} renderOrder={-19} />
       </group>
       {/* The moon (the photo), in a soft halo of its own light. */}
       <group ref={moonMesh}>
