@@ -18,6 +18,10 @@ export type CarSpec = {
   /** Full speed off the paved roads (pickups); climbs steeper slopes (the off-road pickup); can drift (sports cars);
    * its own braking (m/s²) instead of CAR_BRAKE. */
   offroad?: 1; climb?: 1; drift?: 1; brake?: number;
+  /** Full grip everywhere (the buggy): full pull off the roads and up any slope it can stand on. */
+  grip?: 1;
+  /** The open two-seat buggy: no doors, no boot, its own get-in move (buggyMoves.ts). */
+  buggy?: 1;
 };
 
 export const CAR_SPECS: CarSpec[] = [
@@ -31,6 +35,7 @@ export const CAR_SPECS: CarSpec[] = [
   { id: "dune", name: "Dune Runner", cls: "Off-road pickup", color: "#c9a76c", price: 79900, mph: 107, z60: 5.5, hp: 450, acc: 7, L: 5.6, W: 2.15, wb: 3.5, r: 0.47, sill: 0.58, nose: 1.1, hood: 1.2, belt: 1.28, roof: 1.98, deck: 1.25, tail: 1.1, wsB: 1.35, rf: 0.85, rr: -0.7, rgB: -0.8, df: 1.2, dm: 0.25, dr: -0.7, cb: -0.84, scoop: 1, lightbar: 1, offroad: 1, climb: 1 },
   { id: "vento", name: "Vento GT", cls: "Sports sedan", color: "#f2b705", price: 96000, mph: 174, z60: 3.9, hp: 460, acc: 8.5, L: 5.0, W: 1.98, wb: 3.0, r: 0.36, sill: 0.22, nose: 0.6, hood: 0.82, belt: 0.92, roof: 1.42, deck: 0.92, tail: 0.8, wsB: 1.2, rf: 0.3, rr: -0.8, rgB: -2.0, df: 1.05, dm: -0.02, dr: -1.08, sh: 0.2, lip: 1, drift: 1 },
   { id: "apex", name: "Apex SR", cls: "Super sedan", color: "#1f5fff", price: 189000, mph: 205, z60: 2.6, hp: 760, acc: 10, L: 5.05, W: 2.04, wb: 3.0, r: 0.37, sill: 0.18, nose: 0.52, hood: 0.74, belt: 0.86, roof: 1.38, deck: 0.88, tail: 0.76, wsB: 1.25, rf: 0.32, rr: -0.75, rgB: -2.08, df: 1.08, dm: -0.02, dr: -1.08, sh: 0.16, wing: 1, lip: 1, drift: 1 },
+  { id: "buggy", name: "Sandviper", cls: "Dune buggy", color: "#e2652a", price: 34900, mph: 120, z60: 4.5, hp: 260, acc: 8, L: 3.45, W: 1.9, wb: 2.3, r: 0.38, sill: 0.42, nose: 0.75, hood: 0.85, belt: 0.95, roof: 1.74, deck: 0.9, tail: 0.85, wsB: 0.9, rf: 0.4, rr: -1.0, rgB: -1.35, df: 0.9, dm: 0, dr: -0.9, lightbar: 1, offroad: 1, climb: 1, grip: 1, drift: 1, buggy: 1 },
 ];
 export const carSpec = (id: string) => CAR_SPECS.find((c) => c.id === id) ?? CAR_SPECS[0]!;
 
@@ -111,6 +116,7 @@ export function roofLine(c: CarSpec) {
 /** A spec with its roof (and glass) raised until a seated head clears it by 4 cm (the design page's fitCar). */
 export function fittedSpec(c0: CarSpec): CarSpec {
   const c = { ...c0 };
+  if (c.buggy) return c;
   if (c.cb !== undefined) { c.rr = c.cb + 0.08; c.rgB = c.cb + 0.06; c.dr = c.cb + 0.1; }
   for (let i = 0; i < 6; i++) {
     const s = seatsOf(c), roofY = roofLine(c);
@@ -125,6 +131,11 @@ export type CarSeat = { x: number; z: number; side: -1 | 1; back: boolean; hip: 
 
 /** The four seats (driver first, front passenger, rear left, rear right) with their seated hips and feet. */
 export function seatsOf(c: CarSpec): CarSeat[] {
+  if (c.buggy) {
+    // (The buggy's two bucket seats: hips and feet as its get-in move ends.)
+    const one = (z: number): CarSeat => ({ x: -0.28, z, side: z < 0 ? -1 : 1, back: false, hip: V(-0.38, 0.71, z), ank: [V(0.42, 0.5, z - 0.1), V(0.42, 0.5, z + 0.1)], flo: 0.42, sT: 0.62 });
+    return [one(-0.37), one(0.37)];
+  }
   const hw = c.W / 2, R = c.r + 0.06, fa = c.wb / 2, sx = c.W * 0.23, flo = c.sill - 0.04, sT = flo + (c.sh ?? 0.22);
   const fx = c.dm + 0.33, rx = c.dr + 0.5;
   const wy = sT + 0.4, wsx = c.wsB - (wy + 0.21 - c.belt) / (c.roof - c.belt) * (c.wsB - c.rf), wcx = Math.min(fx + 0.45, wsx - 0.08);
@@ -142,6 +153,7 @@ export function seatsOf(c: CarSpec): CarSeat[] {
 export const needleAngle = (mph: number) => (135 - Math.min(124, Math.max(0, mph)) / 120 * 270) * Math.PI / 180;
 /** Where the steering wheel is (its middle) and its tilt, for a spec. */
 export function wheelOf(c: CarSpec) {
+  if (c.buggy) return { center: V(0.25, 1.04, -0.37), tilt: 0.4 };
   const s = seatsOf(c)[0]!, fx = s.x, sT = s.sT;
   const wy = sT + 0.4, wsx = c.wsB - (wy + 0.21 - c.belt) / (c.roof - c.belt) * (c.wsB - c.rf);
   return { center: V(Math.min(fx + 0.45, wsx - 0.08), wy, s.z), tilt: 0.38 };
@@ -416,7 +428,9 @@ export function buildCar(spec: CarSpec): BuiltCar {
   if (c.lip) box(0.3, 0.04, c.W - 0.1, M.trim, L2 - 0.12, c.sill + 0.02, 0);
   if (c.scoop) box(0.5, 0.08, 0.5, M.trim, c.wsB + 0.55, c.hood + 0.03, 0);
   if (c.lightbar) { box(0.08, 0.08, c.W - 0.5, M.trim, c.rf - 0.05, c.roof + 0.08, 0); for (let i = -3; i <= 3; i++) box(0.02, 0.05, 0.1, head, c.rf, c.roof + 0.08, i * 0.2); }
-  blenderBody(c.id, g, { doors: byOrder, wheels, lid, turn, keep: [gaugeG, ...mirrorGlass], body, head, tail, rev, glass: M.glass2 });
+  // (The buggy has its own little speedometer on the column and no mirrors.)
+  if (c.buggy) gaugeG.visible = false;
+  blenderBody(c.id, g, { doors: byOrder, wheels, lid, turn, keep: c.buggy ? [gaugeG] : [gaugeG, ...mirrorGlass], body, head, tail, rev, glass: M.glass2 });
   // White halos round the headlights (and smaller ones on a roof light bar), shown while the lights are on.
   const headGlow = glowMaterial("white");
   addLampGlows(g, (m) => m.material === head, headGlow, (p) => (p.y > c.roof - 0.05 ? 0.42 : p.y < c.sill + 0.25 ? 0.5 : 0.95));
@@ -472,8 +486,8 @@ function blenderBody(id: string, g: THREE.Group, o: {
   // Everything else stands still with the body.
   for (const k of [...src.children]) g.attach(k);
   g.updateMatrixWorld(true);
-  const swap: Record<string, THREE.Material> = { paint: o.body, headlight: o.head, taillight: o.tail, reverse: o.rev, glass: o.glass };
-  const flag: Record<string, string> = { headlight: "headLight", taillight: "brakeLight", reverse: "reverseLight" };
+  const swap: Record<string, THREE.Material> = { paint: o.body, headlight: o.head, barlight: o.head, taillight: o.tail, reverse: o.rev, glass: o.glass };
+  const flag: Record<string, string> = { headlight: "headLight", barlight: "headLight", taillight: "brakeLight", reverse: "reverseLight" };
   const drop: THREE.Object3D[] = [];
   g.traverse((x) => {
     const m = x as THREE.Mesh;

@@ -7,6 +7,7 @@
 // right angle under a bridge, and curving away from the city to either side (always the same way, toward +x), so it
 // never meets another road. Its water is at WATER_Y; its bed deepens irregularly to about RIVER_DEPTH in the middle.
 
+import * as THREE from "three";
 import { BRIDGE_PAST, BRIDGE_X, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF, RIVER_W, WORLD_HALF, outsideChanged, setOutsideHeight, wildernessCenter, type SolidBox } from "./config";
 export { RIVER_W, RIVER_OFF, BRIDGE_PAST };
 
@@ -20,7 +21,7 @@ export const SNOW_LINE = 260, SNOW_START = 120;
 let SEED = 1;
 let roadCache = new Map<string, Float32Array>();
 /** The world's seed (set when a game starts; terrain is the same for the same seed). */
-export function setTerrainSeed(seed: number) { if (seed !== SEED) { SEED = seed; roadCache = new Map(); gridCache = new Map(); outsideChanged(); } }
+export function setTerrainSeed(seed: number) { if (seed !== SEED) { SEED = seed; roadCache = new Map(); gridCache = new Map(); rockCache = new Map(); outsideChanged(); } }
 export function terrainSeed() { return SEED; }
 
 // ---- noise ----
@@ -304,6 +305,82 @@ export function terrainSlope(x: number, z: number) {
 export function groundUnder(x: number, z: number, y?: number) {
   if (outside(x, z) <= 0) return 0;
   if (onBridge(x, z) && (y === undefined || y >= roadHeight("x", x) - 1.2)) return roadHeight("x", x) + ROAD_TOP;
-  return landTri(x, z) + (onCountryRoad(x, z) ? ROAD_TOP : 0);
+  const g = landTri(x, z) + (onCountryRoad(x, z) ? ROAD_TOP : 0);
+  return x > WORLD_HALF + RIVER_OFF - 400 ? Math.max(g, rockTop(x, z)) : g;
+}
+
+// ---- rocks on the riverbed ----
+// Seeded per ROCK_CELL (20 m) cell, from pebbles to boulders, half sunk into the mud, only in and just beside the
+// water. Each rock is the drawn shape itself (a lumpy, flattened icosahedron turned and stretched), kept as its
+// triangles in the world: the ground under anything (feet, wheels, dropped things) is the rock's real surface where
+// one lies (rockTop), and the physics uses its convex hull — so every rock, the tiniest pebble and those under the
+// water too, lifts what goes over it exactly as high as it's drawn.
+export const ROCK_CELL = 20;
+export type Rock = { x: number; z: number; r: number; m: THREE.Matrix4; tris: Float32Array; x0: number; x1: number; z0: number; z1: number; top: number; h: number; s: number; l: number };
+let rockGeo: Float32Array | null = null;
+/** The rock shape's vertices (unit size, non-indexed triangles), the same as Terrain's drawn rocks. */
+export function rockShape() {
+  if (rockGeo) return rockGeo;
+  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes["position"]!;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.22 * Math.sin(x * 5.1 + z * 3.3) * Math.cos(y * 4.2); p.setXYZ(i, x * k, y * k * 0.62, z * k); }
+  rockGeo = new Float32Array(p.array as ArrayLike<number>); g.dispose();
+  return rockGeo;
+}
+let rockCache = new Map<number, Rock[]>();
+const rockSeedHash = () => Math.imul(SEED | 0, 2654435761) | 0;
+/** The rocks of cell (gx, gz). */
+export function rocksInCell(gx: number, gz: number): Rock[] {
+  const key = gx * 100003 + gz;
+  let list = rockCache.get(key);
+  if (list) return list;
+  list = [];
+  const cx = gx * ROCK_CELL + ROCK_CELL / 2, cz = gz * ROCK_CELL + ROCK_CELL / 2;
+  if (cx > WORLD_HALF + RIVER_OFF - 400 && Math.abs(riverOffset(cx, cz)) < RIVER_W / 2 + 30) {
+    let h = (Math.imul(gx, 73856093) ^ Math.imul(gz, 19349663) ^ rockSeedHash()) >>> 0;
+    const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0; return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+    const shape = rockShape(), o = new THREE.Object3D(), v = new THREE.Vector3();
+    for (let k = 0; k < 4; k++) {
+      const x = gx * ROCK_CELL + rnd() * ROCK_CELL, z = gz * ROCK_CELL + rnd() * ROCK_CELL, r = 0.15 + rnd() ** 3 * 1.4;
+      const bed = landTri(x, z);
+      if (bed > WATER_Y + 0.3 || Math.abs(riverOffset(x, z)) > RIVER_W / 2) continue;
+      o.position.set(x, bed - r * 0.25, z); o.rotation.set(rnd() * 0.4, rnd() * 6.28, rnd() * 0.4); o.scale.set(r * (0.8 + rnd() * 0.5), r, r * (0.8 + rnd() * 0.5)); o.updateMatrix();
+      const tris = new Float32Array(shape.length);
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = -Infinity;
+      for (let i = 0; i < shape.length; i += 3) {
+        v.set(shape[i]!, shape[i + 1]!, shape[i + 2]!).applyMatrix4(o.matrix); tris[i] = v.x; tris[i + 1] = v.y; tris[i + 2] = v.z;
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); top = Math.max(top, v.y);
+      }
+      list.push({ x, z, r, m: o.matrix.clone(), tris, x0, x1, z0, z1, top, h: 0.08 + rnd() * 0.04, s: 0.12 + rnd() * 0.1, l: 0.24 + rnd() * 0.16 });
+    }
+  }
+  if (rockCache.size > 20000) rockCache = new Map();
+  rockCache.set(key, list);
+  return list;
+}
+/** The rocks whose footprint is within `pad` of (x, z). */
+export function rocksNear(x: number, z: number, pad: number, out: Rock[] = []) {
+  const g0 = Math.floor((x - pad - 3) / ROCK_CELL), g1 = Math.floor((x + pad + 3) / ROCK_CELL), h0 = Math.floor((z - pad - 3) / ROCK_CELL), h1 = Math.floor((z + pad + 3) / ROCK_CELL);
+  for (let gx = g0; gx <= g1; gx++) for (let gz = h0; gz <= h1; gz++) for (const r of rocksInCell(gx, gz))
+    if (x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad) out.push(r);
+  return out;
+}
+const nearRocks: Rock[] = [];
+/** The highest rock surface straight above or below (x, z), or −Infinity where no rock lies. */
+export function rockTop(x: number, z: number) {
+  nearRocks.length = 0; rocksNear(x, z, 0, nearRocks);
+  let best = -Infinity;
+  for (const r of nearRocks) {
+    const t = r.tris;
+    for (let i = 0; i < t.length; i += 9) {
+      const ax = t[i]!, az = t[i + 2]!, bx = t[i + 3]!, bz = t[i + 5]!, cx = t[i + 6]!, cz = t[i + 8]!;
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(d) < 1e-12) continue;
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, w = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, q = 1 - u - w;
+      if (u < -1e-6 || w < -1e-6 || q < -1e-6) continue;
+      const y = u * t[i + 1]! + w * t[i + 4]! + q * t[i + 7]!;
+      if (y > best) best = y;
+    }
+  }
+  return best;
 }
 setOutsideHeight(groundUnder);

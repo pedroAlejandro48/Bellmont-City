@@ -53,7 +53,7 @@ export function trunkDistance(state: GameState, c: { pos: THREE.Vector3; yaw: nu
   return Math.hypot(w.x - state.pos.x, w.z - state.pos.z);
 }
 /** Whether you may use this boot now: it's open (or a bed), or you hold the key and it's standing still. */
-export const trunkUsable = (c: TrunkCar, built: BuiltCar) => built.trunk.kind === "bed" || c.lid >= LID_OPEN || c.mine;
+export const trunkUsable = (c: TrunkCar, built: BuiltCar) => !built.spec.buggy && (built.trunk.kind === "bed" || c.lid >= LID_OPEN || c.mine);
 
 type Load = { kind: TrunkThing; dir: "in" | "out"; t0: number; slot: number; done: boolean };
 const loads = new Map<string, Load | null>();

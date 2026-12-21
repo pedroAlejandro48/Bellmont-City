@@ -79,7 +79,7 @@ function DealerLot({ state }: { state: GameState }) {
   const built = useMemo(() => {
     const y = SIDEWALK_H + 0.006, lines: THREE.Matrix4[] = [];
     // Bay lines either side of every display (cars 5.2 m long bays, bikes 2.2 m).
-    for (const [list, half, len] of [[DEALER.cars, 1.575, 5.4], [DEALER.bikes, 0.95, 2.4]] as const)
+    for (const [list, half, len] of [[DEALER.cars.slice(0, 10), 1.575, 5.4], [DEALER.bikes, 0.95, 2.4]] as const)
       for (const s of list) for (const k of [-1, 1]) lines.push(at(s.x + k * half, y + 0.003, s.z, 0.1, len));
     return {
       paved: DEALER.paved.map((r) => groundRect(r.x0, r.x1, r.z0, r.z1, y)),

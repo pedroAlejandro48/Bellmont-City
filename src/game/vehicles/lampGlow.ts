@@ -58,4 +58,4 @@ export function addLampGlows(root: THREE.Object3D, isLamp: (m: THREE.Mesh) => bo
 }
 
 /** How strong a headlight's glow is with the lights on, by how dark it is (0 = off). */
-export const headGlowOpacity = (on: boolean, dark: number) => (on ? 0.45 + dark * 0.5 : 0);
+export const headGlowOpacity = (on: boolean, dark: number) => (on ? 0.8 + dark * 0.2 : 0);

@@ -445,7 +445,8 @@ export const DEALER: DealerLot = (() => {
   return {
     office: { x: X((officeU[0] + officeU[1]) / 2), z: Z((officeV[0] + officeV[1]) / 2), w: officeU[1] - officeU[0], d: officeV[1] - officeV[0] },
     paved: [rect(-16, officeU[0], 0.5, 16), rect(officeU[0], 16, 0.5, officeV[0])],
-    cars: Array.from({ length: 10 }, (_, k) => ({ x: X(-14.175 + k * 3.15), z: Z(3.5), yaw: face })),
+    // (The ten cars in a row; the 11th, the buggy, stands beside the bikes.)
+    cars: [...Array.from({ length: 10 }, (_, k) => ({ x: X(-14.175 + k * 3.15), z: Z(3.5), yaw: face })), { x: X(1.5), z: Z(13.6), yaw: face }],
     bikes: Array.from({ length: 4 }, (_, k) => ({ x: X(-6.4 + k * 1.9), z: Z(13.4), yaw: face })),
     spawn: { x: X(-12.5), z: Z(10.4), yaw: face },
     drive: rect(-15.6, -9.4, 16, BLOCK / 2 - CURB_RAMP),

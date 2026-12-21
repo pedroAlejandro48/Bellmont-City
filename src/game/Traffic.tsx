@@ -312,7 +312,7 @@ export function Traffic({ state }: { state: GameState }) {
       const kind: Kind = roll < 0.5 ? (mRoll < 0.22 ? "moto" : "car") : roll < 0.72 ? "taxi" : roll < 0.84 ? "bus" : "truck";
       const color = PALETTE[Math.floor(looks() * PALETTE.length)] ?? PALETTE[0] ?? "#b3261e";
       const cargo = looks() < 0.5 ? "#eeeeee" : (PALETTE[Math.floor(looks() * PALETTE.length)] ?? "#eeeeee");
-      const model = CAR_SPECS[Math.floor(models() * CAR_SPECS.length)] ?? CAR_SPECS[0]!;
+      const road = CAR_SPECS.filter((c) => !c.buggy), model = road[Math.floor(models() * road.length)] ?? road[0]!;
       const mSpec = kind === "moto" ? MOTO_IDS[motoN++ % MOTO_IDS.length] ?? mPick : mPick;
       const spec = kind === "car" ? model.id : kind === "moto" ? mSpec : "metro";
       const paintRoll = models();
