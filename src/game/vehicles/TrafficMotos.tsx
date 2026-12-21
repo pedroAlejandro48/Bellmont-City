@@ -130,7 +130,7 @@ const MotoRider = memo(function MotoRider({ index, state, vehicles, models, grou
     if (r.phase === "ride") {
       // Seated, in the leaning bike's frame.
       tmp.G.makeRotationX(lean).setPosition(0, leanLift(lean), 0).premultiply(tmp.F);
-      const pose = riderSeated(R), ankR = pose.ank[1];
+      let pose = riderSeated(R); const ankR = pose.ank[1];
       if (r.foot > 0.001) {
         // (As Player: down ahead of the seat and out to the side, flat on the ground; the lean is what the
         // straightened leg needs, up to FOOT_LEAN_MAX.)
@@ -141,6 +141,7 @@ const MotoRider = memo(function MotoRider({ index, state, vehicles, models, grou
         while (need < FOOT_LEAN_MAX && joint.distanceTo(footAt(need)) > reach) need += 0.01;
         r.footLean = Math.min(FOOT_LEAN_MAX, need);
         ankR.lerp(footAt(lean), e);
+        pose = { ...pose, lean: (pose.lean ?? 0) * (1 - e), reach: e < 0.5 && !!pose.reach, rest: e };
       }
       poseRig(rig, tmp.G, pose);
       // (The foot on the ground lies flat, not pointed as on the peg.)

@@ -1129,6 +1129,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
             pose = { ...pose, hip: pose.hip.clone().add(slide) };
           }
           ankR.lerp(foot, e);
+          // (Stopped with the foot down the rider sits up straight: no forward lean, no leaning on to reach.)
+          pose = { ...pose, lean: (pose.lean ?? 0) * (1 - e), reach: e < 0.5 && !!pose.reach, rest: e };
         }
       }
       if (kTilt < 1) {

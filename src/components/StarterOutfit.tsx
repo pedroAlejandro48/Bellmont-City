@@ -90,6 +90,7 @@ export function StarterOutfit({ state, onDone }: { state: GameState; onDone?: ()
     list.length ? <><h3>{title}</h3><div className="starter-row">{list.map((n) => card(n, on(n), () => pick(n)))}</div></> : null;
   const top = (n: number) => setC({ ...c, top: n, dress: null, bottom: c.bottom ?? s.pants[0]! });
   const bottom = (n: number) => setC({ ...c, bottom: n, dress: null, top: c.top ?? s.shirt[0]! });
+  const [pressed, setPressed] = useState(false);
   const done = () => {
     if (need.clothes) {
       const worn = starterWorn(c);
@@ -134,7 +135,7 @@ export function StarterOutfit({ state, onDone }: { state: GameState; onDone?: ()
       <div className="starter-row starter-hair-colors">{NATURAL_COLORS.map((i) => <button key={i} type="button" className={`swatch ${hairColor === i ? "on" : ""}`} style={{ background: HAIR_COLORS[i]!.hex }} aria-label={HAIR_COLORS[i]!.name} onClick={() => setHairColor(i)} />)}</div></>}
       </div>
       <aside className="starter-look starter-look-side" aria-label="How you'll look">{look ? <img src={look} alt="" /> : <span className="starter-look-wait starter-wait" />}</aside></div>
-      <button type="button" className="starter-go" onClick={done}>Wear this</button>
+      <button type="button" className={`starter-go${pressed ? " pressed" : ""}`} onPointerDown={() => setPressed(true)} onPointerLeave={() => setPressed(false)} onClick={() => { setPressed(true); requestAnimationFrame(done); }}>Wear this</button>
     </div>
   </div>;
 }

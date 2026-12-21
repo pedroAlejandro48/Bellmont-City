@@ -587,6 +587,9 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
   // A save with its look still to choose: only the character panel shows (over the home pages' backdrop), and the
   // city starts loading once it's confirmed — nothing loads behind it, so the panel stays smooth.
   const [choosing, setChoosing] = useState(() => starterNeeded(state));
+  // (After "Wear this" the loading page shows first; the 3D scene, whose first build blocks the page for a while,
+  // only mounts two frames later, once that page has been drawn.)
+  const [sceneGo, setSceneGo] = useState(() => !choosing);
   // The device speed changed in the ⚙ menu: the same game is drawn again with it (behind the loading sign).
   const [sceneKey, setSceneKey] = useState(0);
   const [coverKey, setCoverKey] = useState(0);
@@ -783,8 +786,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
 
   return (
     <div ref={root} className="fixed inset-0 bg-background">
-      {choosing && <div className="auth-bg fixed inset-0 z-50"><StarterOutfit state={state} onDone={() => { resetLoading(); setChoosing(false); }} /></div>}
-      {!choosing && gen !== null && <GameScene key={`scene${gen}`} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
+      {choosing && <div className="auth-bg fixed inset-0 z-50"><StarterOutfit state={state} onDone={() => { resetLoading(); setChoosing(false); requestAnimationFrame(() => requestAnimationFrame(() => setSceneGo(true))); }} /></div>}
+      {!choosing && sceneGo && gen !== null && <GameScene key={`scene${gen}`} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
 
       <div className="hud-layer pointer-events-none fixed inset-0 z-10">
         {/* Phones: a smaller day box, centred, the same height as the buttons beside it (placed by fitDayBox). */}
