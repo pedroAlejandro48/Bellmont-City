@@ -107,9 +107,11 @@ export const cornerRoll = (speed: number, steer: number, wheelbase: number) =>
   Math.max(-ROLL_MAX, Math.min(ROLL_MAX, ROLL_PER * speed * speed * Math.tan(steer) / wheelbase));
 
 /** A spring with damping, for the body's height, pitch and roll (a little bounce, then settled). */
-export function spring(x: number, v: number, target: number, dt: number, k = 170, c = 11) {
+export function spring(x: number, v: number, target: number, dt: number, k = 170, c = 11, vt = 0) {
+  // (vt: how fast the target itself is moving — the ground rising or falling under a vehicle on a slope — so the
+  // spring follows it with no lag instead of trailing above a downhill or below an uphill.)
   const steps = Math.max(1, Math.ceil(dt / 0.008)), h = dt / steps;
-  for (let i = 0; i < steps; i++) { v += (k * (target - x) - c * v) * h; x += v * h; }
+  for (let i = 0; i < steps; i++) { v += (k * (target + vt * i * h - x) - c * (v - vt)) * h; x += v * h; }
   return { x, v };
 }
 

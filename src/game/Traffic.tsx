@@ -264,6 +264,15 @@ function roadYaw(v: { axis: "x" | "z"; dir: 1 | -1; t: number; central: boolean 
 
 /** Out on the country roads a vehicle rides the road's height (terrain.ts; the bridge's deck over the river). */
 const roadY = (x: number, z: number) => (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF ? floorHeight(x, z) : 0);
+const pitchQ = new THREE.Quaternion(), pitchAxis = new THREE.Vector3(0, 0, 1), fwdV = new THREE.Vector3();
+/** Out on the country roads a vehicle follows the road's slope: nose up or down by the ground under its front and
+ * back wheels (the model faces its local +x), so neither end floats over or sinks into a hill. */
+function onSlope(q: THREE.Quaternion, x: number, z: number, length: number) {
+  if (Math.max(Math.abs(x), Math.abs(z)) < WORLD_HALF - 4) return;
+  fwdV.set(1, 0, 0).applyQuaternion(q); fwdV.y = 0; fwdV.normalize();
+  const h = length * 0.36, front = roadY(x + fwdV.x * h, z + fwdV.z * h), back = roadY(x - fwdV.x * h, z - fwdV.z * h);
+  q.multiply(pitchQ.setFromAxisAngle(pitchAxis, Math.atan2(front - back, 2 * h)));
+}
 
 /** How hard a traffic vehicle can speed up at `speed` (m/s²): a car as a player would drive it, buses and trucks slowly. */
 function trafficPull(v: { kind: string; spec: string }, speed: number) {
@@ -637,7 +646,7 @@ export function Traffic({ state }: { state: GameState }) {
         body.setTranslation({ x: v.x, y: vehicleSize(v)[1] / 2 + roadY(v.x, v.z), z: v.z }, true); body.setRotation(yawQuat, true);
         const speed = Math.hypot(v.vx, v.vz);
         solids.push({ index: i, kind: v.kind, box: vehicleFootprint(v.x, v.z, pose.yaw, v.kind, v.size), speed, vx: v.vx, vz: v.vz });
-        if (g) { g.position.set(v.x, roadY(v.x, v.z), v.z); const child = g.children[0]; if (child) child.quaternion.copy(yawQuat); }
+        if (g) { g.position.set(v.x, roadY(v.x, v.z), v.z); const child = g.children[0]; if (child) { child.quaternion.copy(yawQuat); onSlope(child.quaternion, v.x, v.z, vehicleSize(v)[0]); } }
         setBrake(i, v.brake, d);
         // The same accident as with this player's own traffic: swept over this frame's movement.
         const [length, height, width] = vehicleSize(v);
@@ -775,7 +784,7 @@ export function Traffic({ state }: { state: GameState }) {
       if (!g) return;
       g.position.set(v.x, roadY(v.x, v.z), v.z);
       const yaw = v.axis === "x" ? (v.dir === 1 ? 0 : Math.PI) : v.dir === 1 ? -Math.PI / 2 : Math.PI / 2;
-      const child = g.children[0]; if (child) child.quaternion.copy(body.rotation());
+      const child = g.children[0]; if (child) { child.quaternion.copy(body.rotation()); onSlope(child.quaternion, v.x, v.z, vehicleSize(v)[0]); }
       const [length, height, width] = vehicleSize(v);
       // Sweep the moving box across this frame's driving only: a vehicle that was recycled (moved hundreds of
       // metres) or finished a turn (its `t` switched axis) jumped, so it isn't swept — the old sweep made a box

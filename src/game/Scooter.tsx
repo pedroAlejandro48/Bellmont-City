@@ -43,14 +43,22 @@ function settleBike(bike: BikeState, model: string | null | undefined, dt: numbe
   const span = w.fz - w.rz, hT = gr + (gf - gr) * (0 - w.rz) / span, pT = Math.atan2(gf - gr, span);
   const s = bike.susp ??= { h: hT, hv: 0, p: pT, pv: 0, vy: 0, air: false };
   if (bike.pitch === undefined) bike.pitch = pT;
-  if (!s.air && canFly && Math.abs(bike.speed) > 4 && hT < s.h - 0.12 && s.vy > -0.5) s.air = true;
+  // (Put somewhere new — brought, swapped, a save loaded: it starts on the ground there, not falling to it.)
+  if (!s.air && Math.abs(hT - s.h) > 0.6) { s.h = hT; s.hv = 0; s.vy = bike.speed * Math.sin(pT); s.p = pT; s.pv = 0; }
+  // (It leaves the ground only where the ground falls away faster than it would fall itself — over a crest at speed.
+  // Going down a steady slope it follows it: the old test (ground 12 cm under it in one frame) sent a bike rolling
+  // down a mountainside into one hop after another, floating over the slope.)
+  if (!s.air && canFly && Math.abs(bike.speed) > 4 && Math.abs(hT - s.h) < 0.6 && hT < s.h + s.vy * dt - 0.5 * GRAVITY * dt * dt - 0.03) s.air = true;
   if (s.air) {
     s.vy -= GRAVITY * dt; s.h += s.vy * dt;
-    if (s.h <= hT) { s.hv = s.vy * 0.5; s.pv += Math.max(-1, Math.min(1, s.vy * 0.1)); s.h = hT - 0.02; s.air = false; s.vy = 0; }
+    if (s.h <= hT) { s.hv = s.vy * 0.5; s.pv += Math.max(-1, Math.min(1, s.vy * 0.1)); s.h = hT - 0.02; s.air = false; s.vy = bike.speed * Math.sin(pT); }
   } else {
-    const before = s.h, hs = spring(s.h, s.hv, hT, dt, 300, 20);
-    // Never below the ground (a spring catching up from under a kerb would put the tyres in it).
-    s.h = Math.max(hs.x, hT - 0.04); s.hv = hs.v; s.vy = dt > 0 ? (s.h - before) / dt : 0;
+    // (The ground's own rise or fall under it, riding along the slope, is followed exactly — a spring alone trailed
+    // up to half a metre above a steep mountainside going down it; only bumps are left to the spring.)
+    const gv = bike.speed * Math.sin(pT);
+    const before = s.h, hs = spring(s.h, s.hv, hT - gv * dt, dt, 300, 20, gv);
+    // Never below the ground (a spring catching up from under a kerb would put the tyres in it), nor floating over it.
+    s.h = Math.max(hT - 0.04, Math.min(hT + 0.1, hs.x)); s.hv = hs.v; s.vy = Math.max(-25, Math.min(25, dt > 0 && Math.abs(s.h - before) < 0.6 ? (s.h - before) / dt : hs.v));
   }
   const ps = spring(s.p, s.pv, s.air ? s.p : pT, dt, 200, 16); s.p = ps.x; s.pv = ps.v;
   bike.pos.y = s.h; bike.pitch = s.p;
