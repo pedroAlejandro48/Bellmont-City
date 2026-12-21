@@ -8,12 +8,16 @@
 import * as THREE from "three";
 import { bakeStatic } from "../bake";
 import { cloneModel, modelReady, plainGeometry } from "../models";
+import { addLampGlows, glowMaterial } from "./lampGlow";
 
 export type CarSpec = {
   id: string; name: string; cls: string; color: string; price: number; mph: number; z60: number; hp: number; acc: number;
   L: number; W: number; wb: number; r: number; sill: number; nose: number; hood: number; belt: number; roof: number; deck: number; tail: number;
   wsB: number; rf: number; rr: number; rgB: number; df: number; dm: number; dr: number;
   rails?: 1; cb?: number; chrome?: 1; scoop?: 1; lightbar?: 1; sh?: number; lip?: 1; wing?: 1;
+  /** Full speed off the paved roads (pickups); climbs steeper slopes (the off-road pickup); can drift (sports cars);
+   * its own braking (m/s²) instead of CAR_BRAKE. */
+  offroad?: 1; climb?: 1; drift?: 1; brake?: number;
 };
 
 export const CAR_SPECS: CarSpec[] = [
@@ -21,12 +25,12 @@ export const CAR_SPECS: CarSpec[] = [
   { id: "brisa", name: "Brisa", cls: "Hatchback", color: "#c8322b", price: 22400, mph: 112, z60: 8.6, hp: 158, acc: 5.5, L: 4.1, W: 1.8, wb: 2.6, r: 0.32, sill: 0.27, nose: 0.7, hood: 0.9, belt: 0.96, roof: 1.48, deck: 0.96, tail: 0.85, wsB: 0.95, rf: 0.3, rr: -1.55, rgB: -1.98, df: 0.9, dm: 0, dr: -0.9 },
   { id: "avenue", name: "Avenue LX", cls: "Midsize sedan", color: "#b9bec4", price: 28900, mph: 124, z60: 7.4, hp: 203, acc: 6, L: 4.85, W: 1.86, wb: 2.85, r: 0.35, sill: 0.29, nose: 0.72, hood: 0.93, belt: 1.0, roof: 1.47, deck: 1.0, tail: 0.84, wsB: 1.1, rf: 0.4, rr: -0.95, rgB: -1.6, df: 1.0, dm: 0.05, dr: -1.0 },
   { id: "trailhawk", name: "Trailhawk", cls: "Compact SUV", color: "#3f6b4c", price: 33500, mph: 118, z60: 7.9, hp: 190, acc: 6, L: 4.55, W: 1.88, wb: 2.68, r: 0.38, sill: 0.42, nose: 0.88, hood: 1.05, belt: 1.12, roof: 1.7, deck: 1.12, tail: 1.0, wsB: 1.05, rf: 0.45, rr: -2.05, rgB: -2.22, df: 0.9, dm: -0.05, dr: -0.88, rails: 1 },
-  { id: "haul", name: "Haul 1500", cls: "Pickup truck", color: "#e9e9e4", price: 41800, mph: 112, z60: 7.1, hp: 310, acc: 6.5, L: 5.8, W: 2.0, wb: 3.6, r: 0.42, sill: 0.5, nose: 1.05, hood: 1.18, belt: 1.25, roof: 1.92, deck: 1.22, tail: 1.05, wsB: 1.45, rf: 0.9, rr: -0.65, rgB: -0.75, df: 1.3, dm: 0.3, dr: -0.65, cb: -0.8 },
+  { id: "haul", name: "Haul 1500", cls: "Pickup truck", color: "#e9e9e4", price: 41800, mph: 112, z60: 7.1, hp: 310, acc: 6.5, L: 5.8, W: 2.0, wb: 3.6, r: 0.42, sill: 0.5, nose: 1.05, hood: 1.18, belt: 1.25, roof: 1.92, deck: 1.22, tail: 1.05, wsB: 1.45, rf: 0.9, rr: -0.65, rgB: -0.75, df: 1.3, dm: 0.3, dr: -0.65, cb: -0.8, offroad: 1 },
   { id: "summit", name: "Summit XL", cls: "Full-size SUV", color: "#1d2126", price: 54900, mph: 115, z60: 6.6, hp: 355, acc: 6.5, L: 5.2, W: 2.0, wb: 3.0, r: 0.41, sill: 0.46, nose: 0.98, hood: 1.12, belt: 1.2, roof: 1.88, deck: 1.2, tail: 1.05, wsB: 1.3, rf: 0.7, rr: -2.45, rgB: -2.58, df: 1.0, dm: 0, dr: -1.0, rails: 1 },
   { id: "regent", name: "Regent", cls: "Luxury sedan", color: "#5a1a24", price: 68500, mph: 155, z60: 5.2, hp: 375, acc: 7.5, L: 5.15, W: 1.92, wb: 3.1, r: 0.37, sill: 0.28, nose: 0.72, hood: 0.94, belt: 1.0, roof: 1.47, deck: 0.99, tail: 0.82, wsB: 1.2, rf: 0.45, rr: -1.05, rgB: -1.75, df: 1.1, dm: 0.05, dr: -1.08, chrome: 1 },
-  { id: "dune", name: "Dune Runner", cls: "Off-road pickup", color: "#c9a76c", price: 79900, mph: 107, z60: 5.5, hp: 450, acc: 7, L: 5.6, W: 2.15, wb: 3.5, r: 0.47, sill: 0.58, nose: 1.1, hood: 1.2, belt: 1.28, roof: 1.98, deck: 1.25, tail: 1.1, wsB: 1.35, rf: 0.85, rr: -0.7, rgB: -0.8, df: 1.2, dm: 0.25, dr: -0.7, cb: -0.84, scoop: 1, lightbar: 1 },
-  { id: "vento", name: "Vento GT", cls: "Sports sedan", color: "#f2b705", price: 96000, mph: 174, z60: 3.9, hp: 460, acc: 8.5, L: 5.0, W: 1.98, wb: 3.0, r: 0.36, sill: 0.22, nose: 0.6, hood: 0.82, belt: 0.92, roof: 1.42, deck: 0.92, tail: 0.8, wsB: 1.2, rf: 0.3, rr: -0.8, rgB: -2.0, df: 1.05, dm: -0.02, dr: -1.08, sh: 0.2, lip: 1 },
-  { id: "apex", name: "Apex SR", cls: "Super sedan", color: "#1f5fff", price: 189000, mph: 205, z60: 2.6, hp: 760, acc: 10, L: 5.05, W: 2.04, wb: 3.0, r: 0.37, sill: 0.18, nose: 0.52, hood: 0.74, belt: 0.86, roof: 1.38, deck: 0.88, tail: 0.76, wsB: 1.25, rf: 0.32, rr: -0.75, rgB: -2.08, df: 1.08, dm: -0.02, dr: -1.08, sh: 0.16, wing: 1, lip: 1 },
+  { id: "dune", name: "Dune Runner", cls: "Off-road pickup", color: "#c9a76c", price: 79900, mph: 107, z60: 5.5, hp: 450, acc: 7, L: 5.6, W: 2.15, wb: 3.5, r: 0.47, sill: 0.58, nose: 1.1, hood: 1.2, belt: 1.28, roof: 1.98, deck: 1.25, tail: 1.1, wsB: 1.35, rf: 0.85, rr: -0.7, rgB: -0.8, df: 1.2, dm: 0.25, dr: -0.7, cb: -0.84, scoop: 1, lightbar: 1, offroad: 1, climb: 1 },
+  { id: "vento", name: "Vento GT", cls: "Sports sedan", color: "#f2b705", price: 96000, mph: 174, z60: 3.9, hp: 460, acc: 8.5, L: 5.0, W: 1.98, wb: 3.0, r: 0.36, sill: 0.22, nose: 0.6, hood: 0.82, belt: 0.92, roof: 1.42, deck: 0.92, tail: 0.8, wsB: 1.2, rf: 0.3, rr: -0.8, rgB: -2.0, df: 1.05, dm: -0.02, dr: -1.08, sh: 0.2, lip: 1, drift: 1 },
+  { id: "apex", name: "Apex SR", cls: "Super sedan", color: "#1f5fff", price: 189000, mph: 205, z60: 2.6, hp: 760, acc: 10, L: 5.05, W: 2.04, wb: 3.0, r: 0.37, sill: 0.18, nose: 0.52, hood: 0.74, belt: 0.86, roof: 1.38, deck: 0.88, tail: 0.76, wsB: 1.25, rf: 0.32, rr: -0.75, rgB: -2.08, df: 1.08, dm: -0.02, dr: -1.08, sh: 0.16, wing: 1, lip: 1, drift: 1 },
 ];
 export const carSpec = (id: string) => CAR_SPECS.find((c) => c.id === id) ?? CAR_SPECS[0]!;
 
@@ -198,7 +202,7 @@ export type CarDoor = { piv: THREE.Group; side: -1 | 1; rear: boolean; out: THRE
 export type CarWheel = { steer: THREE.Group; spin: THREE.Group; front: boolean; side: -1 | 1; x: number; z: number };
 export type BuiltCar = {
   spec: CarSpec; group: THREE.Group; doors: CarDoor[]; wheels: CarWheel[]; wheelTurn: THREE.Group; seats: CarSeat[];
-  head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; /** The reverse lamps' material. */ rev: THREE.MeshStandardMaterial; glow: THREE.SpriteMaterial; wheelCenter: THREE.Vector3;
+  head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; /** The reverse lamps' material. */ rev: THREE.MeshStandardMaterial; glow: THREE.SpriteMaterial; /** The headlights' white halo. */ headGlow: THREE.SpriteMaterial; wheelCenter: THREE.Vector3;
   /** The solid box of the body (figure frame): half sizes and middle. */
   box: { hx: number; hy: number; hz: number; cx: number; cy: number };
   /** The boot, its lid (turned about its hinge; null for a pickup's bed) and where the things in it are drawn. */
@@ -413,11 +417,14 @@ export function buildCar(spec: CarSpec): BuiltCar {
   if (c.scoop) box(0.5, 0.08, 0.5, M.trim, c.wsB + 0.55, c.hood + 0.03, 0);
   if (c.lightbar) { box(0.08, 0.08, c.W - 0.5, M.trim, c.rf - 0.05, c.roof + 0.08, 0); for (let i = -3; i <= 3; i++) box(0.02, 0.05, 0.1, head, c.rf, c.roof + 0.08, i * 0.2); }
   blenderBody(c.id, g, { doors: byOrder, wheels, lid, turn, keep: [gaugeG, ...mirrorGlass], body, head, tail, rev, glass: M.glass2 });
+  // White halos round the headlights (and smaller ones on a roof light bar), shown while the lights are on.
+  const headGlow = glowMaterial("white");
+  addLampGlows(g, (m) => m.material === head, headGlow, (p) => (p.y > c.roof - 0.05 ? 0.42 : p.y < c.sill + 0.25 ? 0.5 : 0.95));
   return {
-    spec: c, group: g, doors: byOrder, wheels, wheelTurn: turn, seats, head, tail, rev, glow: glowM, wheelCenter: wc.clone(),
+    spec: c, group: g, doors: byOrder, wheels, wheelTurn: turn, seats, head, tail, rev, glow: glowM, headGlow, wheelCenter: wc.clone(),
     box: { hx: L2 + 0.05, hy: (c.roof + 0.04) / 2, hz: hw, cx: 0, cy: (c.roof + 0.04) / 2 },
     trunk: tk, lid, items, mirrors: { mat: mirrorMat, glass: mirrorGlass }, needle,
-    dispose() { for (const geo of geos) geo.dispose(); head.dispose(); tail.dispose(); rev.dispose(); glowM.dispose(); mirrorMat.dispose(); },
+    dispose() { for (const geo of geos) geo.dispose(); head.dispose(); tail.dispose(); rev.dispose(); glowM.dispose(); headGlow.dispose(); mirrorMat.dispose(); },
   };
 }
 
@@ -500,6 +507,9 @@ export function taxiSignMaterial() {
   taxiSignMat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xfff3b0, emissiveMap: tex, emissiveIntensity: 0.1, roughness: 0.6 });
   return taxiSignMat;
 }
+let tGlow: THREE.SpriteMaterial | null = null;
+/** The one halo material of every traffic vehicle's headlights (Traffic sets its opacity by the dark). */
+export const trafficHeadGlow = () => (tGlow ??= glowMaterial("white"));
 const templates = new Map<string, { group: THREE.Group; size: [number, number, number]; blender: boolean }>();
 /** A traffic look: a dealership model in a colour, or the taxi (the Metro in yellow with checks and a roof sign). */
 export function trafficCar(specId: string, color: string, taxi: boolean): { group: THREE.Group; size: [number, number, number] } {
@@ -527,6 +537,8 @@ export function trafficCar(specId: string, color: string, taxi: boolean): { grou
     g.traverse((o) => { if (o.name === "wheelSpin") spinGroups.push(o); else if (o.name === "wheelSteer") steerGroups.push(o); });
     for (const o of spinGroups) bakeStatic(o, { remove: true });
     for (const o of steerGroups) bakeStatic(o, { skip: (x) => x.name === "wheelSpin", remove: true });
+    // (Traffic's lights are always on: every traffic car's halos share one material, set by Traffic.)
+    g.traverse((o) => { if ((o as THREE.Sprite).isSprite && o.userData["lampGlow"]) (o as THREE.Sprite).material = trafficHeadGlow(); });
     t = { group: g, size: [c.L + 0.1, taxi ? c.roof + 0.3 : c.roof + 0.05, c.W], blender: modelReady(`car_${c.id}`) };
     templates.set(key, t);
   }

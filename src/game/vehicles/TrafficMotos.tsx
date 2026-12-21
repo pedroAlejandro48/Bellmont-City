@@ -7,7 +7,7 @@ import { NpcOutfit } from "../Outfit";
 import { RagdollBody, type RagdollSubject } from "../Ragdoll";
 import { rng } from "../config";
 import type { Accident, GameState } from "../state";
-import { bikeModel, bikeSeats, type BuiltBike } from "./bikeModel";
+import { bikeSeats, litBike, setBikeLights, type LitBike } from "./bikeModel";
 import { riderSeated } from "./bikeMount";
 import { leanLift, groundY, FOOT_LEAN, FOOT_LEAN_MAX } from "./kickstand";
 import { poseRig } from "./rigIK";
@@ -20,14 +20,13 @@ import { MOTO_FALL, MOTO_LIFT, MOTO_MOUNT, MOTO_TURN, MOTO_WALK, liftLean, liftP
  * off as a ragdoll; once up again they walk back, lift the bike, get on and ride on (`done` tells Traffic).
  */
 export type MotoDown = { at: number; side: 1 | -1; dir: [number, number]; launch: number; done?: boolean };
-export type MotoModel = { lean: THREE.Group; built: BuiltBike };
+export type MotoModel = { lean: THREE.Group; built: LitBike };
 
 /** A traffic bike's model (its own light materials), inside a group that leans it about its tyres' line. */
 export function motoModel(spec: string, color: string): MotoModel {
-  const b = bikeModel(spec, color), tail = b.tail.clone(), head = b.head.clone();
-  b.group.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (m.material === b.tail) m.material = tail; else if (m.material === b.head) m.material = head; });
+  const b = litBike(spec, color);
   const lean = new THREE.Group(); lean.add(b.group);
-  return { lean, built: { ...b, tail, head } };
+  return { lean, built: b };
 }
 
 type MotoLike = { id: number; kind: string; spec: string; x: number; z: number; vx: number; vz: number; brake: boolean };
@@ -121,8 +120,7 @@ const MotoRider = memo(function MotoRider({ index, state, vehicles, models, grou
     if (built.steer) { r.steer += ((down ? 0 : Math.abs(fwd) > 0.5 ? Math.max(-0.4, Math.min(0.4, Math.atan(1.4 * rate / fwd))) : 0) - r.steer) * Math.min(1, dt * 8); built.steer.rotation.y = r.steer; }
     r.spin += (down && r.phase !== "ride" ? 0 : fwd) * dt / 0.32;
     for (const w of built.wheels) w.spin.rotation.x = r.spin;
-    built.tail.emissiveIntensity = v.brake ? 2.5 : 0.5 + state.darkness;
-    built.head.emissiveIntensity = down && r.phase !== "mount" ? 0.2 : 1.2 + state.darkness * 3;
+    setBikeLights(built, !(down && r.phase !== "mount"), !!v.brake && !down, state.darkness);
     // ----- the rider -----
     const shown = near(index);
     root.visible = shown && r.phase !== "fall" && r.phase !== "away";

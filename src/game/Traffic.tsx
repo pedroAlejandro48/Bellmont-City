@@ -34,7 +34,8 @@ import { allowedTurns, intersectionAhead, makeTrafficTurn, pointAlongTurn, progr
 
 import { makeText } from "./textures";
 import { bedOf, keepBed } from "./vehicles/beds";
-import { CAR_SPECS, carSpec, trafficCar, trafficCarSize, taxiSignMaterial } from "./vehicles/carModel";
+import { CAR_SPECS, carSpec, trafficCar, trafficCarSize, taxiSignMaterial, trafficHeadGlow } from "./vehicles/carModel";
+import { addLampGlows, glowMaterial, headGlowOpacity } from "./vehicles/lampGlow";
 import { knockDown, solidBikes, type GameState } from "./state";
 import { TRAFFIC_SEND_SECONDS, TrafficBuffer, trafficRow } from "./trafficShare";
 import { TrafficMotos, motoModel, type MotoDown } from "./vehicles/TrafficMotos";
@@ -155,6 +156,10 @@ function heavyModel(name: "bus" | "truck", mats: Mats, paint?: { body: string; c
     bakeStatic(o, { remove: true });
     // Baking merges by material: the lights keep their own meshes (their material is swapped per vehicle).
     o.traverse((m) => { if (m instanceof THREE.Mesh) { if (m.material === mats.tail) m.userData["brakeLight"] = true; if (m.material === mats.head) m.userData["headLight"] = true; } });
+    // Halos: white round the headlights (shared, always on), red round the brake lights (per vehicle, braking).
+    addLampGlows(o, (m) => m.material === mats.head, trafficHeadGlow(), 1.0);
+    const red = glowMaterial("red");
+    for (const sp of addLampGlows(o, (m) => m.material === mats.tail, red, 0.8)) sp.userData["brakeGlow"] = true;
     heavyTemplates.set(key, t = o);
   }
   return t.clone(true);
@@ -505,6 +510,7 @@ export function Traffic({ state }: { state: GameState }) {
     const now = state.simulationTime;
     const d = state.darkness;
     mats.head.emissiveIntensity = 1.2 + d * 2;
+    trafficHeadGlow().opacity = headGlowOpacity(true, d);
     beamMat.opacity = d * 0.4;
     mats.tail.emissiveIntensity = 0.4 + d * 2;
     taxiSignMaterial().emissiveIntensity = 0.1 + d * 1.2;

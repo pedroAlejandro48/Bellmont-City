@@ -43,19 +43,34 @@ export type DriveInput = { gas: boolean; brake: boolean; steer: number; throttle
  * How much of the engine's pull reaches the ground on a slope off the city's roads (1 = all of it): snowy,
  * loose mountainsides — from a 22% grade the tyres slip, and past ~45% nothing climbs (it slides back down).
  */
-export const slopeGrip = (grade: number) => { const g = Math.abs(grade); return g <= 0.22 ? 1 : g >= 0.45 ? 0 : 1 - (g - 0.22) / 0.23; };
+export const slopeGrip = (grade: number, climb = false) => {
+  // (The off-road pickup's tyres hold on much steeper ground — full grip to 34%, nothing past 62% — but the
+  // steepest faces still beat it.)
+  const g = Math.abs(grade), lo = climb ? 0.34 : 0.22, hi = climb ? 0.62 : 0.45;
+  return g <= lo ? 1 : g >= hi ? 0 : 1 - (g - lo) / (hi - lo);
+};
+/** Paved: the city and the country roads (with a little to spare at their edges). */
+export function paved(x: number, z: number, seed: number) {
+  return Math.max(Math.abs(x), Math.abs(z)) <= WORLD_HALF || isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 4);
+}
+/** Off the paved roads an ordinary car is slow (OFFROAD_MPH at most, OFFROAD_PULL of its pull); pickups aren't. */
+export const OFFROAD_MPH = 38, OFFROAD_PULL = 0.55, OFFROAD_DRAG = 3.5;
 /** Grip for the engine on a slope at (x, z): full in the city and anywhere on (or just beside) a country road —
  * the roads are paved, however they climb; only loose mountainsides off them slip (slopeGrip). */
-export function offRoadGrip(x: number, z: number, grade: number, seed: number) {
-  if (Math.max(Math.abs(x), Math.abs(z)) <= WORLD_HALF) return 1;
-  if (isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 4)) return 1;
-  return slopeGrip(grade);
+export function offRoadGrip(x: number, z: number, grade: number, seed: number, climb = false) {
+  if (paved(x, z, seed)) return 1;
+  return slopeGrip(grade, climb);
 }
 
-export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, gear: Gear, dt: number, grade = 0, grip = 1) {
-  const top = spec.mph * MPH_TO_MPS, a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15;
+export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, gear: Gear, dt: number, grade = 0, grip = 1, dirt = false) {
+  // (On dirt an ordinary car tops out at OFFROAD_MPH with less pull, and anything faster is dragged down to it;
+  // pickups (spec.offroad) go as fast as on the road.)
+  const slow = dirt && !spec.offroad;
+  const top = slow ? Math.min(spec.mph, OFFROAD_MPH) * MPH_TO_MPS : spec.mph * MPH_TO_MPS, a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15 * (slow ? OFFROAD_PULL : 1);
+  const BRAKE = spec.brake ?? CAR_BRAKE;
+  if (slow && Math.abs(v) > top) v -= Math.sign(v) * Math.min(Math.abs(v) - top, OFFROAD_DRAG * dt);
   const toward = (x: number, target: number, rate: number) => (x < target ? Math.min(target, x + rate * dt) : Math.max(target, x - rate * dt));
-  if (gear === PARK) return { v: toward(v, 0, CAR_BRAKE * 1.5), braking: false };
+  if (gear === PARK) return { v: toward(v, 0, BRAKE * 1.5), braking: false };
   // (Gravity along a slope: downhill it rolls by itself unless braked; rolling resistance holds it on gentle ones.)
   if (!inp.brake) v += -GRAVITY * grade * dt;
   const dir = !engine ? 0 : gear === DRIVE ? 1 : gear === REVERSE ? -1 : 0;
@@ -65,7 +80,7 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
   // (On a slope only the tyres' rolling resistance holds it back, so it keeps rolling downhill.)
   const sloped = Math.abs(grade) > SLOPE_ROLLS, coast = sloped ? CAR_ROLL : CAR_COAST;
   // (The brake bites at once: even a light pull on the stick brakes at least half as hard as a full press.)
-  if (inp.brake) return { v: toward(v, 0, CAR_BRAKE * (inp.gas ? 1 : Math.max(0.5, inp.throttle))), braking: true };
+  if (inp.brake) return { v: toward(v, 0, BRAKE * (inp.gas ? 1 : Math.max(0.5, inp.throttle))), braking: true };
   if (dir === 0) return { v: toward(v, 0, engine ? coast : sloped ? CAR_ROLL : CAR_COAST * 2), braking: false };
   if (inp.gas) {
     // (Rolling the other way: the engine pulls it to a stop first.)

@@ -84,7 +84,7 @@ const GRAVITY = 22;
 const SWIM_IN = 1.45, SWIM_OUT = 1.3, SWIM_FLOAT = 1.42, SWIM_SPEED = 1.35;
 /** Front crawl: how far the body tips forward (radians from upright), how deep the hips ride under the surface, and
  * each arm's share of its circle spent pulling under the water. */
-const SWIM_PITCH = 1.3, SWIM_HIPS = 0.06, SWIM_PULL = 0.55;
+const SWIM_PITCH = 1.3, SWIM_HIPS = 0.06, SWIM_WARP = 0.1;
 /** Running cadence (radians of the stride cycle per metre: slower than the old 2.4 by 0.6, same speed, longer strides),
  * each foot's share of a cycle on the ground, and how high the body flies between steps. */
 const RUN_RATE = 2.4 * 0.6 * 1.3, RUN_STANCE = 0.25, RUN_HOP = 0.06;
@@ -761,14 +761,17 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       s.swimPh += dt * (2.6 + (2 * Math.PI / 1.4 - 2.6 + (2 * Math.PI / 0.8 - 2 * Math.PI / 1.4) * fast) * g);
       const t = s.swimPh, st = Math.sin(t), ct = Math.cos(t);
       const tread = { hipL: -0.55 + 0.35 * st, hipR: -0.55 - 0.35 * st, kneeL: 0.9 - 0.45 * st, kneeR: 0.9 + 0.45 * st, sh: -1.25 + 0.12 * ct, out: 0.75 + 0.35 * st, elbow: -0.55, lean: 0.12 };
-      // Each arm's place in its circle (the right half a stroke behind the left).
-      const sm = (x: number) => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
+      // Each arm's place in its circle (the right half a stroke behind the left): one continuous turn of the shoulder,
+      // always the same way — overhead, down under the body to the hip, up behind out of the water and over to the front
+      // again — eased so the pull is a little slower than the recovery but never stopping; the reach out to the side and
+      // the elbow's bend are smooth waves on the same turn, so the arm flows as one movement.
       const arm = (c: number) => {
-        if (c < SWIM_PULL) { const r = c / SWIM_PULL; return { sh: -Math.PI + Math.PI * sm(r), out: 0.1 * Math.sin(Math.PI * r), elbow: -0.42 * Math.sin(Math.PI * r) }; }
-        const r = (c - SWIM_PULL) / (1 - SWIM_PULL);
-        return { sh: -Math.PI * sm(r), out: 1.6 * Math.sin(Math.PI * r), elbow: -0.55 * Math.sin(Math.PI * r) };
+        const w = c - SWIM_WARP * Math.sin(2 * Math.PI * c);
+        return { sh: -Math.PI + 2 * Math.PI * w, out: 0.12 + 0.5 * (1 + Math.cos(2 * Math.PI * (w - 0.75))), elbow: -0.08 - 0.55 * Math.sin(2 * Math.PI * w) ** 2 };
       };
       const cyc = t / (2 * Math.PI), aL = arm(((cyc % 1) + 1) % 1), aR = arm((((cyc + 0.5) % 1) + 1) % 1);
+      // The shoulder blends from treading to the stroke the short way round its circle.
+      const toward = (from: number, to: number) => from + (THREE.MathUtils.euclideanModulo(to - from + Math.PI, 2 * Math.PI) - Math.PI) * g;
       // Flutter kick: three beats a leg per stroke, small and quick, knees a little loose.
       const kick = Math.sin(3 * t);
       const crawl = { hipL: 0.05 + 0.3 * kick, hipR: 0.05 - 0.3 * kick, kneeL: 0.18 + 0.3 * Math.max(0, -kick), kneeR: 0.18 + 0.3 * Math.max(0, kick) };
@@ -777,8 +780,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       hipR = THREE.MathUtils.lerp(hipR, mix(tread.hipR, crawl.hipR), k);
       kneeL = THREE.MathUtils.lerp(kneeL, mix(tread.kneeL, crawl.kneeL), k);
       kneeR = THREE.MathUtils.lerp(kneeR, mix(tread.kneeR, crawl.kneeR), k);
-      shL = THREE.MathUtils.lerp(shL, mix(tread.sh, aL.sh), k);
-      shR = THREE.MathUtils.lerp(shR, mix(tread.sh, aR.sh), k);
+      shL = THREE.MathUtils.lerp(shL, toward(tread.sh, aL.sh), k);
+      shR = THREE.MathUtils.lerp(shR, toward(tread.sh, aR.sh), k);
       elbowL = THREE.MathUtils.lerp(elbow, mix(tread.elbow, aL.elbow), k);
       elbowR = THREE.MathUtils.lerp(elbow, mix(tread.elbow, aR.elbow), k);
       lean = THREE.MathUtils.lerp(lean, tread.lean * (1 - g), k);

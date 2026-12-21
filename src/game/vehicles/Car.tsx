@@ -23,9 +23,12 @@ import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
 import { hitByVehicle, solidBikes, toast, type CarRun, type GameState, type VehicleSolid } from "../state";
 import { carGid, carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
-import { CAR_ROLL, GRAVITY, NEUTRAL, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring, cornerRoll, offRoadGrip } from "./carDrive";
+import { CAR_BRAKE, CAR_ROLL, DRIVE, GRAVITY, NEUTRAL, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring, cornerRoll, offRoadGrip, paved } from "./carDrive";
 import { inKeys, outsideSpot, posePath, seatedPose, stand, SWIM_OUT, SWIM_OUT_FLOAT, swimOutPose, swimOutSpot } from "./carMoves";
 import { walkUp } from "./bikeMount";
+import { headGlowOpacity } from "./lampGlow";
+import { DRIFT_MIN, driftStep, startDrift } from "./drift";
+import { Dust, DUST_EVERY, puffDust } from "./Dust";
 import { keepBed } from "./beds";
 import { isTrunkThing, type TrunkThing } from "./trunkThings";
 import { stepTrunk, trunkDistance, trunkE, trunkSign, trunkUsable, TrunkItems, TRUNK_REACH, sendTrunkOp, type TrunkCar } from "./Trunk";
@@ -99,6 +102,16 @@ function whoBody(state: GameState, who: NonNullable<Who>): CrashBody | null {
   if (!w || !w[0]) return null;
   const spec = carSpec(w[0]);
   return { m: carMass(spec.L, spec.W), L: spec.L, W: spec.W, x: w[1], z: w[3], vx: 0, vz: 0 };
+}
+/** A drift over (or cut short): the car runs on along its body at its forward speed; what's left sideways is a
+ * slide its tyres scrub away (run.kick). */
+function endDrift(run: CarRun) {
+  const d = run.drift; if (!d) return;
+  const vx = Math.sin(d.dir) * d.v, vz = Math.cos(d.dir) * d.v, fx = Math.sin(run.yaw), fz = Math.cos(run.yaw);
+  run.speed = vx * fx + vz * fz;
+  const lx = vx - fx * run.speed, lz = vz - fz * run.speed;
+  if (Math.hypot(lx, lz) > 0.1) run.kick = { vx: (run.kick?.vx ?? 0) + lx, vz: (run.kick?.vz ?? 0) + lz, spin: run.kick?.spin ?? 0 };
+  delete run.drift;
 }
 /** A change of velocity (world, m/s) and turn on a car: along its length it's its speed, across it a slide. */
 export function kickCar(run: CarRun, dvx: number, dvz: number, spin: number) {
@@ -203,6 +216,7 @@ export function Cars({ state }: { state: GameState }) {
   // (What was pressed for a car and not used by one is let go.)
   useFrame(() => { state.carEngineQueued = false; state.carParkQueued = false; state.carLockQueued = false; state.carGearStep = 0; state.carGearTo = null; }, -0.96);
   return <>
+    <Dust />
     {viewKeys.split(",").filter(Boolean).slice(0, Math.min(count, state.cars.length)).map((k, i) => <CarView key={k} state={state} index={i} />)}
     {remoteKeys.split(",").filter(Boolean).map((k) => { const [peer, i, model] = k.split("|"); return <RemoteCarView key={k} state={state} peer={peer!} index={Number(i)} model={model!} />; })}
   </>;
@@ -424,6 +438,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // ----- driving -----
     const driving = mine && run.seat === 0 && !run.act && !state.accident && state.health > 0;
     const prev = run.speed;
+    let driftYaw: number | null = null;
     if (driving) {
       const keyL = state.keys.has("KeyA") || state.keys.has("ArrowLeft"), keyR = state.keys.has("KeyD") || state.keys.has("ArrowRight");
       const keyF = state.keys.has("KeyW") || state.keys.has("ArrowUp"), keyB = state.keys.has("KeyS") || state.keys.has("ArrowDown");
@@ -431,8 +446,23 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       // (W / ▲ / the stick pushed is the gas; S / ▼ / the stick pulled back the brake. Which way it goes is the gear's.)
       const inp = { gas: drive ? drive.forward : keyF, brake: drive ? drive.reverse : keyB, steer: drive ? drive.steer : Number(keyL) - Number(keyR), throttle: drive ? drive.throttle : 1 };
       // (In the air nothing the wheels do counts: no throttle, brake or steering till it lands.)
-      if (!run.air) {
-        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0, offRoadGrip(run.pos.x, run.pos.z, run.grade ?? 0, state.worldSeed));
+      // Drifting (sports cars, the buggy): a tap of the brake while steering at speed in D breaks the rear loose.
+      const dirt = !paved(run.pos.x, run.pos.z, state.worldSeed);
+      if (spec.drift && !run.drift && !run.air && run.engine && run.gear === DRIVE && inp.brake && !run.brakeWas && Math.abs(inp.steer) > 0.2 && run.speed > DRIFT_MIN) {
+        run.drift = startDrift(now, run.yaw, run.speed, inp.steer); run.dustAt = now - DUST_EVERY;
+      }
+      run.brakeWas = inp.brake;
+      if (run.drift && !run.air) {
+        const a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15;
+        const r = driftStep({ pull: a0, top: spec.mph * MPH_TO_MPS, brake: spec.brake ?? CAR_BRAKE }, run.drift, inp, now, dt, dirt);
+        // (The front wheels point where the car is going — counter-steered — plus what's asked.)
+        const want = Math.max(-0.6, Math.min(0.6, -run.drift.beta * 0.9 + inp.steer * 0.25));
+        run.steer += Math.max(-4 * dt, Math.min(4 * dt, want - run.steer));
+        run.speed = run.drift.v * Math.cos(run.drift.beta); run.braking = inp.brake;
+        driftYaw = r.yaw;
+        if (!r.on) { run.yaw = r.yaw; endDrift(run); }
+      } else if (!run.air) {
+        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0, offRoadGrip(run.pos.x, run.pos.z, run.grade ?? 0, state.worldSeed, !!spec.climb), !paved(run.pos.x, run.pos.z, state.worldSeed));
         run.speed = r.v; run.braking = r.braking;
         run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
       }
@@ -455,9 +485,13 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       } else run.speed = Math.abs(run.speed) < 0.05 ? 0 : run.speed * Math.exp(-2.5 * dt);
       run.steer = carSteer(run.steer, 0, run.speed, dt); run.braking = false;
     }
-    if (run.speed !== 0) {
-      const yaw = run.yaw + carYawStep(run.speed, run.steer, spec.wb, dt);
-      const nx = run.pos.x + Math.sin(yaw) * run.speed * dt, nz = run.pos.z + Math.cos(yaw) * run.speed * dt;
+    if (!driving && run.drift) endDrift(run);
+    if (run.speed !== 0 || run.drift) {
+      // (Drifting, the car goes along the drift's way at its speed, the body turned to its own yaw.)
+      const d = run.drift;
+      const yaw = d && driftYaw !== null ? driftYaw : run.yaw + carYawStep(run.speed, run.steer, spec.wb, dt);
+      const nx = d ? run.pos.x + Math.sin(d.dir) * d.v * dt : run.pos.x + Math.sin(yaw) * run.speed * dt;
+      const nz = d ? run.pos.z + Math.cos(d.dir) * d.v * dt : run.pos.z + Math.cos(yaw) * run.speed * dt;
       const box: SolidBox = { x: nx, z: nz, hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw };
       const fast = Math.abs(run.speed) > KNOCK, dir: [number, number] = [Math.sin(yaw) * Math.sign(run.speed), Math.cos(yaw) * Math.sign(run.speed)];
       // People in the way: knocked down when it's going fast, else it stops against them.
@@ -505,10 +539,12 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           else if (who && "peer" in who) state.impacts.push({ kind: "car", id: who.peer, i: who.i, vx: r.dv2[0], vz: r.dv2[1], spin: r.spin2, mph: r.rel / MPH_TO_MPS });
           crashed(state, run, index, r.rel, r.dv1[0] * Math.sin(run.yaw) + r.dv1[1] * Math.cos(run.yaw));
         } else { run.susp.pv += -Math.sign(run.speed) * Math.min(0.6, Math.abs(run.speed) * 0.05); run.speed = 0; }
+        delete run.drift;
       } else if (solid || wall || hitPerson || hitVeh || hitCar >= 0) {
         // Something that doesn't move (a wall, a post, a tree, a parked display car): it stops dead, the body
         // pitching forward onto its front wheels (or back onto its rear ones) by how fast it hit, and bounces off a little.
-        const v = run.speed;
+        const v = run.drift ? run.drift.v : run.speed;
+        delete run.drift;
         crashed(state, run, index, Math.abs(v), -v);
         run.speed = Math.abs(v) > 3 ? -0.1 * v : 0;
       } else { run.pos.x = nx; run.pos.z = nz; run.yaw = yaw; }
@@ -544,6 +580,12 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         kickCar(run, r.dv2[0], r.dv2[1], r.spin2);
         crashed(state, run, index, r.rel, r.dv2[0] * Math.sin(run.yaw) + r.dv2[1] * Math.cos(run.yaw));
       }
+    }
+    // Tyre dust while it slides: a puff at each of the four tyres every DUST_EVERY s.
+    if (run.drift && !run.air && now - (run.dustAt ?? -1) >= DUST_EVERY && Math.abs(run.drift.beta) > 0.06) {
+      run.dustAt = now;
+      const dirt = !paved(run.pos.x, run.pos.z, state.worldSeed);
+      for (const w of built.wheels) { const p = carToWorld(run, w.x, 0, w.z, tmp.v); puffDust(p.x, garageGround(p.x, p.z, run.pos.y) ?? floorHeight(p.x, p.z), p.z, dirt, spec.r * 3.4); }
     }
     const accel = (run.speed - prev) / Math.max(dt, 1e-3);
     tmp.accel += (accel - tmp.accel) * (1 - Math.exp(-6 * dt)); run.accel = tmp.accel;
@@ -602,7 +644,8 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // Lights: headlights while the engine runs; tail lights grey-red off, deeper red on, bright red braking.
     const flash = now < run.flashUntil && Math.floor((run.flashUntil - now) / 0.12) % 2 === 0;
     const lit = run.engine, dark = state.darkness;
-    built.head.emissiveIntensity = flash ? 2.5 : lit ? 0.7 + dark * 2.4 : 0.05;
+    built.head.emissiveIntensity = flash ? 2.5 : lit ? 1.4 + dark * 2 : 0.05;
+    built.headGlow.opacity = flash ? 0.9 : headGlowOpacity(lit, dark);
     const braking = run.engine && (run.braking || (Math.abs(run.speed) < 0.05 && (state.keys.has("KeyS") || state.keys.has("ArrowDown")) && driving));
     built.tail.color.setHex(braking || flash ? 0xff0000 : lit ? 0x9a1510 : 0x5a2220);
     built.tail.emissiveIntensity = braking || flash ? 2.2 : lit ? 0.45 + dark * 0.8 : 0.04;
@@ -713,7 +756,8 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
     if (built.lid) { const want = typeof w[15] === "number" ? w[15] : 0; lidNow.current += (want - lidNow.current) * k; built.lid.rotation.z = -built.trunk.open * lidNow.current; }
     const lit = w[13] === 1, braking = ((w[14] as number) & 1) === 1, backing = ((w[14] as number) & 2) === 2, dark = state.darkness;
     built.rev.emissiveIntensity = backing ? 2.4 : 0.02; built.rev.color.setHex(backing ? 0xffffff : 0xd9dde2);
-    built.head.emissiveIntensity = lit ? 0.7 + dark * 2.4 : 0.05;
+    built.head.emissiveIntensity = lit ? 1.4 + dark * 2 : 0.05;
+    built.headGlow.opacity = headGlowOpacity(lit, dark);
     built.tail.color.setHex(braking ? 0xff0000 : lit ? 0x9a1510 : 0x5a2220);
     built.tail.emissiveIntensity = braking ? 2.2 : lit ? 0.45 + dark * 0.8 : 0.04;
     built.glow.opacity = braking ? 0.9 : 0;

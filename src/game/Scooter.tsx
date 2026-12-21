@@ -14,7 +14,8 @@ import { WATER_Y, waterAt } from "./terrain";
 import { buildStand, standOf, standQuat, kick, PARK_LEAN, FOOT_LEAN, FOOT_LEAN_MAX, leanLift } from "./vehicles/kickstand";
 /** The most the bike leans into a turn while ridden. */
 const RIDE_LEAN_MAX = 0.38;
-import { bikeModel, bikeSeats, type BuiltBike } from "./vehicles/bikeModel";
+import { bikeSeats, litBike, setBikeLights, type LitBike } from "./vehicles/bikeModel";
+import { glowMaterial } from "./vehicles/lampGlow";
 import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
 import { BIKE_SHOVE_SPEED } from "./config";
 import { garageGround, GATE_Y, GARAGE, garages, garageWalls } from "./garage";
@@ -114,11 +115,7 @@ function fallenOutOfGarageWalls(bike: BikeState) {
 export type ScooterLook = { darkness: number; scooter: { riding: boolean; steering: number; braking: boolean; speed?: number; engine?: boolean; stand?: number }; life?: { bikePaint: string | null; bike?: string } };
 
 /** A bought motorcycle's model (bikeModel), with its own copies of the head and tail light materials. */
-function ownBike(id: string, color: string): BuiltBike {
-  const b = bikeModel(id, color), tail = b.tail.clone(), head = b.head.clone();
-  b.group.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (m.material === b.tail) m.material = tail; else if (m.material === b.head) m.material = head; });
-  return { ...b, tail, head };
-}
+const ownBike = (id: string, color: string): LitBike => litBike(id, color);
 
 export function ScooterModel({ state, headlight = true, frontRef }: { state: ScooterLook; headlight?: boolean; frontRef?: (group: THREE.Group | null) => void }) {
   const tail = useRef<THREE.MeshStandardMaterial>(null);
@@ -149,8 +146,7 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     if (built) {
       const on = state.scooter.riding;
       if (built.steer) built.steer.rotation.y = front.current?.rotation.y ?? state.scooter.steering;
-      built.head.emissiveIntensity = on ? 1.2 + state.darkness * 3 : 0.35;
-      built.tail.emissiveIntensity = state.scooter.braking ? 2.5 : on ? 0.5 : 0.04;
+      setBikeLights(built, state.scooter.engine ?? on, state.scooter.braking, state.darkness);
       spin.current += (state.scooter.speed ?? 0) * Math.min(dt, 0.05) / 0.32;
       for (const w of built.wheels) w.spin.rotation.x = spin.current;
     }
@@ -160,7 +156,12 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     const on = state.scooter.engine ?? state.scooter.riding;
     if (beam.current) { beam.current.intensity = on ? 10 + state.darkness * 70 : 0; beam.current.visible = state.darkness > 0.03; }
     materials.paint.color.set(state.life?.bikePaint ?? "#27877b");
-    materials.light.emissiveIntensity = on ? 0.65 + state.darkness * 2.5 : 0; if (front.current) front.current.rotation.y = state.scooter.steering; if (tail.current) tail.current.emissiveIntensity = state.scooter.braking ? 5 : 0.65; });
+    if (front.current) front.current.rotation.y = state.scooter.steering;
+    // The Vespetta's lamps, like every other bike's and car's: the tail light bright red with a red halo braking.
+    setBikeLights({ head: materials.light, tail: tailMat, headGlow: vGlow.head, tailGlow: vGlow.tail }, on, state.scooter.braking, state.darkness);
+    if (tail.current && tail.current !== tailMat) { tail.current.color.copy(tailMat.color); tail.current.emissive.copy(tailMat.emissive); tail.current.emissiveIntensity = tailMat.emissiveIntensity; }
+  });
+  const vGlow = useMemo(() => ({ head: glowMaterial("white"), tail: glowMaterial("red") }), []);
   // The Blender Vespetta (public/models/scooter.glb) once it's loaded; the code-built one stands in until then.
   const blender = useModelParts("scooter", "scooter") !== null;
   const tailMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#b93429", emissive: "#b93429", emissiveIntensity: 0.8 }), []);
@@ -208,6 +209,7 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     <mesh position={[0, 0.6, -0.85]}><boxGeometry args={[0.19, 0.08, 0.025]} /><meshStandardMaterial color="#b93429" emissive="#b93429" ref={tail} emissiveIntensity={0.8} /></mesh>
     </group>
     {headlight && <Headlight position={[0, 1.1, 0.7]} lightRef={beam} />}
+    {!built && <><sprite material={vGlow.head} position={[0, 1.1, 0.74]} scale={[0.6, 0.6, 1]} renderOrder={2} /><sprite material={vGlow.tail} position={[0, 0.57, -0.9]} scale={[0.55, 0.55, 1]} renderOrder={2} /></>}
   </group>;
 }
 
