@@ -1064,7 +1064,8 @@ body:has(.touch-buttons) .fit-panel { bottom: calc(164px + 64px + 12px + env(saf
 .starter-sub { font-size: 0.75rem; color: #b9b6c6; text-align: center; }
 .starter-gender button { flex: 1; padding: 0.5rem; border-radius: 0.6rem; background: rgba(255,255,255,0.06); color: inherit; border: 2px solid transparent; font-weight: 700; }
 .starter-gender button.on { border-color: #f0b04a; }
-.starter-go { width: 100%; margin-top: 1rem; padding: 0.75rem; border-radius: 0.75rem; background: #f0b04a; color: #1b1e2b; font-weight: 800; font-size: 1rem; border: 0; cursor: pointer; }
+.starter-go:active, .starter-go.pressed { transform: scale(0.96); filter: brightness(0.88); box-shadow: inset 0 2px 6px rgba(0,0,0,0.35); }
+.starter-go { transition: transform 0.08s, filter 0.08s; width: 100%; margin-top: 1rem; padding: 0.75rem; border-radius: 0.75rem; background: #f0b04a; color: #1b1e2b; font-weight: 800; font-size: 1rem; border: 0; cursor: pointer; }
 @media (max-height: 560px) { .starter-pic svg, .starter-pic.starter-hair { width: 44px; height: 44px; } .starter-box p { display: none; } .starter-box h3 { margin: 0.4rem 0 0.2rem; } }
 
 /* Threads: a shoe wall's or the glasses wall's pieces to pick from (third person, one E per wall). */

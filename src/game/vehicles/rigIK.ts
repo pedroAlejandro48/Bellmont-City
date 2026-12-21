@@ -20,6 +20,8 @@ export type Pose = {
   elb?: [THREE.Vector3, THREE.Vector3];
   /** The hands must get there (grips, a rider's shoulders): the torso leans further forward until both reach. */
   reach?: boolean;
+  /** 0..1: a hand whose target is out of the arm's reach goes (by this much) to rest on its thigh instead. */
+  rest?: number;
 };
 
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
@@ -106,7 +108,12 @@ export function poseRig(rig: BodyRig, frame: THREE.Matrix4, o: Pose) {
     const up = arm[i], lo = fore[i];
     if (up && lo) {
       const sp = toFrame(up);
-      const hand = o.hand?.[i] ?? o.hip.clone().add(bodyDir(yaw, new THREE.Vector3(0.3, 0.2, s * 0.13)));
+      let hand = o.hand?.[i] ?? o.hip.clone().add(bodyDir(yaw, new THREE.Vector3(0.3, 0.2, s * 0.13)));
+      if (o.rest && o.hand?.[i]) {
+        // (Can't hold on from here — sitting up straight on a low-barred bike — so it rests on the thigh.)
+        const over = sp.distanceTo(hand) - 0.565 * sc;
+        if (over > 0) hand = hand.clone().lerp(o.hip.clone().add(bodyDir(yaw, new THREE.Vector3(0.26 * sc, 0.1 * sc, s * 0.11 * sc))), o.rest * Math.min(1, over / 0.04));
+      }
       const eh = bodyDir(yaw, o.elb?.[i] ?? new THREE.Vector3(-0.3, -1, s * 0.7));
       const [el, hp] = ik(sp, hand, 0.3 * sc, 0.28 * sc, eh);
       aim(up, el); aim(lo, hp);
