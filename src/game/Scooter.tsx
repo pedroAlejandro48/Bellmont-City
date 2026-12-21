@@ -388,7 +388,7 @@ export function Scooter({ state }: { state: GameState }) {
       const [vx, vz] = headingVelocity(bike.yaw, bike.speed);
       const next = bike.pos.clone().add(new THREE.Vector3(vx * dt, 0, vz * dt));
       const blocked = world.intersectionWithShape({ x: next.x, y: next.y + 0.55, z: next.z }, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bike.yaw), new rapier.Cuboid(0.26, 0.35, 0.8), undefined, undefined, undefined, bodyRef.current ?? undefined,
-        (collider) => { const owner = collider.parent(); return owner?.userData !== "ragdoll" && owner?.userData !== "vehicle" && owner?.userData !== "scooter" && (collider.shape.type !== rapier.ShapeType.Cuboid || collider.halfExtents().y > 0.2 && collider.halfExtents().y < 100); });
+        (collider) => { const owner = collider.parent(); return owner?.userData !== "ragdoll" && owner?.userData !== "ground" && owner?.userData !== "vehicle" && owner?.userData !== "scooter" && (collider.shape.type !== rapier.ShapeType.Cuboid || collider.halfExtents().y > 0.2 && collider.halfExtents().y < 100); });
       if (blocked && fast && bike.riding) crash();
       else if (blocked) bike.speed = 0;
       else bike.pos.copy(next);
@@ -414,7 +414,7 @@ export function Scooter({ state }: { state: GameState }) {
       const box = scooterFootprint(next.x, next.z, bike.yaw, bike.fallen, bike.fallSide);
       const moving = bike.pushVelocity.lengthSq() > 1e-8;
       const blocked = moving && (world.intersectionWithShape({ x: box.x, y: next.y + 0.5, z: box.z }, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bike.yaw), new rapier.Cuboid(box.hx, 0.35, box.hz), undefined, undefined, undefined, bodyRef.current ?? undefined,
-        (c) => c.parent()?.userData !== "ragdoll" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2))
+        (c) => c.parent()?.userData !== "ragdoll" && c.parent()?.userData !== "ground" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2))
         || footprintBlocked(box, state.others, [...state.vehicles.map((v) => v.box), ...solidBikes(state).map((b) => b.box)]));
       if (!blocked) bike.pos.copy(next); else bike.pushVelocity.set(0, 0, 0);
       if (bike.fallen) { if (bike.throwRemaining <= 0) settleFallen(bike, dt); delete bike.susp; }
