@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import type { Pose } from "./rigIK";
 import { bodyDir } from "./rigIK";
+import { leanLift } from "./kickstand";
 
 /** One bike's seats, pegs and grips in its figure frame: [x, y] or [x, y, |z|]. */
 export type BikeSeats = {
@@ -149,5 +150,5 @@ const TURN = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
 
 /** A bike's world matrix from where it is, which way it faces and how far it leans (Scooter.tsx draws it so). */
 export function bikeWorld(pos: THREE.Vector3, yaw: number, lean: number, out = new THREE.Matrix4(), pitch = 0) {
-  return out.compose(new THREE.Vector3(pos.x, pos.y + 0.3 * Math.abs(lean) / (Math.PI / 2), pos.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, yaw, lean, "YXZ")), new THREE.Vector3(1, 1, 1));
+  return out.compose(new THREE.Vector3(pos.x, pos.y + leanLift(lean), pos.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, yaw, lean, "YXZ")), new THREE.Vector3(1, 1, 1));
 }

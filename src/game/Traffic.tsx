@@ -37,6 +37,8 @@ import { bedOf, keepBed } from "./vehicles/beds";
 import { CAR_SPECS, carSpec, trafficCar, trafficCarSize, taxiSignMaterial } from "./vehicles/carModel";
 import { knockDown, solidBikes, type GameState } from "./state";
 import { TRAFFIC_SEND_SECONDS, TrafficBuffer, trafficRow } from "./trafficShare";
+import { TrafficMotos, motoModel, type MotoDown } from "./vehicles/TrafficMotos";
+import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
 import { crossingOf, crossingStopDistance, holdAccidentQueue, signalStopDistance, trafficTargetSpeed, type CrossingAgent, type TrafficAgent } from "./trafficLogic";
 
 type Kind = VehicleKind;
@@ -267,6 +269,7 @@ const roadY = (x: number, z: number) => (Math.max(Math.abs(x), Math.abs(z)) > WO
 function trafficPull(v: { kind: string; spec: string }, speed: number) {
   if (v.kind === "bus") return 1.0;
   if (v.kind === "truck") return 0.9;
+  if (v.kind === "moto") { const b = bikeDrive(v.spec); return b.accel * 1.1 * Math.max(0.05, 1 - (Math.max(0, speed) / b.max) ** 2); }
   const c = carSpec(v.spec), mps = 0.44704, top = c.mph * mps;
   return (60 * mps) / c.z60 * 1.15 * Math.max(0.05, 1 - (Math.max(0, speed) / top) ** 2);
 }
@@ -284,15 +287,19 @@ export function Traffic({ state }: { state: GameState }) {
     // Which dealership model each car is, and whether it wears that model's own showroom paint (its own rng, so the
     // other looks stay as they were).
     const models = rng(state.worldSeed + 977);
+    // Some of the cars are motorcycles instead (their own rng: everything else stays as it was).
+    const motos = rng(state.worldSeed + 5151), MOTO_IDS = ["corsa", "ridge", "vandal", "strada"];
     const list: Vehicle[] = [];
     for (let i = 0; i < 64; i++) {
       const roll = looks();
-      const kind: Kind = roll < 0.5 ? "car" : roll < 0.72 ? "taxi" : roll < 0.84 ? "bus" : "truck";
+      const mRoll = motos(), mPick = MOTO_IDS[Math.floor(motos() * MOTO_IDS.length)] ?? "corsa", mPaint = motos() < 0.5;
+      const kind: Kind = roll < 0.5 ? (mRoll < 0.22 ? "moto" : "car") : roll < 0.72 ? "taxi" : roll < 0.84 ? "bus" : "truck";
       const color = PALETTE[Math.floor(looks() * PALETTE.length)] ?? PALETTE[0] ?? "#b3261e";
       const cargo = looks() < 0.5 ? "#eeeeee" : (PALETTE[Math.floor(looks() * PALETTE.length)] ?? "#eeeeee");
       const model = CAR_SPECS[Math.floor(models() * CAR_SPECS.length)] ?? CAR_SPECS[0]!;
-      const spec = kind === "car" ? model.id : "metro";
-      const paint = kind === "car" && models() < 0.45 ? model.color : color;
+      const spec = kind === "car" ? model.id : kind === "moto" ? mPick : "metro";
+      const paintRoll = models();
+      const paint = kind === "car" && paintRoll < 0.45 ? model.color : kind === "moto" && mPaint ? bikeSpec(mPick).color : color;
       const size = kind === "car" || kind === "taxi" ? trafficCarSize(spec, kind === "taxi") : undefined;
       const len = size ? size[0] : VEHICLE_SIZE[kind][0];
       const outside = Math.max(Math.abs(state.pos.x), Math.abs(state.pos.z)) > WORLD_HALF;
@@ -344,6 +351,21 @@ export function Traffic({ state }: { state: GameState }) {
   // Cars and taxis: the dealership's models (one clone each); their wheels spin and the fronts steer, and their
   // tail lights glow when they brake.
   const carModels = useMemo(() => vehicles.map((v) => v.kind === "car" || v.kind === "taxi" ? trafficCar(v.spec, v.color, v.kind === "taxi").group : null), [vehicles]);
+  // Motorcycles: one of the dealership's bikes each, with a rider (vehicles/TrafficMotos.tsx); crashed ones and their
+  // riders' way back onto them are in `motoDowns`.
+  const motoModels = useMemo(() => vehicles.map((v) => v.kind === "moto" ? motoModel(v.spec, v.color) : null), [vehicles]);
+  const motoDowns = useRef(new Map<number, MotoDown>()).current;
+  /** A traffic motorcycle goes down (the host's): the bike onto its side, the rider thrown the way it was going. */
+  const crashMoto = (i: number, now: number) => {
+    const v = vehicles[i];
+    if (!v || v.kind !== "moto" || motoDowns.has(i)) return;
+    const sp = Math.hypot(v.vx, v.vz), dir: [number, number] = sp > 0.3 ? [v.vx / sp, v.vz / sp] : roadForward(v);
+    motoDowns.set(i, { at: now, side: v.id % 2 ? 1 : -1, dir, launch: Math.min(16, sp) * 0.85 });
+  };
+  useEffect(() => {
+    if (import.meta.env["VITE_TRAFFIC_AUDIT"] !== "1") return;
+    Object.assign(window as object, { __motoDowns: motoDowns, __crashMoto: (i: number) => crashMoto(i, state.simulationTime) });
+  });
   useEffect(() => { state.trafficModels = carModels; return () => { if (state.trafficModels === carModels) state.trafficModels = []; }; }, [state, carModels]);
   const wheelsOf = useMemo(() => carModels.map((g) => {
     const spin: THREE.Object3D[] = [], steer: THREE.Object3D[] = [];
@@ -367,7 +389,7 @@ export function Traffic({ state }: { state: GameState }) {
     vehicles.forEach((v, i) => {
       const from = detail.current[i], into = farBox.current[i];
       if (!from || !into) return;
-      const key = `${v.kind}:${v.color}:${"cargo" in v ? String(v.cargo) : ""}`;
+      const key = `${v.kind}:${v.spec}:${v.color}:${"cargo" in v ? String(v.cargo) : ""}`;
       if (!baked.has(key)) { const m = mergeColored(from); baked.set(key, m && farShape(m)); }
       const geometry = baked.get(key);
       if (!geometry) return;
@@ -505,10 +527,12 @@ export function Traffic({ state }: { state: GameState }) {
       body.setLinvel({ x: lv.x + im.vx, y: lv.y, z: lv.z + im.vz }, true);
       body.setAngvel({ x: av.x, y: av.y + im.spin, z: av.z }, true);
       v.crashUntil = Math.max(v.crashUntil, now + CRASH_STOP_SECONDS);
+      if (Math.hypot(im.vx, im.vz) > 0.8) crashMoto(im.index, now);
     }
     state.vehicleImpulses.length = 0;
     const solids = state.vehicles;
     solids.length = 0;
+    const preSpeed = vehicles.map((v) => Math.hypot(v.vx, v.vz));
     vehicles.forEach((v, i) => {
       const body = bodies.current[i];
       if (!body) return;
@@ -535,6 +559,8 @@ export function Traffic({ state }: { state: GameState }) {
         if (!a || !b) return;
         // Rapier resolves the momentum with collider masses; do not overwrite it.
         a.crashUntil = now + CRASH_STOP_SECONDS; b.crashUntil = now + CRASH_STOP_SECONDS;
+        // (A motorcycle in a real knock goes down.)
+        if (Math.max(preSpeed[i] ?? 0, preSpeed[j] ?? 0) > 3) { crashMoto(i, now); crashMoto(j, now); }
       });
     });
     nextContacts.current = crashContacts.current;
@@ -598,6 +624,12 @@ export function Traffic({ state }: { state: GameState }) {
         v.x = pose.x; v.z = pose.z; v.vx = pose.vx; v.vz = pose.vz; v.brake = (pose.flags & 1) === 1;
         v.axis = pose.flags & 2 ? "z" : "x"; v.dir = pose.flags & 4 ? -1 : 1; v.central = (pose.flags & 8) === 8; v.lane = pose.lane; v.slot = pose.slot;
         v.t = v.axis === "x" ? v.x : v.z;
+        // (A motorcycle the host says has gone down: its fall and its rider's way back played here too.)
+        if (v.kind === "moto") {
+          if (pose.flags & 16) {
+            if (!motoDowns.has(i)) { const sp = Math.hypot(v.vx, v.vz); motoDowns.set(i, { at: now, side: v.id % 2 ? 1 : -1, dir: sp > 0.3 ? [v.vx / sp, v.vz / sp] : roadForward(v), launch: Math.min(16, sp) * 0.85 }); }
+          } else motoDowns.delete(i);
+        }
         yawQuat.setFromAxisAngle(upAxis, pose.yaw);
         body.setTranslation({ x: v.x, y: vehicleSize(v)[1] / 2 + roadY(v.x, v.z), z: v.z }, true); body.setRotation(yawQuat, true);
         const speed = Math.hypot(v.vx, v.vz);
@@ -665,6 +697,9 @@ export function Traffic({ state }: { state: GameState }) {
       const body = bodies.current[i];
       if (!body) return;
       const previous = v.t, prevAxis = v.axis, prevX = v.x, prevZ = v.z;
+      // A motorcycle that's gone down stays where it lies until its rider is back on it.
+      const md = motoDowns.get(i);
+      if (md) { if (md.done || now - md.at > 45) motoDowns.delete(i); else v.crashUntil = Math.max(v.crashUntil, now + 0.3); }
       v.t = v.axis === "x" ? v.x : v.z;
       const activeIncident = state.incidents.some((incident) => incident.vehicleId === v.id && incident.stoodUpAt === null);
       // Local traffic pool recycles outside visibility, not at a world boundary.
@@ -761,6 +796,7 @@ export function Traffic({ state }: { state: GameState }) {
         if (n.down || n.hit || n.x < boxes.vehicle.min.x - 0.35 || n.x > boxes.vehicle.max.x + 0.35 || n.z < boxes.vehicle.min.z - 0.35 || n.z > boxes.vehicle.max.z + 0.35) continue;
         n.hit = { direction: roadForward(v) };
         v.crashUntil = Math.max(v.crashUntil, now + 2.5);
+        crashMoto(i, now);
       }
       const ridingContact = state.scooter.riding && Math.hypot(v.x - state.scooter.pos.x, v.z - state.scooter.pos.z) < length / 2 + 0.85;
       // Only a vehicle going faster than 10 mph causes an accident; slower contact just pushes (Player/Scooter).
@@ -769,6 +805,7 @@ export function Traffic({ state }: { state: GameState }) {
           const direction = roadForward(v);
           const success = knockDown(state, i, v, [v.x, v.z], direction, THROW_DISTANCE * 1.75, Math.floor(Math.random() * 1e8));
           if (success) {
+            crashMoto(i, now);
             // Move the contact to the bumper so the falling body cannot start inside the vehicle.
             const reach = length / 2 + 0.65;
             moveToBumper(state, v.x + direction[0] * reach, v.z + direction[1] * reach);
@@ -955,7 +992,7 @@ export function Traffic({ state }: { state: GameState }) {
       link.publish({ v: 1, rows: vehicles.map((v, i) => {
         const q = bodies.current[i]?.rotation();
         const yaw = q ? steeringScratch.euler.setFromQuaternion(steeringScratch.quaternion.set(q.x, q.y, q.z, q.w), "YXZ").y : 0;
-        return trafficRow(v.id, v.x, v.z, yaw, v.vx, v.vz, v.brake, v.axis, v.dir, v.central, v.lane, v.slot);
+        return trafficRow(v.id, v.x, v.z, yaw, v.vx, v.vz, v.brake, v.axis, v.dir, v.central, v.lane, v.slot, motoDowns.has(i));
       }) });
     }
   });
@@ -976,6 +1013,7 @@ export function Traffic({ state }: { state: GameState }) {
               {/* Near: the whole vehicle, part by part. Further (beyond VEHICLE_DETAIL_REACH): the same vehicle baked into one mesh. */}
               <group ref={(el) => { detail.current[i] = el; }}>
                 {carModels[i] && <primitive object={carModels[i]!} />}
+                {motoModels[i] && <primitive object={motoModels[i]!.lean} />}
                 {v.kind === "bus" && <Bus mats={mats} />}
                 {v.kind === "truck" && <Truck color={v.color} cargo={v.cargo} mats={mats} />}
               </group>
@@ -988,6 +1026,8 @@ export function Traffic({ state }: { state: GameState }) {
       })}
       {/* Drivers (and some passengers) in the nearest cars, sitting in them. */}
       <TrafficOccupants state={state} vehicles={vehicles} models={carModels} shown={shownNear} />
+      {/* Motorcycle riders: on their bikes, or thrown off, getting up and back on. */}
+      <TrafficMotos state={state} vehicles={vehicles} models={motoModels} groups={() => refs.current} downs={motoDowns} near={shownNear} />
     </>
   );
 }
