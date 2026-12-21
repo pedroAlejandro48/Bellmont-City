@@ -14,6 +14,7 @@ import { ROOF_FLOOR } from "./roof";
 import { setWindowFloor, setWindowSky, windowBoxOn } from "./lightCut";
 import { APT_FLOORS } from "./apartments";
 import { LEAF, WINDOW } from "./restaurantRoom";
+import { mountainGrid, mountainLightAt, mountainSelf, stepMountainShadow } from "./mountainShadow";
 
 const NIGHT = new THREE.Color("#060a17");
 const SKY_TINT = new THREE.Color("#9fb4d8");
@@ -150,6 +151,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
   const color = useMemo(() => new THREE.Color(), []);
   // How far indoors the view is (0 outside, 1 inside a room), eased: the sky's light doesn't reach through walls.
   const indoor = useRef(0);
+  const mtnLit = useRef(1);
   const fog = useMemo(() => new THREE.Fog("#8cbfe9", 60, 320), []);
   const sky = useMemo(() => {
     const u = { zenith: { value: new THREE.Color() }, sunH: { value: new THREE.Color() }, awayH: { value: new THREE.Color() }, glowC: { value: new THREE.Color() }, glowK: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) } };
@@ -251,13 +253,20 @@ export function SkyAndLights({ state }: { state: GameState }) {
     if (fog.near > fog.far * 0.6) fog.near = fog.far * 0.6;
 
     const p = state.pos;
+    // The mountains' shade (mountainShadow): worked on a little each frame; the character's own spot sets how much
+    // sun (or moon) everything gets, and the land undoes that and follows its own shade pixel by pixel.
+    stepMountainShadow(p.x, p.z, dir, state.worldSeed, quality().far < 800 ? 1 : 1.5);
+    mtnLit.current += (mountainLightAt(p.x, p.z) - mtnLit.current) * Math.min(1, raw * 1.5);
+    mountainSelf.value = Math.max(0.04, mtnLit.current);
+    if (import.meta.env['VITE_TRAFFIC_AUDIT']) { const w = window as unknown as { __mtn?: unknown; __mtnOff?: boolean }; w.__mtn = mountainLightAt; if (w.__mtnOff) { mountainGrid.w = 0; mountainSelf.value = 1; } }
     if (sun.current && moon.current && hemi.current) {
       const sunI = 1 - ti.darkness;
       const moonI = ti.darkness * (0.3 + e * 0.36);
       // Under cloud the sun is dimmer and the shadows softer (the sky light makes up some of it).
       sun.current.intensity = sunI * 2.6 * (1 - grey * 0.6);
       sun.current.color.setHSL(0.1, 0.6, 0.6 + Math.min(1, e * 2) * 0.35);
-      moon.current.intensity = moonI;
+      moon.current.intensity = moonI * mountainSelf.value;
+      sun.current.intensity *= mountainSelf.value;
       // On Low there are no reflections lighting the shaded sides, so the sky light makes up for them.
       // Inside a room the sky can't light everything evenly: daylight comes in through the windows and doors
       // (the sun's shadows keep it to them) and only a little of it bounces round the room.
@@ -307,8 +316,8 @@ export function SkyAndLights({ state }: { state: GameState }) {
       moon.current.castShadow = !ti.isDay && quality().objectShadows;
     }
     if (sunMesh.current && moonMesh.current) {
-      // Just inside the far clip (Low sees less far), so the sun and moon always show.
-      const away = Math.min(450, quality().far * 0.85);
+      // Just inside the far clip, behind the farthest land (drawn within 99.4% of it), so mountains hide them.
+      const away = quality().far * 0.998;
       const body = new THREE.Vector3().copy(camera.position).addScaledVector(dir, away);
       sunMesh.current.visible = ti.isDay;
       // Behind cloud the sun and moon fade (a glow is left in thin cloud).
@@ -323,7 +332,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
       const cover = Math.max(w.clouds, w.fog * 0.6), cm = cloudMesh.current;
       cm.visible = cover > 0.01;
       if (cm.visible) {
-        cm.position.copy(camera.position); cm.scale.setScalar(Math.min(420, quality().far * 0.8));
+        cm.position.copy(camera.position); cm.scale.setScalar(quality().far * 0.996);
         const u = clouds.u, dk = ti.darkness, wet = 1 - 0.4 * w.rain * (1 - 0.6 * dk);
         u.uCover.value = cover; u.uTime.value = state.elapsed;
         u.uLit.value.set("#c9ced6").lerp(CLOUD_NIGHT_LIT, dk).multiplyScalar(wet);
@@ -333,7 +342,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
       }
     }
     if (stars.current) {
-      stars.current.position.copy(camera.position);
+      stars.current.position.copy(camera.position); stars.current.scale.setScalar(quality().far * 0.998 / 500);
       starMat.opacity = ti.darkness * (1 - grey);
       stars.current.rotation.y = state.elapsed * 0.002;
     }

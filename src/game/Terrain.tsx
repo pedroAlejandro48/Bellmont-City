@@ -7,6 +7,7 @@ import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset,
 import { worldReady } from "./loading";
 import type { GameState } from "./state";
 import { quality } from "./quality";
+import { mountainShade } from "./mountainShadow";
 
 // The land outside the city (terrain.ts), drawn as square chunks in three rings round the character — fine near
 // (128 m chunks every 4 m), coarser out to the mountains (512 m every 16 m, 2 km every 85 m). Each ring covers its
@@ -113,7 +114,9 @@ const HOLE_N = 7; // (2 × ring + 1 of the two finer rings: 49 bits of the shade
 function terrainMaterial(level: number, hole: Hole, detail: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, map: detail, fog: true });
   // (Drawn exactly where feet stand; the roads' ribbons, a few cm over it, win the depth test by this offset.)
-  m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2;
+  // (Only the near ring: coarser rings already lie under the roads (naturalOrRoad), and an offset on far, steep
+  // faces pushes them past the sky's sun, moon and stars, which must stay behind the mountains.)
+  if (level === 0) { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2; }
   m.userData["noShadow"] = true;
   const u = { uGrid: { value: hole.grid }, uMask: { value: hole.mask }, uR: { value: 1000 }, uR0: { value: 900 }, uCity: { value: CITY_EDGE } };
   m.userData["u"] = u;
@@ -128,6 +131,8 @@ function terrainMaterial(level: number, hole: Hole, detail: THREE.Texture) {
       .replace("void main() {", "void main() {\n  if (max(abs(vTerr.x), abs(vTerr.z)) < uCity) discard;\n  { vec2 gc = floor((vTerr.xz - uGrid.xy) / uGrid.z); if (gc.x >= 0.0 && gc.y >= 0.0 && gc.x < uGrid.w && gc.y < uGrid.w && maskBit(int(gc.y * uGrid.w + gc.x))) discard; }")
       // (The far land hazes less than the city's fog — aerial perspective — so the mountains stay on the horizon.)
       .replace("#include <fog_fragment>", "#ifdef USE_FOG\n  float fogK = smoothstep(fogNear, fogFar, vTerrD);\n  float farK = 0.62 + 0.3 * smoothstep(800.0, 9000.0, vTerrD);\n  fogK = min(fogK, mix(1.0, farK, smoothstep(fogFar * 0.5, fogFar, vTerrD)));\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogK);\n#endif");
+    // (Its sunlight and moonlight follow the mountains' shade.)
+    mountainShade(sh, "vTerr");
   };
   m.customProgramCacheKey = () => `terrain${level}`;
   return m;
@@ -158,7 +163,7 @@ export function Terrain({ state }: { state: GameState }) {
     // Land past 92% of the far plane is drawn pulled in — every point along its own line of sight, so it looks the
     // same — into the last bit before the far plane, keeping its order by distance (a ridge in front of a mountain
     // stays in front). (Pulling it all onto one sphere put every far face at the same depth: they flickered.)
-    for (const m of mats) { const u = m.userData["u"] as { uR: { value: number }; uR0: { value: number } }; u.uR.value = far * 0.997; u.uR0.value = far * 0.92; }
+    for (const m of mats) { const u = m.userData["u"] as { uR: { value: number }; uR0: { value: number } }; u.uR.value = far * 0.994; u.uR0.value = far * 0.92; }
     // What each ring should hold: every chunk of its square round the character — the coarse ones under the
     // finer ring too, so wherever a fine chunk isn't built yet (driving fast) the coarse land is there instead of a
     // hole; where the fine one is built, the coarse one is cut away (the masks below).

@@ -13,6 +13,7 @@ import { FOURS_END, getUpPose, STAND_FORWARD, type Joint } from "./getUpPose";
 const SEGMENTS: ([Joint, Joint] | null)[] = [null, null, null, ["hipL", "kneeL"], ["kneeL", "footL"], ["hipR", "kneeR"], ["kneeR", "footR"], ["shL", "elL"], ["elL", "handL"], ["shR", "elR"], ["elR", "handR"]];
 const UP = new THREE.Vector3(0, 1, 0);
 const chainV = new THREE.Vector3(), chainW = new THREE.Vector3();
+const headRel = new THREE.Quaternion(), headQ = new THREE.Quaternion(), headP = new THREE.Vector3();
 const hipQ = new THREE.Quaternion(), hipQ2 = new THREE.Quaternion(), hipInv = new THREE.Quaternion(), hipV = new THREE.Vector3(), hipC = new THREE.Vector3(), hipA = new THREE.Vector3();
 import type { Accident, GameState } from "./state";
 import { toLocal, toWorld, type Box, type Room } from "./restaurantRoom";
@@ -34,6 +35,9 @@ function roomBlocks(state: GameState) {
 }
 
 // Body centers and anatomical joint anchors match the animated character.
+/** How far the head may nod forward / tip back (rad) and turn to the side, relative to the torso. */
+const HEAD_FWD = 0.3, HEAD_BACK = 0.15, HEAD_TURN = 0.45;
+const hipEuler = new THREE.Euler();
 const PARTS = [
   { p: [0, 0.95, 0], len: 0.26, mass: 12, sideways: true },
   { p: [0, 1.23, 0], len: 0.56, mass: 24 },
@@ -239,7 +243,7 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
         else {
           descriptor = rapier.JointData.revolute(aa, ab, { x: 1, y: 0, z: 0 });
           descriptor.limitsEnabled = true;
-          descriptor.limits = b === 1 ? [-0.25, 0.25] : b === 2 ? [-0.35, 0.35] : b === 4 || b === 6 ? [0, 1.8] : [-1.9, 0];
+          descriptor.limits = b === 1 ? [-0.25, 0.25] : b === 2 ? [-HEAD_BACK, HEAD_FWD] : b === 4 || b === 6 ? [0, 1.8] : [-1.9, 0];
         }
         const joint = world.createImpulseJoint(descriptor, ba, bb, true);
         joint.setContactsEnabled(false); joints.current.push(joint);
@@ -295,6 +299,28 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
         const tw = torsoBody.angvel(), k = Math.min(14, 6 + ang * 10);
         body.setAngvel({ x: tw.x + axis.x * ang * k, y: tw.y + axis.y * ang * k, z: tw.z + axis.z * ang * k }, true);
       }
+    }
+    // The neck: Rapier's joints stretch under hard knocks (and the head doesn't touch the torso), so the head could
+    // roll right round or sink into the chest. Each frame it is held on the neck — where the joint puts it, at most
+    // HEAD_TURN from the torso's own turn (nodding forward a little more than back) — moving with the torso.
+    const headBody = bodies.current[2];
+    if (accident.phase === "down" && torsoBody && headBody) {
+      const tq = torsoBody.rotation(), tQ = hipQ.set(tq.x, tq.y, tq.z, tq.w);
+      const hq = headBody.rotation(), hQ = headQ.set(hq.x, hq.y, hq.z, hq.w);
+      // (The head's turn in the torso's frame, kept to a nod about the torso's x, within the limits.)
+      const rel = headRel.copy(tQ).invert().multiply(hQ);
+      const nod = Math.max(-HEAD_BACK, Math.min(HEAD_FWD, 2 * Math.atan2(rel.x, rel.w)));
+      const twist = Math.max(-HEAD_TURN, Math.min(HEAD_TURN, 2 * Math.atan2(rel.y, rel.w)));
+      rel.setFromEuler(hipEuler.set(nod, twist, 0));
+      const want = hQ.copy(tQ).multiply(rel);
+      // Where the joint puts the head's middle: the neck on the torso, then up from it as the head is turned.
+      const tp = torsoBody.translation();
+      const neck = headP.set(0, 1.59 - 1.23, 0).applyQuaternion(tQ).add(hipV.set(tp.x, tp.y, tp.z));
+      const at = hipC.set(0, 1.75 - 1.59, 0).applyQuaternion(want).add(neck);
+      headBody.setTranslation({ x: at.x, y: at.y, z: at.z }, true);
+      headBody.setRotation({ x: want.x, y: want.y, z: want.z, w: want.w }, true);
+      const tv = torsoBody.linvel(), ta = torsoBody.angvel();
+      headBody.setLinvel(tv, true); headBody.setAngvel(ta, true);
     }
     if (accident.phase === "down") {
       subject.pos.set(position.x, ground(position.x, position.z), position.z);

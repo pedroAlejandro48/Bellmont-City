@@ -15,6 +15,32 @@ import { heelLift, soleContacts } from "./clothes3d";
 import { ankleOf, levelFeet } from "./feet";
 import { HIPS_Y, heightScale, withHeight } from "./bodyHeight";
 const SOLE_V = new THREE.Vector3();
+/** How much a knee may bend to lift a foot onto higher ground (m) before the body rises instead. */
+const KNEE_TAKE = 0.32;
+const THIGH = 0.46, SHIN = 0.46;
+/** Lifts a foot straight up by `h` (in the leg's own units): its thigh (rotation.x, − forward) and knee (+ bent)
+ * solved again as two bones of 0.46 m reaching the same spot `h` higher, the knee bending forward. */
+function raiseFoot(shin: THREE.Object3D, h: number) {
+  const thigh = shin.parent;
+  if (!thigh) return;
+  const a = thigh.rotation.x, k = shin.rotation.x;
+  const y = -THIGH * Math.cos(a) - SHIN * Math.cos(a + k) + h, z = -THIGH * Math.sin(a) - SHIN * Math.sin(a + k);
+  const d = Math.min(THIGH + SHIN - 1e-4, Math.max(0.15, Math.hypot(y, z)));
+  const kk = Math.acos(Math.max(-1, Math.min(1, (d * d - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN))));
+  const th = Math.atan2(-z, -y), aa = th - Math.atan2(SHIN * Math.sin(kk), THIGH + SHIN * Math.cos(kk));
+  thigh.rotation.x = aa; shin.rotation.x = kk;
+}
+const TILT_N = new THREE.Vector3(), TILT_UP = new THREE.Vector3(0, 1, 0), TILT_Q = new THREE.Quaternion(), TILT_Y = new THREE.Quaternion();
+/** The ground's slope under the body as a turn in the body's own frame (null where it's level). */
+function groundTilt(state: GameState, p: THREE.Vector3, yaw: number) {
+  const e = 0.35, gx = groundAt(state, p.x + e, p.z) - groundAt(state, p.x - e, p.z), gz = groundAt(state, p.x, p.z + e) - groundAt(state, p.x, p.z - e);
+  // (Kerbs and steps aren't slopes: only a gentle-to-steep hillside, up to ~50°.)
+  if (Math.abs(gx) < 0.01 && Math.abs(gz) < 0.01) return null;
+  if (Math.abs(gx) > 0.9 || Math.abs(gz) > 0.9) return null;
+  TILT_N.set(-gx / (2 * e), 1, -gz / (2 * e)).normalize().applyQuaternion(TILT_Y.setFromAxisAngle(TILT_UP, -yaw));
+  return TILT_Q.setFromUnitVectors(TILT_UP, TILT_N);
+}
+
 import { HoodMove } from "./HoodMove";
 import { POLES, carryElbow, reachArm } from "./arms";
 import { poseRig, partAt } from "./vehicles/rigIK";
@@ -1234,32 +1260,51 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     // floor (the body starts each frame at the last frame's lift, so hands posed toward things in the world are off by
     // only this frame's small change); in the air it keeps the last lift it had on the ground.
     // (The feet are first laid flat on the floor — feet.ts — so it's the level soles that are measured.)
-    levelFeet(rig);
+    // On sloping ground (hillsides, a kerb's edge under one foot) each sole lies along the ground's slope.
+    const slopeTilt = footFix && s.grounded && root.current ? groundTilt(state, p, root.current.rotation.y) : null;
+    levelFeet(rig, slopeTilt);
     if (footFix && root.current && shinL.current && shinR.current) {
       if (s.grounded) {
         root.current.updateMatrixWorld(true);
-        let low = Infinity;
-        for (const shin of [shinL.current, shinR.current]) {
+        // Each foot's lowest sole point, and the ground right under it (not the ground under the body's middle: on a
+        // hillside the foot uphill would be in the ground and the one downhill in the air).
+        const feet = [shinL.current, shinR.current].map((shin) => {
           const ankle = ankleOf(shin);
-          if (ankle) for (const [y, z] of soleContacts(state.life.wearing)) low = Math.min(low, SOLE_V.set(0, y + 0.46, z).applyMatrix4(ankle.matrixWorld).y);
-        }
-        if (Number.isFinite(low)) {
-          let y = root.current.position.y + p.y - low;
+          let low = Infinity, lx = p.x, lz = p.z;
+          if (ankle) for (const [y, z] of soleContacts(state.life.wearing)) { SOLE_V.set(0, y + 0.46, z).applyMatrix4(ankle.matrixWorld); if (SOLE_V.y < low) { low = SOLE_V.y; lx = SOLE_V.x; lz = SOLE_V.z; } }
+          const g = Number.isFinite(low) ? groundAt(state, lx, lz) : p.y;
+          return { shin, low, g, e: g - low };
+        });
+        const [fL, fR] = feet as [typeof feet[0], typeof feet[0]];
+        if (Number.isFinite(fL.low) && Number.isFinite(fR.low)) {
+          const ry = root.current.position.y;
+          // The foot carrying the body: the lower one as posed (both, standing). Of the feet on the ground, the body
+          // comes down until the one on the lower ground stands on it (its leg straight); the other's knee bends.
+          const lowest = Math.min(fL.low, fR.low), planted = feet.filter((f) => f.low < lowest + 0.04);
+          let lift = Math.min(...planted.map((f) => f.e));
+          // (Never more than a knee can take up: past that the body rises instead.)
+          lift = Math.max(lift, Math.max(fL.e, fR.e) - KNEE_TAKE);
+          let y = ry + lift;
           // Running: between steps both feet are off the ground for a moment (gait below). From the push-off of the
           // foot behind until the other lands, the body flies: from where it left the ground to where the landing
           // foot will put it, in a small arc, never letting either foot through the floor.
           if (gait.k > 0.01) {
             if (gait.flight < 0) s.runTO = y;
             else {
-              let lowIn = Infinity;
-              const ankle = ankleOf(gait.inLeft ? shinL.current : shinR.current);
-              if (ankle) for (const [cy, cz] of soleContacts(state.life.wearing)) lowIn = Math.min(lowIn, SOLE_V.set(0, cy + 0.46, cz).applyMatrix4(ankle.matrixWorld).y);
-              const yIn = Number.isFinite(lowIn) ? root.current.position.y + p.y - lowIn : y, f = gait.flight;
+              const fin = gait.inLeft ? fL : fR, yIn = ry + fin.e, f = gait.flight;
               const fly = s.runTO + (yIn - s.runTO) * f + RUN_HOP * Math.sin(Math.PI * f);
               y += Math.max(0, fly - y) * gait.k;
             }
           } else s.runTO = y;
           root.current.position.y = y; s.footLift = y - p.y;
+          // A foot that would now be in the ground (the one uphill, or a swinging one over a rise) is lifted onto it:
+          // hip and knee bend together (two-bone, in the leg's own plane), the sole laid along the slope again.
+          const sc = root.current.scale.y || 1;
+          if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __feet?: unknown }).__feet = { eL: fL.e, eR: fR.e, lowL: fL.low, lowR: fR.low, gL: fL.g, gR: fR.g, lift, py: p.y, ry };
+          for (const f of feet) {
+            const pen = f.e - (y - ry);
+            if (pen > 0.004) { raiseFoot(f.shin, Math.min(KNEE_TAKE, pen) / sc); levelFeet(rig, slopeTilt, f.shin); }
+          }
         }
         state.bodyLift = root.current.position.y - p.y;
         if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __gait?: number[][] }).__gait?.push([+(root.current.position.y - p.y + (hips.current?.position.y ?? 0)).toFixed(3), +gait.flight.toFixed(2), +gait.k.toFixed(2)]);

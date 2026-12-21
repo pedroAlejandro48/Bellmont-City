@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { CITY_GROUND_SIZE, DOUBLE_LINE_GAP, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, ROAD_LANE_WIDTH, WORLD_HALF, wildernessCenter } from "./config";
 import { cityAsphalt } from "./textures";
 import { roadHeight } from "./terrain";
+import { shadeByMountains } from "./mountainShadow";
 
 /** Centre-line samples every STEP metres; short enough that the ribbon's curves look smooth. */
 const STEP = 2;
@@ -96,11 +97,18 @@ export function WorldRoads({ x: bx, z: bz, seed }: { x: number; z: number; seed:
   }, [x, z, seed]);
   useEffect(() => () => { assets.road?.dispose(); assets.yellow?.dispose(); assets.white?.dispose(); }, [assets]);
   const textures = useMemo(() => ({ asphalt: cityAsphalt() }), []);
+  // (In the mountains' shade like the land around them.)
+  const mats = useMemo(() => ({
+    road: shadeByMountains(new THREE.MeshStandardMaterial({ map: textures.asphalt, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1 }), "road"),
+    yellow: shadeByMountains(new THREE.MeshStandardMaterial({ color: "#e8c547", roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }), "paint"),
+    white: shadeByMountains(new THREE.MeshStandardMaterial({ color: "#d8dcd7", roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }), "paint"),
+  }), [textures]);
+  useEffect(() => () => { mats.road.dispose(); mats.yellow.dispose(); mats.white.dispose(); }, [mats]);
   // (The countryside's ground is Terrain.tsx's land.)
   return <>
-    {assets.road && <mesh geometry={assets.road} receiveShadow><meshStandardMaterial map={textures.asphalt} roughness={0.95} polygonOffset polygonOffsetFactor={-1} /></mesh>}
-    {assets.yellow && <mesh geometry={assets.yellow}><meshStandardMaterial color="#e8c547" roughness={0.8} polygonOffset polygonOffsetFactor={-2} /></mesh>}
-    {assets.white && <mesh geometry={assets.white}><meshStandardMaterial color="#d8dcd7" roughness={0.8} polygonOffset polygonOffsetFactor={-2} /></mesh>}
+    {assets.road && <mesh geometry={assets.road} receiveShadow material={mats.road} />}
+    {assets.yellow && <mesh geometry={assets.yellow} material={mats.yellow} />}
+    {assets.white && <mesh geometry={assets.white} material={mats.white} />}
   </>;
 }
 

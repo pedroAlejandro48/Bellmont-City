@@ -581,7 +581,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         run.pos.y = hTarget; run.air = false; run.vy = 0;
       } else { run.susp.h = run.pos.y; run.susp.hv = run.vy; }
     }
-    const hs = run.air ? { x: run.pos.y, v: run.vy ?? 0 } : spring(run.susp.h, run.susp.hv, hTarget, dt, 260, 16); run.susp.h = hs.x; run.susp.hv = hs.v;
+    const hs = run.air ? { x: run.pos.y, v: run.vy ?? 0 } : spring(run.susp.h, run.susp.hv, hTarget - (run.vy ?? 0) * dt, dt, 260, 16, run.vy ?? 0); run.susp.h = run.air ? hs.x : Math.max(hTarget - 0.06, Math.min(hTarget + 0.12, hs.x)); run.susp.hv = hs.v;
     const ps = spring(run.susp.p, run.susp.pv, run.air ? run.susp.p : pTarget, dt); run.susp.p = ps.x; run.susp.pv = ps.v;
     const rs = spring(run.susp.r, run.susp.rv, run.air ? run.susp.r : rTarget, dt); run.susp.r = rs.x; run.susp.rv = rs.v;
     // ----- drawing -----
