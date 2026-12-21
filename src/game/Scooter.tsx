@@ -11,7 +11,9 @@ import { addItem, removeItem } from "./inventory";
 import { bikeKeyOf } from "./life";
 import { MOUNT_SECONDS, DISMOUNT_SECONDS, MOUNT_WALK, MOUNT_MOVE } from "./vehicles/bikeMount";
 import { WATER_Y, waterAt } from "./terrain";
-import { buildStand, standOf, standQuat, kick, PARK_LEAN, FOOT_LEAN } from "./vehicles/kickstand";
+import { buildStand, standOf, standQuat, kick, PARK_LEAN, FOOT_LEAN, FOOT_LEAN_MAX, leanLift } from "./vehicles/kickstand";
+/** The most the bike leans into a turn while ridden. */
+const RIDE_LEAN_MAX = 0.38;
 import { bikeModel, bikeSeats, type BuiltBike } from "./vehicles/bikeModel";
 import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
 import { BIKE_SHOVE_SPEED } from "./config";
@@ -211,7 +213,7 @@ export function Scooter({ state }: { state: GameState }) {
   }, [state]);
 
   const bodyRef = useRef<ReturnType<typeof world.createRigidBody> | null>(null);
-  const turnRate = useRef(0), lean = useRef(0);
+  const turnRate = useRef(0), lean = useRef(0), rideLean = useRef(0);
   const tumble = useRef<{ body: ReturnType<typeof world.createRigidBody>; still: number; age: number } | null>(null);
   const tumbleQ = useMemo(() => new THREE.Quaternion(), []), tumbleV = useMemo(() => new THREE.Vector3(), []), tumbleV2 = useMemo(() => new THREE.Vector3(), []);
   useEffect(() => () => { const t = tumble.current; if (t) { try { if (t.body.isValid()) world.removeRigidBody(t.body); } catch { /* world gone */ } tumble.current = null; } }, [world]);
@@ -481,17 +483,25 @@ export function Scooter({ state }: { state: GameState }) {
     const stopped = bike.riding && !bike.action && Math.abs(bike.speed) < 0.6;
     bike.footDown = (bike.footDown ?? 0) + ((stopped ? 1 : 0) - (bike.footDown ?? 0)) * (1 - Math.exp(-(stopped ? 7 : 10) * dt));
     const parkLean = bike.action === "mount" ? PARK_LEAN * (1 - Math.min(1, tA / MOUNT_WALK)) : bike.action === "dismount" ? 0 : PARK_LEAN;
-    const desiredLean = bike.fallen ? (1 - lift * lift * (3 - 2 * lift)) * -Math.PI / 2 * bike.fallSide : bike.riding && !bike.action ? -turnRate.current * bike.speed * 0.014 + FOOT_LEAN * bike.footDown : bike.riding ? 0 : parkLean - bike.tip;
+    // Riding, the bike leans into the turn by how hard it's turning (the sideways pull, speed × turn rate), less than
+    // a real bike would and never past RIDE_LEAN_MAX, building up gradually while the turn is held.
+    {
+      const yawRate = bike.riding && !bike.action ? Math.max(-1, Math.min(1, turnRate.current)) * bike.speed / scooterTurnRadius(bike.speed) : 0;
+      const pull = bike.speed * yawRate, fade = Math.min(1, Math.abs(bike.speed) / 8);
+      const target = -Math.sign(pull) * Math.min(RIDE_LEAN_MAX, Math.atan(Math.abs(pull) / 9.8) * 0.55 * fade);
+      rideLean.current += (target - rideLean.current) * (1 - Math.exp(-(Math.abs(target) > Math.abs(rideLean.current) ? 2.2 : 3.5) * dt));
+    }
+    const desiredLean = bike.fallen ? (1 - lift * lift * (3 - 2 * lift)) * -Math.PI / 2 * bike.fallSide : bike.riding && !bike.action ? rideLean.current * (1 - bike.footDown) + Math.min(FOOT_LEAN_MAX, Math.max(FOOT_LEAN, bike.footLean ?? FOOT_LEAN)) * bike.footDown : bike.riding ? 0 : parkLean - bike.tip;
     if (bike.snapLean) { bike.snapLean = false; lean.current = desiredLean; }
     lean.current += (desiredLean - lean.current) * (1 - Math.exp(-9 * dt));
     bike.lean = lean.current;
     if (root.current && tumble.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += 0.55; root.current.quaternion.copy(tumbleQ); root.current.translateY(-0.55); }
-    else if (root.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += 0.3 * Math.abs(lean.current) / (Math.PI / 2); root.current.rotation.set(-(bike.pitch ?? 0) * (bike.fallen ? 1 - lift : 1), bike.yaw, lean.current + (bike.roll ?? 0) * (1 - lift), "YXZ"); }
+    else if (root.current) { root.current.visible = bike.id !== null; root.current.position.copy(bike.pos); root.current.position.y += leanLift(lean.current); root.current.rotation.set(-(bike.pitch ?? 0) * (bike.fallen ? 1 - lift : 1), bike.yaw, lean.current + (bike.roll ?? 0) * (1 - lift), "YXZ"); }
     const body = bodyRef.current;
     // (While it tumbles its own body does the colliding: the usual one waits out of the way.)
     if (body && tumble.current) body.setNextKinematicTranslation({ x: bike.pos.x, y: -1000, z: bike.pos.z });
     else if (body) {
-      body.setNextKinematicTranslation({ x: bike.pos.x, y: bike.pos.y + 0.3 * Math.abs(lean.current) / (Math.PI / 2), z: bike.pos.z });
+      body.setNextKinematicTranslation({ x: bike.pos.x, y: bike.pos.y + leanLift(lean.current), z: bike.pos.z });
       body.setNextKinematicRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(-(bike.pitch ?? 0) * (bike.fallen ? 1 - lift : 1), bike.yaw, lean.current + (bike.roll ?? 0) * (1 - lift), "YXZ")));
     }
   });

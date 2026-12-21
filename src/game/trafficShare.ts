@@ -1,7 +1,8 @@
 // Sharing traffic across a multiplayer room (pure, testable): the host runs the vehicles and publishes where
 // they are; everyone else draws them a moment in the past, smoothly in between the snapshots.
 
-/** One vehicle: [id, x, z, yaw, vx, vz, flags, lane, slot]; flags: 1 braking, 2 on the z axis, 4 heading -1, 8 avenue. */
+/** One vehicle: [id, x, z, yaw, vx, vz, flags, lane, slot]; flags: 1 braking, 2 on the z axis, 4 heading -1, 8 avenue,
+ * 16 a motorcycle that's gone down (its rider getting back on). */
 export type TrafficRow = [number, number, number, number, number, number, number, number, number];
 export type TrafficSnapshot = { v: 1; rows: TrafficRow[] };
 
@@ -22,8 +23,8 @@ export const TRAFFIC_SEND_SECONDS = 0.1;
 export const TRAFFIC_DELAY_MS = 180;
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
-export function trafficRow(id: number, x: number, z: number, yaw: number, vx: number, vz: number, brake: boolean, axis: "x" | "z", dir: 1 | -1, central: boolean, lane: number, slot: number): TrafficRow {
-  return [id, r2(x), r2(z), r2(yaw), r2(vx), r2(vz), (brake ? 1 : 0) | (axis === "z" ? 2 : 0) | (dir === -1 ? 4 : 0) | (central ? 8 : 0), r2(lane), slot];
+export function trafficRow(id: number, x: number, z: number, yaw: number, vx: number, vz: number, brake: boolean, axis: "x" | "z", dir: 1 | -1, central: boolean, lane: number, slot: number, down = false): TrafficRow {
+  return [id, r2(x), r2(z), r2(yaw), r2(vx), r2(vz), (brake ? 1 : 0) | (axis === "z" ? 2 : 0) | (dir === -1 ? 4 : 0) | (central ? 8 : 0) | (down ? 16 : 0), r2(lane), slot];
 }
 
 export function readTrafficSnapshot(value: unknown): TrafficSnapshot | null {

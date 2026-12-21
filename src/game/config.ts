@@ -900,9 +900,9 @@ export function cameraRecenterReady(forwardSince: number | null, lastMouseLookAt
   return forwardSince !== null && now - forwardSince > 1000 && now - lastMouseLookAt > 1000;
 }
 
-export type VehicleKind = "car" | "taxi" | "bus" | "truck";
+export type VehicleKind = "car" | "taxi" | "bus" | "truck" | "moto";
 export const VEHICLE_SIZE: Record<VehicleKind, [number, number, number]> = {
-  car: [4.4, 1.75, 1.9], taxi: [4.4, 2.05, 1.9], bus: [11.1, 3.4, 2.55], truck: [8.8, 3.5, 2.5],
+  car: [4.4, 1.75, 1.9], taxi: [4.4, 2.05, 1.9], bus: [11.1, 3.4, 2.55], truck: [8.8, 3.5, 2.5], moto: [2.15, 1.4, 0.8],
 };
 
 /** Length, height, width (m). */
@@ -918,7 +918,7 @@ export const QUEUE_RELEASE_SECONDS = 5;
 export const KNOCKDOWN_SECONDS = 2;
 export const GET_UP_SECONDS = 2.6;
 export const CRASH_STOP_SECONDS = 3.5;
-export const VEHICLE_MASS: Record<VehicleKind, number> = { car: 1400, taxi: 1400, bus: 11000, truck: 19000 };
+export const VEHICLE_MASS: Record<VehicleKind, number> = { car: 1400, taxi: 1400, bus: 11000, truck: 19000, moto: 260 };
 
 /** A vehicle's ground footprint as a solid box (yaw is its body rotation about Y; it drives along local +x). */
 export function vehicleFootprint(x: number, z: number, yaw: number, kind: VehicleKind, size?: VehicleDims | undefined): SolidBox {
@@ -1169,7 +1169,7 @@ export function scooterTurnRadius(speed: number) {
   if (mph <= 25) return SCOOTER_MIN_RADIUS + (mph - 10) / 15 * (SCOOTER_CORNER_RADIUS - SCOOTER_MIN_RADIUS);
   // Above 25 mph the turn is kept to a gentle sideways pull (BIKE_PULL m/s²), so fast steering is soft.
   const v = Math.abs(speed);
-  return Math.max(SCOOTER_CORNER_RADIUS + (mph - 25) * 0.6, v * v / BIKE_PULL);
+  return Math.max(SCOOTER_CORNER_RADIUS + (mph - 25) * 0.6, v * v / bikePull(v));
 }
 /** steer is -1..1 (smoothed key input); the bike only rotates while it rolls forward/back. */
 export function scooterTurn(yaw: number, steer: number, speed: number, dt: number) {
@@ -1190,6 +1190,11 @@ export function stickDrive(stick: { x: number; y: number } | null) {
   return { forward: !reverse, reverse, throttle: Math.min(1, (push - 0.12) / 0.8), steer };
 }
 export const BIKE_PULL = 11;
+/** The sideways pull a bike may turn with at speed v (m/s): BIKE_PULL up to 27 mph, rising to BIKE_PULL + 7 by 90 mph,
+ * so a fast bike turns a little sharper than a car would. */
+export function bikePull(v: number) {
+  return BIKE_PULL + 7 * Math.max(0, Math.min(1, (Math.abs(v) - 12) / 28));
+}
 /** The bars ease toward the input, as quickly at any speed (like a car's wheel: easy to steer fast). The turn itself
  * is held to the same sideways pull as a car's (scooterTurnRadius ≥ v² / BIKE_PULL, BIKE_PULL = STEER_PULL). */
 export function smoothSteer(steer: number, input: number, dt: number, _speed = 0) {

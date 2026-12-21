@@ -14,9 +14,19 @@ export const FOOT_LEAN = 0.16;
 
 export type StandSpec = { pivot: THREE.Vector3; down: THREE.Vector3; up: THREE.Vector3; len: number };
 
+/** The most a stopped rider leans the bike to get the foot flat on the ground from the seat. */
+export const FOOT_LEAN_MAX = 0.32;
+/**
+ * How far a leaning bike's origin is raised: nothing while it's ridden or stood (it leans about its tyres' contact,
+ * so the wheels stay on the ground), only as it goes over toward lying on its side (its width holds it up).
+ */
+export function leanLift(lean: number) {
+  const t = Math.max(0, Math.min(1, (Math.abs(lean) - 0.6) / (Math.PI / 2 - 0.6)));
+  return 0.3 * t * t * (3 - 2 * t);
+}
 /** Where the ground is (model y) at model x `x` with the bike leaning `lean` (raised as bikeWorld raises it). */
 export function groundY(x: number, lean: number) {
-  const lift = 0.3 * Math.abs(lean) / (Math.PI / 2);
+  const lift = leanLift(lean);
   return (-lift - x * Math.sin(lean)) / Math.cos(lean);
 }
 

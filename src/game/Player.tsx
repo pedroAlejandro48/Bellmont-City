@@ -20,7 +20,7 @@ import { POLES, carryElbow, reachArm } from "./arms";
 import { poseRig, partAt } from "./vehicles/rigIK";
 import { bikeSeats } from "./vehicles/bikeModel";
 import { bikeFrame, bikeWorld, grips, mountPose, passengerSeated, riderSeated, standing, walkUp, MOUNT_WALK, MOUNT_MOVE, DISMOUNT_SECONDS, PILLION_MOVE } from "./vehicles/bikeMount";
-import { groundY, kick, standFoot, standOf } from "./vehicles/kickstand";
+import { groundY, kick, standFoot, standOf, leanLift, FOOT_LEAN, FOOT_LEAN_MAX } from "./vehicles/kickstand";
 import { roadHeight, BRIDGE_HALF, WATER_Y, waterAt, PARA_W, RAIL_TOP, bridgeSolidsNear, type BridgeSolid } from "./terrain";
 import { BRIDGE_X, RIVER_W, BRIDGE_PAST, MAIN_ROAD_CENTER as BRIDGE_Z } from "./config";
 /** Only real reversing (faster than this, m/s) turns the rider round to look back: a bike settling or creeping back on a
@@ -1048,7 +1048,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           grip.lerp(new THREE.Vector3(0.2, 0.85, -0.5), s.reverseBlend);
           grip.y += Math.sin(s.reverseBlend * Math.PI) * 0.18;
         }
-        return grip.applyEuler(new THREE.Euler(-(bike.pitch ?? 0), bike.yaw, bike.lean, "YXZ")).add(bike.pos).add(new THREE.Vector3(0, 0.3 * Math.abs(bike.lean) / (Math.PI / 2), 0));
+        return grip.applyEuler(new THREE.Euler(-(bike.pitch ?? 0), bike.yaw, bike.lean, "YXZ")).add(bike.pos).add(new THREE.Vector3(0, leanLift(bike.lean), 0));
       };
       // After the bike settles upright, the arms let go and ease back down to rest.
       const pickupProgress = pickup ? Math.min(1, (state.simulationTime - bike.actionAt) / SCOOTER_PICKUP_SECONDS) : 0;
@@ -1115,12 +1115,17 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           const e = fd * fd * (3 - 2 * fd), sc = root.current.scale.y || 1;
           const fz = 0.38, fx = Math.max(R.seat[0] + 0.26, R.feet[0] + 0.04), ground = groundY(-fz, bike.lean);
           const foot = new THREE.Vector3(fx, ground + 0.075 * sc, fz);
-          // (Flat on the ground, never on tiptoe: if the straightened leg can't reach from the seat, the hips slide
-          // over to that side and down off the seat's edge, as a rider does, until it can.)
+          // (Flat on the ground with the hips staying on the seat: the bike is leaned over onto that side as far as
+          // the straightened leg needs — up to FOOT_LEAN_MAX —, and Scooter eases it there through bike.footLean.
+          // Only past that (a very short rider on a tall bike) do the hips edge over toward the foot.)
           const joint = pose.hip.clone().add(new THREE.Vector3(0, 0, hipX * sc)), reach = 0.92 * sc * 0.985;
-          const short = joint.distanceTo(foot) - reach;
+          const footAt = (l: number) => new THREE.Vector3(fx, groundY(-fz, l) + 0.075 * sc, fz);
+          let need = FOOT_LEAN;
+          while (need < FOOT_LEAN_MAX && joint.distanceTo(footAt(need)) > reach) need += 0.01;
+          bike.footLean = Math.min(FOOT_LEAN_MAX, need);
+          const atMax = footAt(FOOT_LEAN_MAX), short = joint.distanceTo(atMax) - reach;
           if (short > 0) {
-            const slide = foot.clone().sub(joint).setX(0).normalize().multiplyScalar(Math.min(short * 1.15, 0.2) * e);
+            const slide = atMax.clone().sub(joint).setX(0).normalize().multiplyScalar(Math.min(short * 1.15, 0.12) * e);
             pose = { ...pose, hip: pose.hip.clone().add(slide) };
           }
           ankR.lerp(foot, e);
