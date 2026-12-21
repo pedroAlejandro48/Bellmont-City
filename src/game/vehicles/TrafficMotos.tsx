@@ -9,7 +9,7 @@ import { rng } from "../config";
 import type { Accident, GameState } from "../state";
 import { bikeModel, bikeSeats, type BuiltBike } from "./bikeModel";
 import { riderSeated } from "./bikeMount";
-import { leanLift } from "./kickstand";
+import { leanLift, groundY, FOOT_LEAN, FOOT_LEAN_MAX } from "./kickstand";
 import { poseRig } from "./rigIK";
 import { MOTO_FALL, MOTO_LIFT, MOTO_MOUNT, MOTO_TURN, MOTO_WALK, liftLean, liftPose, liftSpot, liftYaw, remountPose, turnPose, walkPose } from "./motoRider";
 
@@ -47,8 +47,8 @@ const MotoRider = memo(function MotoRider({ index, state, vehicles, models, grou
     return { color: bodyColor(r() < 0.35 ? "female" : "male"), id: 20000 + index };
   }, [state.worldSeed, index]);
   const hipX = person.color.toLowerCase() === "#f5b3cc" ? 0.05 : 0.065;
-  const run = useRef<{ key: number; phase: Phase; t0: number; acc: Accident | null; from: THREE.Vector3; yaw: number; posed: boolean; spin: number; lean: number; yawV: number; steer: number }>(
-    { key: NaN, phase: "ride", t0: 0, acc: null, from: new THREE.Vector3(), yaw: 0, posed: false, spin: 0, lean: 0, yawV: NaN, steer: 0 });
+  const run = useRef<{ key: number; phase: Phase; t0: number; acc: Accident | null; from: THREE.Vector3; yaw: number; posed: boolean; spin: number; lean: number; yawV: number; steer: number; foot: number; footLean: number }>(
+    { key: NaN, phase: "ride", t0: 0, acc: null, from: new THREE.Vector3(), yaw: 0, posed: false, spin: 0, lean: 0, yawV: NaN, steer: 0, foot: 0, footLean: FOOT_LEAN });
   const tmp = useMemo(() => ({ F: new THREE.Matrix4(), G: new THREE.Matrix4(), q: new THREE.Quaternion(), v: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1), X: new THREE.Vector3(1, 0, 0) }), []);
   const subject = useMemo<RagdollSubject>(() => ({
     accident: () => run.current.acc,
@@ -109,7 +109,10 @@ const MotoRider = memo(function MotoRider({ index, state, vehicles, models, grou
       // Into its turns by how hard it's turning (gently), out of them as it straightens.
       const want = Math.max(-0.35, Math.min(0.35, -rate * fwd / 9.8 * 0.55));
       r.lean += (want - r.lean) * (1 - Math.exp(-3 * dt));
-      lean = r.lean;
+      // Stopped (a red light, a queue), the right foot goes down and the bike leans onto it, like a player's.
+      const stopped = Math.abs(fwd) < 0.6;
+      r.foot += ((stopped ? 1 : 0) - r.foot) * (1 - Math.exp(-(stopped ? 7 : 10) * dt));
+      lean = r.lean * (1 - r.foot) + r.footLean * r.foot;
     } else if (r.phase === "fall" || r.phase === "away") lean = r.lean + (down.side * Math.PI / 2 - r.lean) * Math.min(1, t / MOTO_FALL) ** 2;
     else if (r.phase === "walk" || r.phase === "turn") lean = down.side * Math.PI / 2;
     else if (r.phase === "lift") lean = liftLean(t / MOTO_LIFT, down.side);
@@ -127,7 +130,21 @@ const MotoRider = memo(function MotoRider({ index, state, vehicles, models, grou
     if (r.phase === "ride") {
       // Seated, in the leaning bike's frame.
       tmp.G.makeRotationX(lean).setPosition(0, leanLift(lean), 0).premultiply(tmp.F);
-      poseRig(rig, tmp.G, riderSeated(R));
+      const pose = riderSeated(R), ankR = pose.ank[1];
+      if (r.foot > 0.001) {
+        // (As Player: down ahead of the seat and out to the side, flat on the ground; the lean is what the
+        // straightened leg needs, up to FOOT_LEAN_MAX.)
+        const e = r.foot * r.foot * (3 - 2 * r.foot), fz = 0.38, fx = Math.max(R.seat[0] + 0.26, R.feet[0] + 0.04);
+        const joint = pose.hip.clone().add(tmp.v.set(0, 0, hipX)), reach = 0.92 * 0.985;
+        const footAt = (l: number) => new THREE.Vector3(fx, groundY(-fz, l) + 0.075, fz);
+        let need = FOOT_LEAN;
+        while (need < FOOT_LEAN_MAX && joint.distanceTo(footAt(need)) > reach) need += 0.01;
+        r.footLean = Math.min(FOOT_LEAN_MAX, need);
+        ankR.lerp(footAt(lean), e);
+      }
+      poseRig(rig, tmp.G, pose);
+      // (The foot on the ground lies flat, not pointed as on the peg.)
+      if (r.foot > 0.5) root.userData["pointFeet"] = false;
       return;
     }
     const side = down!.side;
