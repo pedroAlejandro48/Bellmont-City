@@ -290,6 +290,8 @@ export function Traffic({ state }: { state: GameState }) {
     // Some of the cars are motorcycles instead (their own rng: everything else stays as it was).
     const motos = rng(state.worldSeed + 5151), MOTO_IDS = ["corsa", "ridge", "vandal", "strada"];
     const list: Vehicle[] = [];
+    // (The bikes take the four dealership models in turn, from a seeded start, so every kind is always on the road.)
+    let motoN = Math.floor(motos() * MOTO_IDS.length);
     for (let i = 0; i < 64; i++) {
       const roll = looks();
       const mRoll = motos(), mPick = MOTO_IDS[Math.floor(motos() * MOTO_IDS.length)] ?? "corsa", mPaint = motos() < 0.5;
@@ -297,9 +299,10 @@ export function Traffic({ state }: { state: GameState }) {
       const color = PALETTE[Math.floor(looks() * PALETTE.length)] ?? PALETTE[0] ?? "#b3261e";
       const cargo = looks() < 0.5 ? "#eeeeee" : (PALETTE[Math.floor(looks() * PALETTE.length)] ?? "#eeeeee");
       const model = CAR_SPECS[Math.floor(models() * CAR_SPECS.length)] ?? CAR_SPECS[0]!;
-      const spec = kind === "car" ? model.id : kind === "moto" ? mPick : "metro";
+      const mSpec = kind === "moto" ? MOTO_IDS[motoN++ % MOTO_IDS.length] ?? mPick : mPick;
+      const spec = kind === "car" ? model.id : kind === "moto" ? mSpec : "metro";
       const paintRoll = models();
-      const paint = kind === "car" && paintRoll < 0.45 ? model.color : kind === "moto" && mPaint ? bikeSpec(mPick).color : color;
+      const paint = kind === "car" && paintRoll < 0.45 ? model.color : kind === "moto" && mPaint ? bikeSpec(mSpec).color : color;
       const size = kind === "car" || kind === "taxi" ? trafficCarSize(spec, kind === "taxi") : undefined;
       const len = size ? size[0] : VEHICLE_SIZE[kind][0];
       const outside = Math.max(Math.abs(state.pos.x), Math.abs(state.pos.z)) > WORLD_HALF;
