@@ -98,9 +98,9 @@ export function swimOutSpot(car: BuiltCar, i: number) {
   return V(se.hip.x, 0, s * (car.spec.W / 2 + 0.8));
 }
 /** The pose at `t` s into swimming out of seat `i`; `surf` is the hip's height afloat in the figure frame, `keys`
- *  that seat's inKeys (its reach for the inside handle follows the door as it opens). */
-export function swimOutPose(car: BuiltCar, i: number, t: number, surf: number, keys: Key[]): Pose {
-  const se = seatedPose(car, i), s = car.doors[i]!.side, hw = car.spec.W / 2, reach = keys[8]!.p;
+ *  `reach` the pose reaching for the door's inside handle (inKeys' 9th key; it follows the door as it opens). */
+export function swimOutPose(car: BuiltCar, i: number, t: number, surf: number, reach: Pose): Pose {
+  const se = seatedPose(car, i), s = car.doors[i]!.side, hw = car.spec.W / 2;
   const face = -s * Math.PI / 2, fw = V(Math.cos(face), 0, -Math.sin(face)), side = V(-fw.z, 0, fw.x);
   const body = (hip: THREE.Vector3, lean: number, stroke: number): Pose => ({
     hip, yaw: face, lean, head: -0.25,

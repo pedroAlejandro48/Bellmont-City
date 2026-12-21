@@ -160,9 +160,19 @@ def buggy(out_name="car_buggy"):
             wz = s * (hw - 0.16)
             objs.append(rod("armU", G(x, B['r'] + 0.08, wz * 0.8), G(x + (0.2 if x > 0 else -0.2), fl + 0.12, s * 0.45), 0.016, frame, 8))
             objs.append(rod("armL", G(x, B['r'] - 0.06, wz * 0.8), G(x + (0.2 if x > 0 else -0.2), fl - 0.02, s * 0.45), 0.016, frame, 8))
-            top_pt = G(x - (0.1 if x > 0 else -0.1), fl + 0.6, s * 0.55)
-            objs.append(rod("shock", G(x, B['r'] + 0.05, wz * 0.78), top_pt, 0.022, M.chrome, 10))
-            objs.append(rod("spring", G(x, B['r'] + 0.12, wz * 0.76), G(x - (0.07 if x > 0 else -0.07), fl + 0.48, s * 0.58), 0.038, mat("coil", srgb('#d8261a'), 0.4, 0.3), 12))
+            tx, ty = (x - 0.1, fl + 0.56) if x > 0 else (-0.9, fl + 0.6)  # the rear tower stands just in front of the engine
+            lo, hi = Vector(G(x, B['r'] + 0.05, wz * 0.78)), Vector(G(tx, ty, s * 0.55))
+            objs.append(rod("shock", lo, hi, 0.022, M.chrome, 10))
+            # the coil round the shock's body, between two spring seats on the shock itself
+            objs.append(rod("spring", lo.lerp(hi, 0.22), lo.lerp(hi, 0.8), 0.038, mat("coil", srgb('#d8261a'), 0.4, 0.3), 12))
+            objs.append(rod("springSeat", lo.lerp(hi, 0.2), lo.lerp(hi, 0.24), 0.05, M.chrome, 14))
+            objs.append(rod("springSeat", lo.lerp(hi, 0.78), lo.lerp(hi, 0.82), 0.05, M.chrome, 14))
+            # the shock's top eye bolted to its tower: a post from the frame up to the cross bar
+            objs.append(rod("towerPost", G(tx, fl + 0.04, s * 0.6), G(tx, ty + 0.02, s * 0.6), 0.024, frame, 10))
+            objs.append(rod("shockBolt", G(tx, ty, s * 0.5), G(tx, ty, s * 0.62), 0.014, M.chrome, 8))
+        # the shock tower's cross bar joins both tops across the car
+        tx, ty = (x - 0.1, fl + 0.56) if x > 0 else (-0.9, fl + 0.6)
+        objs.append(rod("towerBar", G(tx, ty, -0.6), G(tx, ty, 0.6), 0.026, frame, 10))
     # ---- wheels
     wheels = []
     for x in (fa, ra):

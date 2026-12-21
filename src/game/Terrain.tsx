@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { RigidBody, TrimeshCollider, CuboidCollider } from "@react-three/rapier";
+import { RigidBody, TrimeshCollider, CuboidCollider, ConvexHullCollider } from "@react-three/rapier";
 import * as THREE from "three";
-import { WORLD_HALF, RIVER_W, BRIDGE_X, BRIDGE_PAST, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH } from "./config";
-import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, WATER_Y, SNOW_LINE, outside, roadHeight, roadCenter, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP, WING_L, WING_FLARE, TOWER, TOWER_DX, bridgeSolids } from "./terrain";
+import { WORLD_HALF, RIVER_W, BRIDGE_X, BRIDGE_PAST, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF } from "./config";
+import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, WATER_Y, SNOW_LINE, outside, roadHeight, roadCenter, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP, WING_L, WING_FLARE, TOWER, TOWER_DX, bridgeSolids, rocksInCell, rockShape, ROCK_CELL, type Rock } from "./terrain";
 import { worldReady } from "./loading";
 import type { GameState } from "./state";
 import { quality } from "./quality";
@@ -296,26 +296,16 @@ const ROCK_MAX = 900;
  * from pebbles to boulders, half sunk into the mud; rebuilt every 60 m moved. */
 function RiverRocks({ state }: { state: GameState }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
-  const geo = useMemo(() => { const g = new THREE.IcosahedronGeometry(1, 1); const p = g.attributes["position"]!;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.22 * Math.sin(x * 5.1 + z * 3.3) * Math.cos(y * 4.2); p.setXYZ(i, x * k, y * k * 0.62, z * k); }
-    g.computeVertexNormals(); return g; }, []);
+  // (rockShape: the very triangles terrain.ts lifts the ground with.)
+  const geo = useMemo(() => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(rockShape().slice(), 3)); g.computeVertexNormals(); return g; }, []);
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#6e6458", roughness: 0.95, flatShading: true }), []);
   const [cell, setCell] = useState<[number, number] | null>(null);
   useEffect(() => () => { geo.dispose(); mat.dispose(); }, [geo, mat]);
   useEffect(() => {
     const m = mesh.current; if (!m || !cell) return;
-    const o = new THREE.Object3D(), c = new THREE.Color(); let n = 0;
-    for (let gx = cell[0] - 9; gx <= cell[0] + 9 && n < ROCK_MAX; gx++) for (let gz = cell[1] - 9; gz <= cell[1] + 9 && n < ROCK_MAX; gz++) {
-      let h = (Math.imul(gx, 73856093) ^ Math.imul(gz, 19349663) ^ terrainSeedHash()) >>> 0;
-      const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0; return ((h ^= h >>> 16) >>> 0) / 4294967296; };
-      for (let k = 0; k < 4 && n < ROCK_MAX; k++) {
-        const x = gx * 20 + rnd() * 20, z = gz * 20 + rnd() * 20, r = 0.15 + rnd() ** 3 * 1.4;
-        const bed = landHeight(x, z);
-        if (bed > WATER_Y + 0.3 || Math.abs(riverOffset(x, z)) > RIVER_W / 2) continue;
-        o.position.set(x, bed - r * 0.25, z); o.rotation.set(rnd() * 0.4, rnd() * 6.28, rnd() * 0.4); o.scale.set(r * (0.8 + rnd() * 0.5), r, r * (0.8 + rnd() * 0.5)); o.updateMatrix();
-        m.setMatrixAt(n, o.matrix); c.setHSL(0.08 + rnd() * 0.04, 0.12 + rnd() * 0.1, 0.24 + rnd() * 0.16); m.setColorAt(n, c); n++;
-      }
-    }
+    const c = new THREE.Color(); let n = 0;
+    for (let gx = cell[0] - 9; gx <= cell[0] + 9 && n < ROCK_MAX; gx++) for (let gz = cell[1] - 9; gz <= cell[1] + 9 && n < ROCK_MAX; gz++)
+      for (const r of rocksInCell(gx, gz)) { if (n >= ROCK_MAX) break; m.setMatrixAt(n, r.m); c.setHSL(r.h, r.s, r.l); m.setColorAt(n, c); n++; }
     m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere();
   }, [cell]);
   useFrame(() => {
@@ -327,7 +317,6 @@ function RiverRocks({ state }: { state: GameState }) {
   });
   return <instancedMesh ref={mesh} args={[geo, mat, ROCK_MAX]} receiveShadow frustumCulled={false} />;
 }
-const terrainSeedHash = () => Math.imul(terrainSeed() | 0, 2654435761) | 0;
 
 // ---- the bridge ----
 /** At each end: a concrete pillar, then a wing wall sloping down to the ground, flared out from the road. */
@@ -459,7 +448,24 @@ export function TerrainPhysics({ state }: { state: GameState }) {
       <TrimeshCollider args={[mesh.v, mesh.i]} friction={1.1} />
     </RigidBody>}
     {nearBridge && <BridgePhysics />}
+    <RockPhysics state={state} />
   </>;
+}
+/** Every river rock within ~40 m of the character is solid as its own convex hull (tagged "ground": wheels and feet
+ *  already ride over them by rockTop, as over a kerb; ragdolls, dropped bikes and the camera meet them here). */
+function RockPhysics({ state }: { state: GameState }) {
+  const [at, setAt] = useState<[number, number] | null>(null);
+  useFrame(() => {
+    const px = state.pos.x, pz = state.pos.z;
+    const near = px > WORLD_HALF + RIVER_OFF - 400 && Math.abs(riverOffset(px, pz)) < RIVER_W / 2 + 80;
+    const c: [number, number] | null = near ? [Math.floor(px / ROCK_CELL), Math.floor(pz / ROCK_CELL)] : null;
+    if ((c?.[0] ?? null) !== (at?.[0] ?? null) || (c?.[1] ?? null) !== (at?.[1] ?? null)) setAt(c);
+  });
+  const rocks = useMemo(() => { const out: Rock[] = []; if (at) for (let gx = at[0] - 2; gx <= at[0] + 2; gx++) for (let gz = at[1] - 2; gz <= at[1] + 2; gz++) out.push(...rocksInCell(gx, gz)); return out; }, [at]);
+  if (!rocks.length) return null;
+  return <RigidBody key={`r${at![0]}:${at![1]}`} type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "ground"; }}>
+    {rocks.map((r, i) => <ConvexHullCollider key={i} args={[r.tris]} friction={0.9} />)}
+  </RigidBody>;
 }
 function BridgePhysics() {
   // (Every solid part of the bridge — deck, parapets up to the rail's top, end pillars, wing walls, abutments, piers,

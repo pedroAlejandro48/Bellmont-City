@@ -17,6 +17,8 @@ export type Pose = {
   ank: [THREE.Vector3, THREE.Vector3];
   hand?: [THREE.Vector3 | null, THREE.Vector3 | null];
   knee?: THREE.Vector3; kneeOut?: number;
+  /** Each knee's own direction (figure frame), blended over the shared `knee` hint by `kneePW` (default 1). */
+  kneeP?: [THREE.Vector3, THREE.Vector3]; kneePW?: number;
   elb?: [THREE.Vector3, THREE.Vector3];
   /** The hands must get there (grips, a rider's shoulders): the torso leans further forward until both reach. */
   reach?: boolean;
@@ -105,7 +107,9 @@ export function poseRig(rig: BodyRig, frame: THREE.Matrix4, o: Pose) {
     const s = i ? 1 : -1, th = thigh[i], sh = shin[i];
     if (th && sh) {
       const hj = toFrame(th);
-      const kh = bodyDir(yaw, kneeHint.clone().add(new THREE.Vector3(0, 0, s * (o.kneeOut ?? 0))));
+      let kh = bodyDir(yaw, kneeHint.clone().add(new THREE.Vector3(0, 0, s * (o.kneeOut ?? 0))));
+      const kp = o.kneeP?.[i];
+      if (kp) kh = kh.normalize().lerp(kp.clone().normalize(), o.kneePW ?? 1);
       const [kn, an] = ik(hj, o.ank[i]!, 0.46 * sc, 0.46 * sc, kh);
       aim(th, kn); aim(sh, an);
     }

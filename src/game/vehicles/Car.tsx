@@ -24,7 +24,11 @@ import { hitByVehicle, solidBikes, toast, type CarRun, type GameState, type Vehi
 import { carGid, carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
 import { CAR_BRAKE, CAR_ROLL, DRIVE, GRAVITY, NEUTRAL, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring, cornerRoll, offRoadGrip, paved } from "./carDrive";
-import { inKeys, outsideSpot, posePath, seatedPose, stand, SWIM_OUT, SWIM_OUT_FLOAT, swimOutPose, swimOutSpot } from "./carMoves";
+import { inKeys, outsideSpot as doorSpot, posePath, seatedPose as carSeated, stand, SWIM_OUT, SWIM_OUT_FLOAT, swimOutPose, swimOutSpot } from "./carMoves";
+import { BUGGY_IN, buggyOutside, buggyPose, buggySeated } from "./buggyMoves";
+// (The buggy has no doors: its own spot beside each seat, its own move in and out, its own seated poses.)
+const outsideSpot = (b: BuiltCar, i: number) => (b.spec.buggy ? buggyOutside(i) : doorSpot(b, i));
+const seatedPose = (b: BuiltCar, i: number, turn = 0) => (b.spec.buggy ? buggySeated(b, i, turn) : carSeated(b, i, turn));
 import { walkUp } from "./bikeMount";
 import { headGlowOpacity } from "./lampGlow";
 import { DRIFT_MIN, driftStep, startDrift } from "./drift";
@@ -146,7 +150,7 @@ const busy = (s: GameState) => !!(s.accident || s.health <= 0 || s.bench || s.sc
 function doorAt(s: GameState, run: CarRun): { seat: number; d: number } | null {
   if (!run.view) return null;
   let best: { seat: number; d: number } | null = null;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < run.view.built.seats.length; i++) {
     const o = outsideSpot(run.view.built, i), w = carToWorld(run, o.x, 0, o.z);
     const d = Math.hypot(w.x - s.pos.x, w.z - s.pos.z);
     if (d < REACH && (!best || d < best.d)) best = { seat: i, d };
@@ -387,15 +391,17 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // ----- getting in / out: the pose for Player, the door -----
     run.pose = null;
     if (mine && run.act) {
-      const a = run.act, t = now - a.at, turn = run.steer * 2.2, keys = inKeys(built, a.seat, turn);
+      const a = run.act, t = now - a.at, turn = run.steer * 2.2, buggy = !!built.spec.buggy, keys = buggy ? null : inKeys(built, a.seat, turn);
+      const dur = buggy ? BUGGY_IN : IN_SECONDS, moveAt = (tt: number) => (keys ? posePath(keys, tt) : buggyPose(built, a.seat, tt, turn));
+      const doorAt0 = (tt: number) => (keys ? doorDrive(tt) : 0);
       if (a.kind === "in") {
         if (t < a.walk) {
           const inv = tmp.m.copy(built.group.matrixWorld).invert(), o = a.origin.clone().applyMatrix4(inv);
-          run.pose = walkUp(stand(o.x, o.z, a.yaw - run.yaw), keys[0]!.p, t / a.walk);
+          run.pose = walkUp(stand(o.x, o.z, a.yaw - run.yaw), moveAt(0), t / a.walk);
         } else {
           const tt = t - a.walk;
-          run.pose = posePath(keys, tt); run.doors[a.seat] = doorDrive(tt);
-          if (tt >= IN_SECONDS) {
+          run.pose = moveAt(tt); run.doors[a.seat] = doorAt0(tt);
+          if (tt >= dur) {
             run.seat = a.seat; run.act = null; run.doors[a.seat] = 0;
             // At the wheel of a car whose key was left in it: the key is yours now.
             const own = state.life.cars[index];
@@ -406,7 +412,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         // Sunk: the inner hand opens the door from the inside and the body swims out sideways, up to the surface;
         // the door is left open (for good: run.flood).
         const surf = WATER_Y - SWIM_OUT_FLOAT + 0.95 - run.pos.y;
-        run.pose = swimOutPose(built, a.seat, t, surf, keys);
+        run.pose = swimOutPose(built, a.seat, t, surf, keys ? keys[8]!.p : buggySeated(built, a.seat));
         run.doors[a.seat] = Math.max(run.doors[a.seat]!, Math.min(1, Math.max(0, (t - SWIM_OUT.open) / 0.6)));
         if (t >= SWIM_OUT.end) {
           const o = swimOutSpot(built, a.seat), w = carToWorld(run, o.x, 0, o.z);
@@ -414,8 +420,8 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           run.act = null; run.flood = a.seat; run.doors[a.seat] = 1; state.inAuto = null; run.pose = null;
         }
       } else {
-        const tt = IN_SECONDS - t;
-        run.pose = posePath(keys, Math.max(0, tt)); run.doors[a.seat] = doorDrive(Math.max(0, tt));
+        const tt = dur - t;
+        run.pose = moveAt(Math.max(0, tt)); run.doors[a.seat] = doorAt0(Math.max(0, tt));
         if (tt <= 0) {
           // Out, standing just behind the door facing the way the car faces.
           const o = outsideSpot(built, a.seat), w = carToWorld(run, o.x, 0, o.z);
@@ -462,7 +468,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         driftYaw = r.yaw;
         if (!r.on) { run.yaw = r.yaw; endDrift(run); }
       } else if (!run.air) {
-        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0, offRoadGrip(run.pos.x, run.pos.z, run.grade ?? 0, state.worldSeed, !!spec.climb), !paved(run.pos.x, run.pos.z, state.worldSeed));
+        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0, (spec.grip ? 1 : offRoadGrip(run.pos.x, run.pos.z, run.grade ?? 0, state.worldSeed, !!spec.climb)), !paved(run.pos.x, run.pos.z, state.worldSeed));
         run.speed = r.v; run.braking = r.braking;
         run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
       }

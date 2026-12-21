@@ -1,7 +1,7 @@
 // Driving a car (pure): speed, steering, the turn, the suspension's tilt and bounce, and the timeline of getting in
 // and out (which door, which seat, when the door swings).
 
-import { MPH_TO_MPS, WORLD_HALF, MAIN_ROAD_WIDTH, isWildernessRoad } from "../config";
+import { MPH_TO_MPS, WORLD_HALF, RIVER_OFF, MAIN_ROAD_WIDTH, isWildernessRoad } from "../config";
 import type { CarSpec } from "./carModel";
 
 /** The front wheels turn at most this far (45°), at walking pace; less as the car goes faster (it would spin). */
@@ -76,7 +76,7 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
   const dir = !engine ? 0 : gear === DRIVE ? 1 : gear === REVERSE ? -1 : 0;
   // (Low gear: on the gas up a slope the engine also carries the slope, up to CLIMB m/s² — a steep garage ramp
   // is climbed at the car's usual pull.)
-  if (dir !== 0 && inp.gas && !inp.brake && dir * v >= -0.05 && dir * grade > 0) v += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * inp.throttle * grip * dt;
+  if (dir !== 0 && inp.gas && !inp.brake && dir * v >= -0.05 && dir * grade > 0) v += dir * Math.min(GRAVITY * Math.abs(grade), spec.grip ? GRAVITY : CLIMB) * inp.throttle * grip * dt;
   // (On a slope only the tyres' rolling resistance holds it back, so it keeps rolling downhill.)
   const sloped = Math.abs(grade) > SLOPE_ROLLS, coast = sloped ? CAR_ROLL : CAR_COAST;
   // (The brake bites at once: even a light pull on the stick brakes at least half as hard as a full press.)
@@ -163,7 +163,8 @@ export function wheelGround(g: (x: number, z: number) => number, x: number, z: n
   };
   const l = lane(-half), m = lane(0), h = lane(half), hi = Math.max(l, m, h);
   const on = [l, m, h].filter((v) => v > hi - 0.03).length;
-  if (on >= 2) return { h: hi, slide: 0 };
+  // (Out by the river there are no kerbs, only rocks: any rock under any part of the tyre lifts the wheel onto it.)
+  if (on >= 2 || x > WORLD_HALF + RIVER_OFF - 400) return { h: hi, slide: 0 };
   // (Just one edge line up on it: the middle (lower) carries the wheel, rolling off toward the low side.)
   return { h: m, slide: l > m + 0.03 ? 1 : h > m + 0.03 ? -1 : 0 };
 }
