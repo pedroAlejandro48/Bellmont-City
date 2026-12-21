@@ -141,7 +141,7 @@ const MotoRider = memo(function MotoRider({ index, state, vehicles, models, grou
         while (need < FOOT_LEAN_MAX && joint.distanceTo(footAt(need)) > reach) need += 0.01;
         r.footLean = Math.min(FOOT_LEAN_MAX, need);
         ankR.lerp(footAt(lean), e);
-        pose = { ...pose, lean: (pose.lean ?? 0) * (1 - e), reach: e < 0.5 && !!pose.reach, rest: e };
+        pose = { ...pose, side: -lean * e };
       }
       poseRig(rig, tmp.G, pose);
       // (The foot on the ground lies flat, not pointed as on the peg.)

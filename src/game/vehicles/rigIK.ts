@@ -20,11 +20,13 @@ export type Pose = {
   elb?: [THREE.Vector3, THREE.Vector3];
   /** The hands must get there (grips, a rider's shoulders): the torso leans further forward until both reach. */
   reach?: boolean;
-  /** 0..1: a hand whose target is out of the arm's reach goes (by this much) to rest on its thigh instead. */
-  rest?: number;
+  /** The torso bent sideways about the frame's forward axis (radians, + toward the right): −the bike's lean keeps it
+   * upright in the world while the bike leans onto the foot. */
+  side?: number;
 };
 
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
+const FWD = new THREE.Vector3(0, 0, 1);
 const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), qPar = new THREE.Quaternion();
 const vS = new THREE.Vector3(), vP = new THREE.Vector3(), vQ = new THREE.Vector3();
 
@@ -78,7 +80,9 @@ export function poseRig(rig: BodyRig, frame: THREE.Matrix4, o: Pose) {
   m1.decompose(root.position, root.quaternion, vQ);
   inv.copy(frame).invert();
   hips.position.y = 0.95;
-  torso.rotation.set(o.lean ?? 0, o.twist ?? 0, 0);
+  const qSide = new THREE.Quaternion().setFromAxisAngle(FWD, o.side ?? 0);
+  const setTorso = (lean: number) => { torso.rotation.set(lean, o.twist ?? 0, 0); if (o.side) torso.quaternion.premultiply(qSide); };
+  setTorso(o.lean ?? 0);
   head.rotation.set(-(o.lean ?? 0) * 0.5 + (o.head ?? 0), o.headYaw != null ? o.headYaw : -(o.twist ?? 0) * 0.7, 0);
   root.updateMatrixWorld(true);
   // (Hands that must hold on: lean on until both shoulders are within an arm's length — 0.3 + 0.28 less a little —
@@ -91,7 +95,7 @@ export function poseRig(rig: BodyRig, frame: THREE.Matrix4, o: Pose) {
       if (short <= 0) break;
       lean += Math.min(0.08, Math.max(0.015, short * 1.6));
       if (lean > 1.25) break;
-      torso.rotation.x = lean;
+      setTorso(lean);
       head.rotation.x = -lean * 0.5 + (o.head ?? 0);
       torso.updateMatrixWorld(true);
     }
@@ -108,12 +112,7 @@ export function poseRig(rig: BodyRig, frame: THREE.Matrix4, o: Pose) {
     const up = arm[i], lo = fore[i];
     if (up && lo) {
       const sp = toFrame(up);
-      let hand = o.hand?.[i] ?? o.hip.clone().add(bodyDir(yaw, new THREE.Vector3(0.3, 0.2, s * 0.13)));
-      if (o.rest && o.hand?.[i]) {
-        // (Can't hold on from here — sitting up straight on a low-barred bike — so it rests on the thigh.)
-        const over = sp.distanceTo(hand) - 0.565 * sc;
-        if (over > 0) hand = hand.clone().lerp(o.hip.clone().add(bodyDir(yaw, new THREE.Vector3(0.26 * sc, 0.1 * sc, s * 0.11 * sc))), o.rest * Math.min(1, over / 0.04));
-      }
+      const hand = o.hand?.[i] ?? o.hip.clone().add(bodyDir(yaw, new THREE.Vector3(0.3, 0.2, s * 0.13)));
       const eh = bodyDir(yaw, o.elb?.[i] ?? new THREE.Vector3(-0.3, -1, s * 0.7));
       const [el, hp] = ik(sp, hand, 0.3 * sc, 0.28 * sc, eh);
       aim(up, el); aim(lo, hp);
