@@ -173,6 +173,10 @@ const MAX_STEP = 0.26;
 const UPHILL_MAX = 1.2, UPHILL_SLOW = 0.75;
 /** How fast (m/s) the body may rise or sink against the ground under it while walking a hillside. */
 const SLOPE_BOB = 0.7; // + 0.2 per m/s of speed
+/** The hillside body-height spring's stiffness (rad/s, critically damped): settles in about a step. */
+const HILL_SPRING = 9;
+/** How much shorter steps get uphill: the stride over 1 + this × the grade. */
+const HILL_STRIDE = 0.9;
 function uphillPace(grade: number) {
   const k = Math.min(1, Math.max(0, grade) / UPHILL_MAX);
   return 1 - (1 - UPHILL_SLOW) * k * k;
@@ -224,6 +228,9 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     grounded: true,
     /** How far the body stood above `pos` to put its shoes on the floor (kept while in the air). */
     footLift: 0,
+    hillV: 0,
+    hillD: 0,
+    stride: 1,
     /** Running: the body's height when its last foot left the ground (the flight between steps starts there). */
     runTO: 0,
     /** The sole tilt along the ground's slope, eased (the land is flat triangles: their edges used to snap it). */
@@ -455,11 +462,16 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       let [vx, vz] = cameraRelativeVelocity(state.camYaw, direction, sideways, pace);
       // Uphill is slower (outdoors on the land, not stairs or floors): by the grade along the way you're going.
       s.slow = 1;
+      let strideT = 1;
       if (!swimming && !state.interior && !state.level && !state.stairGround && (vx || vz)) {
         const v = Math.hypot(vx, vz), e = 0.5;
         const grade = (groundAt(state, p.x + vx / v * e, p.z + vz / v * e) - groundAt(state, p.x - vx / v * e, p.z - vz / v * e)) / (2 * e);
         s.slow = uphillPace(grade); vx *= s.slow; vz *= s.slow;
+        // (Up a steep hillside the steps get shorter and quicker — a full stride would put the front foot higher
+        // than a knee can take, lifting the body in a hop.)
+        strideT = 1 / (1 + HILL_STRIDE * Math.max(0, grade));
       }
+      s.stride += (strideT - s.stride) * (1 - Math.exp(-4 * dt));
       s.vel.set(damp(s.vel.x, vx, ACCEL, dt), 0, damp(s.vel.z, vz, ACCEL, dt));
       // In first person the body always faces where the view does (the camera turns it); it walks backward or
       // sideways rather than turning round.
@@ -705,7 +717,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     s.moveBlend = damp(s.moveBlend, s.grounded && !swimming ? Math.min(1, hSpeed / ((exhausted && !script ? TIRED_WALK : WALK) * slow)) : 0, 10, dt);
     s.runBlend = damp(s.runBlend, Math.max(0, Math.min(1, (hSpeed - WALK * slow) / ((RUN - WALK) * slow))), 8, dt);
     s.airBlend = damp(s.airBlend, s.grounded ? 0 : 1, 14, dt);
-    if (s.grounded) s.phase += dt * (script ? script.walk : hSpeed) * (s.runBlend > 0.5 ? RUN_RATE : 4.2);
+    const stride = script ? 1 : s.stride;
+    if (s.grounded) s.phase += dt * (script ? script.walk : hSpeed) * (s.runBlend > 0.5 ? RUN_RATE : 4.2) / stride;
 
     const ph = s.phase;
     const run = s.runBlend;
@@ -755,6 +768,9 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       gait.k = k;
       if (q >= 2 * RUN_STANCE) { gait.flight = (q - 2 * RUN_STANCE) / (1 - 2 * RUN_STANCE); gait.inLeft = u >= 0.5; }
     }
+
+    // (Shorter steps up a steep hillside: the thighs swing less, as often as the shorter steps need.)
+    hipL *= stride; hipR *= stride;
 
     // jump pose
     const rising = s.vy > 0 ? 1 : 0;
@@ -1316,14 +1332,30 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           // (A foot leaving the ground counts less and less as it lifts — not dropped all at once: going uphill the
           // body used to jump up a stride's rise the frame the foot behind let go.)
           const lowest = Math.min(fL.low, fR.low);
-          const weigh = (f: typeof fL) => f.e + 0.45 * Math.min(1, Math.max(0, (f.low - lowest - 0.02) / 0.08));
+          // (On a hillside over more of the swing — 18 cm of lift — so the hand-over is one long rise.)
+          const ramp = hillside ? 0.18 : 0.08;
+          const weigh = (f: typeof fL) => f.e + 0.45 * Math.min(1, Math.max(0, (f.low - lowest - 0.02) / ramp));
           let lift = Math.min(weigh(fL), weigh(fR));
           // (Never more than a knee can take up: past that the body rises instead.)
           lift = Math.max(lift, Math.max(fL.e, fR.e) - KNEE_TAKE);
           // On a hillside out of town the body's height eases to that and never moves against the ground under it
           // faster than SLOPE_BOB m/s (in town, with its kerbs, and on landing it snaps as before); the legs reach the
           // rest (below).
-          if (hillside && !wasAir) { lift *= 1 - Math.exp(-8 * dt); const bob = (SLOPE_BOB + 0.2 * Math.hypot(s.vel.x, s.vel.z)) * dt; lift = Math.max(-bob, Math.min(bob, lift)); }
+          // (A critically damped spring, ~a step long: each step's change of foot becomes one smooth rise — not a
+          // quick hop up and a settle down; a foot left under it meanwhile is reached by the legs below.)
+          if (hillside && !wasAir) {
+            // (On a hillside the body follows the ground right under its middle — smooth, the same for every step —
+            // lowered by half the height between the feet's ground, held steady over the stride; the feet reach their
+            // own ground with the knees (below). Following the lower foot instead made a hop at every hand-over, and
+            // the sole's lowest point flips between heel and toe, so the feet's own ground isn't steady enough.)
+            const half = Math.abs(fL.g - fR.g) / 2;
+            s.hillD += (Math.min(KNEE_TAKE, half) - s.hillD) * (1 - Math.exp(-(half > s.hillD ? 3 : 0.8) * dt));
+            lift = Math.max(p.y - s.hillD - lowest, Math.max(fL.e, fR.e) - KNEE_TAKE);
+            const w = HILL_SPRING, err = lift;
+            s.hillV += (w * w * err - 2 * w * s.hillV) * dt;
+            const bob = (SLOPE_BOB + 0.2 * Math.hypot(s.vel.x, s.vel.z)) * dt;
+            lift = Math.max(-bob, Math.min(bob, s.hillV * dt));
+          } else { s.hillV = 0; s.hillD = 0; }
           let y = ry + lift;
           // Running: between steps both feet are off the ground for a moment (gait below). From the push-off of the
           // foot behind until the other lands, the body flies: from where it left the ground to where the landing
@@ -1342,7 +1374,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           // A foot that would now be in the ground (the one uphill, or a swinging one over a rise) is lifted onto it:
           // hip and knee bend together (two-bone, in the leg's own plane), the sole laid along the slope again.
           const sc = root.current.scale.y || 1;
-          if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") { const w = window as unknown as { __climb?: number[][]; __groundAt?: unknown }; w.__groundAt = (x: number, z: number) => groundAt(state, x, z); w.__climb?.push([+p.x.toFixed(2), +p.y.toFixed(3), +y.toFixed(3), +(y - ry).toFixed(3), +s.slow.toFixed(2)]); }
+          if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") { const w = window as unknown as { __climb?: number[][]; __groundAt?: unknown }; w.__groundAt = (x: number, z: number) => groundAt(state, x, z); w.__climb?.push([+p.x.toFixed(2), +p.y.toFixed(3), +y.toFixed(3), +(y - ry).toFixed(3), +s.slow.toFixed(2), +(s.phase % (2 * Math.PI)).toFixed(2), +(fL.g - ry).toFixed(3), +(fR.g - ry).toFixed(3), +(fL.low - ry).toFixed(3), +(fR.low - ry).toFixed(3), +s.hillD.toFixed(3)]); }
           if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __feet?: unknown }).__feet = { eL: fL.e, eR: fR.e, lowL: fL.low, lowR: fR.low, gL: fL.g, gR: fR.g, lift, py: p.y, ry };
           const lowNow = Math.min(fL.low, fR.low), flying = gait.k > 0.01 && gait.flight >= 0;
           for (const f of feet) {
