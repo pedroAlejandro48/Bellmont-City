@@ -60,7 +60,7 @@ def leaf_rgba():
         sl[inside, :3] = col[inside]; sl[inside, 3] = 1
     return img
 
-def leaf_mat():
+def leaf_mat_cards():
     arr = leaf_rgba(); h, w, _ = arr.shape
     img = bpy.data.images.new("leafcluster", w, h, alpha=True)
     img.pixels.foreach_set(arr.astype(np.float32).ravel()); img.file_format = 'PNG'; img.pack()
@@ -92,57 +92,155 @@ def by_material(objs, tag):
     for o in objs: groups.setdefault(o.data.materials[0].name, []).append(o)
     return [join(g, f"{tag}{k}") for k, g in groups.items()]
 
+LEAF_TINTS = (  # the atlas's four quadrants: (shadow, mid, light) greens
+    ('#2c6324', '#4f9a37', '#9acd5c'),   # fresh green
+    ('#3d5e1f', '#78a032', '#c5d865'),   # yellow-green
+    ('#215440', '#3f8a5f', '#86bf92'),   # blue-green
+    ('#36521e', '#5f8f36', '#a9c25e'),   # olive
+)
+
+def foliage_atlas():
+    """A 1024² picture in four quadrants, one green each: a crown's surface seen up close — many small leaves
+    packed over a darker leafy ground, no see-through gaps, so a round crown looks full."""
+    S2 = 1024; Q = S2 // 2
+    rng = np.random.default_rng(7)
+    img = np.ones((S2, S2, 4))
+    yy, xx = np.mgrid[0:Q, 0:Q]
+    for qi, (c0, c1, c2) in enumerate(LEAF_TINTS):
+        dark, mid, light = np.array(srgb(c0)), np.array(srgb(c1)), np.array(srgb(c2))
+        n = noise2(Q, Q, 10, 4)
+        t = np.clip(n * 1.1 - 0.05, 0, 1)
+        q = dark[None, None] * (1 - t[..., None]) + mid[None, None] * t[..., None]
+        for k in range(2600):
+            cx, cy = rng.random() * Q, rng.random() * Q
+            L = rng.uniform(6, 11); W = L * rng.uniform(0.45, 0.6); th = rng.random() * math.pi
+            x0, x1 = int(max(0, cx - L)), int(min(Q, cx + L + 1)); y0, y1 = int(max(0, cy - L)), int(min(Q, cy + L + 1))
+            if x0 >= x1 or y0 >= y1: continue
+            dx = xx[y0:y1, x0:x1] - cx; dy = yy[y0:y1, x0:x1] - cy
+            u = (dx * math.cos(th) + dy * math.sin(th)) / L; v2 = (-dx * math.sin(th) + dy * math.cos(th)) / W
+            inside = (np.abs(u) < 1) & (np.abs(v2) < (1 - u * u) ** 0.7)
+            f = rng.random() ** 1.6
+            col = mid * (1 - f) + light * f
+            col = col * (0.85 + 0.25 * (u[..., None] + 1) / 2)
+            sl = q[y0:y1, x0:x1]
+            sl[inside] = col[inside]
+        oy, ox = (qi // 2) * Q, (qi % 2) * Q
+        img[oy:oy + Q, ox:ox + Q, :3] = q
+    return img
+
+def leaf_mat():
+    arr = foliage_atlas(); h, w, _ = arr.shape
+    img = bpy.data.images.new("foliage", w, h, alpha=False)
+    img.pixels.foreach_set(arr.astype(np.float32).ravel()); img.file_format = 'PNG'; img.pack()
+    m = bpy.data.materials.new("leaves"); m.use_nodes = True
+    nt = m.node_tree; p = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    p.inputs["Roughness"].default_value = 0.9
+    t = nt.nodes.new("ShaderNodeTexImage"); t.image = img
+    nt.links.new(t.outputs["Color"], p.inputs["Base Color"])
+    return m
+
+def blob(name, centre, rad, tint, m, rnd, subdiv=3, lump=0.2, decimate=0.55):
+    """A round clump of foliage: an icosphere pushed in and out by smooth noise (a cauliflower outline), scaled by
+    `rad` (x, y, z radii, game frame), its picture from quadrant `tint` of the atlas (no seams: by direction)."""
+    from mathutils import noise
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=1.0)
+    off = Vector((rnd.uniform(0, 50), rnd.uniform(0, 50), rnd.uniform(0, 50)))
+    dirs = {}
+    for v in bm.verts:
+        d = v.co.normalized(); dirs[v.index] = d
+        k = 1 + lump * noise.noise(d * 1.6 + off) + lump * 0.55 * abs(noise.noise(d * 4.2 + off)) - lump * 0.25
+        gx, gy, gz = d.x * rad[0] * k, d.z * rad[1] * k, d.y * rad[2] * k   # blender z up = game y
+        v.co = Vector(G(centre[0] + gx, centre[1] + gy, centre[2] + gz))
+    uvl = bm.loops.layers.uv.new()
+    qx, qy = (tint % 2) * 0.5, (tint // 2) * 0.5
+    bm.verts.index_update(); bm.normal_update()
+    for f in bm.faces:
+        # box projection by the face's direction from the clump's middle (the picture is a mass of leaves, so the
+        # joins don't show), squeezed into this tint's quadrant
+        c = Vector((0, 0, 0))
+        for lp in f.loops: c += dirs[lp.vert.index]
+        ax = max(range(3), key=lambda i: abs(c[i])); a, b = [(1, 2), (0, 2), (0, 1)][ax]
+        for lp in f.loops:
+            d = dirs[lp.vert.index]
+            u = 0.5 + 0.47 * d[a]; w = 0.5 + 0.47 * d[b]
+            lp[uvl].uv = (qx + 0.5 * u, 1 - (qy + 0.5 * (1 - w)))
+    o = mesh_obj(name, bm, m)
+    for p in o.data.polygons: p.use_smooth = True
+    if decimate < 1:
+        md = o.modifiers.new("d", 'DECIMATE'); md.ratio = decimate; apply_mods(o)
+        for p in o.data.polygons: p.use_smooth = True
+    return o
+
+# Twelve kinds of tree, all with full round crowns made of clumps: (kind, tint). Kinds: round (a dome of clumps),
+# tall (a narrow oval stack), wide (a broad umbrella), cloud (separate clumps on their own branches), young (small
+# and round), pear (a rounded cone).
+TREE_KINDS = [("round", 0), ("tall", 2), ("wide", 1), ("pear", 0), ("round", 1), ("young", 0),
+              ("pear", 2), ("round", 3), ("wide", 0), ("tall", 1), ("wide", 3), ("young", 3)]
+
 def trees_one(v, bark, leaves):
     rnd = random.Random(v * 173 + 22)
+    kind, tint = TREE_KINDS[v]
     tp = []
-    top = 3.0 + rnd.random() * 0.5
-    lean = (rnd.uniform(-0.12, 0.12), rnd.uniform(-0.12, 0.12))
-    tp.append(tube("trunk", [(0, -0.05, 0), (lean[0] * 0.3, 1.2, lean[1] * 0.3), (lean[0], top, lean[1])], 0.3, 0.17, bark, 10))
-    flare = cyl("flare", 0.46, 0.42, G(0, 0.16, 0), bark, 10, r2=0.28); smooth(flare, 0.8); tp.append(flare)
-    tips = []
-    def grow(p0, d, length, r, depth):
-        # a gently curving branch from p0 along d
-        bend = Vector((rnd.uniform(-0.25, 0.25), rnd.uniform(-0.05, 0.25), rnd.uniform(-0.25, 0.25)))
-        mid = p0 + d * length * 0.5 + bend * length * 0.25
-        end = p0 + (d + bend * 0.5).normalized() * length
-        tp.append(tube("b", [tuple(p0), tuple(mid), tuple(end)], r, r * 0.55, bark, 6 if depth == 0 else 4))
-        if depth == 2:
-            tips.append((end, (end - p0).normalized())); return
-        for k in range(2 if depth == 1 else 3):
-            ang = rnd.random() * math.tau
-            side = Vector((math.cos(ang), rnd.uniform(0.1, 0.7), math.sin(ang)))
-            nd = (d * 0.65 + side.normalized() * 0.6).normalized()
-            grow(mid.lerp(end, rnd.uniform(0.4, 1.0)), nd, length * rnd.uniform(0.55, 0.72), r * 0.55, depth + 1)
-    crown = Vector((lean[0], top, lean[1]))
-    limbs = 4 + rnd.randrange(2)
-    for i in range(limbs):
-        a = i * math.tau / limbs + rnd.uniform(-0.3, 0.3)
-        d = Vector((math.cos(a) * 0.8, rnd.uniform(0.55, 0.95), math.sin(a) * 0.8)).normalized()
-        grow(crown + Vector((0, rnd.uniform(-0.5, 0.2), 0)), d, rnd.uniform(1.7, 2.3), 0.12, 0)
-    # leader up the middle
-    grow(crown, Vector((0, 1, 0)), 1.8, 0.11, 1)
-    # leaf cards round every twig's end and along the way to it, facing out from the crown's middle
-    centre = crown + Vector((0, 1.7, 0))
-    for (e, d) in tips:
-        for k in range(3):
-            p = e - d * rnd.uniform(0.0, 0.9) + Vector((rnd.uniform(-0.35, 0.35), rnd.uniform(-0.2, 0.35), rnd.uniform(-0.35, 0.35)))
-            out = (p - centre); out.y *= 0.6
-            nrm = (out.normalized() + Vector((rnd.uniform(-0.7, 0.7), rnd.uniform(-0.4, 0.8), rnd.uniform(-0.7, 0.7)))).normalized()
-            tp.append(card("leaf", tuple(p), rnd.uniform(1.3, 1.8), tuple(nrm), rnd.random() * math.tau, leaves))
-    # an inner layer so the crown is never see-through in its middle
-    for k in range(10):
-        a = rnd.random() * math.tau; r = rnd.uniform(0.3, 1.3)
-        p = centre + Vector((math.cos(a) * r, rnd.uniform(-0.7, 0.9), math.sin(a) * r))
-        tp.append(card("leafin", tuple(p), 2.0, (rnd.uniform(-1, 1), rnd.uniform(-0.3, 1), rnd.uniform(-1, 1)), rnd.random() * math.tau, leaves))
+    lean = Vector((rnd.uniform(-0.15, 0.15), 0, rnd.uniform(-0.15, 0.15)))
+    top = {"round": 3.0, "tall": 2.4, "wide": 2.8, "cloud": 2.7, "young": 2.1, "pear": 2.2}[kind] + rnd.uniform(-0.2, 0.3)
+    girth = 0.15 if kind == "young" else 0.25
+    tp.append(tube("trunk", [(0, -0.05, 0), (lean.x * 0.3, top * 0.45, lean.z * 0.3), (lean.x, top, lean.z)], girth, girth * 0.6, bark, 10))
+    flare = cyl("flare", girth * 1.5, 0.4, G(0, 0.16, 0), bark, 10, r2=girth * 0.95); smooth(flare, 0.8); tp.append(flare)
+    base = Vector((lean.x, top, lean.z))
+    clumps = []   # (centre, radii)
+    if kind == "round":
+        R = rnd.uniform(2.1, 2.5); c = base + Vector((0, R * 0.85, 0))
+        clumps.append((c, (R, R * 0.9, R)))
+        n = 5 + rnd.randrange(2)
+        for i in range(n):
+            a = i * math.tau / n + rnd.uniform(-0.3, 0.3); r = R * rnd.uniform(0.55, 0.7)
+            clumps.append((c + Vector((math.cos(a) * R * 0.62, rnd.uniform(-0.45, 0.35) * R, math.sin(a) * R * 0.62)), (r, r * 0.85, r)))
+        clumps.append((c + Vector((rnd.uniform(-0.3, 0.3), R * 0.6, rnd.uniform(-0.3, 0.3))), (R * 0.55, R * 0.5, R * 0.55)))
+    elif kind == "tall":
+        R = rnd.uniform(1.2, 1.45)
+        for i in range(4):
+            r = R * (1 - abs(i - 1.3) * 0.18)
+            clumps.append((base + Vector((rnd.uniform(-0.2, 0.2), 0.9 + i * 1.45, rnd.uniform(-0.2, 0.2))), (r, 1.25, r)))
+    elif kind == "wide":
+        R = rnd.uniform(3.0, 3.4); c = base + Vector((0, 1.5, 0))
+        clumps.append((c + Vector((0, 0.35, 0)), (R * 0.75, 1.3, R * 0.75)))
+        n = 7
+        for i in range(n):
+            a = i * math.tau / n + rnd.uniform(-0.25, 0.25); r = rnd.uniform(1.15, 1.45)
+            clumps.append((c + Vector((math.cos(a) * R * 0.72, rnd.uniform(-0.3, 0.2), math.sin(a) * R * 0.72)), (r, r * 0.7, r)))
+    elif kind == "cloud":
+        n = 4
+        for i in range(n):
+            a = i * math.tau / n + rnd.uniform(-0.4, 0.4); reach = rnd.uniform(1.4, 2.0)
+            end = base + Vector((math.cos(a) * reach, rnd.uniform(0.9, 2.2), math.sin(a) * reach))
+            tp.append(tube("limb", [tuple(base - Vector((0, 0.4, 0))), tuple(base.lerp(end, 0.5) + Vector((0, 0.3, 0))), tuple(end)], 0.12, 0.07, bark, 6))
+            r = rnd.uniform(1.05, 1.35); clumps.append((end + Vector((0, 0.35, 0)), (r, r * 0.8, r)))
+        r = 1.3; clumps.append((base + Vector((0, 3.0, 0)), (r, r * 0.85, r)))
+        tp.append(tube("leader", [tuple(base), tuple(base + Vector((0, 2.6, 0)))], 0.12, 0.07, bark, 6))
+    elif kind == "young":
+        R = rnd.uniform(1.4, 1.6); c = base + Vector((0, R * 0.8, 0))
+        clumps.append((c, (R, R * 1.05, R)))
+        for i in range(3):
+            a = i * math.tau / 3 + rnd.uniform(-0.4, 0.4); r = R * 0.6
+            clumps.append((c + Vector((math.cos(a) * R * 0.55, rnd.uniform(-0.2, 0.4), math.sin(a) * R * 0.55)), (r, r, r)))
+    else:  # pear: a rounded cone
+        for i, (y, r) in enumerate(((0.9, 2.1), (2.2, 1.75), (3.4, 1.3), (4.4, 0.85))):
+            clumps.append((base + Vector((rnd.uniform(-0.15, 0.15), y, rnd.uniform(-0.15, 0.15))), (r, 1.05 if i < 3 else 0.9, r)))
+    # limbs from the trunk's top into the lower clumps (mostly hidden; they show from underneath)
+    if kind != "cloud":
+        for (c, r) in clumps[:5]:
+            tp.append(tube("limb", [tuple(base - Vector((0, 0.3, 0))), tuple(base.lerp(c, 0.55)), tuple(base.lerp(c, 0.85))], 0.11, 0.06, bark, 6))
+    for i, (c, r) in enumerate(clumps):
+        tp.append(blob("leaf", tuple(c), r, tint, leaves, rnd))
     parent_all(f"tree{v}", by_material(tp, f"t{v}"))
 
 def far_tree(bark, leaves):
     rnd = random.Random(22)
-    fp = [cyl("trunk", 0.28, 4.4, G(0, 2.2, 0), bark, 5, r2=0.16)]
-    for k in range(9):
-        a = k * math.tau / 9 + rnd.uniform(-0.2, 0.2); r = 1.1 if k % 3 else 0.2
-        p = (math.cos(a) * r, 5.0 + rnd.uniform(-0.5, 0.9), math.sin(a) * r)
-        fp.append(card("leaf", p, 2.9, (math.cos(a + 0.8), rnd.uniform(-0.2, 0.6), math.sin(a + 0.8)), rnd.random() * math.tau, leaves))
+    fp = [cyl("trunk", 0.26, 3.6, G(0, 1.8, 0), bark, 5, r2=0.16)]
+    fp.append(blob("leaf", (0, 5.0, 0), (2.3, 2.0, 2.3), 0, leaves, rnd, subdiv=2, lump=0.12, decimate=1))
+    for k in range(3):
+        a = k * math.tau / 3 + 0.4
+        fp.append(blob("leaf", (math.cos(a) * 1.3, 4.3, math.sin(a) * 1.3), (1.5, 1.3, 1.5), 0, leaves, rnd, subdiv=2, lump=0.12, decimate=1))
     parent_all("treeFar", by_material(fp, "tf"))
 
 def export_auto(name):
