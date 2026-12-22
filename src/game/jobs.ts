@@ -1,7 +1,7 @@
 // Jobs while playing: starting one (from the phone), its stops, finishing and being paid.
 import { generateCity, timeInfo } from "./config";
 import { JOBS, deliveryPay, gainSkill, gainXp, jobStatus, levelOf, type JobId } from "./life";
-import { lifeEvent, payJob } from "./lifeRuntime";
+import { checkGoals, payJob } from "./lifeRuntime";
 import { BUSK_SPOT, pickAddress } from "./places";
 import { OUTSIDE, roomLayout, toWorld } from "./restaurantRoom";
 import { shopPlaces } from "./shops";
@@ -61,7 +61,6 @@ export function startJob(state: GameState, id: JobId): string | null {
 export function quitJob(state: GameState) {
   if (state.busking) stopBusking(state);
   state.job = null; state.waypoint = null;
-  toast(state, "Job cancelled", "warn");
 }
 
 /** At a stop with E: collect, or deliver and be paid. True if the press was used. */
@@ -91,7 +90,6 @@ export function startBusking(state: GameState) {
   state.busking = { since: state.simulationTime, tips: 0, nextTip: state.simulationTime + 5 };
   state.keys.clear();
   if (state.waypoint?.label === "Busking spot") state.waypoint = null;
-  toast(state, "Playing", "info", "People walking by may tip you. Move or press E to stop.");
 }
 export function stopBusking(state: GameState) {
   const b = state.busking;
@@ -103,8 +101,7 @@ export function stopBusking(state: GameState) {
     life.earned += b.tips; life.jobsDone += 1;
     const up = gainXp(life, 15 + Math.round(b.tips * 2));
     if (up) toast(state, `Level ${up}!`, "level");
-    gainSkill(life, "charm", 10 + b.tips * 2);
-    lifeEvent(state, "work", 1); lifeEvent(state, "earn", b.tips);
+    checkGoals(state);
   }
   toast(state, `Stopped playing`, "money", b.tips > 0 ? `You made $${b.tips.toFixed(2)} in tips.` : "No tips this time. Try when people are about.");
 }

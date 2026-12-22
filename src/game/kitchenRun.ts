@@ -8,7 +8,7 @@ import {
   atRack, cansIn, dumpInBin, fromTable, intoCupboard, kplan, kplanAt, offStove, openCupboard, pourToPlate, rackSpot, takeFromCupboard, toSink, toStove, toTable, tossInBin, washEach,
   type Carry, type KPlan, type KPose, type KSeg,
 } from "./kitchenMoves";
-import { lifeEvent } from "./lifeRuntime";
+import { goalEvent } from "./lifeRuntime";
 import { CAN_INFO, CAPACITY, COOK_MINUTES, canByName, isWare, mealEffect, type CanKind, type WareKind } from "./pantry";
 import { toast, type GameState } from "./state";
 import { fridgeOf, kitchenOf } from "./aptShare";
@@ -116,8 +116,7 @@ export class KitchenRun {
           const g = mealEffect(plate.cans.length);
           s.hunger = Math.min(100, s.hunger + g.hunger); s.thirst = Math.min(100, s.thirst + g.thirst); s.energy = Math.min(100, s.energy + g.energy);
           plate.eaten = true; plate.silver = true;
-          lifeEvent(s, "eat", 1);
-          toast(s, "That was good", "info", `A home-cooked meal: +${Math.round(g.hunger)}% hunger.`);
+          goalEvent(s, "cook");
         }
         const h = (["right", "left"] as const).find((x) => k.hands[x]?.ware === "silverware");
         if (h) k.hands[h] = null;
@@ -398,7 +397,7 @@ export class KitchenRun {
         if (what === "show") { this.view.can = cans[Number(i)]!; }
         if (what === "canIn" && k.stoves[bi]) k.stoves[bi]!.cans.push(cans[Number(i)]!);
         if (what === "toss") { this.view.can = null; this.view.tossAt = c.state.simulationTime; }
-        if (what === "cook" && k.stoves[bi]) { k.stoves[bi]!.start = c.state.elapsed; toast(s, "Cooking", "info", `Ready in ${COOK_MINUTES} minutes.`); }
+        if (what === "cook" && k.stoves[bi]) { k.stoves[bi]!.start = c.state.elapsed; }
       }, [`stove${bi}`]);
     }
   }

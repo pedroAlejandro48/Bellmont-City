@@ -1431,3 +1431,43 @@
 1483|Delegacia
 1484|Salão de beleza
 1485|Concessionária
+1486|Tarefas futuras
+1487|Novas metas sobem para Hoje a cada dia. Concluídas:
+1488|Você já fez tudo o que há por agora.
+1489|Direção
+1490|Seja contratado
+1491|Candidate-se no app Empregos do celular ou no balcão do Fresh Market.
+1492|Complete seu primeiro turno
+1493|Comece um trabalho no app Empregos e termine-o.
+1494|Faça uma refeição num restaurante
+1495|Alugue um apartamento
+1496|Na recepção de um prédio. A primeira semana é grátis.
+1497|Compre mantimentos no Fresh Market
+1498|Pegue uma cesta, encha e pague no caixa.
+1499|Cozinhe sua própria refeição
+1500|Enlatados da geladeira, uma panela no fogão e coma na sua mesa.
+1501|Durma na sua própria cama
+1502|Entre 21h e 5h.
+1503|Treine na Iron Bell Gym
+1504|Torne-se sócio no balcão e depois Treine.
+1505|Compre roupas novas na Threads
+1506|Pegue um carrinho, experimente e pague no balcão.
+1507|Corte o cabelo no Shear Bliss
+1508|Pergunte no balcão do salão.
+1509|Assine um plano de saúde
+1510|No balcão do hospital: o tratamento passa a ser grátis.
+1511|Ganhe $500 trabalhando
+1512|Cada turno conta.
+1513|Compre seu primeiro carro
+1514|A Bellmont Motors vende à vista ou em parcelas mensais.
+1515|Dirija até a ponte do rio
+1516|Pegue a Estrada Rural Leste para sair da cidade (está no Mapa).
+1517|Compre uma moto
+1518|Na Bellmont Motors.
+1519|Chegue ao nível 5
+1520|A experiência vem do trabalho e destas metas.
+1521|Chegue ao nível 3 de Direção
+1522|A direção melhora com o tempo ao volante de um carro.
+1523|Fale com a lua de um telhado à noite
+1524|Suba a escada do último andar de um prédio.
+1525|Guarde $10.000 no banco

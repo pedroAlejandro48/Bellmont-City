@@ -15,7 +15,7 @@ import { InteractionPrompt } from "./InteractionPrompt";
 import { heightScale } from "./bodyHeight";
 import { STOP_REACH, jobInteract, nearBuskSpot, startBusking, stopBusking } from "./jobs";
 import { skillLevel } from "./life";
-import { guideDone, lifeEvent, stepLife } from "./lifeRuntime";
+import { stepLife } from "./lifeRuntime";
 import { ATMS, ATM_REACH, ATM_SIZE, BUSK_SPOT, doorOf } from "./places";
 import { aptKey } from "./apartments";
 import { toast, type GameState } from "./state";
@@ -99,7 +99,6 @@ export function LifeWorld({ state }: { state: GameState }) {
 
     // ---- sitting in the park counts for today's goal ----
     const seated = state.bench?.phase === "seated";
-    if (seated && !sat.current) lifeEvent(state, "park", 1);
     sat.current = seated;
 
     // ---- busking: the pose, and tips from people passing ----
@@ -124,9 +123,8 @@ export function LifeWorld({ state }: { state: GameState }) {
           b.nextTip = now + 4 + Math.random() * 7;
           const audience = state.npcs.filter((n) => !n.down && Math.hypot(n.x - p.x, n.z - p.z) < 14).length + state.others.filter((o) => Math.hypot(o.x - p.x, o.z - p.z) < 14).length;
           if (audience > 0 && Math.random() < Math.min(0.85, 0.3 + audience * 0.12)) {
-            const tip = Math.round((0.5 + Math.random() * 2.5) * (1 + skillLevel(state.life.skills.charm) * 0.1) * 100) / 100;
+            const tip = Math.round((0.5 + Math.random() * 2.5) * 100) / 100;
             b.tips += tip; state.cash = Math.round((state.cash + tip) * 100) / 100;
-            toast(state, `+$${tip.toFixed(2)} tip`, "money");
           }
         }
       }
@@ -141,7 +139,6 @@ export function LifeWorld({ state }: { state: GameState }) {
       if (atm) {
         state.interactQueued = false;
         state.phone = { open: true, app: "bank", atm: true };
-        lifeEvent(state, "atm", 1); guideDone(state, 1);
         return;
       }
       if (nearBuskSpot(state) && !state.job && !state.bench) { state.interactQueued = false; startBusking(state); return; }

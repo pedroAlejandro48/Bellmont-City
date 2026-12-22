@@ -13,6 +13,8 @@ import { carSpec } from "./carModel";
 export const DUST_EVERY = 0.05, DUST_LIFE = 1.8;
 /** Puffs laid this far apart along the way (m), at least; a bigger puff further apart (a third of its size). */
 export const DUST_STEP = 0.35;
+/** How long a puff takes to fade in (s). */
+export const DUST_IN = 0.18;
 const POOL = 420;
 const GREY = new THREE.Color("#a9a9a6"), BROWN = new THREE.Color("#c7a77a");
 
@@ -58,8 +60,10 @@ export function Dust() {
       if (age >= DUST_LIFE) { p.sprite.visible = false; p.mat.opacity = 0; continue; }
       const k = age / DUST_LIFE;
       // (Thick at once, thinning out as it swells.)
-      p.mat.opacity = 0.6 * (1 - k) ** 1.4 * Math.min(1, 0.6 + age * 12);
-      p.sprite.scale.setScalar(p.size * (0.75 + 0.25 * Math.min(1, age * 10) + k * 0.8));
+      // (A quick fade in — DUST_IN s, short enough to see it form behind the tyre — then thinning out as it swells.)
+      const fin = Math.min(1, age / DUST_IN);
+      p.mat.opacity = 0.62 * (1 - k) ** 1.4 * fin * fin * (3 - 2 * fin);
+      p.sprite.scale.setScalar(p.size * (0.7 + 0.3 * fin + k * 0.8));
     }
   });
   return <>{puffs.map((p, i) => <primitive key={i} object={p.sprite} />)}</>;

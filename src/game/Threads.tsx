@@ -21,6 +21,7 @@ import { SIDEWALK_H, cameraRelativeVelocity, circleBoxPush, timeInfo, type City,
 import { holding, needFreeHands } from "./handsHeld";
 import { InteractionPrompt, SIGN_NAME } from "./InteractionPrompt";
 import { record, spend } from "./life";
+import { goalEvent } from "./lifeRuntime";
 import { mergeColored } from "./mergeModel";
 import { quality } from "./quality";
 import { INTERIOR_REACH } from "./Restaurants";
@@ -175,12 +176,11 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         if (!r.ok) toast(state, "Not enough money", "warn", `These cost $${total.toFixed(2)}.`);
         else {
           state.cash = r.cash; record(state.life, day, `Threads (${ns.length})`, 0);
-          state.life.wardrobe.push(...ns);
+          state.life.wardrobe.push(...ns); goalEvent(state, "clothes");
           thr.carry = { left: null, right: null }; thr.checkout = false;
           const bags = [...state.thrBags];
           for (const b of bagsOf(ns)) { const i = bags[0] ? (bags[1] ? -1 : 1) : 0; if (i >= 0) bags[i] = b; else bags[0] = [...bags[0]!, ...b]; }
           state.thrBags = bags;
-          toast(state, `Paid $${total.toFixed(2)}`, "money", "Your new clothes are in the bag. Wear them from your closet at home.");
         }
       }
       if (ask.pay && cart && !thr.pay && cart.items.length) {
@@ -192,7 +192,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
           // and each piece handed over, last in first.
           state.cash = r.cash; record(state.life, day, `Threads (${cart.items.length})`, 0);
           const order = [...cart.items].reverse(), C = T.cartSpot;
-          state.life.wardrobe.push(...order);
+          state.life.wardrobe.push(...order); goalEvent(state, "clothes");
           const park = Math.max(0.5, Math.hypot(C.x - cart.x, C.z - cart.z) / CART_PACE + Math.abs(Math.atan2(Math.sin(C.yaw - cart.yaw), Math.cos(C.yaw - cart.yaw))) * 0.4);
           thr.pay = { t0: now, order, bags: bagsOf(order), cartFrom: [cart.x, cart.z, cart.yaw], park }; thr.checkout = false; cart.held = true;
         }
@@ -300,7 +300,6 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         else {
           cart.items = []; cart.bags = py.bags; cart.held = true; thr.pay = null;
           body = [P[0], P[1], C.yaw]; left = handle(0); right = handle(1);
-          toast(state, "Thank you for shopping at Threads", "money", `Pieces: ${n} · Bags: ${nb}`);
         }
       }
       drawFit(null);

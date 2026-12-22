@@ -13,9 +13,9 @@ import { FREE_DAYS, type ApartmentHome } from "./apartments";
 // the save keeps it whole.
 
 /** Skills that grow by doing things. */
-export const SKILLS = ["fitness", "riding", "work", "charm"] as const;
+export const SKILLS = ["fitness", "driving", "work"] as const;
 export type Skill = (typeof SKILLS)[number];
-export const SKILL_NAMES: Record<Skill, string> = { fitness: "Fitness", riding: "Riding", work: "Work ethic", charm: "Charm" };
+export const SKILL_NAMES: Record<Skill, string> = { fitness: "Fitness", driving: "Driving", work: "Work ethic" };
 
 export type Txn = { day: number; label: string; amount: number };
 export type Quest = { id: QuestId; goal: number; progress: number; done: boolean; reward: number };
@@ -38,6 +38,9 @@ export type Life = {
   questDay: number;
   /** First-day guide: which step the new player is on (GUIDE.length = finished). */
   guide: number;
+  /** Goals (goals.ts) done, and the ones that are today's (chosen at the start of each game day, `questDay`). */
+  goalsDone: string[];
+  goalsToday: string[];
   home: Home;
   /** The last game day bills were charged on. */
   billedDay: number;
@@ -192,7 +195,7 @@ const GIFTS = [{ label: "Gift from Bellmont City", amount: 1000 }];
 export function newLife(day = 1): Life {
   return {
     bank: 1000, loan: 0, credit: 650, xp: 0, gifts: GIFTS.length,
-    skills: { fitness: 0, riding: 0, work: 0, charm: 0 },
+    skills: { fitness: 0, driving: 0, work: 0 }, goalsDone: [], goalsToday: [],
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
     earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], cars: [{ ...FIRST_CAR }],
   };
@@ -200,6 +203,7 @@ export function newLife(day = 1): Life {
 
 /** Reads a saved life defensively (unknown or broken fields fall back to a fresh one's). */
 const ownedClothes = (v: Record<string, unknown>) => Array.isArray(v["wardrobe"]) ? (v["wardrobe"] as unknown[]).filter((n): n is number => typeof n === "number" && !!pieceByN(n)).slice(0, 400) : [];
+const strings = (x: unknown) => Array.isArray(x) ? [...new Set(x.filter((s): s is string => typeof s === "string" && s.length < 40))].slice(0, 60) : [];
 export function readLife(value: unknown, day = 1): Life {
   const base = newLife(day);
   if (!value || typeof value !== "object") return base;
@@ -212,6 +216,7 @@ export function readLife(value: unknown, day = 1): Life {
   const life: Life = {
     bank: num("bank", 0, 1e9, base.bank), loan: num("loan", 0, 1e9, 0), credit: num("credit", 300, 850, base.credit), xp: num("xp", 0, 1e9, 0),
     skills, quests, questDay: num("questDay", 0, 1e9, day), guide: num("guide", 0, GUIDE.length, 0),
+    goalsDone: strings(v["goalsDone"]), goalsToday: strings(v["goalsToday"]),
     // (Older saves' studios and lofts are gone: those players are between homes.)
     home: home && home.kind === "apartment" && typeof home.building === "string" && typeof home.floor === "number" && typeof home.nextRent === "number" && typeof home.weekly === "number" ? home : null,
     billedDay: num("billedDay", 0, 1e9, day),
@@ -525,8 +530,7 @@ export function moveOut(life: Life, day: number) {
 
 // ---------- daily goals ----------
 const QUEST_POOL: Omit<Quest, "progress" | "done">[] = [
-  { id: "eat", goal: 2, reward: 15 }, { id: "ride", goal: 1000, reward: 20 }, { id: "earn", goal: 60, reward: 25 },
-  { id: "work", goal: 2, reward: 30 }, { id: "walk", goal: 600, reward: 15 }, { id: "atm", goal: 1, reward: 10 }, { id: "park", goal: 1, reward: 10 },
+  { id: "eat", goal: 2, reward: 15 }, { id: "work", goal: 2, reward: 30 }, { id: "walk", goal: 600, reward: 15 }, { id: "park", goal: 1, reward: 10 },
 ];
 export const QUEST_TEXT: Record<QuestId, (q: Quest) => string> = {
   eat: (q) => `Eat or drink ${q.goal} things`,

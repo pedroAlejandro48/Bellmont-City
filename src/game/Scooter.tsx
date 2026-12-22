@@ -300,7 +300,6 @@ export function Scooter({ state }: { state: GameState }) {
           const slot = state.life.inventory.indexOf(bikeKeyOf(state.life.bikeId));
           if (bike.id === "own" && bike.engine && slot > 0) {
             removeItem(state.life.inventory, slot); state.life.bikeKeyIn = true;
-            toast(state, "The key is in the bike", "info", "You left the engine running: whoever gets on takes the key.");
           }
           const ahead = new THREE.Vector3(Math.sin(bike.yaw), 0, Math.cos(bike.yaw)), right = new THREE.Vector3(Math.cos(bike.yaw), 0, -Math.sin(bike.yaw));
           state.pos.copy(bike.pos).addScaledVector(ahead, bikeSeats(state.life.bike).seat[0] - 0.005).addScaledVector(right, -0.5); state.rotY = bike.yaw + Math.PI / 2;

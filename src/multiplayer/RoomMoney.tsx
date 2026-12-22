@@ -29,7 +29,6 @@ export function RoomMoney({ state, code, uid, name, channel }: { state: GameStat
         change(-cents, `Sent to ${toName}`);
         try { await newTransfer(code, { kind: "send", from: uid, to, fromName: name, toName, amount: cents }); }
         catch { change(cents, `Refund: couldn't send to ${toName}`); return "Couldn't send it. Check your connection and try again."; }
-        toast(state, "Money sent", "money", `${moneyText(cents)} sent to ${toName}`);
         return null;
       },
       async request(to, cents) {
@@ -38,7 +37,6 @@ export function RoomMoney({ state, code, uid, name, channel }: { state: GameStat
         const toName = nameOf(to, "");
         try { await newTransfer(code, { kind: "request", from: uid, to, fromName: name, toName, amount: cents }); }
         catch { return "Couldn't send the request. Check your connection and try again."; }
-        toast(state, "Request sent", "money", `Asked ${toName} for ${moneyText(cents)}`);
         return null;
       },
       async answer(id, accept) {

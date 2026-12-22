@@ -3,7 +3,6 @@ import { useState } from "react";
 import { isDrinkName } from "@/game/food";
 import { ITEMS, addItem, itemInfo, kindByName } from "@/game/inventory";
 import { canByName, isWare } from "@/game/pantry";
-import { lifeEvent } from "@/game/lifeRuntime";
 import { canConsume, consume } from "@/game/needs";
 import { foodValue } from "@/game/shops";
 import { toast, type GameState } from "@/game/state";
@@ -48,10 +47,9 @@ export function FridgePanel({ state, onClose }: { state: GameState; onClose: () 
     const slot = addItem(life.inventory, kindByName(name));
     if (slot < 0) { toast(state, "Your inventory is full", "warn", "Make room for it first."); return; }
     fridge.splice(fridge.indexOf(name), 1);
-    toast(state, `${name} → slot ${slot + 1}`, "info", "Hold it (its number), then E to " + (isDrinkName(name) ? "drink" : "eat") + " it.");
     tick((n) => n + 1);
   };
-  void canConsume; void consume; void foodValue; void lifeEvent;
+  void canConsume; void consume; void foodValue;
   const list = (items: string[], verb: string) => items.length === 0 ? <p className="phone-note">Empty.</p> :
     <ul className="phone-list">{items.map((f, i) => <li key={i}><span>{canByName(f) ? `🥫 ${f}` : f}</span>{canByName(f) ? <span className="phone-note">Cook it on the stove</span> : <button type="button" className="phone-btn" onClick={() => eat(f)}>{verb}</button>}</li>)}</ul>;
   return <div className="home-panel" role="dialog" aria-label="Fridge">

@@ -158,7 +158,6 @@ export function Hospital({ state, city }: { state: GameState; city: City }) {
           state.pos.x = x; state.pos.z = z; state.rotY = worldYaw(f, 0);
           if (state.camLock?.by === "hospital") state.camLock = null;
           state.hospital = null; script = null;
-          toast(state, "You feel much better", "info", "Health is full.");
         }
       }
     } else if (state.camLock?.by === "hospital") state.camLock = null;

@@ -22,7 +22,7 @@ import { InteractionPrompt } from "./InteractionPrompt";
 import { ITEMS, addItem, freeSlots, itemInfo, type ItemKind } from "./inventory";
 import { isCandy } from "./pantry";
 import { GroceryBagModel, ItemModel, useLooks, type Looks } from "./InventoryWorld";
-import { lifeEvent } from "./lifeRuntime";
+import { goalEvent } from "./lifeRuntime";
 import { spend } from "./life";
 import { DOOR_H, LEAF, ENTER, LEAVE, enterLead, enterPose, leaveLead, leavePose, nearDoorInside, toLocal, toWorld, worldYaw, type Reach } from "./restaurantRoom";
 import { toast, type GameState, type Script } from "./state";
@@ -218,7 +218,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
             if (use === "eat" || use === "drink") { if (addItem(state.life.inventory, it.kind) >= 0) { state.storeHands[sd] = null; me.stowed = (me.stowed ?? 0) + 1; } }
             else { state.storeHands[sd] = null; state.groceryBag = [...(state.groceryBag ?? []), it.kind]; }
           }
-          if (i === me.handItems.length - 1 && me.stowed) toast(state, `${me.stowed} in your inventory`, "info");
+          
         }
         if (ev === "take" && me.src) me.holding = me.src.kind;
         if (ev === "drop" && me.holding) {
@@ -235,7 +235,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
           for (const it of items.current) { if (isCandy(it.kind) && addItem(state.life.inventory, it.kind) > 0) continue; rest.push(it.kind); }
           if (rest.length) state.groceryBag = [...(state.groceryBag ?? []), ...rest];
           const sweets = items.current.length - rest.length;
-          if (sweets) toast(state, `${sweets} cand${sweets > 1 ? "ies" : "y"} in your inventory`, "info");
+          
         }
         if (ev === "basketUp" && me.kind === "pay") { items.current = []; state.groceryBasket = []; bump(); }
         if (ev === "basketDown" && me.kind === "return") { state.groceryBasket = null; items.current = []; bump(); }
@@ -318,7 +318,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
             else {
               const day = timeInfo(state.elapsed).day, paid = spend(state.life, state.cash, total, day, "Fresh Market");
               if (!paid.ok) toast(state, "Not enough money", "warn", `That comes to ${money(total)}.`);
-              else { state.cash = paid.cash; toast(state, `Paid ${money(total)}`, "money", `${n} item${n > 1 ? "s" : ""} at Fresh Market.`); const hp = handPay([lx, lz], yaw, layout, unpaid, !!state.groceryBag); start(hp.plan, "handPay", { back: hp.back }); }
+              else { state.cash = paid.cash; goalEvent(state, "groceries"); const hp = handPay([lx, lz], yaw, layout, unpaid, !!state.groceryBag); start(hp.plan, "handPay", { back: hp.back }); }
             }
           }
         }
@@ -329,7 +329,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         let action: (() => void) | null = null;
         if (nearDoorInside(lx, lz)) {
           [p.x, p.z] = world(0, 0); p.y = SIDEWALK_H + 1.05; p.visible = true; p.label = n ? "E  LEAVE (PUT ITEMS BACK)" : "E  LEAVE"; p.box = lbox(0, 0, 2 * LEAF, DOOR_H, 0.35);
-          action = () => { if (n) toast(state, "You put everything back", "info"); items.current = []; state.groceryBasket = []; start(returnBasket([lx, lz], yaw, pile, !!state.groceryBag), "return"); };
+          action = () => { items.current = []; state.groceryBasket = []; start(returnBasket([lx, lz], yaw, pile, !!state.groceryBag), "return"); };
         } else if (atTill && n > 0) {
           [p.x, p.z] = world(spots.basket[0], spots.basket[2]); p.y = SIDEWALK_H + 1.0; p.visible = true; p.label = "E"; p.box = tillBox();
           // E: the checkout tab (what's in the basket, prices, the total): take things out, then pay from there.
@@ -350,8 +350,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
             if (!state.groceryBag && !handFree(state, "left")) { const m = handsFullMessage("left"); toast(state, m.title, "warn", m.body); return; }
             const day = timeInfo(state.elapsed).day, paid = spend(state.life, state.cash, total, day, "Fresh Market");
             if (!paid.ok) { toast(state, "Not enough money", "warn", `Your groceries come to ${money(total)}.`); return; }
-            state.cash = paid.cash;
-            toast(state, `Paid ${money(total)}`, "money", `${n} item${n > 1 ? "s" : ""} at Fresh Market.`);
+            state.cash = paid.cash; goalEvent(state, "groceries");
             start(withWalk(payPlan([svc.x, svc.z], svc.yaw, layout, n), [lx, lz], yaw, [svc.x, svc.z], svc.yaw), "pay");
           }
         }
@@ -686,4 +685,3 @@ function rigBag(rig: BodyRig) {
   rig.armL.current?.rotation.set(-0.15, 0, 0.18);
   rig.foreL.current?.rotation.set(-0.35, 0, 0);
 }
-void lifeEvent;
