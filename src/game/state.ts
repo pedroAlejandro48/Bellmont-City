@@ -707,6 +707,8 @@ export type CarBed = { x: number; z: number; yaw: number; y: number; x0: number;
 /** A car as it is now (the owned car's place, plus everything that moves while it's used). */
 export type CarRun = {
   model: string; pos: THREE.Vector3; yaw: number; speed: number; steer: number; spin: number;
+  /** The front wheels' (and steering wheel's) drawn angle: the steering shown clearly at any speed (shownSteer). */
+  show?: number;
   /** Knocked by a crash: a sideways slide (m/s) and a turn (rad/s) the tyres scrub away (Car.tsx). */
   kick?: { vx: number; vz: number; spin: number };
   /** Drifting (vehicles/drift.ts; sports cars and the buggy): the slide, whether the brake was down last frame (a
