@@ -1431,3 +1431,5 @@
 1483|Stazione di polizia
 1484|Parrucchiere
 1485|Concessionaria auto
+1486|Stiamo preparando la tua {0}…
+1487|La tua {0} è pronta!

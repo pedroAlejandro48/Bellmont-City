@@ -1484,3 +1484,5 @@
 1483|Comisaría
 1484|Peluquería
 1485|Concesionario de coches
+1486|Preparando tu {0}…
+1487|¡Tu {0} está listo!
