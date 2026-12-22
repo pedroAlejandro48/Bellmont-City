@@ -5,7 +5,8 @@ import { ItemIcon } from "@/components/ItemIcon";
 import { queueAhead, requestTreatment } from "@/game/Hospital";
 import { gymFree, startWorkout } from "@/game/Gym";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { releaseVehiclePictures, vehiclePicture } from "@/game/vehicles/vehiclePicture";
 import { timeInfo } from "@/game/config";
 import { isDrinkName } from "@/game/food";
 import { BILL_DAYS, FINE_DAYS, GYM_PRICE, HEALTH_PLAN, HOME_NAME, applyForJob, canMoveOut, finesOwed, jobStatus, gainSkill, gainXp, moveOut, payFines, record, rentApartment, spend } from "@/game/life";
@@ -336,24 +337,34 @@ const dollars = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 
 function Dealership({ state, refresh }: Props) {
   const [kind, setKind] = useState<"car" | "bike">("car");
+  const [at, setAt] = useState({ car: 0, bike: 0 });
+  useEffect(() => () => releaseVehiclePictures(), []);
+  const list = FOR_SALE.filter((v) => v.kind === kind), i = Math.min(at[kind], list.length - 1), v = list[i]!;
   const owned = new Set([...state.life.cars.map((c) => c.model), state.life.bike, ...state.life.bikes.map((b) => b.model)]);
   const buy = (id: string, finance: boolean) => { if (state.dealerDeal) return; state.dealerAsk = { id, finance }; refresh(); };
+  const go = (d: number) => setAt((a) => ({ ...a, [kind]: Math.max(0, Math.min(list.length - 1, i + d)) }));
+  const plan = financePlan(v.price), have = state.cash + state.life.bank;
+  // (Each way of paying is only offered if it can be paid now: in full from cash and the bank, or the first payment.)
+  const canCash = have >= v.price - 1e-9, canPlan = have >= plan.each - 1e-9;
+  const pic = useMemo(() => vehiclePicture(v.id, v.kind, v.color), [v.id, v.kind, v.color]);
   return <>
     <div className="dealer-tabs"><button type="button" className={kind === "car" ? "on" : ""} onClick={() => setKind("car")}>Cars</button><button type="button" className={kind === "bike" ? "on" : ""} onClick={() => setKind("bike")}>Motorcycles</button></div>
+    <div className="dealer-show">
+      {i > 0 && <button type="button" className="dealer-arrow left" aria-label="Previous" onClick={() => go(-1)}><ChevronLeft size={26} /></button>}
+      <img className="dealer-pic" src={pic} alt="" draggable={false} />
+      {i < list.length - 1 && <button type="button" className="dealer-arrow right" aria-label="Next" onClick={() => go(1)}><ChevronRight size={26} /></button>}
+    </div>
+    <div className="dealer-info">
+      <b data-no-translate>{v.name}</b>
+      <small>{v.cls}{owned.has(v.id) ? " · " : ""}{owned.has(v.id) && <em>You own one</em>}</small>
+      <small data-no-translate>{`${v.mph} mph · 0–60 ${v.z60 ?? "—"} s · ${v.hp} hp`}</small>
+      <small className="dealer-count" data-no-translate>{`${i + 1} / ${list.length}`}</small>
+    </div>
+    <div className="dealer-buy">
+      <button type="button" className={`phone-btn${canCash ? "" : " cant"}`} disabled={!canCash} onClick={() => buy(v.id, false)}><span>Buy</span> · <span data-no-translate>{dollars(v.price)}</span></button>
+      <button type="button" className={`phone-btn ghost${canPlan ? "" : " cant"}`} disabled={!canPlan} onClick={() => buy(v.id, true)}><span data-no-translate>{`${money(plan.each)} × ${plan.n}`}</span></button>
+    </div>
     <p className="phone-note">Pay in full, or finance it: a fixed payment every 30 days from your bank until it's paid off (the first one today).</p>
     {kind === "bike" && <p className="phone-note">Your other motorcycles stay yours, each with its own key.</p>}
-    <ul className="phone-list dealer-list">{FOR_SALE.filter((v) => v.kind === kind).map((v) => {
-      const plan = financePlan(v.price);
-      return <li key={v.id}>
-        <span><b data-no-translate>{v.name}</b><small>{v.cls}{owned.has(v.id) ? " · " : ""}{owned.has(v.id) && <em>You own one</em>}</small>
-          <small data-no-translate>{`${v.mph} mph · 0–60 ${v.z60 ?? "—"} s · ${v.hp} hp`}</small></span>
-        <span className="dealer-buy">
-          {<>
-            <button type="button" className="phone-btn" onClick={() => buy(v.id, false)}><span>Buy</span> · <span data-no-translate>{dollars(v.price)}</span></button>
-            <button type="button" className="phone-btn ghost" onClick={() => buy(v.id, true)}><span data-no-translate>{`${money(plan.each)} × ${plan.n}`}</span></button>
-          </>}
-        </span>
-      </li>;
-    })}</ul>
   </>;
 }

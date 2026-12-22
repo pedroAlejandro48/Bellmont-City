@@ -1471,3 +1471,28 @@
 1523|Fale com a lua de um telhado à noite
 1524|Suba a escada do último andar de um prédio.
 1525|Guarde $10.000 no banco
+1526|Anterior
+1527|Próximo
+1528|Olá!
+1529|Olá!
+1530|Oi, bem-vindo!
+1531|Boa tarde!
+1532|Boa noite!
+1533|Bem-vindo à {0}.
+1534|Obrigado por vir à {0}.
+1535|Está tudo bem?
+1536|Veio resolver uma multa?
+1537|Está se sentindo bem?
+1538|Vamos cuidar bem de você.
+1539|Pronto para treinar?
+1540|Ótimo dia para treinar.
+1541|Quer renovar sua moto?
+1542|Hora de um visual novo?
+1543|Sente-se, vamos ver o que podemos fazer.
+1544|Procurando algo novo para dirigir?
+1545|Fique à vontade, dê uma olhada.
+1546|Procurando um lugar para morar?
+1547|Precisa de mais alguma coisa?
+1548|Como posso ajudar?
+1549|O que posso fazer por você hoje?
+1550|O que o traz aqui?

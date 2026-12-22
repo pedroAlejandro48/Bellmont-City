@@ -58,7 +58,7 @@ export type Garage = {
   fences: Rect[]; pillars: [number, number][];
   /** World boxes: the open strip (the sidewalk's cut and the well in the building's front), the tunnel under the
    * lobby and the block behind it and the hall — for cutting the ground and finding where you are. */
-  stripW: Rect; tunnelW: Rect; hallW: Rect; allW: Rect;
+  stripW: Rect; tunnelW: Rect; hallW: Rect; allW: Rect; shaftW: Rect;
   /** The stairs down from the lobby: the hole in the lobby's floor (world), and the whole of it with the elevator's
    * shaft at P (world). */
   /** The two gates: post (local), the arm's world middle, the lane's x range. */
@@ -174,6 +174,8 @@ function build(b: Building): Garage {
   const stripW = aabb(f, { x0: lane0, x1: lane1, z0: g.wellZ, z1: kerb });
   const tunnelW = aabb(f, { x0: lane0, x1: lane1, z0: g.hallZ0, z1: g.wellZ });
   const hallW = aabb(f, { x0: hall.x0 - g.wall, x1: hall.x1 + g.wall, z0: hall.z0 - g.wall, z1: hall.z1 + g.wall });
+  // (The elevator's shaft from P up through the lobby: cut out of the ground and the sidewalk slab like every floor's slab.)
+  const shaftW = aabb(f, { x0: CORE.x0 + 0.03, x1: CORE.shaftX1 - 0.03, z0: CORE.z0 + 0.03, z1: CORE.z1 - 0.03 });
   const allW = { x0: Math.min(stripW.x0, hallW.x0, tunnelW.x0), x1: Math.max(stripW.x1, hallW.x1, tunnelW.x1), z0: Math.min(stripW.z0, hallW.z0, tunnelW.z0), z1: Math.max(stripW.z1, hallW.z1, tunnelW.z1) };
   const gate = (x: number, x0: number, x1: number) => { const [wx, wz] = toWorld(f, (x0 + x1) / 2, g.gateZ); return { x, z: g.gateZ, wx, wz, x0, x1 }; };
   const gates = { out: gate(g.laneX0 + 0.2, g.laneX0, g.divX0), in: gate(g.laneX1 - 0.2, g.divX1, g.laneX1) };
@@ -182,7 +184,7 @@ function build(b: Building): Garage {
   const fences: Rect[] = [{ x0: lane0 - 0.07, x1: lane0 - 0.01, z0: 0.05, z1: kerb / 2 }, { x0: lane1 + 0.01, x1: lane1 + 0.07, z0: 0.05, z1: kerb / 2 }];
   for (const r of fences) walls.push({ ...r, y0: SIDEWALK_H, y1: SIDEWALK_H + g.fenceH });
   const stops: Rect[] = spots.map((sp) => { const z = sp.z + (sp.yaw === 0 ? 1 : -1) * (Lg / 2 - 0.55); return { x0: sp.x - 0.85, x1: sp.x + 0.85, z0: z - 0.11, z1: z + 0.11 }; });
-  return { key: roomKey(b), b, frame: f, xc, kerb, hall, spots, stops, fences, walls, pillars, stripW, tunnelW, hallW, allW, gates };
+  return { key: roomKey(b), b, frame: f, xc, kerb, hall, spots, stops, fences, walls, pillars, stripW, tunnelW, hallW, allW, shaftW, gates };
 }
 /** Local z of the kerb in front of the building (where its block's sidewalk ends). */
 function kerbOf(f: Frame, b: Building) {
@@ -293,7 +295,7 @@ export function wantsGate(kind: GateKind, lx: number, lz: number, speed: number,
 }
 
 /** The underground parts of the ground to leave out (world boxes) — the ramp's strip and the hall. */
-export const groundHoles = (g: Garage): Rect[] => [g.stripW, g.tunnelW, g.hallW];
+export const groundHoles = (g: Garage): Rect[] => [g.stripW, g.tunnelW, g.hallW, g.shaftW];
 
 /** A rectangle less some holes, as rectangles (rows of the holes' edges, cells merged along each row). */
 export function rectMinus(o: Rect, holes: Rect[]): Rect[] {

@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { RigidBody, TrimeshCollider, CuboidCollider, ConvexHullCollider } from "@react-three/rapier";
 import * as THREE from "three";
 import { WORLD_HALF, RIVER_W, BRIDGE_X, BRIDGE_PAST, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF } from "./config";
-import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, riverSlope, WATER_Y, SNOW_LINE, outside, roadHeight, roadCenter, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP, WING_L, WING_FLARE, TOWER, TOWER_DX, bridgeSolids, rocksInCell, rockShape, ROCK_CELL, type Rock } from "./terrain";
+import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, riverSlope, WATER_Y, SNOW_LINE, outside, roadHeight, roadCenter, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP, WING_L, WING_FLARE, wingFoot, TOWER, TOWER_DX, bridgeSolids, rocksInCell, rockShape, ROCK_CELL, type Rock } from "./terrain";
 import { worldReady } from "./loading";
 import type { GameState } from "./state";
 import { quality } from "./quality";
@@ -360,7 +360,8 @@ function Bridge() {
         box(concrete, 0.9, RAIL_TOP + 0.15, 0.9, px, y + (RAIL_TOP + 0.15) / 2 - 0.02, z);
         box(concrete, 1.05, 0.12, 1.05, px, y + RAIL_TOP + 0.19, z);
         const shape = new THREE.Shape();
-        shape.moveTo(0, -1.2); shape.lineTo(WING_L, -1.2); shape.lineTo(WING_L, 0.3); shape.quadraticCurveTo(WING_L * 0.45, 0.4, 0, RAIL_TOP - 0.05); shape.lineTo(0, -1.2);
+        const foot = -wingFoot(ex, dir, s, y);
+        shape.moveTo(0, foot); shape.lineTo(WING_L, foot); shape.lineTo(WING_L, 0.3); shape.quadraticCurveTo(WING_L * 0.45, 0.4, 0, RAIL_TOP - 0.05); shape.lineTo(0, foot);
         const g = new THREE.ExtrudeGeometry(shape, { depth: PARA_W, bevelEnabled: false, curveSegments: 8 });
         g.translate(0, 0, -PARA_W / 2);
         // (Out from the end along the road, turned a little away from it.)

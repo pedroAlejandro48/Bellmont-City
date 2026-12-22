@@ -36,7 +36,7 @@ function worldUv(f: Garage["frame"], x: number, z: number, out: number[]) {
 export function cityGroundGeo() {
   const S = CITY_GROUND_SIZE / 2, shape = new THREE.Shape();
   shape.moveTo(-S, -S); shape.lineTo(S, -S); shape.lineTo(S, S); shape.lineTo(-S, S); shape.closePath();
-  for (const g of garages()) for (const r of [g.stripW]) {
+  for (const g of garages()) for (const r of [g.stripW, g.shaftW]) {
     const h = new THREE.Path();
     // (The plane is turned flat: its y is the world's −z.)
     h.moveTo(r.x0, -r.z1); h.lineTo(r.x0, -r.z0); h.lineTo(r.x1, -r.z0); h.lineTo(r.x1, -r.z1); h.closePath();

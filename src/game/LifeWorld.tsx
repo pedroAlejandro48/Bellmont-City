@@ -5,7 +5,11 @@ import { useMemo, useRef } from "react";
 import { FINE, LAW_ENABLED, limitAt, newWatch, watchRider } from "./law";
 import { addFine } from "./life";
 import { shopPlaces } from "./shops";
-import { toLocal, worldYaw } from "./restaurantRoom";
+import { toLocal, toWorld, worldYaw } from "./restaurantRoom";
+import { DESK_DELAY, deskGreeting } from "./deskGreet";
+import { Html } from "@react-three/drei";
+import { SHOPS } from "./shops";
+import type { VenueLayout } from "./venueRoom";
 import { venueService } from "./venueRoom";
 import { Storefronts } from "./Storefronts";
 import * as THREE from "three";
@@ -28,6 +32,23 @@ export function homeDoor(state: GameState) {
   if (!home) return null;
   const b = generateCity(state.worldSeed, 0, 0, 4).buildings.find((c) => aptKey(c) === home.building);
   return b ? doorOf(b) : null;
+}
+
+const clockNow = () => performance.now() / 1000;
+/** A desk's worker says hello (deskGreet.ts) from where they stand (room frame `st`), the panel coming up after. */
+export function greetDesk(state: GameState, key: string, venue: NonNullable<GameState["shop"]>, frame: Parameters<typeof toWorld>[0], st: { x: number; z: number; sit: boolean }, y0: number) {
+  const [x, z] = toWorld(frame, st.x, st.z);
+  const name = SHOPS[venue]?.name ?? "";
+  const lines = deskGreeting(venue, timeInfo(state.elapsed).hours).map((l) => l.replace("{0}", name));
+  state.deskGreet = { key, venue, lines, at: clockNow(), x, y: y0 + SIDEWALK_H + (st.sit ? 1.95 : 2.28), z, opened: false };
+}
+/** The panel once the greeting has been heard; the bubble goes when you step away or leave. */
+function stepDeskGreet(state: GameState, now: number) {
+  const g = state.deskGreet;
+  if (!g) return;
+  const inter = state.interior;
+  if (!inter || inter.key !== g.key || inter.phase !== "inside" || Math.hypot(state.pos.x - g.x, state.pos.z - g.z) > 3.2) { state.deskGreet = null; return; }
+  if (!g.opened && now - g.at >= DESK_DELAY) { g.opened = true; if (!state.shop && !state.script) { state.shop = g.venue; state.keys.clear(); } }
 }
 
 /**
@@ -66,12 +87,16 @@ export function LifeWorld({ state }: { state: GameState }) {
     if (room?.venue && room.venue !== "grocery" && room.venue !== "clothing" && !(room as { upper?: number }).upper && !state.script) {
       const s = venueService(room), [lx, lz] = toLocal(room.frame, p.x, p.z), d = Math.hypot(lx - s.x, lz - s.z);
       if (d < 0.7 && !served.current && !state.shop) {
-        served.current = true; state.shop = room.venue; state.keys.clear();
+        // The worker greets you first (a speech bubble, like the restaurants' cashiers); the panel follows.
+        served.current = true; state.keys.clear();
+        const st = (room as unknown as VenueLayout).staff;
+        greetDesk(state, inter!.key, room.venue as NonNullable<GameState["shop"]>, room.frame, st, 0);
         // Square up to the counter.
         state.rotY = worldYaw(room.frame, s.yaw);
       }
       if (d > 1.3) served.current = false;
     } else if (!state.script) served.current = false;
+    stepDeskGreet(state, clockNow());
     // A marked place (not a job's stop, which the job clears) is done with once you're there.
     const w = state.waypoint;
     // (Its spot: on the sidewalk on foot, at the kerb on a vehicle.)
@@ -146,6 +171,7 @@ export function LifeWorld({ state }: { state: GameState }) {
   }, -0.6);
 
   return <>
+    <DeskBubble state={state} />
     <Atms />
     <Storefronts shops={shops} />
     <BuskSpot />
@@ -298,3 +324,24 @@ function Guitar({ state }: { state: GameState }) {
 }
 
 void timeInfo;
+
+/** The desk worker's speech bubble (the restaurants' .speech-bubble), each sentence its own span so it's translated. */
+function DeskBubble({ state }: { state: GameState }) {
+  const g = useRef<THREE.Group>(null), el = useRef<HTMLDivElement>(null), shown = useRef<string>("");
+  useFrame(() => {
+    const d = state.deskGreet, box = el.current;
+    if (!box || !g.current) return;
+    const key = d ? d.lines.join("|") : "";
+    if (d) g.current.position.set(d.x, d.y, d.z);
+    if (key !== shown.current) {
+      shown.current = key;
+      if (d) { box.replaceChildren(...d.lines.flatMap((l, i) => { const sp = document.createElement("span"); sp.textContent = l; return i ? [document.createTextNode(" "), sp] : [sp]; })); }
+      box.classList.toggle("shown", !!d);
+    }
+  });
+  return <group ref={g}>
+    <Html center zIndexRange={[8, 0]} pointerEvents="none">
+      <div ref={el} className="speech-bubble" role="status" aria-live="polite" />
+    </Html>
+  </group>;
+}

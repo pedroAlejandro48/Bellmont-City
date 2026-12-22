@@ -104,7 +104,12 @@ const Occupant = memo(function Occupant({ state, at, vehicles, models, shown }: 
     if (posed.current !== k) { poseRig(rig, h.matrixWorld, seatPoses(v.kind === "taxi" ? "metro" : v.spec)[at.seat]!); posed.current = k; }
     // Seated and still, so the body and clothes are baked into one mesh per material (hair left out: it sways).
     // Checked every few frames: a new seat, person or outfit (clothes are rebuilt near/far) bakes again.
-    if (inner.current && ++tick.current % 12 === 0) {
+    // (Never while the body is culled out of view: its matrices aren't kept up to date then, and baking them caught
+    // the body standing — head out through the roof — and kept it so.)
+    let culled = false;
+    inner.current?.traverse((o) => { if (o.userData['culled']) culled = true; });
+    if (inner.current && !culled && ++tick.current % 12 === 0) {
+      inner.current.updateWorldMatrix(false, true);
       let sig = k;
       inner.current.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.name !== "baked") sig += `|${m.id}:${(m.material as THREE.Material).uuid}`; });
       if (sig !== baked.current?.sig) { baked.current?.undo(); baked.current = { sig, undo: bakeStatic(inner.current, { skip: (o) => o.name === "hair" }) }; }

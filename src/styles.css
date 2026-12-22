@@ -1231,6 +1231,19 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .dealer-list em { font-style: normal; color: #5fd08a; }
 .dealer-buy { display: flex; flex-direction: column; gap: 0.3rem; flex-shrink: 0; }
 .dealer-buy .phone-btn { display: flex; flex-direction: row; justify-content: center; gap: 0.25rem; padding: 0.35rem 0.6rem; font-size: 0.8rem; white-space: nowrap; }
+.dealer-show { position: relative; display: flex; align-items: center; justify-content: center; min-height: 7rem; }
+.dealer-pic { width: 100%; max-width: 22rem; aspect-ratio: 16 / 9; object-fit: contain; pointer-events: none; }
+.dealer-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 2.4rem; height: 2.4rem; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.2); color: #fff; }
+.dealer-arrow:active { transform: translateY(-50%) scale(0.92); }
+.dealer-arrow.left { left: 0; }
+.dealer-arrow.right { right: 0; }
+.dealer-info { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.1rem; margin: 0.2rem 0 0.55rem; }
+.dealer-info b { font-size: 1.1rem; }
+.dealer-info em { font-style: normal; color: #5fd08a; }
+.dealer-count { opacity: 0.6; }
+.dealer-buy { flex-direction: row; }
+.dealer-buy .phone-btn { flex: 1; padding: 0.55rem 0.6rem; }
+.dealer-buy .phone-btn.cant, .dealer-buy .phone-btn.cant:disabled { background: #6b6f78; color: #d6d8dc; opacity: 0.5; cursor: not-allowed; filter: none; transform: none; }
 
 /* The open inventory is on top of everything (the car's dashboard, pedals, touch buttons…). */
 .hud-layer:has(.inventory-grid.open), .hud-bottom:has(.inventory-grid.open) { z-index: 90; }

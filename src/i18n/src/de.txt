@@ -1471,3 +1471,28 @@
 1523|Nachts von einem Dach mit dem Mond sprechen
 1524|Nimm die Leiter im obersten Stock eines Wohnhauses.
 1525|10.000 $ auf der Bank sparen
+1526|Zurück
+1527|Weiter
+1528|Hallo!
+1529|Hallo!
+1530|Hey, willkommen!
+1531|Guten Tag!
+1532|Guten Abend!
+1533|Willkommen bei {0}.
+1534|Danke, dass Sie zu {0} gekommen sind.
+1535|Alles in Ordnung?
+1536|Wegen eines Strafzettels hier?
+1537|Geht es Ihnen gut?
+1538|Wir kümmern uns gut um Sie.
+1539|Bereit fürs Training?
+1540|Ein toller Tag zum Trainieren.
+1541|Soll Ihr Motorrad neu aussehen?
+1542|Zeit für einen neuen Look?
+1543|Setzen Sie sich, mal sehen, was wir tun können.
+1544|Suchen Sie etwas Neues zum Fahren?
+1545|Lassen Sie sich Zeit, schauen Sie sich um.
+1546|Suchen Sie eine Wohnung?
+1547|Brauchen Sie noch etwas?
+1548|Wie kann ich Ihnen helfen?
+1549|Was kann ich heute für Sie tun?
+1550|Was führt Sie zu uns?

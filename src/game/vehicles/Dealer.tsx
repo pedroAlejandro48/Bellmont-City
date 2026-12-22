@@ -139,6 +139,16 @@ function DealerLot({ state }: { state: GameState }) {
   </group>;
 }
 
+/** Each display's price card on its stand, as a footprint (the card's width across, a little depth): solid to people
+ * on foot and to the physics, like the vehicles. */
+let STANDS: { x: number; z: number; hx: number; hz: number; yaw: number }[] | null = null;
+function priceStands() {
+  return STANDS ??= [
+    ...cars.map((v, i) => [DEALER.cars[i]!, carSpec(v.id).L / 2 + 0.55] as const),
+    ...bikes.map((_, i) => [DEALER.bikes[i]!, 1.35] as const),
+  ].map(([s, front]) => ({ x: s.x + Math.sin(s.yaw) * front, z: s.z + Math.cos(s.yaw) * front, hx: 0.33, hz: 0.16, yaw: s.yaw }));
+}
+
 /** The displays are solid: their footprints for people on foot and traffic, and their real shapes for cars and
  * ragdolls (the same hulls as a car of that model). */
 function DisplaySolids({ state }: { state: GameState }) {
@@ -151,6 +161,8 @@ function DisplaySolids({ state }: { state: GameState }) {
         return body;
       }),
       ...DEALER.bikes.map((s) => { const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(s.x, SIDEWALK_H + 0.5, s.z)); world.createCollider(rapier.ColliderDesc.cuboid(0.22, 0.5, 1.0), body); return body; }),
+      // The price cards on their stands.
+      ...priceStands().map((b) => { const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(b.x, SIDEWALK_H + 0.55, b.z).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, b.yaw, 0)))); world.createCollider(rapier.ColliderDesc.cuboid(b.hx, 0.55, b.hz), body); return body; }),
     ];
     return () => { for (const b of bodies) try { if (b.isValid()) world.removeRigidBody(b); } catch { /* the world is gone */ } };
   }, [world, rapier]);
@@ -158,6 +170,7 @@ function DisplaySolids({ state }: { state: GameState }) {
     // (Added after Cars rebuilt the list for this frame.)
     cars.forEach((v, i) => { const s = DEALER.cars[i]!, c = carSpec(v.id); state.carBoxes.push({ x: s.x, z: s.z, hx: c.W / 2, hz: c.L / 2 + 0.03, yaw: s.yaw }); });
     for (const s of DEALER.bikes) state.carBoxes.push({ x: s.x, z: s.z, hx: 0.25, hz: 1.0, yaw: s.yaw });
+    for (const b of priceStands()) state.carBoxes.push(b);
   }, -0.97);
   return null;
 }
