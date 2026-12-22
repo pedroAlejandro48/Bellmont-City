@@ -381,7 +381,7 @@ function LoadingCover() {
 // (What <Canvas> did for us: every three.js class usable as a JSX element.)
 extend(THREE as unknown as Parameters<typeof extend>[0]);
 /** The game's one canvas and 3D root (see GameScene). */
-let shared3d: { canvas: HTMLCanvasElement; root: ReconcilerRoot<HTMLCanvasElement>; div: HTMLDivElement; ro: ResizeObserver; ready: boolean; wake?: (() => void) | undefined; events?: (d: HTMLDivElement) => void } | null = null;
+let shared3d: { canvas: HTMLCanvasElement; root: ReconcilerRoot<HTMLCanvasElement>; div: HTMLDivElement; ro: ResizeObserver; ready: boolean; store?: { getState(): { setSize(w: number, h: number, t?: number, l?: number): void; setDpr(d: number | [number, number]): void; gl: THREE.WebGLRenderer } } | undefined; wake?: (() => void) | undefined; events?: (d: HTMLDivElement) => void } | null = null;
 
 const GameScene = memo(function GameScene({ state, x, z, Extra, speed, canvas }: { state: GameState; x: number; z: number; Extra?: GameExtras["Scene"]; speed: number; canvas: React.RefObject<HTMLCanvasElement | null> }) {
   const q = useMemo(() => { void speed; return startQuality(); }, [speed]);
@@ -409,8 +409,9 @@ const GameScene = memo(function GameScene({ state, x, z, Extra, speed, canvas }:
       div.appendChild(c);
       const r = createRoot(c);
       const size = (d: HTMLDivElement) => ({ width: d.clientWidth || window.innerWidth, height: d.clientHeight || window.innerHeight, top: 0, left: 0 });
-      const store = () => (r as unknown as { store?: { getState(): { setSize(w: number, h: number, t?: number, l?: number): void } } }).store?.getState();
-      const ro = new ResizeObserver(() => { const z = size(mine!.div); store()?.setSize(z.width, z.height, 0, 0); });
+      // (R3F's root hands its store back from render(), kept in `store`: the canvas follows its box — a phone turned
+      // sideways or back — through it.)
+      const ro = new ResizeObserver(() => { const z = size(mine!.div); mine!.store?.getState().setSize(z.width, z.height, 0, 0); });
       mine = shared3d = { canvas: c, root: r, div, ro, ready: false };
       ro.observe(div);
       const m = mine;
@@ -431,18 +432,25 @@ const GameScene = memo(function GameScene({ state, x, z, Extra, speed, canvas }:
   // (Device speed changed mid-game: the same canvas, the new pixel ratio and shadows.)
   useLayoutEffect(() => {
     const r = root.current; if (!r || !live) return;
-    const st = (r as unknown as { store?: { getState(): { setDpr(d: number | [number, number]): void; gl: THREE.WebGLRenderer } } }).store?.getState();
+    const st = shared3d?.root === r ? shared3d.store?.getState() : undefined;
     st?.setDpr(q.dpr); if (st) st.gl.shadowMap.enabled = q.shadows;
   }, [q, live]);
   useLayoutEffect(() => {
     if (!live) return;
-    root.current?.render(<>
+    const st = root.current?.render(<>
       <FrameGuard />
       {/* (Anything inside that suspends stops here, inside the 3D root.) */}
       <Suspense fallback={null}>
         <SceneParts key={speed} q={q} state={state} x={x} z={z} Extra={Extra} />
       </Suspense>
-    </>);
+    </>) as unknown as NonNullable<NonNullable<typeof shared3d>["store"]> | undefined;
+    const m = shared3d;
+    if (st && m && m.root === root.current && m.store !== st) {
+      m.store = st;
+      // (The box may have changed size before there was a store to tell.)
+      const w = m.div.clientWidth || window.innerWidth, h = m.div.clientHeight || window.innerHeight, cur = st.getState() as unknown as { size: { width: number; height: number } };
+      if (cur.size.width !== w || cur.size.height !== h) st.getState().setSize(w, h, 0, 0);
+    }
   });
   return <div ref={host} style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }} />;
 });

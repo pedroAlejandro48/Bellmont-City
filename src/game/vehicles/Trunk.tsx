@@ -52,6 +52,16 @@ export function trunkDistance(state: GameState, c: { pos: THREE.Vector3; yaw: nu
   const w = toWorld(c, standX(built.trunk), 0, 0);
   return Math.hypot(w.x - state.pos.x, w.z - state.pos.z);
 }
+/**
+ * Whether you're at the boot: within TRUNK_REACH of its standing spot, or anywhere just behind the car (from its
+ * back bumper to 1.8 m back, as wide as the car plus 0.5 m a side) — `behind` then wins over the rear doors.
+ */
+export function atBoot(state: GameState, c: { pos: THREE.Vector3; yaw: number }, built: BuiltCar) {
+  const dx = state.pos.x - c.pos.x, dz = state.pos.z - c.pos.z, along = dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw);
+  const across = dx * -Math.cos(c.yaw) + dz * Math.sin(c.yaw), back = -built.spec.L / 2;
+  const behind = along < back + 0.15 && along > back - 1.8 && Math.abs(across) < built.spec.W / 2 + 0.5;
+  return { near: behind || trunkDistance(state, c, built) < TRUNK_REACH, behind };
+}
 /** Whether you may use this boot now: it's open (or a bed), or you hold the key and it's standing still. */
 export const trunkUsable = (c: TrunkCar, built: BuiltCar) => !built.spec.buggy && (built.trunk.kind === "bed" || c.lid >= LID_OPEN || c.mine);
 
@@ -74,8 +84,8 @@ export function openTrunk(state: GameState, key: string) {
 /** E at a car's boot (from its view): starts on it if you're nearer it than `doorD` and may use it. */
 export function trunkE(state: GameState, c: TrunkCar, built: BuiltCar, key: string, doorD = Infinity) {
   if (!state.interactQueued || state.trunk || state.inAuto !== null) return false;
-  const d = trunkDistance(state, c, built);
-  if (d >= TRUNK_REACH || d >= doorD || !trunkUsable(c, built) || Math.abs(c.speed) > 0.3) return false;
+  const d = trunkDistance(state, c, built), at = atBoot(state, c, built);
+  if (!at.near || (d >= doorD && !at.behind) || !trunkUsable(c, built) || Math.abs(c.speed) > 0.3) return false;
   state.interactQueued = false; openTrunk(state, key); return true;
 }
 
@@ -170,7 +180,7 @@ export function stepTrunk(state: GameState, c: TrunkCar, built: BuiltCar, key: s
 /** The E behind the car (shown standing near a boot you may use). */
 export function trunkSign(state: GameState, c: TrunkCar, built: BuiltCar, ok: boolean) {
   const t = built.trunk, w = toWorld(c, t.x1 + 0.25, t.rim + 0.12, 0);
-  const show = ok && !state.trunk && trunkUsable(c, built) && trunkDistance(state, c, built) < TRUNK_REACH && (Math.abs(c.speed) < 0.3);
+  const show = ok && !state.trunk && trunkUsable(c, built) && atBoot(state, c, built).near && (Math.abs(c.speed) < 0.3);
   const mid = toWorld(c, (t.x0 + t.x1) / 2, 0, 0);
   return { visible: show, x: w.x, y: w.y, z: w.z, time: state.simulationTime, box: aimBox(mid.x, c.pos.y + t.floor - 0.1, mid.z, 2 * t.hw + 0.2, t.rim - t.floor + 0.3, t.x0 - t.x1 + 0.1, c.yaw) };
 }

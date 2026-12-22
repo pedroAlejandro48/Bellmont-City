@@ -16,6 +16,8 @@ const behind = (c: { x: number; z: number; nx: number; nz: number }) => { const 
 const KEEP_MS = 2500;
 /** How long a room left behind takes to fade out once it's no longer kept. */
 const FADE_MS = 2000;
+/** A lamp coming on / going off fades over this long (s). */
+const FADE_IN = 0.55, FADE_OUT = 0.7;
 /** How many real ceiling lights there are (shadowed + plain): a fixed number, so drawing code never rebuilds. */
 export const POOL = () => poolSizes(quality().shadowMap >= 4096 ? 6 : 5);
 export const POOL_SIZE = () => { const p = POOL(); return p.shadowed + p.plain; };
@@ -41,6 +43,9 @@ export function LightPool({ state }: { state: GameState }) {
   const shade = useRef(new Map<string, number>()), prevPlain = useRef<string[]>([]), lastT = useRef(performance.now());
   const lastRoom = useRef<string | null>(null), lastPos = useRef({ x: 0, z: 0 });
   const lastByRoom = useRef(new Map<string, { at: number; list: Fixture[] }>());
+  // Each lit fixture's brightness (0..1), eased: lamps fade in when they come on (a room beyond a door lights up as
+  // the hand reaches the door) and fade out when they go, never a hard cut through a door's gaps.
+  const level = useRef(new Map<string, { v: number; f: Fixture }>());
   const keep = useRef<{ room: string; until: number; fixtures: Fixture[]; cut?: { x: number; z: number; nx: number; nz: number } | undefined } | null>(null);
   useFrame(() => {
     const all0 = takeFixtures(), p = state.pos, pk = state.lightPeek, tNow = performance.now();
@@ -89,6 +94,9 @@ export function LightPool({ state }: { state: GameState }) {
       if (lk?.cut && f.room === lk.room && f.room === room) return { ...f, cut: behind(lk.cut) };
       return f;
     });
+    // (A lamp lit last frame and gone from the list keeps its light while it fades out.)
+    const ids = new Set(fx.map((f) => f.id));
+    for (const [id, e] of level.current) if (!ids.has(id) && e.v > 0.002) fx.push({ ...e.f, must: true, plainOK: true, fading: true } as Fixture);
     const local = (f: Fixture) => !f.room || f.room === room;
     const plainOK = (f: Fixture) => local(f) || !!f.plainOK;
     const must = (f: Fixture) => !!f.must || (!!f.room && f.room === room);
@@ -119,6 +127,13 @@ export function LightPool({ state }: { state: GameState }) {
       for (let i = w.kind === "s" ? 0 : S, e = w.kind === "s" ? S : n; i < e; i++) if (!slots[i]) { slots[i] = id; fresh.add(i); break; }
     }
     const dtS = Math.min(0.1, (tNow - lastT.current) / 1000); lastT.current = tNow;
+    const lit = new Set<string>();
+    const levelOf = (f: Fixture) => {
+      const e = level.current.get(f.id), out = (f as Fixture & { fading?: boolean }).fading;
+      const v0 = e ? e.v : 0, v = out ? Math.max(0, v0 - dtS / FADE_OUT) : Math.min(1, v0 + dtS / FADE_IN);
+      level.current.set(f.id, { v, f: out && e ? e.f : f }); lit.add(f.id);
+      return v * v * (3 - 2 * v);
+    };
     const plainBefore = new Set(prevPlain.current), nextShade = new Map<string, number>();
     const list: { light: THREE.PointLight; fresh: boolean }[] = [];
     let cut = 0;
@@ -138,7 +153,7 @@ export function LightPool({ state }: { state: GameState }) {
       // plane isn't a sign of change — the fixture a light holds is.)
       const farChanged = L.userData["fx"] !== f.id;
       const moved = L.position.distanceToSquared(new THREE.Vector3(f.x, f.y, f.z)) > 1e-6;
-      L.userData["room"] = f.room ?? null; L.userData["cut"] = f.cut ?? null; L.userData["fx"] = f.id; L.position.set(f.x, f.y, f.z); L.intensity = f.power; L.distance = f.distance; L.decay = f.decay ?? 1.4;
+      L.userData["room"] = f.room ?? null; L.userData["cut"] = f.cut ?? null; L.userData["fx"] = f.id; L.position.set(f.x, f.y, f.z); L.intensity = f.power * levelOf(f); L.distance = f.distance; L.decay = f.decay ?? 1.4;
       // A plain light outside your room keeps to the far side of its doorway.
       if (i >= S && f.cut && cut < LIGHT_CUTS) setLightCut(cut++, L.position, f.cut);
       // (Its shadow reaches as far as its light. three draws a point light's shadow with far = light.distance, and
@@ -162,6 +177,8 @@ export function LightPool({ state }: { state: GameState }) {
       }
     }
     for (; cut < LIGHT_CUTS; cut++) setLightCut(cut, null);
+    // (Lamps that lost their light without fading — no room in the pool — start from dark next time.)
+    for (const id of [...level.current.keys()]) if (!lit.has(id)) level.current.delete(id);
     shade.current = nextShade; prevPlain.current = slots.slice(S).filter((x): x is string => !!x);
     updateRoomShadows(list, new THREE.Vector3(p.x, p.y + 1, p.z), frame.current++, performance.now(), busy);
   }, 0.4);

@@ -1502,7 +1502,7 @@
 1553|Começar turno
 1554|Próximo turno: dia {0}, {1}
 1155|Candidatura enviada
-1555|{0}, do {1}, vai te mandar mensagem em até 24 horas de jogo.
+1555|{0}, do {1}, vai te mandar mensagem em breve.
 1556|Candidatura de emprego
 1557|Trabalhar em {0}
 1558|{0} por hora

@@ -189,7 +189,7 @@ export function aptFloor(b: Building, floor: number): AptFloor {
     bed: { x: bedX, z: bedZ, w: BW, l: BL, edgeX: bedX + BW / 2, sit: [bedX + BW / 2 - 0.22, maxZ - 1.12], lie: [bedX, maxZ - 1.03], stand: [bedX + BW / 2 + 0.48, maxZ - 1.12] },
     spots: { elevator: [minX + SHAFT / 2, hall0 + 0.65], bed: [bedX + BW / 2 + 0.48, maxZ - 1.12], fridge: [maxX - 0.42, maxZ - 1.3] },
     kitchen: {
-      sinkStand: [maxX - 2.02, KZ - 0.72], ovenStand: [maxX - 2.8, KZ - 0.74], rackStand: [maxX - 1.22, KZ - 0.72], trashStand: [maxX - 3.42, maxZ - 0.95],
+      sinkStand: [maxX - 2.02, KZ - 0.72], ovenStand: [maxX - 2.8, KZ - 0.74], rackStand: [maxX - 1.22, KZ - 0.72], trashStand: [maxX - 3.42, maxZ - 0.82],
       burners: [[maxX - 2.8 - 0.17, 0.92, KZ - 0.13], [maxX - 2.8 + 0.17, 0.92, KZ - 0.13]], basin: [maxX - 2.02, 0.84, KZ + 0.02], rack: [maxX - 1.22, 0.92, KZ + 0.02],
       cupboard: { x: maxX - 2.02, z: KZ - 0.31, w: 0.7 }, trash: [maxX - 3.42, 0.62, maxZ - 0.28],
       places: [1, 2].map((ci) => {

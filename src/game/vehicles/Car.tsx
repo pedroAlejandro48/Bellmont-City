@@ -35,7 +35,7 @@ import { DRIFT_MIN, driftStep, startDrift } from "./drift";
 import { Dust, DustTrails, DUST_EVERY, puffDust } from "./Dust";
 import { keepBed } from "./beds";
 import { isTrunkThing, type TrunkThing } from "./trunkThings";
-import { stepTrunk, trunkDistance, trunkE, trunkSign, trunkUsable, TrunkItems, TRUNK_REACH, sendTrunkOp, type TrunkCar } from "./Trunk";
+import { atBoot, stepTrunk, trunkDistance, trunkE, trunkSign, trunkUsable, TrunkItems, sendTrunkOp, type TrunkCar } from "./Trunk";
 /** As far as traffic's headlights reach (Traffic HEADLIGHT_REACH). */
 const HEADLIGHT_REACH = 130;
 
@@ -259,7 +259,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     const run = () => state.cars[index]!;
     return {
       get pos() { return run().pos; }, get yaw() { return run().yaw; }, get speed() { return run().speed; }, get lid() { return run().lid; },
-      get mine() { return hasKey(state, index); },
+      get mine() { return hasKey(state, index) || keyInCar(state, index); },
       setLid: (k) => { run().lid = k; },
       items: () => state.life.cars[index]?.trunk ?? [],
       put: (k) => { const c = state.life.cars[index]; if (c) (c.trunk ??= []).push(k); },
@@ -369,7 +369,8 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       if (state.interactQueued && !busy(state) && !state.trunk && !sunk) {
         const door0 = doorAt(state, run), dT = trunkDistance(state, run, built);
         // The boot when you're nearer it than any door.
-        const door = door0 && dT < TRUNK_REACH && door0.d > dT && trunkUsable(tcar, built) ? null : door0;
+        const boot = atBoot(state, run, built);
+        const door = door0 && boot.near && (boot.behind || door0.d > dT) && trunkUsable(tcar, built) ? null : door0;
         if (!door && trunkE(state, tcar, built, `own${index}`)) { /* at the boot */ }
         else if (door && run.locked && keyHeld(state, index)) { state.interactQueued = false; run.locked = false; run.flashUntil = now + 0.45; }
         else if (door && !run.locked) {
@@ -693,7 +694,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   const lock = () => {
     const run = state.cars[index]; if (!run || !run.view) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
     const spec = built.spec, w = carToWorld(run, (spec.rf + spec.rr) / 2, spec.roof + 0.35, 0);
-    const show = state.inAuto === null && run.locked && run.flood === undefined && waterAt(run.pos.x, run.pos.z) <= spec.roof - 0.1 && !busy(state) && !!doorAt(state, run);
+    const show = state.inAuto === null && run.locked && run.flood === undefined && waterAt(run.pos.x, run.pos.z) <= spec.roof - 0.1 && !busy(state) && !!doorAt(state, run) && !(atBoot(state, run, built).behind && trunkUsable(tcar, built));
     return { visible: show, x: w.x, y: w.y, z: w.z, time: state.simulationTime, label: keyHeld(state, index) ? "E  LOCKED" : "LOCKED", box: aimBox(run.pos.x, run.pos.y, run.pos.z, spec.W, spec.roof, spec.L, run.yaw) };
   };
   return <>

@@ -24,6 +24,8 @@ function ThingIcon({ k }: { k: TrunkThing }) {
 export function TrunkPanel({ state }: { state: GameState }) {
   const [, tick] = useState(0);
   useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 150); return () => window.clearInterval(id); }, []);
+  // Escape closes it like ✕ (the lid stays as it is).
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && state.uiLock === "trunk") { state.uiLock = null; tick((n) => n + 1); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [state]);
   if (state.uiLock !== "trunk" || !state.trunk || !state.trunkView) return null;
   const items = state.trunkView.items;
   const pendingIn = state.trunkLoad.filter((q) => q.dir === "in").length, pendingOut = state.trunkLoad.filter((q) => q.dir === "out").length;

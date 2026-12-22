@@ -1502,7 +1502,7 @@
 1553|Inizia il turno
 1554|Prossimo turno: giorno {0}, {1}
 1155|Candidatura inviata
-1555|{0} di {1} ti scriverà entro 24 ore di gioco.
+1555|{0} di {1} ti scriverà presto.
 1556|Candidatura di lavoro
 1557|Lavorare da {0}
 1558|{0} all'ora
