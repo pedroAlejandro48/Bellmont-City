@@ -71,16 +71,45 @@ export function route(a: [number, number], b: [number, number]): [number, number
 }
 /** Walking from one spot to another the way round the furniture: a step for each leg, turning toward the next. */
 export function walkRoute(from: [number, number], fromYaw: number, to: [number, number], endYaw: number, carry: { basket: boolean; bag: boolean }): Seg[] {
-  const pts = [from, ...route(from, to), to], segs: Seg[] = [];
-  let yaw = fromYaw;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i]!, b = pts[i + 1]!, last = i === pts.length - 2;
-    const next = last ? endYaw : Math.atan2(pts[i + 2]![0] - b[0], pts[i + 2]![1] - b[1]);
-    segs.push(walkSeg(a, yaw, b, next, carry));
-    yaw = next;
+  // One smooth walk along the whole route (corners rounded, eased only where it starts and ends) — a leg at a time
+  // stopped at every corner, which made shoppers crawl and their legs stutter.
+  let pts: [number, number][] = [from, ...route(from, to), to].filter((p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1]![0], p[1] - a[i - 1]![1]) > 0.02);
+  if (pts.length < 2) return [walkSeg(from, fromYaw, to, endYaw, carry)];
+  for (let it = 0; it < 2 && pts.length > 2; it++) {
+    const out: [number, number][] = [pts[0]!];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!, b = pts[i + 1]!;
+      if (i > 0) out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+      if (i < pts.length - 2) out.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    out.push(pts[pts.length - 1]!); pts = out;
   }
-  return segs;
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
+  const L = cum[cum.length - 1]!;
+  if (L < 0.3) return [walkSeg(from, fromYaw, to, endYaw, carry)];
+  const RAMP = 0.45, T = L / ROUTE_PACE + RAMP, vMax = L / (T - RAMP);
+  const dist = (t: number) => (t < RAMP ? (vMax * t * t) / (2 * RAMP) : t > T - RAMP ? L - (vMax * (T - t) * (T - t)) / (2 * RAMP) : vMax * (t - RAMP / 2));
+  const at = (d: number): [number, number] => {
+    d = Math.max(0, Math.min(L, d));
+    let i = 1; while (i < cum.length - 1 && cum[i]! < d) i++;
+    const a = pts[i - 1]!, b = pts[i]!, f = (d - cum[i - 1]!) / Math.max(1e-6, cum[i]! - cum[i - 1]!);
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  };
+  const turn = (a: number, b: number, k: number) => { let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d)); return a + d * k; };
+  const sm = (x: number) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  return [{
+    dur: T,
+    pose: (k) => {
+      const t = k * T, d = dist(t), [x, z] = at(d), [ax, az] = at(Math.min(L, d + 0.35)), [bx, bz] = at(Math.max(0, d - 0.05));
+      let yaw = Math.hypot(ax - bx, az - bz) > 1e-4 ? Math.atan2(ax - bx, az - bz) : endYaw;
+      yaw = turn(fromYaw, yaw, sm(t / 0.5));
+      yaw = turn(yaw, endYaw, sm((t - (T - 0.55)) / 0.55));
+      return { x, z, yaw, crouch: 0, lean: 0.04, left: carry.bag ? bagReach(x, z, yaw) : null, right: carry.basket ? carryReach(x, z, yaw) : null };
+    },
+  }];
 }
+const ROUTE_PACE = 1.2;
 /** Held at the waist, out in front and to the right (body frame: x right, y up, z forward). */
 export const CARRY = { right: 0.2, y: 0.92, fwd: 0.3 } as const;
 export const BAG_CARRY = { left: 0.24, y: 0.78, fwd: 0.1 } as const;

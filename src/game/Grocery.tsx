@@ -64,12 +64,14 @@ export function Basket({ looks, items }: { looks: Looks & { basket: THREE.Materi
 }
 
 /** Poses someone walking in (a shopper) from a move's pose: legs stepping with the motion, a squat, reaching hands. */
-function poseBody(rig: BodyRig, pose: GPose & { sit?: number }, world: (x: number, z: number) => [number, number], yawOf: (y: number) => number, look: { phase: number; last: [number, number] | null }, dt: number) {
+function poseBody(rig: BodyRig, pose: GPose & { sit?: number }, world: (x: number, z: number) => [number, number], yawOf: (y: number) => number, look: { phase: number; last: [number, number] | null; v?: number }, dt: number) {
   const root = rig.root.current, hips = rig.hips.current;
   if (!root || !hips) return;
   const [wx, wz] = world(pose.x, pose.z);
-  const speed = look.last ? Math.hypot(wx - look.last[0], wz - look.last[1]) / Math.max(dt, 1e-3) : 0;
+  // (Speed eased over a few frames: a raw per-frame measure jitters with frame timing and shook the legs.)
+  const raw = look.last ? Math.min(3, Math.hypot(wx - look.last[0], wz - look.last[1]) / Math.max(dt, 1e-3)) : 0;
   look.last = [wx, wz];
+  const speed = (look.v = (look.v ?? raw) + (raw - (look.v ?? raw)) * Math.min(1, dt * 10));
   look.phase += dt * Math.min(speed, 2) * 4.2;
   const mv = Math.min(1, speed / 0.8), sw = Math.sin(look.phase), cr = pose.crouch;
   root.position.set(wx, SIDEWALK_H, wz); root.rotation.y = yawOf(pose.yaw);
@@ -98,7 +100,7 @@ type Shopper = {
   side: 1 | -1; look: { phase: number; last: [number, number] | null };
   /** Working the till: a shopper of this player's own (not the room's), when they joined the line and their place
    *  in it, and the bag held out to them. */
-  extra?: boolean; qAt?: number | undefined; qIdx?: number | undefined; handed?: boolean;
+  extra?: boolean; waitT?: number; qAt?: number | undefined; qIdx?: number | undefined; handed?: boolean;
 };
 /** A smooth curve through points (Catmull-Rom, the same pace through every key), for the worker's arm. */
 type V3 = [number, number, number];
@@ -616,7 +618,11 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         if (mine) {
           const ahead = planAt(sh.plan, t + 0.35).pose;
           const people = [...(there && !me.plan && !myShift ? [local()] : []), ...state.others.map((o) => toLocal(f, o.x, o.z))];
-          if (people.some(([px, pz]) => { const dNow = Math.hypot(sh.pose.x - px, sh.pose.z - pz), dAhead = Math.hypot(ahead.x - px, ahead.z - pz); return dAhead < 0.75 && dAhead < dNow - 0.01; })) sh.t0 += dt;
+          // (Once waiting they keep waiting until the way has been clear a moment — stopping and going every other
+          // frame made them crawl with shaking legs.)
+          const blocked = people.some(([px, pz]) => { const dNow = Math.hypot(sh.pose.x - px, sh.pose.z - pz), dAhead = Math.hypot(ahead.x - px, ahead.z - pz); return dAhead < (sh.waitT ? 0.9 : 0.75) && dAhead < dNow - 0.01; });
+          sh.waitT = blocked ? 0.35 : Math.max(0, (sh.waitT ?? 0) - dt);
+          if (sh.waitT > 0) sh.t0 += dt;
         }
         // Paying the player at the till: once the basket is down they wait (hands resting) until the bag is held out.
         if (myShift && sh.stage === "pay" && !sh.handed) { const fz = sh.plan.total - (0.75 + HOLD_OUT + GRAB_BAG) + 0.05; if (now - sh.t0 > fz) sh.t0 = now - fz; }
