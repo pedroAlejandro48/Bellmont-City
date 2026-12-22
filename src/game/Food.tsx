@@ -570,8 +570,8 @@ setUniformDresser(dressUp);
 
 function Worker({ rigRef, color, kind, id }: { rigRef: (rig: BodyRig) => void; color: string; kind: RestaurantKind; id: number }) {
   const rig = useBodyRig();
-  useEffect(() => { rigRef(rig); return dressUp(rig, kind); }, [rig, kind, rigRef]);
-  return <><CharacterBody rig={rig} color={color} /><NpcOutfit rig={rig} color={color} id={id} /></>;
+  useEffect(() => { rigRef(rig); }, [rig, rigRef]);
+  return <><CharacterBody rig={rig} color={color} /><NpcOutfit rig={rig} color={color} id={id} uniform={kind} /></>;
 }
 
 /** Stands a worker's body: legs stepping by `phase` when moving, a little breathing otherwise. */

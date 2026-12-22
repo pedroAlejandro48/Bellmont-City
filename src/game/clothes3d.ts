@@ -13,6 +13,7 @@ import { ARM_SEG, sleeveEndOf, LEG_MAP, LEG_SEG, SLEEVE_MAP, TIE_BAND, TORSO_MAP
 import { GLASSES_ON, glassesByN, glassesModel } from "./glasses";
 import { HAIR_BASE, hairOf } from "./hair";
 import { buildHair } from "./hair3d";
+import { uniformOf } from "./uniformDress";
 import { pieceByN, wornBySlot, type Pattern, type Piece } from "./clothes";
 
 /** The rig's segments: limbs (length, the body's own radius), the torso, the head, the hips. */
@@ -389,10 +390,12 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
     }
   }
   if (by.shoes) for (const L of ["L", "R"] as const) for (const o of shoe(by.shoes)) put(`shin${L}`, o);
-  if (by.hat) for (const o of hat(by.hat)) put("head", o);
+  // (A restaurant uniform brings its own cap or chef's hat — Food.tsx dressUp — instead of the piece's hat.)
+  const uniHat = uniformOf(worn) !== null;
+  if (by.hat && !uniHat) for (const o of hat(by.hat)) put("head", o);
   // The haircut (hair.ts: a number in the worn list): under a hat only what shows below its band.
   const hairCut = hairOf(worn);
-  if (hairCut) for (const o of buildHair(hairCut, !!by.hat)) put("head", o);
+  if (hairCut) for (const o of buildHair(hairCut, !!by.hat || uniHat)) put("head", o);
   // Glasses on the face (their own model: frames, tinted lenses, arms).
   const gd = by.glasses && glassesByN(by.glasses.n);
   if (gd) { const g = glassesModel(gd); g.position.set(...GLASSES_ON); g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) owned.push(m.geometry, m.material as THREE.Material); }); put("head", g); }

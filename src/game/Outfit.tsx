@@ -8,7 +8,8 @@ import type { BodyRig } from "./CharacterBody";
 import { genderOfColor, npcOutfit } from "./npcOutfits";
 import { hairSway, type HairSway } from "./hair3d";
 import { heightOf } from "./bodyHeight";
-import { canDressUniform, dressUniform, uniformOf } from "./uniformDress";
+import type { RestaurantKind } from "./config";
+import { canDressUniform, dressUniform, uniformOf, withUniform } from "./uniformDress";
 import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, layerSkirts, type Dressed, type SegKey } from "./clothes3d";
 /** A long coat's tail kept over a skirt or a dress worn under it (after both are fitted). */
 export function layerAll(skirts: Dressed["skirts"]) {
@@ -119,8 +120,9 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
 
 /** An NPC's or worker's clothes: their own combination (by gender and id), in full detail whenever they're near the
  * camera and as a lighter copy of the same drawings far off (switching with a little slack so it doesn't flicker). */
-export function NpcOutfit({ rig, color, id, ragdoll }: { rig: BodyRig; color: string; id: number; ragdoll?: () => readonly (THREE.Object3D | null)[] }) {
-  const worn = npcOutfit(genderOfColor(color), id);
+export function NpcOutfit({ rig, color, id, ragdoll, uniform }: { rig: BodyRig; color: string; id: number; ragdoll?: () => readonly (THREE.Object3D | null)[]; uniform?: RestaurantKind }) {
+  // (A restaurant worker's uniform rides in the worn list, so Outfit puts it on and the hair sits under its hat.)
+  const worn = withUniform(npcOutfit(genderOfColor(color), id), uniform);
   const camera = useThree((t) => t.camera), far = useRef(true), at = useRef(new THREE.Vector3());
   const low = () => {
     const r = rig.root.current;
