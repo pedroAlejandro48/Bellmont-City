@@ -1431,5 +1431,3 @@
 1483|Polizeiwache
 1484|Friseursalon
 1485|Autohaus
-1486|Dein {0} wird vorbereitet…
-1487|Dein {0} ist bereit!

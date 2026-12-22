@@ -33,7 +33,6 @@ import { walkUp } from "./bikeMount";
 import { headGlowOpacity } from "./lampGlow";
 import { DRIFT_MIN, driftStep, startDrift } from "./drift";
 import { Dust, DustTrails, DUST_EVERY, puffDust } from "./Dust";
-import { PrepWarm, VehiclePrep } from "./Prepare";
 import { keepBed } from "./beds";
 import { isTrunkThing, type TrunkThing } from "./trunkThings";
 import { stepTrunk, trunkDistance, trunkE, trunkSign, trunkUsable, TrunkItems, TRUNK_REACH, sendTrunkOp, type TrunkCar } from "./Trunk";
@@ -222,7 +221,6 @@ export function Cars({ state }: { state: GameState }) {
   useFrame(() => { state.carEngineQueued = false; state.carParkQueued = false; state.carLockQueued = false; state.carGearStep = 0; state.carGearTo = null; }, -0.96);
   return <>
     <Dust />
-    <PrepWarm />
     <DustTrails state={state} />
     {viewKeys.split(",").filter(Boolean).slice(0, Math.min(count, state.cars.length)).map((k, i) => <CarView key={k} state={state} index={i} />)}
     {remoteKeys.split(",").filter(Boolean).map((k) => { const [peer, i, model] = k.split("|"); return <RemoteCarView key={k} state={state} peer={peer!} index={Number(i)} model={model!} />; })}
@@ -693,7 +691,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     return { visible: show, x: w.x, y: w.y, z: w.z, time: state.simulationTime, label: keyHeld(state, index) ? "E  LOCKED" : "LOCKED", box: aimBox(run.pos.x, run.pos.y, run.pos.z, spec.W, spec.roof, spec.L, run.yaw) };
   };
   return <>
-    <group ref={outer}><group rotation-y={-Math.PI / 2}><group ref={tilt}><primitive object={built.group} /><VehiclePrep root={built.group} name={built.spec.name} top={built.spec.roof} /></group></group></group>
+    <group ref={outer}><group rotation-y={-Math.PI / 2}><group ref={tilt}><primitive object={built.group} /></group></group></group>
     <primitive object={beamTarget} />
     <spotLight ref={beam} target={beamTarget} color="#fff0cd" intensity={0} distance={HEADLIGHT_REACH} angle={0.42} penumbra={0.55} decay={1} />
     {[0, 1, 2, 3].map((i) => <InteractionPrompt key={i} state={state} sample={door(i)} />)}

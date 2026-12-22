@@ -20,7 +20,6 @@ import { useGameFullscreen } from "@/lib/gameFullscreen";
 import { useBack } from "@/lib/useBack";
 import { touchMode } from "./touchMode";
 import * as THREE from "three";
-import { preparing } from "./vehicles/Prepare";
 import { createRoot, events, extend, unmountComponentAtNode, useThree, type ReconcilerRoot } from "@react-three/fiber";
 import { flushSync } from "react-dom";
 import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -257,7 +256,7 @@ function ShaderWarmer() {
       const list = Array.isArray(m) ? m : [m];
       let fresh = false;
       for (const x of list) {
-        if (seen.current.has(x) || preparing.has(x)) continue;
+        if (seen.current.has(x)) continue;
         seen.current.add(x);
         if (!props.get(x).currentProgram) { fresh = true; mats.add(x); }
       }

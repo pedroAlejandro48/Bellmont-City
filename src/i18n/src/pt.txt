@@ -1431,5 +1431,3 @@
 1483|Delegacia
 1484|Salão de beleza
 1485|Concessionária
-1486|Preparando seu {0}…
-1487|Seu {0} está pronto!
