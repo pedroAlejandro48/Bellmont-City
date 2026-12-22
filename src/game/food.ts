@@ -271,6 +271,29 @@ const HERE = ["Grab any table you like and we'll bring it out to you.", "Have a 
 export function toldLine(mode: "togo" | "here", r: () => number = Math.random) {
   return `${pick(THANKS, r)} ${pick(mode === "togo" ? TOGO : HERE, r)}`;
 }
+/** The same things, however they're listed. */
+export function sameOrder(a: readonly string[], b: readonly string[]) {
+  if (a.length !== b.length) return false;
+  const x = [...a].sort(), y = [...b].sort();
+  return x.every((n, i) => n === y[i]);
+}
+/** "two Colas", "a Margherita": what a customer says for each thing they want. */
+function countOf(name: string, n: number) {
+  const words = ["", "a", "two", "three", "four", "five", "six"];
+  if (n === 1) return `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
+  return `${words[n] ?? n} ${name}${/(s|ch|sh|x)$/i.test(name) || /\)$/.test(name) ? "" : "s"}`;
+}
+const ORDER_OPEN = ["Hi! Can I get", "Hey, could I have", "Hello! I'd like", "Hi there, I'll have", "Can I please get", "Yeah, hi, I'll take", "Good, thanks! I'd like", "Let me get", "Could I get"];
+const ORDER_TOGO = ["to go, please.", "to take away, thanks.", "to go.", "for take-out, please.", "to go, if that's okay."];
+const ORDER_HERE = ["for here, please.", "to eat here.", "and I'll eat in.", "for here, thanks.", "and I'll have it here."];
+/** A customer telling the person at the register what they want (put together fresh each time). */
+export function orderLine(names: readonly string[], mode: Mode, r: () => number = Math.random) {
+  const counts = new Map<string, number>();
+  for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
+  const parts = [...counts].map(([n, k]) => countOf(n, k));
+  const list = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return `${pick(ORDER_OPEN, r)} ${list}, ${pick(mode === "togo" ? ORDER_TOGO : ORDER_HERE, r)}`;
+}
 export const notEnoughLine = (r: () => number = Math.random) => pick(["Oh, looks like that's a bit more than you have.", "Sorry, that card didn't go through. Maybe something smaller?", "Hmm, that's not quite enough. Want to change your order?"], r);
 
 // ---------- the kitchen runner's trips ----------
@@ -394,7 +417,9 @@ export type FoodPack = Pack & {
 };
 export type Order = { id: number; by: string; key: string; kind: RestaurantKind; mode: Mode; names: string[]; placedAt: number; readyAt: number };
 /** Someone at a counter talking to the cashier. */
-export type Session = { by: string; text: string; at: number; stage: "greet" | "told"; mode: Mode | null };
+export type Session = { by: string; text: string; at: number; stage: "greet" | "told" | "asked"; mode: Mode | null;
+  /** With a player working the register: what the customer asked for, waiting to be typed in ("asked"). */
+  ask?: { kind: RestaurantKind; names: string[]; mode: Mode } };
 export type RunnerTrip = Trip & { at: number; packs: number[]; done: boolean };
 
 export type FoodRequest =
@@ -402,6 +427,10 @@ export type FoodRequest =
   | { type: "bye"; key: string }
   | { type: "order"; key: string; kind: RestaurantKind; names: string[]; mode: Mode; text: string }
   | { type: "grab"; pack: number; hand: "left" | "right" }
+  /** A player working the register (on) or not (off). */
+  | { type: "work"; key: string; on: boolean }
+  /** The worker typed in the customer's order: placed for them if it's what they asked for. */
+  | { type: "take"; key: string; names: string[]; mode: Mode }
   /** Picking up something lying on the ground (anyone's). */
   | { type: "pickup"; pack: number; hand: "left" | "right" }
   /** A held pack moved to the other (free) hand. */
@@ -432,6 +461,8 @@ export class FoodSim {
   packs: FoodPack[] = [];
   sessions = new Map<string, Session>();
   trips = new Map<string, RunnerTrip>();
+  /** A player working each place's register (in place of the cashier). */
+  workers = new Map<string, string>();
   private nextId = 1;
   private placesOf: (key: string) => { places: Places; room: RoomLayout } | null;
   constructor(placesOf: (key: string) => { places: Places; room: RoomLayout } | null) { this.placesOf = placesOf; }
@@ -443,33 +474,22 @@ export class FoodSim {
       if (!s || s.by === by) this.sessions.set(req.key, { by, text: req.text.slice(0, 160), at: now, stage: "greet", mode: null });
     } else if (req.type === "bye") {
       if (this.sessions.get(req.key)?.by === by) this.sessions.delete(req.key);
+    } else if (req.type === "work") {
+      if (req.on) this.workers.set(req.key, by); else if (this.workers.get(req.key) === by) this.workers.delete(req.key);
+    } else if (req.type === "take") {
+      const s = this.sessions.get(req.key);
+      if (!s || s.stage !== "asked" || !s.ask || this.workers.get(req.key) !== by) return;
+      if (!sameOrder(s.ask.names, req.names) || s.ask.mode !== req.mode) return;
+      this.place(s.by, req.key, s.ask.kind, s.ask.names, s.ask.mode, toldLine(s.ask.mode), now);
     } else if (req.type === "order") {
       const s = this.sessions.get(req.key);
       if (s && s.by !== by) return;
       const names = req.names.filter((n) => priceOf(req.kind, n)).slice(0, 60);
       if (!names.length) return;
-      const id = this.nextId++;
-      this.orders.push({ id, by, key: req.key, kind: req.kind, mode: req.mode, names, placedAt: now, readyAt: now + prepSeconds(names.length) });
-      this.sessions.set(req.key, { by, text: req.text.slice(0, 160), at: now, stage: "told", mode: req.mode });
-      if (req.mode === "here") {
-        // Eating in: a number sign to take now (two digits, none the same in the place at once), and a tray
-        // with the number on it, which comes out to the table where the sign is.
-        const used = new Set(this.packs.filter((p) => p.key === req.key && p.sign).map((p) => p.sign));
-        let n = 10 + Math.floor(Math.random() * 90);
-        for (let k = 0; used.has(n) && k < 90; k++) n = 10 + ((n - 10 + 1) % 90);
-        const slots = this.placesOf(req.key)?.places.slots ?? [];
-        const taken = new Set(this.packs.filter((p) => p.key === req.key && p.where === "counter").map((p) => p.slot));
-        // The number sign by the register (the far end of the counter is for food to go).
-        const reg = this.placesOf(req.key)?.places.register;
-        let slot = -1; slots.forEach((q, i) => { if (!taken.has(i) && (slot < 0 || Math.abs(q.x - (reg?.x ?? 0)) + Math.abs(q.z - (reg?.z ?? 0)) < Math.abs(slots[slot]!.x - (reg?.x ?? 0)) + Math.abs(slots[slot]!.z - (reg?.z ?? 0)))) slot = i; });
-        const base = { order: id, key: req.key, holder: "", hand: "right" as const, owner: by, gx: 0, gz: 0, gyaw: 0, gy: 0, eating: null, at: now, done: false, bags: 0, cups: 0 };
-        this.packs.push({ ...base, kind: "sign", items: [], id: this.nextId++, where: "counter", slot: Math.max(0, slot), sign: n });
-        this.packs.push({ ...base, kind: "tray", items: [...names], orig: [...names], id: this.nextId++, where: "kitchen", slot: -1, sign: n });
-      }
-      if (req.mode === "togo") {
-        const isDrink = (n: string) => !!priceOf(req.kind, n)?.drink;
-        for (const pack of packItems(names.filter((n) => !isDrink(n)), names.filter(isDrink))) this.packs.push({ ...pack, bottle: pack.kind === "cup" && pack.items?.[0] === "Bottled Water", items: pack.items ?? [], id: this.nextId++, order: id, key: req.key, where: "kitchen", slot: -1, holder: "", hand: "right", owner: by, gx: 0, gz: 0, gyaw: 0, gy: 0, sign: 0, eating: null, at: now, done: false });
-      }
+      // Someone working the register: they say what they'd like, and the worker types it in.
+      const worker = this.workers.get(req.key);
+      if (worker && worker !== by) { this.sessions.set(req.key, { by, text: orderLine(names, req.mode), at: now, stage: "asked", mode: req.mode, ask: { kind: req.kind, names, mode: req.mode } }); return; }
+      this.place(by, req.key, req.kind, names, req.mode, req.text, now);
     } else if (req.type === "grab") {
       const p = this.packs.find((q) => q.id === req.pack);
       // Only whoever ordered it can take it off the counter.
@@ -523,6 +543,33 @@ export class FoodSim {
     }
   }
 
+
+  /** An order placed for `by` (paid for already): the session moves on to "told" and the kitchen starts on it. */
+  place(by: string, key: string, kind: RestaurantKind, names: string[], mode: Mode, text: string, now: number) {
+    const id = this.nextId++;
+    this.orders.push({ id, by, key: key, kind: kind, mode: mode, names, placedAt: now, readyAt: now + prepSeconds(names.length) });
+    this.sessions.set(key, { by, text: text.slice(0, 160), at: now, stage: "told", mode: mode });
+    if (mode === "here") {
+      // Eating in: a number sign to take now (two digits, none the same in the place at once), and a tray
+      // with the number on it, which comes out to the table where the sign is.
+      const used = new Set(this.packs.filter((p) => p.key === key && p.sign).map((p) => p.sign));
+      let n = 10 + Math.floor(Math.random() * 90);
+      for (let k = 0; used.has(n) && k < 90; k++) n = 10 + ((n - 10 + 1) % 90);
+      const slots = this.placesOf(key)?.places.slots ?? [];
+      const taken = new Set(this.packs.filter((p) => p.key === key && p.where === "counter").map((p) => p.slot));
+      // The number sign by the register (the far end of the counter is for food to go).
+      const reg = this.placesOf(key)?.places.register;
+      let slot = -1; slots.forEach((q, i) => { if (!taken.has(i) && (slot < 0 || Math.abs(q.x - (reg?.x ?? 0)) + Math.abs(q.z - (reg?.z ?? 0)) < Math.abs(slots[slot]!.x - (reg?.x ?? 0)) + Math.abs(slots[slot]!.z - (reg?.z ?? 0)))) slot = i; });
+      const base = { order: id, key: key, holder: "", hand: "right" as const, owner: by, gx: 0, gz: 0, gyaw: 0, gy: 0, eating: null, at: now, done: false, bags: 0, cups: 0 };
+      this.packs.push({ ...base, kind: "sign", items: [], id: this.nextId++, where: "counter", slot: Math.max(0, slot), sign: n });
+      this.packs.push({ ...base, kind: "tray", items: [...names], orig: [...names], id: this.nextId++, where: "kitchen", slot: -1, sign: n });
+    }
+    if (mode === "togo") {
+      const isDrink = (n: string) => !!priceOf(kind, n)?.drink;
+      for (const pack of packItems(names.filter((n) => !isDrink(n)), names.filter(isDrink))) this.packs.push({ ...pack, bottle: pack.kind === "cup" && pack.items?.[0] === "Bottled Water", items: pack.items ?? [], id: this.nextId++, order: id, key: key, where: "kitchen", slot: -1, holder: "", hand: "right", owner: by, gx: 0, gz: 0, gyaw: 0, gy: 0, sign: 0, eating: null, at: now, done: false });
+    }
+  }
+
   /** Moves everything on to `now`. `inside(by, key)`: whether that player is in that restaurant; `present`: still here. */
   step(now: number, inside: (by: string, key: string) => boolean, present: (by: string) => boolean) {
     // Food held (or set beside them) by someone who left the room is gone with them.
@@ -530,6 +577,9 @@ export class FoodSim {
     // Something thrown in a bin is gone once it has dropped to the bottom.
     for (const p of this.packs) if (p.where === "trash" && now - p.at > 1.2) p.where = "gone";
     for (const [key, s] of this.sessions) if (!present(s.by)) this.sessions.delete(key);
+    for (const [key, w] of this.workers) if (!present(w)) this.workers.delete(key);
+    // (The worker left mid-order: the cashier takes it.)
+    for (const [key, s] of this.sessions) if (s.stage === "asked" && s.ask && !this.workers.has(key)) this.place(s.by, key, s.ask.kind, s.ask.names, s.ask.mode, toldLine(s.ask.mode), now);
     const keys = new Set([...this.orders.map((o) => o.key), ...[...this.trips.keys()].map((k) => k.split("|")[0]!), ...this.packs.filter((p) => p.where === "table").map((p) => p.key)]);
     for (const key of keys) {
       const at = this.placesOf(key);
@@ -598,7 +648,8 @@ export class FoodSim {
   snapshot(now: number): FoodSnapshot {
     return {
       v: 1,
-      s: [...this.sessions].map(([key, s]) => [key, s.by, s.text, cents(now - s.at), s.stage === "told" ? (s.mode === "togo" ? 1 : 2) : 0]),
+      s: [...this.sessions].map(([key, s]) => [key, s.by, s.text, cents(now - s.at), s.stage === "told" ? (s.mode === "togo" ? 1 : 2) : s.stage === "asked" ? (s.mode === "togo" ? 3 : 4) : 0, s.ask ? s.ask.names.join("|") : ""]),
+      w: [...this.workers],
       r: [...this.trips].map(([key, t]) => [key, TASKS.indexOf(t.task), cents(now - t.at), t.slots, t.packs, cents(t.to?.[0] ?? 0), cents(t.to?.[1] ?? 0), t.to ? 1 : 0, cents(t.stand?.[0] ?? 0), cents(t.stand?.[1] ?? 0), cents(t.face ?? 0)]),
       p: this.packs.map((p) => [p.id, p.key, KINDS.indexOf(p.kind), p.bags, p.cups, WHERE.indexOf(p.where), p.slot, p.holder, p.hand === "left" ? 0 : 1, p.order, p.owner, p.items.join("|"), cents(p.gx), cents(p.gz), cents(p.gyaw), cents(p.gy), p.sign, p.eating?.item ?? "", p.eating ? cents(now - p.eating.at) : 0, cents(now - p.at), p.done ? 1 : 0, p.bottle ? 1 : 0, p.orig?.join("|") ?? ""]),
     };
@@ -609,7 +660,8 @@ export class FoodSim {
 
   /** Takes over from what the previous host last showed (when the host leaves). */
   adopt(view: FoodView, now: number) {
-    this.sessions = new Map([...view.sessions].map(([k, s]) => [k, { ...s, at: now - (s.ago) }]));
+    this.sessions = new Map([...view.sessions].map(([k, s]) => [k, { by: s.by, text: s.text, stage: s.stage, mode: s.mode, at: now - (s.ago), ...(s.ask ? { ask: { kind: (this.placesOf(k)?.room.kind ?? "burger"), names: s.ask, mode: s.mode ?? "togo" } } : {}) }]));
+    this.workers = new Map(view.workers);
     this.trips = new Map([...view.trips].map(([k, t]) => [k, { task: t.task, slots: t.slots, packs: t.packs, ...(t.to ? { to: t.to } : {}), ...(t.stand ? { stand: t.stand, face: t.face ?? 0 } : {}), at: now - t.ago, done: false }]));
     this.packs = view.packs.map((p) => ({ ...p, at: now + p.at, eating: p.eating ? { item: p.eating.item, at: now + p.eating.at } : null }));
     this.nextId = Math.max(this.nextId, ...this.packs.map((p) => Math.max(p.id, p.order) + 1));
@@ -625,13 +677,16 @@ export type FoodSnapshot = {
   v: 1;
   /** Customers who aren't players (diners.ts rows), and their uses of the doors [key, leaf, mode, ago, lead, pass]. */
   c?: unknown[]; u?: [string, number, number, number, number, number][];
-  s: [string, string, string, number, number][];
+  s: [string, string, string, number, number, string?][];
+  /** Players working a register: [key, who]. */
+  w?: [string, string][];
   r: [string, number, number, number[], number[], number, number, number, number, number, number][];
   p: [number, string, number, number, number, number, number, string, number, number, string, string, number, number, number, number, number, string, number, number, number, number, string][];
 };
 /** A snapshot read back, with times as ages (seconds) when it was taken. */
 export type FoodView = {
-  sessions: Map<string, { by: string; text: string; ago: number; stage: "greet" | "told"; mode: Mode | null }>;
+  sessions: Map<string, { by: string; text: string; ago: number; stage: "greet" | "told" | "asked"; mode: Mode | null; ask?: string[] }>;
+  workers: Map<string, string>;
   trips: Map<string, Trip & { ago: number; packs: number[] }>;
   packs: FoodPack[];
   diners: import("./diners").DinerRow[];
@@ -645,12 +700,13 @@ export function readSnapshot(value: unknown): FoodView | null {
   if (typeof v !== "object" || v === null || v.v !== 1) return null;
   // The realtime database leaves out empty lists, so a missing one is empty.
   const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : typeof x === "object" && x !== null ? Object.values(x) : []);
-  const view: FoodView = { sessions: new Map(), trips: new Map(), packs: [], diners: [], doors: [] };
+  const view: FoodView = { sessions: new Map(), trips: new Map(), packs: [], diners: [], doors: [], workers: new Map() };
   for (const s of list(v.s)) {
     if (!Array.isArray(s)) continue;
-    const [key, by, text, ago, stage] = s;
-    if (isStr(key) && isStr(by) && isStr(text) && isNum(ago) && isNum(stage)) view.sessions.set(key, { by, text, ago, stage: stage ? "told" : "greet", mode: stage === 1 ? "togo" : stage === 2 ? "here" : null });
+    const [key, by, text, ago, stage, ask] = s;
+    if (isStr(key) && isStr(by) && isStr(text) && isNum(ago) && isNum(stage)) view.sessions.set(key, { by, text, ago, stage: stage >= 3 ? "asked" : stage ? "told" : "greet", mode: stage === 1 || stage === 3 ? "togo" : stage === 2 || stage === 4 ? "here" : null, ...(stage >= 3 && isStr(ask) && ask ? { ask: ask.split("|") } : {}) });
   }
+  for (const w of list(v.w)) if (Array.isArray(w) && isStr(w[0]) && isStr(w[1])) view.workers.set(w[0], w[1]);
   for (const r of list(v.r)) {
     if (!Array.isArray(r)) continue;
     const [key, task, ago, slots, packs, tx, tz, hasTo, sx, sz, face] = r;
@@ -685,7 +741,7 @@ export function readSnapshot(value: unknown): FoodView | null {
 /** The host's own state as a view (ages from `now`), so every player draws from the same kind of data. */
 export function viewOf(sim: FoodSim, now: number): FoodView {
   const view = readSnapshot(sim.snapshot(now));
-  return view ?? { sessions: new Map(), trips: new Map(), packs: [], diners: [], doors: [] };
+  return view ?? { sessions: new Map(), trips: new Map(), packs: [], diners: [], doors: [], workers: new Map() };
 }
 
 /** How one player's game talks to whoever runs the food (themselves when alone). */

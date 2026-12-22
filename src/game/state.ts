@@ -136,7 +136,7 @@ export type Held = { id: number; kind: PackKind; bags: number; cups: number; ite
 /** Reaching for food on a counter: which pack, which hand, when it started, and where the hand goes. */
 export type Grab = { pack: number; hand: "left" | "right"; at: number; target: THREE.Vector3; kind: PackKind; bags: number; cups: number; confirmed: boolean };
 /** The order menu on screen (at a counter), and the order the player has just placed from it. */
-export type FoodUi = { open: boolean; key: string | null; kind: import("./config").RestaurantKind | null; note: string | null };
+export type FoodUi = { open: boolean; key: string | null; kind: import("./config").RestaurantKind | null; note: string | null; /** Working the register: what the customer at it asked for (id: who and when). */ work?: { id: string; text: string; names: string[]; mode: Mode; by: string; seen: number } | null };
 
 /** A traffic vehicle's footprint this frame, for walking and riding into it. */
 export type VehicleSolid = { index: number; kind: VehicleKind; box: SolidBox; speed: number; vx?: number; vz?: number };
@@ -425,6 +425,13 @@ export type GameState = {
   phone: { open: boolean; app: string | null; atm: boolean };
   /** The job under way (not saved: it ends with the session). */
   job: ActiveJob | null;
+  /** The front desk you're standing at (a place you can work at), set each frame by its scene; the job application
+   *  panel open; a shift being worked (WorkShift.tsx). */
+  workDesk: import("./work").WorkPlace | null;
+  workApply: import("./work").WorkPlace | null;
+  shift: import("./workShift").ShiftRun | null;
+  /** "Start shift" pressed at the desk (the scene running the shift takes it). */
+  shiftStart: boolean;
   /** Inside the player's home (its own little world below the city), and where to come back out. */
   home: { returnTo: [number, number]; returnYaw: number } | null;
   /** Busking right now: since when, and the tips so far. */
@@ -489,6 +496,11 @@ export type GameState = {
   foodUi: FoodUi;
   /** An order placed from the menu, waiting to be sent. */
   foodOrder: { names: string[]; mode: Mode } | null;
+  /** Working a register: the order typed in for the customer (Send order), waiting to be sent. */
+  workTake: { names: string[]; mode: Mode } | null;
+  /** Working Fresh Market's till: the basket being checked out (item kinds), which have been put in the bag (in the
+   * order they went in), and Done pressed. ScanPanel draws it; Grocery moves the arm and hands the bag over. */
+  groceryScan: { items: string[]; bagged: number[]; done: boolean } | null;
   /** Other players' bodies in a room, by their id (to put food they hold in their hands). */
   remoteRigs: Map<string, BodyRig>;
   /** Riding behind another player on their bike (rooms): whose, getting on / seated / getting off, since when, from
@@ -579,7 +591,13 @@ export type GroceryLink = {
   latest: () => (GroceryWire & { from: string }) | null;
   myCheckout: (c: GroceryCheckoutWire | null) => void;
   checkouts: () => (GroceryCheckoutWire & { id: string })[];
+  /** A player working this store's till (presence `gwork`): this player's, and another's (if any). */
+  setWork: (w: GroceryWorkWire | null) => void;
+  worker: (key: string) => (GroceryWorkWire & { id: string }) | null;
 };
+/** Who the worker at a till is serving (`npc:<id>`, or a player's peer id), which of their things are out of the basket,
+ *  and when the bag was held out to them (server ms; 0 not yet). */
+export type GroceryWorkWire = { key: string; who: string; gone: number[]; hand: number };
 
 const guestGender = (life: unknown): "female" | "male" | null => { const g = (life as { gender?: unknown } | undefined)?.gender; return g === "female" || g === "male" ? g : null; };
 export function createState(save: SaveData): GameState {
@@ -607,7 +625,7 @@ export function createState(save: SaveData): GameState {
     darkness: 0,
     weather: { kind: "clear", clouds: 0, rain: 0, fog: 0 },
     shop: null,
-    deskGreet: null,
+    deskGreet: null, workDesk: null, workApply: null, shift: null, shiftStart: false,
     inventoryOpen: false,
     heldSlot: null,
     heldTrash: null, heldTrashL: null, trashDrops: [], invNext: null,
@@ -644,7 +662,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carGearStep: 0, carGearTo: null, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carPush: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null, myUid: null, lent: new Map(), bikeIds: new Map(), roomMoney: null,
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, workTake: null, groceryScan: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carGearStep: 0, carGearTo: null, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carPush: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null, myUid: null, lent: new Map(), bikeIds: new Map(), roomMoney: null,
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {
@@ -676,19 +694,22 @@ export function createState(save: SaveData): GameState {
 }
 
 /** A job in progress: where to collect, where to deliver, and when it began. */
-export type ActiveJob = { id: JobId; stage: "pickup" | "deliver"; from: [number, number]; to: [number, number]; label: string; startedAt: number; metres: number };
+export type ActiveJob = { id: JobId; stage: "pickup" | "deliver"; from: [number, number]; to: [number, number]; label: string; startedAt: number; metres: number;
+  /** A bike delivery's order: a bag on the restaurant's counter (room key, world spot), then reached for (`at`:
+   *  simulation time) and held in the left hand until delivered. */
+  pick?: { key: string; kind: import("./config").RestaurantKind; x: number; z: number; yaw: number; bag: "counter" | "reach" | "held"; at: number } };
 
 let toastId = 1;
 /** Pops a message in at the top of the screen. */
 /** A panel that needs the mouse is open (phone, shop counter, order menu, inventory…): the camera stays still and
  * the pointer is free. */
 export function uiCaptured(s: GameState) {
-  return s.phone.open || !!s.shop || s.foodUi.open || s.inventoryOpen || !!s.uiLock;
+  return s.phone.open || !!s.shop || s.foodUi.open || s.inventoryOpen || !!s.uiLock || !!s.groceryScan;
 }
 /** Panels that hold the view still too. (Not the inventory: it's only a row of slots, so fingers or a held mouse
  * still look around while it's open, as the joystick still walks.) */
 export function lookCaptured(s: GameState) {
-  return s.phone.open || !!s.shop || s.foodUi.open || !!s.uiLock;
+  return s.phone.open || !!s.shop || s.foodUi.open || !!s.uiLock || !!s.groceryScan;
 }
 
 /** The height of the ground under (x, z): an apartment building's floor while up there, else the street's. */

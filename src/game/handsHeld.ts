@@ -13,6 +13,7 @@ export function holding(s: GameState, side: "left" | "right"): string | null {
   if (s.thr.carry[side] !== null) return "clothes";
   if (s.thrBags[side === "right" ? 0 : 1]) return "a shopping bag";
   if (side === "left") {
+    if (s.job?.pick && s.job.pick.bag !== "counter") return "the delivery";
     if (s.hands.left) return "food";
     if (s.groceryBag) return "the grocery bag";
     if (s.heldTrashL) return trashShape(s.heldTrashL) === "can" ? "an empty can" : "an empty bottle";

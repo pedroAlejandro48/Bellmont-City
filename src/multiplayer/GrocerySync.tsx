@@ -4,7 +4,7 @@
 // `gco`: when the basket went down, and what's in it), so everyone sees the clerk serve everyone, and nobody
 // is served while someone else is.
 import { useEffect } from "react";
-import type { GameState, GroceryCheckoutWire, GroceryLink, GroceryShopperWire, GroceryWire } from "@/game/state";
+import type { GameState, GroceryCheckoutWire, GroceryLink, GroceryShopperWire, GroceryWire, GroceryWorkWire } from "@/game/state";
 import type { NamedRoom } from "@/platform/realtime";
 import { pickHost } from "./host";
 
@@ -25,7 +25,7 @@ const toWire = (v: unknown): GroceryWire | null => {
 };
 
 export function makeGroceryLink(channel: NamedRoom): GroceryLink {
-  let seq = 0, mine = "";
+  let seq = 0, mine = "", work = "";
   return {
     isHost: () => pickHost(channel.peers())?.sameTab ?? true,
     publish: (sh) => { seq += 1; void channel.presence({ groc: { n: seq, sh } }).catch(() => {}); },
@@ -36,6 +36,16 @@ export function makeGroceryLink(channel: NamedRoom): GroceryLink {
       return v ? { ...v, from: h.peer } : null;
     },
     myCheckout: (c) => { const j = JSON.stringify(c); if (j !== mine) { mine = j; void channel.presence({ gco: c }).catch(() => {}); } },
+    setWork: (w) => { const j = JSON.stringify(w); if (j !== work) { work = j; void channel.presence({ gwork: w }).catch(() => {}); } },
+    worker: (key) => {
+      for (const p of channel.peers()) {
+        const w = p.presence["gwork"] as Partial<GroceryWorkWire> | null | undefined;
+        if (p.sameTab || !w || typeof w !== "object" || w.key !== key) continue;
+        const gone = Array.isArray(w.gone) ? w.gone.filter((n): n is number => typeof n === "number") : [];
+        return { id: p.peer, key, who: typeof w.who === "string" ? w.who : "", gone, hand: typeof w.hand === "number" ? w.hand : 0 };
+      }
+      return null;
+    },
     checkouts: () => channel.peers().flatMap((p) => (p.sameTab || !isCheckout(p.presence["gco"]) ? [] : [{ id: p.peer, t0: (p.presence["gco"] as GroceryCheckoutWire).t0, items: (p.presence["gco"] as GroceryCheckoutWire).items ?? [], ...((p.presence["gco"] as GroceryCheckoutWire).hand === true ? { hand: true } : {}) }])),
   };
 }

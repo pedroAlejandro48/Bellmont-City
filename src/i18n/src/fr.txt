@@ -1496,3 +1496,85 @@
 1548|Comment puis-je vous aider ?
 1549|Que puis-je faire pour vous aujourd'hui ?
 1550|Qu'est-ce qui vous amène ?
+
+1551|Candidature envoyée · {0} vous écrira
+1552|Vous êtes embauché ! Lisez le message de {0}
+1553|Commencer le service
+1554|Prochain service : jour {0}, {1}
+1155|Candidature envoyée
+1555|{0}, de {1}, vous écrira dans les 24 heures de jeu.
+1556|Candidature
+1557|Travailler chez {0}
+1558|{0} de l'heure
+1559|Jours
+1560|Heures par service
+1561|1 heure · {0}
+1562|2 heures · {0}
+1563|Commence à
+1564|Aucun créneau libre : vos autres emplois les prennent (une heure est laissée entre les services).
+1565|Vous aurez une réponse par message 24 heures de jeu après votre candidature.
+1566|Terminer le service
+1567|Tous les jours
+1568|Jours impairs
+1569|Jours pairs
+1570|Un jour sur 3
+1571|2 jours sur 3
+1572|Caissier
+1573|Caissier
+1574|Ajouter un événement
+1575|Qu'est-ce qui est prévu ?
+1576|Début
+1577|Fin
+1578|Pas d'heure de fin
+1579|Enregistrer
+1580|Rien de prévu.
+1581|Aujourd'hui · Jour {0}
+1582|Jour {0}
+1583|Supprimer l'événement
+1584|Calendrier
+1585|Service chez {0}
+1586|{0} de paie · {1}
+1587|Loyer à payer
+1588|{0} de votre banque · étage {1}
+1589|Mutuelle à payer
+1590|{0} de votre banque
+1591|Abonnement de salle à payer
+1592|{0} à payer
+1593|{0} · {1} paiements restants
+1594|{0} · 1 paiement restant
+1595|{0} · {1} restants
+1596|Les amendes passent sur le prêt
+1597|{0} impayés · +25 % si non payés d'ici là
+1598|Démissionner
+1599|Retirer
+1600|Responsable du recrutement · {0}
+1601|Jour {0} · {1}
+1602|Candidature envoyée · réponse dans environ {0} heures de jeu
+1603|C'est bon ! Lisez le message de {0}.
+1604|{0}, de {1}, vous a envoyé un message.
+1605|Vous êtes embauché !
+1450|Connectez-vous pour écrire à vos amis.
+1606|Pour travailler dans un restaurant ou à Fresh Market, allez au comptoir et touchez Travailler ici.
+1607|{0} de l'heure · {1} · {2}
+1608|Leur commande
+1609|Sur place
+1610|Envoyer la commande
+1611|Ce n'est pas ce qu'ils ont commandé
+1612|Vérifiez : sur place ou à emporter
+1613|+{0} de pourboire
+1614|Aucun restaurant n'est ouvert pour l'instant
+1615|Récupérez la commande chez {0}
+735|Livrez à {0}
+301|Pour faire vos courses, prenez un panier près de la porte, remplissez-le (E) et payez ici (E).
+1616|Service terminé : {0}
+1617|{0} de paie + {1} de pourboires versés sur votre compte.
+1618|{0} de paie versés sur votre compte.
+1619|{0} de paie + {1} de pourboires versés sur votre compte. Vous étiez en retard : ce temps n'est pas payé.
+1620|{0} de paie versés sur votre compte. Vous étiez en retard : ce temps n'est pas payé.
+1621|Pourboires chez {0}
+1622|Caisse
+1623|Scanner
+1624|Sac
+1625|Scannez d'abord : passez-le sur le scanner
+1626|Prenez un panier
+1627|Le caissier scanne les paniers : prenez-en un près de la porte.

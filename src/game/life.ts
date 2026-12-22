@@ -1,3 +1,4 @@
+import { readEvents, readMail, readWork, type CalEvent, type Mail, type WorkJob } from "./work";
 import { readHair, type Hair } from "./hair";
 import { pieceByN } from "./clothes";
 import { newMoonBond, readMoonBond, type MoonBond } from "./moon";
@@ -111,6 +112,11 @@ export type Life = {
   /** Job applications: when each was sent (ms, real time) — accepted a game day (CYCLE) later — and the jobs got. */
   applied: Partial<Record<JobId, number>>;
   hired: JobId[];
+  /** Jobs applied for at front desks (work.ts), the messages their hiring managers sent, and your own calendar
+   *  events. */
+  work: WorkJob[];
+  mail: Mail[];
+  events: CalEvent[];
   /** The cars you own, where each was left (parked), locked or not, in Park or not. The car key (inventory
    *  "carKey") opens them. A save without this gets the Metro parked by the park and its key. */
   cars: OwnedCar[];
@@ -197,7 +203,7 @@ export function newLife(day = 1): Life {
     bank: 1000, loan: 0, credit: 650, xp: 0, gifts: GIFTS.length,
     skills: { fitness: 0, driving: 0, work: 0 }, goalsDone: [], goalsToday: [],
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], cars: [{ ...FIRST_CAR }],
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], work: [], mail: [], events: [], cars: [{ ...FIRST_CAR }],
   };
 }
 
@@ -253,6 +259,7 @@ export function readLife(value: unknown, day = 1): Life {
     aptLights: readAptLights(v["aptLights"]),
     applied: v["applied"] && typeof v["applied"] === "object" ? Object.fromEntries(Object.entries(v["applied"] as Record<string, unknown>).filter(([k, t]) => k in JOBS && typeof t === "number")) as Partial<Record<JobId, number>> : {},
     hired: Array.isArray(v["hired"]) ? (v["hired"] as unknown[]).filter((j): j is JobId => typeof j === "string" && j in JOBS) : [],
+    work: readWork(v["work"]), mail: readMail(v["mail"]), events: readEvents(v["events"]),
     cars: readCars(v["cars"]) ?? [{ ...FIRST_CAR }],
     gifts: num("gifts", 0, GIFTS.length, 0),
   };
@@ -570,12 +577,11 @@ export const GUIDE = [
 ] as const;
 
 // ---------- jobs ----------
-export type JobId = "courier" | "delivery" | "busker" | "clerk";
+export type JobId = "courier" | "delivery" | "busker";
 export const JOBS: Record<JobId, { name: string; code: string; blurb: string; base: number; minLevel: number; needsBike?: boolean }> = {
   courier: { name: "Courier gig", code: "J14", blurb: "Pick up a parcel and walk it to the address. Paid by distance.", base: 14, minLevel: 1 },
   delivery: { name: "Bike delivery", code: "J2", blurb: "Collect a take-out order at a restaurant and ride it to the customer. Tips for speed.", base: 24, minLevel: 2, needsBike: true },
   busker: { name: "Street performer", code: "J13", blurb: "Play music at the park's spot; people walking past drop tips.", base: 0, minLevel: 1 },
-  clerk: { name: "Shop clerk", code: "J10", blurb: "Restock the shelves at Fresh Market in a 40-second shift. Paid per shelf.", base: 6, minLevel: 1 },
 };
 /** Pay for carrying something `metres` in `seconds` (a tip for beating the expected time). */
 export function deliveryPay(job: JobId, metres: number, seconds: number) {

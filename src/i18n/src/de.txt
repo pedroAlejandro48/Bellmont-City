@@ -1496,3 +1496,85 @@
 1548|Wie kann ich Ihnen helfen?
 1549|Was kann ich heute für Sie tun?
 1550|Was führt Sie zu uns?
+
+1551|Bewerbung gesendet · {0} schreibt dir
+1552|Du hast den Job! Lies die Nachricht von {0}
+1553|Schicht beginnen
+1554|Nächste Schicht: Tag {0}, {1}
+1155|Bewerbung gesendet
+1555|{0} von {1} schreibt dir innerhalb von 24 Spielstunden.
+1556|Bewerbung
+1557|Bei {0} arbeiten
+1558|{0} pro Stunde
+1559|Tage
+1560|Stunden pro Schicht
+1561|1 Stunde · {0}
+1562|2 Stunden · {0}
+1563|Beginnt um
+1564|Keine freien Zeiten: deine anderen Jobs belegen sie (zwischen Schichten bleibt eine Stunde).
+1565|Du bekommst die Antwort per Nachricht 24 Spielstunden nach der Bewerbung.
+1566|Schicht beenden
+1567|Jeden Tag
+1568|Ungerade Tage
+1569|Gerade Tage
+1570|Jeden 3. Tag
+1571|2 Tage Arbeit, 1 frei
+1572|Kassierer
+1573|Kassierer
+1574|Termin hinzufügen
+1575|Was ist geplant?
+1576|Beginn
+1577|Ende
+1578|Keine Endzeit
+1579|Speichern
+1580|Nichts geplant.
+1581|Heute · Tag {0}
+1582|Tag {0}
+1583|Termin löschen
+1584|Kalender
+1585|Schicht bei {0}
+1586|{0} Lohn · {1}
+1587|Miete fällig
+1588|{0} von deiner Bank · Etage {1}
+1589|Krankenversicherung fällig
+1590|{0} von deiner Bank
+1591|Fitnessstudio fällig
+1592|{0} fällig
+1593|{0} · noch {1} Zahlungen
+1594|{0} · noch 1 Zahlung
+1595|{0} · noch {1}
+1596|Strafzettel gehen auf den Kredit
+1597|{0} unbezahlt · +25 %, wenn bis dahin nicht bezahlt
+1598|Kündigen
+1599|Zurückziehen
+1600|Personalverantwortliche(r) · {0}
+1601|Tag {0} · {1}
+1602|Bewerbung gesendet · Antwort in etwa {0} Spielstunden
+1603|Geschafft! Lies die Nachricht von {0}.
+1604|{0} von {1} hat dir geschrieben.
+1605|Du hast den Job!
+1450|Melde dich an, um Freunden zu schreiben.
+1606|Um in einem Restaurant oder bei Fresh Market zu arbeiten, geh zur Theke und tippe auf Hier arbeiten.
+1607|{0} pro Stunde · {1} · {2}
+1608|Ihre Bestellung
+1609|Hier essen
+1610|Bestellung senden
+1611|Das haben sie nicht bestellt
+1612|Prüfe: hier essen oder mitnehmen
+1613|+{0} Trinkgeld
+1614|Gerade hat kein Restaurant geöffnet
+1615|Hol die Bestellung bei {0} ab
+735|Liefere an {0}
+301|Zum Einkaufen nimm einen Korb an der Tür, füll ihn (E) und bezahl hier (E).
+1616|Schicht beendet: {0}
+1617|{0} Lohn + {1} Trinkgeld gingen auf dein Konto.
+1618|{0} Lohn gingen auf dein Konto.
+1619|{0} Lohn + {1} Trinkgeld gingen auf dein Konto. Du warst zu spät: die Zeit wird nicht bezahlt.
+1620|{0} Lohn gingen auf dein Konto. Du warst zu spät: die Zeit wird nicht bezahlt.
+1621|Trinkgeld bei {0}
+1622|Kasse
+1623|Scanner
+1624|Tüte
+1625|Erst scannen: über den Scanner ziehen
+1626|Nimm einen Korb
+1627|Die Kasse scannt Körbe: nimm einen an der Tür.

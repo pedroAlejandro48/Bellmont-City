@@ -2,6 +2,7 @@
 // experience and skill, with a message on screen for each.
 import { CYCLE, timeInfo } from "./config";
 import { JOBS, dailyBills, settleApplications, gainSkill, gainXp, payslip, record, type JobId } from "./life";
+import { WORKPLACE, managerName, settleWork } from "./work";
 import { reachedGoals, todaysGoals, type GoalEvent } from "./goals";
 import { toast, type GameState } from "./state";
 
@@ -56,6 +57,8 @@ export function stepLife(state: GameState, dt: number, moved: { walked: number; 
   }
   // Job applications: accepted one game day (24 in-game hours) after applying, with a notice.
   for (const id of settleApplications(life, Date.now(), APPLY_WAIT_MS)) toast(state, "Application accepted!", "money", `You got the job: ${JOBS[id].name}. Start it from the phone's Jobs app.`);
+  // Desk jobs: a game day (24 in-game hours) after applying, the hiring manager's message arrives.
+  for (const j of settleWork(life.work, life.mail, state.elapsed)) toast(state, "You got the job!", "money", `${managerName(j.place)} from ${WORKPLACE[j.place].name} sent you a message.`);
   // A new game day (or a save from before goals): the next goals not yet done become today's.
   if (day !== life.questDay || !life.goalsToday.length) { life.goalsToday = todaysGoals(life.goalsDone); life.questDay = day; }
   // Driving skill: only time behind the wheel of a car, moving (a point every 10 s; level 1 after ~4 minutes).

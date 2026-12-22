@@ -14,6 +14,8 @@ import { Outfit } from "./Outfit";
 import { heelLift, soleContacts } from "./clothes3d";
 import { ankleOf, levelFeet } from "./feet";
 import { HIPS_Y, heightScale, withHeight } from "./bodyHeight";
+import { withUniform } from "./uniformDress";
+import { uniformKind } from "./workShift";
 const SOLE_V = new THREE.Vector3();
 /** How much a knee may bend to lift a foot onto higher ground (m) before the body rises instead. */
 const KNEE_TAKE = 0.32;
@@ -1444,5 +1446,5 @@ export function Player({ state, city }: { state: GameState; city: City }) {
   // game: it's reported on screen (frameError) and the next frame tries again.)
   useFrame((st, raw) => { try { playerFrame(st, raw); } catch (e) { frameError("player", e); } });
 
-  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height)} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /></>;
+  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => withUniform(withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height), state.shift?.uniform ? uniformKind(state) : null)} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /></>;
 }

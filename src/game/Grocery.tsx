@@ -30,6 +30,9 @@ import { toast, type GameState, type Script } from "./state";
 import { venueLayout, type VenueLayout } from "./venueRoom";
 import { bodyColor } from "@/platform/account";
 import { serverNow } from "@/lib/serverTime";
+import { pathWalk, type PathWalk } from "./workShift";
+import { beginShift, finishShift, restoreCamera } from "./WorkShift";
+import { heightScale } from "./bodyHeight";
 
 export type InBasket = { kind: ItemKind; x: number; y: number; z: number; rot: number };
 /** Who's being served: this player, the shopper (their id), or another player in the room (`peer:` id); when the
@@ -93,7 +96,21 @@ type Shopper = {
   /** Which part of the visit (counting up), where they were when it began. */
   k: number; plan: Plan | null; t0: number; prev: number; at: [number, number, number]; pose: GPose; basket: InBasket[] | null; bag: ItemKind[] | null; wants: Source[]; holding: ItemKind | null;
   side: 1 | -1; look: { phase: number; last: [number, number] | null };
+  /** Working the till: a shopper of this player's own (not the room's), when they joined the line and their place
+   *  in it, and the bag held out to them. */
+  extra?: boolean; qAt?: number | undefined; qIdx?: number | undefined; handed?: boolean;
 };
+/** A smooth curve through points (Catmull-Rom, the same pace through every key), for the worker's arm. */
+type V3 = [number, number, number];
+function curve(pts: V3[], u: number): V3 {
+  const n = pts.length - 1, f = Math.min(n - 1e-6, Math.max(0, u * n)), i = Math.floor(f), t = f - i;
+  const p0 = pts[Math.max(0, i - 1)]!, p1 = pts[i]!, p2 = pts[i + 1]!, p3 = pts[Math.min(n, i + 2)]!;
+  const c = (a: number, b: number, cc: number, d: number) => 0.5 * (2 * b + (-a + cc) * t + (2 * a - 5 * b + 4 * cc - d) * t * t + (-a + 3 * b - 3 * cc + d) * t * t * t);
+  return [c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1]), c(p0[2], p1[2], p2[2], p3[2])];
+}
+const ease = (k: number) => { const c = Math.max(0, Math.min(1, k)); return c * c * (3 - 2 * c); };
+/** The worker's arm: each thing from the basket over the scanner into the bag (s); the bag taken and held out. */
+const MOVE = 1.35, HAND_GRAB = 0.5, HAND_OUT = 0.7, HAND_BACK = 0.6;
 
 /**
  * The grocery in play: E at the pile by the door takes a basket (nothing can be picked without one); E at a crate (or the water shelf) picks
@@ -144,12 +161,18 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
   const commute = useRef<{ key: string; path: ReturnType<typeof commutePath>; doorDone: boolean }>({ key: "", path: { pts: [], door: 0 }, doorDone: false });
 
   // ---- the player's own run ----
-  const run = useRef<{ plan: Plan | null; kind: string; t0: number; prev: number; src: Source | null; holding: ItemKind | null; exitAfter: boolean; hand?: "left" | "right"; given?: ItemKind[] | undefined; back?: number; handItems?: { kind: ItemKind; side: "left" | "right" }[]; recv?: ("left" | "right" | null)[]; stowed?: number }>({ plan: null, kind: "", t0: 0, prev: -1, src: null, holding: null, exitAfter: false });
+  const run = useRef<{ plan: Plan | null; kind: string; t0: number; prev: number; src: Source | null; holding: ItemKind | null; exitAfter: boolean; hand?: "left" | "right"; given?: ItemKind[] | undefined; released?: boolean; back?: number; handItems?: { kind: ItemKind; side: "left" | "right" }[]; recv?: ("left" | "right" | null)[]; stowed?: number }>({ plan: null, kind: "", t0: 0, prev: -1, src: null, holding: null, exitAfter: false });
   const items = useRef<InBasket[]>([]);
   const falling = useRef<{ kind: ItemKind; from: THREE.Vector3; spot: InBasket; t0: number } | null>(null);
   const checkout = useRef<Checkout | null>(null);
   const shopper = useRef<Shopper | null>(null);
   const nextShopper = useRef(20 + Math.random() * 25);
+  // Working the till: this player's line of shoppers, when the next comes in, the arm's moves, the clerk stepping aside.
+  const extras = useRef<Shopper[]>([]);
+  const workSpawn = useRef(0.5);
+  const arm = useRef<{ seen: number; q: number[]; done: number[]; cur: { i: number; t0: number } | null; hand: { t0: number; given: boolean } | null }>({ seen: 0, q: [], done: [], cur: null, hand: null });
+  const clerkMove = useRef<{ aside: boolean; walk: PathWalk | null; t0: number; x: number; z: number; yaw: number }>({ aside: false, walk: null, t0: 0, x: layout.staff.x, z: layout.staff.z, yaw: layout.staff.yaw });
+  const workerItem = useRef<THREE.Group>(null);
   // (In a room: the host's last word on the shopper heard here; what this host last sent.)
   const heard = useRef(""), sentKey = useRef(""), sentT0 = useRef(0), sentAt = useRef(0);
   const sentSnap = useRef<{ basket: InBasket[] | null; bag: ItemKind[] | null; holding: ItemKind | null } | null>(null);
@@ -173,6 +196,30 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
   };
   const fromHere = (): [[number, number], number] => [local(), state.rotY - f.rot];
   const at3 = (r: [number, number, number]) => { const [x, z] = world(r[0], r[2]); return new THREE.Vector3(x, SIDEWALK_H + r[1], z); };
+  /** Working the till: place `i` in the line (0 is next), along the counter toward the door. */
+  const lineSpot = (i: number): [number, number] => [layout.service.x - 0.05, layout.service.z + 1.0 + i * 0.85];
+  /** Where thing `i` of a checkout sits in the basket on the belt (room frame). */
+  const beltItem = (c: Checkout, i: number): V3 => { const it = c.items[i]!; const cos = Math.cos(layout.service.yaw), sin = Math.sin(layout.service.yaw); return [spots.basket[0] + it.x * cos + it.z * sin, spots.basket[1] + 0.03 + it.y, spots.basket[2] - it.x * sin + it.z * cos]; };
+  const handAt = useRef(0);
+  /** The worker's right hand now (room frame), and how much it leads the arm: each thing taken from the basket, passed
+   *  over the scanner and put in the bag in one smooth movement; then the bag taken by its handles and held out. */
+  const workReach = (now: number): { at: V3; blend: number } | null => {
+    const A = arm.current, c = checkout.current, rest: V3 = [layout.staff.x - 0.45, 1.0, layout.staff.z + 0.05];
+    const mouth: V3 = [spots.bag[0], spots.bag[1] + 0.32, spots.bag[2]], scanner: V3 = [spots.basket[0] + 0.1, spots.basket[1] + 0.14, (spots.basket[2] + spots.bag[2]) / 2];
+    if (A.cur && c && c.items[A.cur.i]) {
+      const k = Math.min(1, (now - A.cur.t0) / MOVE), it = beltItem(c, A.cur.i);
+      const pts: V3[] = [rest, [it[0], it[1] + 0.2, it[2]], [it[0], it[1] + 0.05, it[2]], [it[0] + 0.03, it[1] + 0.22, it[2]], scanner, [mouth[0], mouth[1] + 0.08, mouth[2]], mouth, rest];
+      return { at: curve(pts, ease(k)), blend: Math.min(1, A.done.length || A.cur.i !== (state.groceryScan?.bagged[0] ?? -1) ? 1 : k * 5, A.q.length ? 1 : (1 - k) * 5) };
+    }
+    if (A.hand) {
+      const t = now - A.hand.t0, T = HAND_GRAB + HAND_OUT, handles: V3 = [spots.bag[0], spots.bag[1] + 0.44, spots.bag[2]], meet: V3 = [spots.meet[0], spots.meet[1] + 0.32, spots.meet[2]];
+      if (t < T) return { at: curve([rest, [handles[0], handles[1] + 0.12, handles[2]], handles, [(handles[0] + meet[0]) / 2, meet[1] + 0.08, (handles[2] + meet[2]) / 2], meet], ease(t / T)), blend: Math.min(1, t * 5) };
+      if (!A.hand.given) return { at: meet, blend: 1 };
+      const k = Math.min(1, (t - T - 0.05) / HAND_BACK);
+      return { at: curve([meet, [(meet[0] + rest[0]) / 2, 1.05, (meet[2] + rest[2]) / 2], rest], ease(k)), blend: 1 - ease(k) };
+    }
+    return null;
+  };
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.1), now = state.simulationTime, me = run.current;
@@ -183,8 +230,34 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
     // Out of the store with things not paid for in the hands: they stay in the store.
     if (!there && state.interior?.key !== layout.key && !me.plan) for (const side of ["left", "right"] as const) { const h = state.storeHands[side]; if (h && !h.paid) state.storeHands[side] = null; }
 
+    // ---- working the till (a player at the register instead of the clerk) ----
+    const link0 = state.groceryLink;
+    const myShift = state.shift && state.shift.place === "grocery" && state.shift.key === layout.key ? state.shift : null;
+    const peerWork = !myShift && link0 ? link0.worker(layout.key) : null;
+    const staffed = !!myShift || !!peerWork;
+    const cfx = layout.fixtures.find((x) => x.type === "checkout")!, svc0 = layout.service;
+    /** Where the worker stands (a little nearer the counter than the clerk, to reach across it). */
+    const WS = { x: layout.staff.x - 0.15, z: layout.staff.z, yaw: layout.staff.yaw };
+    const frontEnd = cfx.z + cfx.w / 2;
+    if (state.shiftStart && there && !state.shift && Math.hypot(local()[0] - svc0.x, local()[1] - svc0.z) < 0.75) {
+      state.shiftStart = false;
+      const r = beginShift(state, "grocery", layout.key);
+      if (r) {
+        // Round the counter's front end and behind it to the register (one smooth walk; no uniform here).
+        const [hx, hz] = local(), hy = state.rotY - f.rot;
+        r.phase = "walkIn"; r.t0 = now;
+        r.walk = pathWalk([[hx, hz], [svc0.x + 0.1, frontEnd + 0.5], [cfx.x + cfx.d / 2 + 0.3, frontEnd + 0.45], [WS.x, frontEnd - 0.4], [WS.x, WS.z]], hy, WS.yaw);
+        state.shift = r; extras.current = []; workSpawn.current = 0.5; state.deskGreet = null;
+      }
+    }
+
     // ---- this player's move this frame ----
     let script: Script | null = null;
+    // (Paying while another player works the till: the basket goes down and the hands wait until they hold the bag out.)
+    if (peerWork && me.kind === "pay" && me.plan) {
+      if (peerWork.who === state.myPeer && peerWork.hand > 0) me.released = true;
+      const fz = me.plan.total - (0.75 + HOLD_OUT + GRAB_BAG) + 0.05; if (!me.released && now - me.t0 > fz) me.t0 = now - fz;
+    }
     if (me.plan) {
       const t = now - me.t0, r = planAt(me.plan, t, me.prev);
       me.prev = t;
@@ -255,6 +328,35 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         if (me.kind === "pay") served.current = true;
       }
     }
+    // Working: walking in behind the counter, standing at the register (the arm scanning and bagging), walking out.
+    if (myShift) {
+      const t = now - myShift.t0, sc = heightScale(state.life.height);
+      const S = (x: number, z: number, yaw: number, right: Script["right"] = null, lean = 0): Script => { const [wx, wz] = world(x, z); return { x: wx, z: wz, yaw: yawOf(yaw), walk: 0, sit: 0, shuffle: 0, lean, left: null, right, crouch: 0 }; };
+      if (myShift.phase === "walkIn" || myShift.phase === "walkOut") {
+        const w = myShift.walk!, a = w.at(Math.min(t, w.T));
+        script = S(a.x, a.z, a.yaw);
+        if (t >= w.T) {
+          if (myShift.phase === "walkIn") { myShift.phase = "working"; myShift.t0 = now; myShift.walk = null; }
+          else { finishShift(state, myShift); state.shift = null; script = null; state.pos.x = world(a.x, a.z)[0]; state.pos.z = world(a.x, a.z)[1]; state.rotY = yawOf(a.yaw); }
+        }
+      } else {
+        const r = workReach(now);
+        script = S(WS.x, WS.z, WS.yaw, r ? { at: at3(r.at), blend: r.blend, pole: "out" } : null, r ? 0.22 * r.blend : 0);
+        // First person, looking over the counter at the belt and whoever's paying.
+        const [ex, ez] = world(WS.x - 0.24, WS.z), [lx2, lz2] = world(svc0.x + 0.2, svc0.z + 0.2);
+        state.camLock = { pos: [ex, SIDEWALK_H + 1.63 * sc, ez], at: [lx2, SIDEWALK_H + 1.3, lz2], fov: 74, by: "work" };
+        const over = (state.elapsed >= myShift.to && !checkout.current && !arm.current.hand) || myShift.endNow;
+        if (over) {
+          // (Ended mid-checkout: the customer gets their bag all the same.)
+          const c0 = checkout.current;
+          if (c0 && typeof c0.who === "number") { const who = [shopper.current, ...extras.current].find((q) => q?.id === c0.who); if (who) who.handed = true; }
+          state.groceryScan = null; checkout.current = null; arm.current = { seen: 0, q: [], done: [], cur: null, hand: null };
+          restoreCamera(state, myShift);
+          myShift.walk = pathWalk([[WS.x, WS.z], [WS.x, frontEnd - 0.4], [cfx.x + cfx.d / 2 + 0.3, frontEnd + 0.45], [svc0.x - 0.6, frontEnd + 0.7]], WS.yaw, -Math.PI / 2);
+          myShift.phase = "walkOut"; myShift.t0 = now;
+        }
+      }
+    }
     // The walk legs follow how far the scripted body moved.
     if (script) {
       const prev = state.foodScript;
@@ -316,6 +418,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
             const total = unpaid.reduce((a, sd) => a + (GROCERY_PRICE[state.storeHands[sd]!.kind] ?? 1), 0), n = unpaid.length;
             if (!clerkOn.current) toast(state, "The store is closed", "warn", `Fresh Market is open from ${clockHour(VENUE_HOURS.grocery!.opens)} to ${clockHour(VENUE_HOURS.grocery!.closes)}.`);
             else if (checkout.current) toast(state, "Wait a moment", "info", "The cashier is serving someone.");
+            else if (peerWork) toast(state, "Take a basket", "info", "The cashier scans baskets: take one by the door.");
             else {
               const day = timeInfo(state.elapsed).day, paid = spend(state.life, state.cash, total, day, "Fresh Market");
               if (!paid.ok) toast(state, "Not enough money", "warn", `That comes to ${money(total)}.`);
@@ -352,7 +455,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
             const day = timeInfo(state.elapsed).day, paid = spend(state.life, state.cash, total, day, "Fresh Market");
             if (!paid.ok) { toast(state, "Not enough money", "warn", `Your groceries come to ${money(total)}.`); return; }
             state.cash = paid.cash; goalEvent(state, "groceries");
-            start(withWalk(payPlan([svc.x, svc.z], svc.yaw, layout, n), [lx, lz], yaw, [svc.x, svc.z], svc.yaw), "pay");
+            start(withWalk(payPlan([svc.x, svc.z], svc.yaw, layout, peerWork ? 0 : n), [lx, lz], yaw, [svc.x, svc.z], svc.yaw), "pay");
           }
         }
         if (action) { /* (the door, or the till) */ } else if (src && n < BASKET_MAX && isCandy(src.kind) && items.current.filter((i) => isCandy(i.kind)).length >= freeSlots(state.life.inventory)) {
@@ -369,7 +472,9 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
       // At the counter, on the customer's side, with nothing to pay for (a basket or not): the register's panel (the
       // clerk job), once until stepping away.
       const svc = layout.service, d = Math.hypot(lx - svc.x, lz - svc.z), n = (state.groceryBasket ? items.current.length : 0) + (["left", "right"] as const).filter((sd) => state.storeHands[sd] && !state.storeHands[sd]!.paid).length;
-      if (d < 0.7 && n === 0 && !served.current && !state.shop && !run.current.plan) { served.current = true; state.keys.clear(); if (state.interior) greetDesk(state, state.interior.key, "grocery", layout.frame, layout.staff, 0); }
+      // (Its desk: Work here / Start shift — WorkDesk.tsx. The clerk greets; no panel opens.)
+      if (d < 0.7 && n === 0 && !state.shift && !run.current.plan) state.workDesk = "grocery";
+      if (d < 0.7 && n === 0 && !served.current && !state.shop && !run.current.plan && !staffed) { served.current = true; if (state.interior) { greetDesk(state, state.interior.key, "grocery", layout.frame, layout.staff, 0); if (state.deskGreet) state.deskGreet.opened = true; } }
       if (d > 1.3) served.current = false;
     }
     if (there && me.plan && state.interactQueued) state.interactQueued = false;
@@ -445,7 +550,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
       }
     }
     const someoneNear = Math.hypot(state.pos.x - f.ox, state.pos.z - f.oz) < 60 || (!!link && state.others.some((o) => Math.hypot(o.x - f.ox, o.z - f.oz) < 60));
-    if (host && !sh && someoneNear && clerkOn.current) {
+    if (host && !sh && someoneNear && clerkOn.current && !staffed) {
       nextShopper.current -= dt;
       if (nextShopper.current <= 0) {
         nextShopper.current = 50 + Math.random() * 60;
@@ -458,14 +563,24 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
     }
     // Anyone being served at the register (here, or another player in the room).
     const busy = !!checkout.current || ((me.kind === "pay" || me.kind === "handPay") && !!me.plan);
-    if (sh) {
-      const t = now - sh.t0;
-      const next = (stage: Shopper["stage"]) => { const at: [number, number, number] = [sh!.pose.x, sh!.pose.z, sh!.pose.yaw]; sh!.stage = stage; sh!.k += 1; sh!.at = at; sh!.t0 = now; sh!.prev = -1; sh!.plan = planFor(stage, at, sh!.wants, sh!.basket?.length ?? 0); changed = true; };
+    // Working the till: everyone waiting stands in one line along the counter, first come first served.
+    const lineOrder = myShift ? [...(host && shopper.current ? [shopper.current] : []), ...extras.current].filter((q) => q.stage === "queue").sort((a, b) => (a.qAt ?? 0) - (b.qAt ?? 0)) : [];
+    const tillFree = !busy && !state.groceryScan && !arm.current.hand;
+    /** One shopper's frame; false once they're out of the store (gone). */
+    const stepShopper = (sh: Shopper, rig: BodyRig | null): boolean => {
+      const t = now - sh.t0, mine = !!sh.extra || host;
+      const next = (stage: Shopper["stage"]) => {
+        const at: [number, number, number] = [sh.pose.x, sh.pose.z, sh.pose.yaw]; sh.stage = stage; sh.k += 1; sh.at = at; sh.t0 = now; sh.prev = -1;
+        // (Paying a player at the till: the basket goes down and they wait, however long the scanning takes.)
+        sh.plan = planFor(stage, at, sh.wants, myShift ? 0 : sh.basket?.length ?? 0);
+        if (stage === "queue") { sh.qAt = now; sh.qIdx = undefined; }
+        if (!sh.extra) changed = true;
+      };
       if (sh.stage === "enter") {
         const total = ENTER.done + enterLead(SHOP_DOOR);
         const pose = enterPose(Math.min(t, total), SHOP_DOOR, Math.PI);
         sh.pose = { x: pose.x, z: pose.z, yaw: pose.yaw, crouch: 0, lean: pose.lean, left: pose.left, right: pose.right };
-        if (host && t >= total) next("take");
+        if (mine && t >= total) next("take");
       } else if (sh.stage === "leave") {
         const from: [number, number] = [0, -1.25], total = LEAVE.done + leaveLead(from);
         const pose = leavePose(Math.min(t, total), from, 0);
@@ -476,26 +591,35 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
           if (host) {
             const [wx, wz] = toWorld(layout.frame, sh.pose.x, sh.pose.z);
             state.npcAdopt.push({ x: wx, z: wz, yaw: worldYaw(layout.frame, sh.pose.yaw), female: sh.color === bodyColor("female"), holder: "", home: true });
-            changed = true;
+            if (!sh.extra) changed = true;
           }
-          shopper.current = null; sh = null; bump();
+          return false;
         }
       } else if (sh.stage === "queue") {
-        // The walk to a step back from the register, then waiting there until it's free.
+        // The walk to a step back from the register (working it: to their place in the line, stepping up as it
+        // moves), then waiting there until it's free.
+        const idx = myShift ? lineOrder.indexOf(sh) : -1;
+        if (myShift && idx >= 0 && sh.qIdx !== idx) {
+          sh.qIdx = idx;
+          const [qx, qz] = lineSpot(idx);
+          sh.plan = makePlan(walkRoute([sh.pose.x, sh.pose.z], sh.pose.yaw, [qx, qz], Math.PI, { basket: true, bag: false })); sh.t0 = now; sh.prev = -1;
+        }
         if (sh.plan) {
           const r = planAt(sh.plan, now - sh.t0, sh.prev); sh.prev = now - sh.t0; sh.pose = r.pose;
           if (r.done) sh.plan = null;
-        } else if (host && !busy) {
+        } else if (myShift ? mine && idx === 0 && myShift.phase === "working" && tillFree : host && !busy && !peerWork) {
           next("pay");
         }
       } else if (sh.plan) {
         // Someone in the way (this player inside, or another in the room): wait for them to pass rather than walk
         // through them.
-        if (host) {
+        if (mine) {
           const ahead = planAt(sh.plan, t + 0.35).pose;
-          const people = [...(there && !me.plan ? [local()] : []), ...state.others.map((o) => toLocal(f, o.x, o.z))];
-          if (people.some(([px, pz]) => { const dNow = Math.hypot(sh!.pose.x - px, sh!.pose.z - pz), dAhead = Math.hypot(ahead.x - px, ahead.z - pz); return dAhead < 0.75 && dAhead < dNow - 0.01; })) sh.t0 += dt;
+          const people = [...(there && !me.plan && !myShift ? [local()] : []), ...state.others.map((o) => toLocal(f, o.x, o.z))];
+          if (people.some(([px, pz]) => { const dNow = Math.hypot(sh.pose.x - px, sh.pose.z - pz), dAhead = Math.hypot(ahead.x - px, ahead.z - pz); return dAhead < 0.75 && dAhead < dNow - 0.01; })) sh.t0 += dt;
         }
+        // Paying the player at the till: once the basket is down they wait (hands resting) until the bag is held out.
+        if (myShift && sh.stage === "pay" && !sh.handed) { const fz = sh.plan.total - (0.75 + HOLD_OUT + GRAB_BAG) + 0.05; if (now - sh.t0 > fz) sh.t0 = now - fz; }
         const r = planAt(sh.plan, now - sh.t0, sh.prev);
         sh.prev = now - sh.t0; sh.pose = r.pose;
         for (const ev of r.events) {
@@ -508,7 +632,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
           if (ev === "basketUp" && sh.stage === "pay") { sh.basket = []; bump(); }
           if (ev === "basketDown" && sh.stage === "return") { sh.basket = null; bump(); }
         }
-        if (r.done && host) {
+        if (r.done && mine) {
           if (sh.stage === "approach") {
             // At the door: it opens for them (everyone sees it swing) and in they go.
             next("enter"); doorFor("enter", now);
@@ -519,11 +643,26 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
           else if (sh.stage === "return") { next("leave"); doorFor("leave", now); }
         }
       }
-      if (sh) {
-        // The bag rides in the left hand once they have it.
-        if (sh.bag && sh.stage !== "pay") sh.pose = { ...sh.pose, left: { at: [0, 0, 0], blend: 0, pole: "out" } };
-        poseBody(shopperRig, sh.pose, world, yawOf, sh.look, dt);
-        if (sh.bag && sh.stage !== "pay") { rigBag(shopperRig); }
+      // The bag rides in the left hand once they have it.
+      if (sh.bag && sh.stage !== "pay") sh.pose = { ...sh.pose, left: { at: [0, 0, 0], blend: 0, pole: "out" } };
+      if (rig) { poseBody(rig, sh.pose, world, yawOf, sh.look, dt); if (sh.bag && sh.stage !== "pay") rigBag(rig); }
+      return true;
+    };
+    if (sh && !stepShopper(sh, shopperRig)) { shopper.current = null; sh = null; bump(); }
+    if (extras.current.length) { const n0 = extras.current.length; extras.current = extras.current.filter((x) => stepShopper(x, null)); if (extras.current.length !== n0) bump(); }
+    // Working the till: more come in now and then (up to three at once — never more; another soon after one is done,
+    // and now and then a quiet ten seconds).
+    if (myShift && myShift.phase === "working") {
+      const active = [...(host && shopper.current ? [shopper.current] : []), ...extras.current].filter((q) => q.stage !== "return" && q.stage !== "leave" && q.stage !== "away").length;
+      workSpawn.current -= dt;
+      if (active >= 3) workSpawn.current = Math.min(workSpawn.current, 1.5 + Math.random() * 1.5);
+      else if (workSpawn.current <= 0) {
+        const r = Math.random();
+        workSpawn.current = r < 0.15 ? 9 + Math.random() : r < 0.4 ? 1.5 + Math.random() * 1.5 : 4 + Math.random() * 4;
+        const side = Math.random() < 0.5 ? 1 : -1, picks = [...srcs].sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * 3));
+        const at: [number, number, number] = [side * 9, 2.6, -side * Math.PI / 2], fem = Math.random() < 0.5;
+        extras.current = [...extras.current, { id: Math.floor(Math.random() * 1e6), color: bodyColor(fem ? "female" : "male"), stage: "approach", k: 0, plan: planFor("approach", at, picks), t0: now, prev: -1, at, pose: { x: at[0], z: at[1], yaw: 0, crouch: 0, lean: 0, left: null, right: null }, basket: null, bag: null, wants: picks, holding: null, side, look: { phase: 0, last: null }, extra: true }];
+        bump();
       }
     }
     // The host tells the room: each new part of the visit at once; the start pushed back (waiting for someone to
@@ -552,7 +691,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
     if (there) {
       const extra: { x: number; z: number; r: number }[] = [];
       const shNow = shopper.current;
-      if (shNow && shNow.stage !== "approach" && shNow.stage !== "away") { const [wx, wz] = world(shNow.pose.x, shNow.pose.z); extra.push({ x: wx, z: wz, r: 0.3 }); }
+      for (const q of [shNow, ...extras.current]) if (q && q.stage !== "approach" && q.stage !== "away") { const [wx, wz] = world(q.pose.x, q.pose.z); extra.push({ x: wx, z: wz, r: 0.3 }); }
       if (clerk.root.current?.visible) { const cr = clerk.root.current.position; extra.push({ x: cr.x, z: cr.z, r: 0.3 }); }
       state.staffBodies = [...state.staffBodies, ...extra];
     }
@@ -578,7 +717,22 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
         }
       }
     }
-    if (root && clerk.hips.current && shift.phase === "working") {
+    const cm = clerkMove.current;
+    if (shift.phase !== "working") { cm.aside = false; cm.walk = null; cm.x = s.x; cm.z = s.z; cm.yaw = s.yaw; }
+    // A player working the till: the clerk steps out from behind the register to the counter's far end (and back after).
+    if (root && clerk.hips.current && shift.phase === "working" && (cm.aside !== staffed || cm.walk || cm.aside)) {
+      root.visible = true;
+      const aside: [number, number] = [s.x - 0.05, cfx.z - cfx.w / 2 - 0.6];
+      if (cm.aside !== staffed) {
+        cm.aside = staffed; cm.t0 = now;
+        cm.walk = pathWalk([[cm.x, cm.z], [s.x, s.z - 0.45], staffed ? aside : [s.x, s.z]], cm.yaw, s.yaw);
+      }
+      if (cm.walk) {
+        const a = cm.walk.at(Math.min(now - cm.t0, cm.walk.T)); cm.x = a.x; cm.z = a.z; cm.yaw = a.yaw;
+        if (now - cm.t0 >= cm.walk.T) cm.walk = null;
+      }
+      poseBody(clerk, { x: cm.x, z: cm.z, yaw: cm.yaw, crouch: 0, lean: 0.04, left: null, right: null }, world, yawOf, clerkLook.current, dt);
+    } else if (root && clerk.hips.current && shift.phase === "working") {
       root.visible = true;
       const [cx, cz] = world(s.x, s.z);
       root.position.set(cx, SIDEWALK_H, cz); root.rotation.y = yawOf(s.yaw);
@@ -594,18 +748,54 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
       link.myCheckout(c0?.who === "player" ? { t0: c0.srv ?? toSrv(c0.t0), items: c0.items, ...(c0.hand ? { hand: true } : {}) } : null);
       if (!c0) for (const rc of link.checkouts()) {
         const t0 = fromSrv(rc.t0);
-        if (now - t0 < coLength({ hand: !!rc.hand, items: rc.items as InBasket[] }) - 0.1) { checkout.current = { who: `peer:${rc.id}`, t0, items: rc.items.map((i) => ({ ...i, kind: i.kind as ItemKind })), ...(rc.hand ? { hand: true } : {}) }; bump(); break; }
+        if ((myShift && !rc.hand) || now - t0 < coLength({ hand: !!rc.hand, items: rc.items as InBasket[] }) - 0.1) { checkout.current = { who: `peer:${rc.id}`, t0, items: rc.items.map((i) => ({ ...i, kind: i.kind as ItemKind })), ...(rc.hand ? { hand: true } : {}) }; bump(); break; }
       }
     }
     const c = checkout.current;
     // Another player's basket on the belt till they take it back (their own hand shows it again after).
     const pb = peerBasket.current;
     if (pb) {
-      pb.visible = !!c && !c.hand && typeof c.who === "string" && c.who.startsWith("peer:") && now - c.t0 < baggingTime(c.items.length) + GRAB_BAG + HOLD_OUT + 0.75;
+      pb.visible = !!c && !c.hand && typeof c.who === "string" && c.who.startsWith("peer:") && (staffed || now - c.t0 < baggingTime(c.items.length) + GRAB_BAG + HOLD_OUT + 0.75);
       if (pb.visible) { pb.position.copy(at3([spots.basket[0], spots.basket[1] + 0.27, spots.basket[2]])); pb.rotation.set(0, yawOf(layout.service.yaw), 0); }
     }
-    let bagged = 0, bagInHand = false, holding: number | null = null;
-    if (c) {
+    let bagged = 0, bagInHand = false, holding: number | null = null, gone: number[] | null = null;
+    if (myShift) {
+      // This player scans: the panel (ScanPanel) says which went in the bag; the arm moves each one there in turn.
+      if (c && !state.groceryScan && !arm.current.hand && myShift.phase === "working") { state.groceryScan = { items: c.items.map((i) => i.kind), bagged: [], done: false }; arm.current = { seen: 0, q: [], done: [], cur: null, hand: null }; }
+      // (A player customer who left meanwhile: nobody to serve.)
+      if (c && typeof c.who === "string" && c.who.startsWith("peer:") && !link0?.checkouts().some((x) => `peer:${x.id}` === c.who)) { checkout.current = null; state.groceryScan = null; arm.current = { seen: 0, q: [], done: [], cur: null, hand: null }; bump(); }
+      const A = arm.current, sc2 = state.groceryScan;
+      if (sc2) while (A.seen < sc2.bagged.length) A.q.push(sc2.bagged[A.seen++]!);
+      if (A.cur && now - A.cur.t0 >= MOVE) { A.done.push(A.cur.i); A.cur = null; }
+      if (!A.cur && A.q.length) A.cur = { i: A.q.shift()!, t0: now };
+      const cc = checkout.current;
+      if (cc && sc2 && sc2.done && !A.cur && !A.q.length && !A.hand && A.done.length === cc.items.length) {
+        // Done: the bag goes over (the customer's hand comes up for it as the arm brings it).
+        A.hand = { t0: now, given: false };
+        if (typeof cc.who === "number") { const who = [shopper.current, ...extras.current].find((q) => q?.id === cc.who); if (who) who.handed = true; }
+        else handAt.current = serverNow();
+      }
+      if (A.hand) {
+        const ht = now - A.hand.t0;
+        if (!A.hand.given && ht >= HAND_GRAB + HAND_OUT + 0.05) { A.hand.given = true; checkout.current = null; state.groceryScan = null; bump(); }
+        if (ht >= HAND_GRAB + HAND_OUT + 0.05 + HAND_BACK) { arm.current = { seen: 0, q: [], done: [], cur: null, hand: null }; handAt.current = 0; }
+      }
+      const B = arm.current, ck = B.cur ? (now - B.cur.t0) / MOVE : 0;
+      bagged = B.done.length;
+      holding = B.cur && ck >= 0.22 && ck < 0.8 ? B.cur.i : null;
+      gone = [...B.done, ...(B.cur && ck >= 0.22 ? [B.cur.i] : [])];
+      bagInHand = !!B.hand && !B.hand.given && now - B.hand.t0 >= 0.55 * (HAND_GRAB + HAND_OUT);
+      const c1 = checkout.current;
+      link0?.setWork({ key: layout.key, who: c1 ? (typeof c1.who === "number" ? `npc:${c1.who}` : c1.who === "player" ? "" : c1.who.slice(5)) : "", gone: [...gone], hand: handAt.current });
+    } else link0?.setWork(null);
+    if (c && !myShift && peerWork) {
+      // Another player scans: what they've taken out shows gone; it ends when the customer has their bag.
+      const whoId = c.who === "player" ? state.myPeer : typeof c.who === "string" ? c.who.slice(5) : null;
+      gone = whoId && peerWork.who === whoId ? peerWork.gone : [];
+      bagged = gone.length;
+      const over = c.who === "player" ? !((me.kind === "pay") && me.plan) : typeof c.who === "string" ? !link0?.checkouts().some((x) => `peer:${x.id}` === c.who) : true;
+      if (over) { checkout.current = null; bump(); }
+    } else if (c && !myShift) {
       const t = now - c.t0, n = c.items.length;
       const basketAt = (i: number): [number, number, number] => { const it = c.items[i]!; const cos = Math.cos(layout.service.yaw), sin = Math.sin(layout.service.yaw); return [spots.basket[0] + it.x * cos + it.z * sin, spots.basket[1] + 0.03 + it.y, spots.basket[2] - it.x * sin + it.z * cos]; };
       // (Paid from the hands: each thing straight from the belt into the customer's hand, no bag.)
@@ -614,35 +804,47 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
       if (cl.reach && root) { clerk.head.current?.rotation.set(0.35, 0, 0); reachArm(clerk.armR.current, clerk.foreR.current, at3(cl.reach.at), POLES[cl.reach.pole](-1), cl.reach.blend); }
       if (t > coLength(c)) { checkout.current = null; bump(); }
     }
+    const handFore = myShift ? state.avatar.body[11] ?? null : clerk.foreR.current;
     // Things leave the basket as the clerk takes them; the bag on the counter fills; it goes over with the clerk's hand.
     const cb = counterBag.current;
     if (cb) {
-      cb.visible = !!c && !c.hand && !bagInHand && !(c && now - c.t0 > checkoutLength(c.items.length) - 0.6);
+      cb.visible = staffed ? !!c && !bagInHand : !!c && !c.hand && !bagInHand && !(c && now - c.t0 > checkoutLength(c.items.length) - 0.6);
       cb.position.copy(at3([spots.bag[0], spots.bag[1] + 0.4, spots.bag[2]])); cb.rotation.set(0, yawOf(layout.service.yaw), 0);
       cb.userData["n"] = bagged;
     }
-    if (bagInHand && clerk.foreR.current && cb) { cb.visible = true; clerk.foreR.current.updateWorldMatrix(true, false); handWorld(clerk.foreR.current, cb.position); }
+    if (bagInHand && handFore && cb) { cb.visible = true; handFore.updateWorldMatrix(true, false); handWorld(handFore, cb.position); cb.userData["n"] = c?.items.length ?? bagged; }
     const ci = clerkItem.current;
     if (ci) {
-      ci.visible = holding !== null && !!c;
-      if (ci.visible && c && clerk.foreR.current) { clerk.foreR.current.updateWorldMatrix(true, false); handWorld(clerk.foreR.current, ci.position); ci.children.forEach((g) => { g.visible = g.userData["kind"] === c.items[holding!]?.kind; }); }
+      ci.visible = holding !== null && !!c && !!handFore;
+      if (ci.visible && c && handFore) { handFore.updateWorldMatrix(true, false); handWorld(handFore, ci.position); ci.children.forEach((g) => { g.visible = g.userData["kind"] === c.items[holding!]?.kind; }); }
     }
     if (c && c.items.length !== (c as Checkout & { shown?: number }).shown) { (c as Checkout & { shown?: number }).shown = c.items.length; }
     // (Redrawn as each thing leaves the basket, so they go one by one.)
     const cv = checkoutView.current;
-    if (cv.who !== (c?.who ?? null) || cv.bagged !== bagged || cv.holding !== holding) { checkoutView.current = { who: c?.who ?? null, bagged, holding }; bump(); }
+    const goneKey = gone ? gone.join(",") : null;
+    if (cv.who !== (c?.who ?? null) || cv.bagged !== bagged || cv.holding !== holding || (cv.gone?.join(",") ?? null) !== goneKey) { checkoutView.current = { who: c?.who ?? null, bagged, holding, gone: gone ? [...gone] : null }; bump(); }
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") Object.assign(window, { __grocery: { checkout: c ? { who: c.who, t: now - c.t0, n: c.items.length } : null, view: checkoutView.current, kick: () => { nextShopper.current = 0; }, shopper: shopper.current ? { id: shopper.current.id, k: shopper.current.k, plan: !!shopper.current.plan, wants: shopper.current.wants.length, x: +shopper.current.pose.x.toFixed(2), z: +shopper.current.pose.z.toFixed(2), stage: shopper.current.stage, basket: shopper.current.basket?.length ?? null, bag: shopper.current.bag?.length ?? null } : null, nextShopper: nextShopper.current } });
   }, -0.65);
 
-  const checkoutView = useRef<{ who: Checkout["who"] | null; bagged: number; holding: number | null }>({ who: null, bagged: 0, holding: null });
+  const checkoutView = useRef<{ who: Checkout["who"] | null; bagged: number; holding: number | null; gone: number[] | null }>({ who: null, bagged: 0, holding: null, gone: null });
   const kinds = Object.keys(GROCERY_PRICE) as ItemKind[];
   const sh = shopper.current, co = checkout.current;
   const view = checkoutView.current;
   // What still shows in each basket while it's on the belt: only what the clerk hasn't taken yet.
-  const visibleItems = (who: Checkout["who"], list: InBasket[]) => (view.who === who ? list.filter((_, i) => i >= view.bagged && i !== view.holding) : list);
+  const visibleItems = (who: Checkout["who"], list: InBasket[]) => (view.who === who ? list.filter((_, i) => (view.gone ? !view.gone.includes(i) : i >= view.bagged && i !== view.holding)) : list);
   const beltWorld = (it: InBasket): [number, number, number] => { const cos = Math.cos(layout.service.yaw), sin = Math.sin(layout.service.yaw), [x, z] = world(spots.basket[0] + it.x * cos + it.z * sin, spots.basket[2] - it.x * sin + it.z * cos); return [x, SIDEWALK_H + spots.basket[1] + 0.03, z]; };
-  const pileCount = 6 - (state.groceryBasket ? 1 : 0) - (sh?.basket ? 1 : 0);
+  const pileCount = 6 - (state.groceryBasket ? 1 : 0) - (sh?.basket ? 1 : 0) - extras.current.filter((x) => x.basket).length;
   const pileTop = pileSpot(pile);
+  const placeShopper = (q: Shopper, rig: BodyRig, g: ShopperGroups, dt: number) => {
+    poseBody(rig, q.pose, world, yawOf, q.look, dt);
+    if (q.bag && q.stage !== "pay") rigBag(rig);
+    const now = state.simulationTime, onBelt = checkout.current?.who === q.id && q.stage === "pay" && q.plan !== null && now - q.t0 < q.plan.total - 0.75;
+    placeAtHand(g.basket, rig.foreR.current, !!q.basket && !onBelt, yawOf(q.pose.yaw) + Math.PI / 2);
+    if (onBelt && g.basket && q.basket) { g.basket.visible = true; g.basket.position.copy(at3([spots.basket[0], spots.basket[1] + 0.27, spots.basket[2]])); g.basket.rotation.set(0, yawOf(layout.service.yaw), 0); }
+    placeAtHand(g.bag, rig.foreL.current, !!q.bag, yawOf(q.pose.yaw));
+    placeAtHand(g.item, rig.foreL.current, !!q.holding, 0);
+    if (g.item && q.holding) g.item.children.forEach((c) => { c.visible = c.userData["kind"] === q.holding; });
+  };
   return <group>
     {/* The pile of baskets by the door (one fewer for each in use). */}
     {Array.from({ length: Math.max(0, pileCount) }, (_, k) => { const [x, z] = world(pile.x, pile.z); return <group key={k} position={[x, SIDEWALK_H + 0.27 + k * 0.07, z]} rotation-y={yawOf(0) + Math.PI / 2}><Basket looks={looks} items={[]} /></group>; })}
@@ -661,9 +863,24 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
       <group ref={shopperBag} visible={false}><GroceryBagModel items={sh.bag?.length ?? 0} looks={looks} /></group>
       <group ref={shopperItem} visible={false}>{kinds.map((k) => <group key={k} userData={{ kind: k }} visible={false}><ItemModel kind={k} looks={looks} /></group>)}</group>
     </>}
+    {extras.current.map((x) => <ExtraShopper key={x.id} sh={x} looks={looks} kinds={kinds} items={x.basket ? visibleItems(x.id, x.basket) : []} place={placeShopper} />)}
     <InteractionPrompt state={state} sample={() => ({ ...promptRef.current, time: state.simulationTime })} />
     {void pileTop}
   </group>;
+}
+
+type ShopperGroups = { basket: THREE.Group | null; bag: THREE.Group | null; item: THREE.Group | null };
+/** One of the shoppers in line while a player works the till (posed and carrying, from Grocery's frame). */
+function ExtraShopper({ sh, looks, kinds, items, place }: { sh: Shopper; looks: Looks & { basket: THREE.Material }; kinds: ItemKind[]; items: InBasket[]; place: (sh: Shopper, rig: BodyRig, g: ShopperGroups, dt: number) => void }) {
+  const rig = useBodyRig();
+  const basket = useRef<THREE.Group>(null), bag = useRef<THREE.Group>(null), item = useRef<THREE.Group>(null);
+  useFrame((_, dt) => place(sh, rig, { basket: basket.current, bag: bag.current, item: item.current }, Math.min(dt, 0.1)), -0.6);
+  return <>
+    <CharacterBody rig={rig} color={sh.color} /><NpcOutfit rig={rig} color={sh.color} id={sh.id} />
+    <group ref={basket} visible={false}><Basket looks={looks} items={items} /></group>
+    <group ref={bag} visible={false}><GroceryBagModel items={sh.bag?.length ?? 0} looks={looks} /></group>
+    <group ref={item} visible={false}>{kinds.map((k) => <group key={k} userData={{ kind: k }} visible={false}><ItemModel kind={k} looks={looks} /></group>)}</group>
+  </>;
 }
 
 /** A move that starts with a few steps from where someone is to where the move begins. */

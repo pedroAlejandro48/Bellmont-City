@@ -8,6 +8,7 @@ import type { BodyRig } from "./CharacterBody";
 import { genderOfColor, npcOutfit } from "./npcOutfits";
 import { hairSway, type HairSway } from "./hair3d";
 import { heightOf } from "./bodyHeight";
+import { canDressUniform, dressUniform, uniformOf } from "./uniformDress";
 import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, layerSkirts, type Dressed, type SegKey } from "./clothes3d";
 /** A long coat's tail kept over a skirt or a dress worn under it (after both are fitted). */
 export function layerAll(skirts: Dressed["skirts"]) {
@@ -58,6 +59,8 @@ function skinOf(o: THREE.Object3D | null): THREE.Material | undefined {
 }
 
 export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => readonly number[]; ragdoll?: () => readonly (THREE.Object3D | null)[]; low?: () => boolean }) {
+  const uni = useRef<{ kind: string | null; off: () => void }>({ kind: null, off: () => {} });
+  useEffect(() => () => { uni.current.off(); uni.current = { kind: null, off: () => {} }; }, []);
   const key = useRef<string | null>(null), onBody = useRef<Worn | null>(null), onRagdoll = useRef<Worn | null>(null), ragdollKey = useRef<string>("");
   useEffect(() => () => { detach(onBody.current); detach(onRagdoll.current); onBody.current = onRagdoll.current = null; key.current = null; }, []);
   const tick = useRef(Math.floor(Math.random() * 4));
@@ -67,6 +70,9 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
     // (The character's height: the whole body scaled, from the worn list's height number.)
     const sc = heightOf(list);
     if (rig.root.current.scale.x !== sc) rig.root.current.scale.setScalar(sc);
+    // (A restaurant's uniform, worn while working a shift there.)
+    const u = uniformOf(list);
+    if (u !== uni.current.kind && canDressUniform()) { uni.current.off(); uni.current = { kind: u, off: u ? dressUniform(rig, u) : () => {} }; }
     // (NPCs and workers dress one at a time — at most one outfit built a frame — so a crowd walking into full detail
     // together, or appearing at once, never stalls a frame building all of theirs.)
     if (k !== key.current && low && !takeBuild(state.clock.elapsedTime)) { /* next frame */ }

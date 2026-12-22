@@ -75,21 +75,8 @@ export function pay(state: GameState, amount: number, label: string) {
 }
 
 function Grocery({ state, refresh }: Props) {
-  const [shift, setShift] = useState(false);
-  const life = state.life, home = !!life.home, full = life.fridge.length >= 12, clerk = jobStatus(life, "clerk");
-  if (shift) return <ClerkShift state={state} onDone={() => { setShift(false); refresh(); }} />;
   if (state.groceryBasket?.length || handItems(state).length) return <Checkout state={state} refresh={refresh} />;
-  return <>
-    <p className="phone-note">To shop, take a basket by the door, fill it (E), and pay here (E).</p>
-    <p className="phone-label">Work here</p>
-    <div className="phone-job"><div><b>Shop clerk</b> <small>J10</small><p>Restock the shelves for 40 seconds. Paid per shelf filled.</p>
-      {clerk === "pending" && <small className="muted">Application under review: you'll hear back within 24 in-game hours.</small>}</div>
-      {clerk === "none"
-        ? <button type="button" className="phone-btn" onClick={() => { applyForJob(life, "clerk", Date.now()); toast(state, "Application sent", "info", "Fresh Market will let you know within 24 in-game hours."); refresh(); }}>Apply</button>
-        : clerk === "pending"
-          ? <button type="button" className="phone-btn ghost" disabled>Applied</button>
-          : <button type="button" className="phone-btn" disabled={!!state.job} title={state.job ? "Finish your current job first" : ""} onClick={() => setShift(true)}>Work a shift</button>}</div>
-  </>;
+  return <p className="phone-note">To shop, take a basket by the door, fill it (E), and pay here (E).</p>;
 }
 
 /** At the till with things in the basket: each with its price (✕ puts it back), the total, and Pay. */
@@ -104,49 +91,6 @@ function Checkout({ state, refresh }: Props) {
     </div>)}</div>
     <div className="checkout-total"><span>Total</span><b>{money(total)}</b></div>
     <button type="button" className="phone-btn" onClick={() => { state.groceryAsk = { pay: true }; state.shop = null; refresh(); }}>Pay {money(total)}</button>
-  </>;
-}
-
-const SHIFT = 40, SLOTS = 12;
-/** The clerk's shift: shelves run empty one by one; tap an empty one to restock it before it's gone too long. */
-function ClerkShift({ state, onDone }: { state: GameState; onDone: () => void }) {
-  const [empty, setEmpty] = useState<number[]>([]);
-  const [stocked, setStocked] = useState(0);
-  const [left, setLeft] = useState(SHIFT);
-  const done = useRef(false);
-  useEffect(() => {
-    const start = performance.now();
-    const id = window.setInterval(() => {
-      const t = (performance.now() - start) / 1000, l = Math.max(0, SHIFT - t);
-      setLeft(l);
-      // Shelves empty faster as the shift goes on (up to five empty at once).
-      setEmpty((e) => {
-        if (e.length >= 5 || Math.random() > 0.18 + t * 0.006) return e;
-        const free = Array.from({ length: SLOTS }, (_, i) => i).filter((i) => !e.includes(i));
-        return [...e, free[Math.floor(Math.random() * free.length)]!];
-      });
-      if (l <= 0 && !done.current) { done.current = true; window.clearInterval(id); }
-    }, 100);
-    return () => window.clearInterval(id);
-  }, []);
-  const finished = left <= 0;
-  const collect = () => {
-    const pay = clerkPay(stocked);
-    payJob(state, "clerk", "Shop clerk shift", pay, 0);
-    onDone();
-  };
-  return <>
-    <div className="clerk-top"><b>{finished ? "Shift over!" : `${Math.ceil(left)} s left`}</b><span>{stocked} shelves restocked</span></div>
-    <div className="phone-bar"><i style={{ width: `${(100 * left) / SHIFT}%` }} /></div>
-    <div className="clerk-grid">{Array.from({ length: SLOTS }, (_, i) => {
-      const isEmpty = empty.includes(i);
-      return <button key={i} type="button" disabled={finished || !isEmpty} className={`clerk-shelf ${isEmpty ? "empty" : ""}`} aria-label={isEmpty ? "Restock this shelf" : "Stocked shelf"}
-        onClick={() => { setEmpty((e) => e.filter((x) => x !== i)); setStocked((n) => n + 1); }}>
-        <span>{["🍎", "🥖", "🥗", "🍝", "💧", "🧃"][i % 6]}</span>
-      </button>;
-    })}</div>
-    {finished ? <button type="button" className="phone-btn" onClick={collect}>Collect {money(clerkPay(stocked))} pay</button>
-      : <p className="phone-note">Tap the empty shelves to restock them.</p>}
   </>;
 }
 
