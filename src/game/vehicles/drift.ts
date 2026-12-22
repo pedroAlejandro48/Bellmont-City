@@ -13,14 +13,18 @@
 /** Slip angle (rad, + the body turned left of the way it goes), the way it's going (world yaw), its speed (m/s),
  * how long the rear stays loose (until), and when it started. */
 export type Drift = { beta: number; dir: number; v: number; until: number; at: number; w?: number; s?: number };
+const D = Math.PI / 180;
 export type DriftInput = { gas: boolean; brake: boolean; throttle: number; steer: number };
-export type DriftCar = { pull: number; top: number; brake: number };
+/** `loose`: a sports car sliding on dirt — harder to hold (see LOOSE). */
+export type DriftCar = { pull: number; top: number; brake: number; loose?: boolean };
+/** On dirt a sports car's slide is hard to hold: the steering does only this share and answers slower, the tail keeps
+ * swinging out by itself (OVERSTEER rad/s, more on the gas) and the slide wanders (WANDER rad/s, an uneven wobble). */
+export const LOOSE = 0.5, OVERSTEER = 9 * D, WANDER = 14 * D;
 
 /** Slowest a drift starts (m/s, ~18 mph); how long it holds by itself (s). */
 export const DRIFT_MIN = 8, DRIFT_HOLD = 3;
 /** Steering into the drift keeps it loose at least this long from then (s). */
 export const DRIFT_KEEP = 1.5;
-const D = Math.PI / 180;
 /** How fast the steering turns the body in a slide (rad/s): into it, against it (quicker). */
 export const INTO = 34 * D, AGAINST = 68 * D;
 /** The steering eases in and out of a slide at this rate (share of full lock per second), so it's never a jerk. */
@@ -56,7 +60,7 @@ export function driftStep(car: DriftCar, d: Drift & { kick?: number }, inp: Drif
     d.beta += step; d.kick -= step;
     if (t >= KICK_TIME || Math.sign(d.kick) !== dir) { d.beta += d.kick; d.kick = 0; }
   }
-  const want = Math.max(-1, Math.min(1, inp.steer)), sc = d.s ?? want, se = STEER_EASE * dt;
+  const want = Math.max(-1, Math.min(1, inp.steer)), sc = d.s ?? want, se = STEER_EASE * (car.loose ? 0.6 : 1) * dt;
   d.s = Math.abs(want - sc) <= se ? want : sc + Math.sign(want - sc) * se;
   const s = d.s, side = Math.sign(d.beta), b0 = d.beta;
   if (Math.abs(d.beta) > SPIN) {
@@ -68,11 +72,17 @@ export function driftStep(car: DriftCar, d: Drift & { kick?: number }, inp: Drif
   } else if (Math.abs(s) > 0.05) {
     const into = Math.sign(s) === side || side === 0;
     if (into) d.until = Math.max(d.until, now + DRIFT_KEEP);
-    d.beta += s * (into ? INTO * (inp.gas ? 1.3 : 1) : AGAINST) * dt;
+    d.beta += s * (into ? INTO * (inp.gas ? 1.3 : 1) : AGAINST) * (car.loose ? LOOSE : 1) * dt;
   } else if (!d.kick) {
     // Let go: it straightens — hardly at all on the gas while it holds, gently otherwise, then quicker.
     const ease = now < d.until ? (inp.gas ? 0 : HOLD_EASE) : GRIP_EASE;
     d.beta -= Math.sign(d.beta) * Math.min(Math.abs(d.beta), ease * dt);
+  }
+  if (car.loose && Math.abs(d.beta) <= SPIN && !d.kick) {
+    // (Dirt: the tail keeps stepping out and the slide wobbles — it takes work to hold.)
+    const side2 = Math.sign(d.beta) || 1, t = now - d.at;
+    d.beta += side2 * OVERSTEER * (inp.gas ? 1.6 : 1) * dt;
+    d.beta += WANDER * (Math.sin(t * 2.3 + d.at) * 0.6 + Math.sin(t * 5.1 + d.at * 1.7) * 0.4) * dt;
   }
   // Braking in the slide locks the rear: it swings a little further and slows hard.
   if (inp.brake && Math.abs(d.beta) > 0.02) d.beta += Math.sign(d.beta) * 8 * D * dt;

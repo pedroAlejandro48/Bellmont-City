@@ -455,13 +455,15 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       // (In the air nothing the wheels do counts: no throttle, brake or steering till it lands.)
       // Drifting (sports cars, the buggy): a tap of the brake while steering at speed in D breaks the rear loose.
       const dirt = !paved(run.pos.x, run.pos.z, state.worldSeed);
-      if (spec.drift && !run.drift && !run.air && run.engine && run.gear === DRIVE && inp.brake && !run.brakeWas && Math.abs(inp.steer) > 0.2 && run.speed > DRIFT_MIN) {
+      // (The buggy only slides on dirt; on pavement its tyres grip.)
+      if (spec.buggy && !dirt && run.drift) { run.yaw = run.drift.dir + run.drift.beta; endDrift(run); }
+      if (spec.drift && !(spec.buggy && !dirt) && !run.drift && !run.air && run.engine && run.gear === DRIVE && inp.brake && !run.brakeWas && Math.abs(inp.steer) > 0.2 && run.speed > DRIFT_MIN) {
         run.drift = startDrift(now, run.yaw, run.speed, inp.steer); run.dustAt = now - DUST_EVERY;
       }
       run.brakeWas = inp.brake;
       if (run.drift && !run.air) {
         const a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15;
-        const r = driftStep({ pull: a0, top: spec.mph * MPH_TO_MPS, brake: spec.brake ?? CAR_BRAKE }, run.drift, inp, now, dt, dirt);
+        const r = driftStep({ pull: a0, top: spec.mph * MPH_TO_MPS, brake: spec.brake ?? CAR_BRAKE, loose: dirt && !spec.buggy }, run.drift, inp, now, dt, dirt);
         // (The front wheels turn only as you steer them — straight when you don't.)
         run.steer = carSteer(run.steer, inp.steer, run.speed, dt); showWant = inp.steer * SHOW_LOCK * 1.2;
         run.speed = run.drift.v * Math.cos(run.drift.beta); run.braking = inp.brake;

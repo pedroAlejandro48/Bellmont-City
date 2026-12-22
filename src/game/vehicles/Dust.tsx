@@ -1,5 +1,5 @@
 // Tyre dust off the roads: every car and bike driven off the paved roads (yours and other players') leaves a light brown
-// puff behind its back tyres every DUST_EVERY seconds (DustTrails), bigger the faster it goes. Each stays where it was made (it doesn't drift away), swelling a little, and fades out over
+// trail of puffs behind its back tyres, laid every DUST_STEP of the way it went (DustTrails), so there are no gaps, bigger the faster it goes. Each stays where it was made (it doesn't drift away), swelling a little, and fades out over
 // DUST_LIFE seconds. A fixed pool of sprites (always mounted, so nothing is ever built mid-game).
 
 import { useMemo } from "react";
@@ -10,14 +10,16 @@ import { floorHeight } from "../config";
 import { paved } from "./carDrive";
 import { carSpec } from "./carModel";
 
-export const DUST_EVERY = 0.2, DUST_LIFE = 2;
-const POOL = 160;
+export const DUST_EVERY = 0.05, DUST_LIFE = 1.8;
+/** Puffs laid this far apart along the way (m), at least; a bigger puff further apart (a third of its size). */
+export const DUST_STEP = 0.35;
+const POOL = 420;
 const GREY = new THREE.Color("#a9a9a6"), BROWN = new THREE.Color("#c7a77a");
 
 type Puff = { sprite: THREE.Sprite; mat: THREE.SpriteMaterial; born: number; size: number };
-const queue: { x: number; y: number; z: number; dirt: boolean; size: number }[] = [];
+const queue: { x: number; y: number; z: number; dirt: boolean; size: number; age: number }[] = [];
 /** Leaves a puff of dust at (x, y, z) — y the ground's height — brown on dirt, grey on the road. */
-export function puffDust(x: number, y: number, z: number, dirt: boolean, size = 1.3) { if (queue.length < 64) queue.push({ x, y, z, dirt, size }); }
+export function puffDust(x: number, y: number, z: number, dirt: boolean, size = 1.3, age = 0) { if (queue.length < 200) queue.push({ x, y, z, dirt, size, age }); }
 
 let tex: THREE.Texture | null = null;
 function dustTexture() {
@@ -45,7 +47,7 @@ export function Dust() {
     const t = clock.elapsedTime;
     while (queue.length) {
       const q = queue.shift()!, p = puffs[next.i]!; next.i = (next.i + 1) % POOL;
-      p.born = t; p.size = q.size * (0.85 + Math.random() * 0.3);
+      p.born = t - q.age; p.size = q.size * (0.85 + Math.random() * 0.3);
       p.sprite.position.set(q.x + (Math.random() - 0.5) * 0.2, q.y + q.size * 0.32, q.z + (Math.random() - 0.5) * 0.2);
       p.mat.color.copy(q.dirt ? BROWN : GREY); p.mat.rotation = Math.random() * Math.PI * 2;
       p.sprite.visible = true;
@@ -55,8 +57,9 @@ export function Dust() {
       const age = t - p.born;
       if (age >= DUST_LIFE) { p.sprite.visible = false; p.mat.opacity = 0; continue; }
       const k = age / DUST_LIFE;
-      p.mat.opacity = 0.75 * (1 - k) * Math.min(1, age * 8);
-      p.sprite.scale.setScalar(p.size * (1 + k * 0.9));
+      // (Thick at once, thinning out as it swells.)
+      p.mat.opacity = 0.6 * (1 - k) ** 1.4 * Math.min(1, 0.6 + age * 12);
+      p.sprite.scale.setScalar(p.size * (0.75 + 0.25 * Math.min(1, age * 10) + k * 0.8));
     }
   });
   return <>{puffs.map((p, i) => <primitive key={i} object={p.sprite} />)}</>;
@@ -65,7 +68,7 @@ export function Dust() {
 /** Leaves dust behind every car and bike moving faster than DUST_SPEED off the paved roads. Each one's way is worked
  * out from how it moved since last frame, so others' cars and bikes in a room count as well as your own. */
 const DUST_SPEED = 2.5;
-type Track = { x: number; z: number; at: number; dust: number };
+type Track = { x: number; z: number; at: number; dust: number; run: number };
 export function DustTrails({ state }: { state: GameState }) {
   const tracks = useMemo(() => new Map<string, Track>(), []);
   useFrame(({ clock }) => {
@@ -73,19 +76,27 @@ export function DustTrails({ state }: { state: GameState }) {
     const one = (key: string, x: number, y: number, z: number, len: number, wid: number) => {
       seen.add(key);
       const tr = tracks.get(key);
-      if (!tr) { tracks.set(key, { x, z, at: t, dust: t }); return; }
+      if (!tr) { tracks.set(key, { x, z, at: t, dust: t, run: 0 }); return; }
       const dt = t - tr.at, dx = x - tr.x, dz = z - tr.z;
       tr.x = x; tr.z = z; tr.at = t;
       if (dt <= 0 || dt > 0.5) return;
       const v = Math.hypot(dx, dz) / dt;
-      if (v < DUST_SPEED || v > 80 || t - tr.dust < DUST_EVERY || paved(x, z, state.worldSeed)) return;
+      if (v < DUST_SPEED || v > 80 || paved(x, z, state.worldSeed)) { tr.run = 0; return; }
       const g = floorHeight(x, z);
-      if (y - g > 0.8) return; // (in the air)
-      tr.dust = t;
+      if (y - g > 0.8) { tr.run = 0; return; } // (in the air)
       const fx = dx / (v * dt), fz = dz / (v * dt), size = Math.min(2.4, 0.7 + v * 0.07);
-      const bx = x - fx * len / 2, bz = z - fz * len / 2;
-      if (wid > 0) for (const s of [-1, 1]) puffDust(bx + fz * s * wid / 2, floorHeight(bx + fz * s * wid / 2, bz - fx * s * wid / 2), bz - fx * s * wid / 2, true, size);
-      else puffDust(bx, floorHeight(bx, bz), bz, true, size * 0.8);
+      // (Puffs laid every `step` along the way moved this frame, each as old as when the tyre passed there, so the
+      // trail is one continuous cloud whatever the speed.)
+      const d = v * dt, step = Math.max(DUST_STEP, size * 0.33);
+      tr.run += d;
+      for (let n = 0; tr.run >= step && n < 12; n++) {
+        tr.run -= step;
+        const back = tr.run, age = back / v;
+        const bx = x - fx * (len / 2 + back), bz = z - fz * (len / 2 + back);
+        if (wid > 0) for (const s of [-1, 1]) puffDust(bx + fz * s * wid / 2, floorHeight(bx + fz * s * wid / 2, bz - fx * s * wid / 2), bz - fx * s * wid / 2, true, size, age);
+        else puffDust(bx, floorHeight(bx, bz), bz, true, size * 0.8, age);
+      }
+      tr.run = Math.min(tr.run, step);
     };
     state.cars.forEach((c, i) => { const sp = carSpec(c.model); one(`c${i}`, c.pos.x, c.pos.y, c.pos.z, sp.L * 0.75, sp.W * 0.8); });
     const b = state.scooter;
