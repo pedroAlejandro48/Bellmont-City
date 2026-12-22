@@ -37,7 +37,7 @@ export const STRAIGHT = 1.5 * D;
 export const KICK = 30 * D, KICK_TIME = 0.75;
 /** On the gas, the rear wheels drive the car along where its body points: the path turns toward it (and the slide
  * straightens by as much, the body keeping its heading) with GAS_PUSH × the car's pull. */
-export const GAS_PUSH = 2.4;
+export const GAS_PUSH = 5.5;
 
 /** Past this slip angle it's a spin; how strongly the grip carves the path round and scrubs the speed. */
 export const SPIN = 105 * D, CARVE = 1.5, SCRUB = 0.9, ROLL_DRAG = 1.6;
@@ -94,7 +94,7 @@ export function driftStep(car: DriftCar, d: Drift & { kick?: number }, inp: Drif
   const sideways = Math.min(1, Math.abs(sb) + Math.max(0, -cb));
   if (inp.gas && Math.abs(d.beta) <= SPIN && !d.kick) {
     // (The push along the body: its sideways part swings the path toward where the car faces.)
-    const turn = Math.min(Math.abs(d.beta), GAS_PUSH * car.pull * inp.throttle * Math.abs(sb) / Math.max(d.v, 4) * dt) * Math.sign(d.beta);
+    const turn = Math.min(Math.abs(d.beta), GAS_PUSH * (car.loose ? 0.5 : 1) * car.pull * inp.throttle * Math.abs(sb) / Math.max(d.v, 4) * dt) * Math.sign(d.beta);
     d.dir += turn; d.beta -= turn;
   }
   // (A slide loses speed fast — ~6 m/s² at 30° off the gas; the gas is what keeps it going, about holding it.)
