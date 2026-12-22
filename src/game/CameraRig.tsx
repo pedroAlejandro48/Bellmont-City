@@ -128,6 +128,8 @@ export function CameraRig({ state }: { state: GameState }) {
   /** Dead outdoors (off a roof onto the street, say): which way the camera looks at the body from. */
   const deathView = useRef<number | null>(null);
   const hidHead = useRef<THREE.Object3D | null>(null);
+  /** The nose-up angle of the car or bike you're in (eased), so the view tips with it up and down hills. */
+  const vehPitch = useRef(0);
   const firstPerson = (dt: number) => {
     const head = state.avatar.body[3];
     if (!head) return false;
@@ -150,8 +152,8 @@ export function CameraRig({ state }: { state: GameState }) {
       if (Math.abs(off) > max) { lookYaw = forward + Math.sign(off) * max; state.camYaw = lookYaw - Math.PI; }
     }
     state.camOrbit = state.camYaw - state.rotY - Math.PI;
-    const pitch = Math.max(-1.25, Math.min(FP_DOWN, state.camPitch));
-    state.camPitch = pitch;
+    state.camPitch = Math.max(-1.25, Math.min(FP_DOWN, state.camPitch));
+    const pitch = state.camPitch - (onBike ? vehPitch.current : 0);
     head.updateWorldMatrix(true, false);
     head.getWorldPosition(fpVec.head);
     // Just in front of the eyes, whichever way the head faces. (Seated in a car, right at the eyes — the head itself
@@ -165,6 +167,12 @@ export function CameraRig({ state }: { state: GameState }) {
   };
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05);
+    {
+      // Driving or riding up or down a slope: the view follows the vehicle's own tilt (nose up, the view looks up).
+      const c = seatedCar(state), b = state.scooter, on = !!c || ((b.riding || b.action === "mount") && !b.fallen);
+      const want = c ? c.susp.p : on ? b.pitch ?? 0 : 0;
+      vehPitch.current += (want - vehPitch.current) * (1 - Math.exp(-6 * dt));
+    }
     // A panel that needs the mouse is open: free the pointer (the view holds still until it closes).
     const captured = uiCaptured(state);
     if (captured && document.pointerLockElement === gl.domElement) document.exitPointerLock();
@@ -279,7 +287,7 @@ export function CameraRig({ state }: { state: GameState }) {
     const blend = 1 - Math.exp(-18 * dt);
     smoothLook.current.yaw += Math.atan2(Math.sin(state.camYaw - smoothLook.current.yaw), Math.cos(state.camYaw - smoothLook.current.yaw)) * blend;
     smoothLook.current.pitch += (state.camPitch - smoothLook.current.pitch) * blend;
-    const yaw = smoothLook.current.yaw, pitch = smoothLook.current.pitch;
+    const yaw = smoothLook.current.yaw, pitch = smoothLook.current.pitch - (riding ? vehPitch.current : 0);
     direction.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     // Sweep a sphere, not a ray: the camera's near plane also stays clear.
     const hit = world.castShape(target, { x: 0, y: 0, z: 0, w: 1 }, direction, sphere, 0, state.camDistance + (car ? CAR_BACK : 0), true,
