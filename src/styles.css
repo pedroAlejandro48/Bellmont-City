@@ -1426,3 +1426,8 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .order-foot.work .order-done { flex: 1 0 100%; white-space: nowrap; }
 .work-desk { top: 7.4rem; }
 @media (max-width: 639px), (orientation: landscape) and (max-height: 560px) { .work-desk { top: 5.4rem; } }
+/* Hiring managers' rows look like the friends' rows: a round initials picture (span.mail-pic beat .friends-row > span's
+   flex: 1, which stretched it into a pill), the name and one line of the message ending in "…". */
+.friends-row > span.mail-pic { flex: none; display: grid; width: 28px; height: 28px; min-width: 28px; font-size: 0.7rem; margin-left: -0.25rem; }
+.friends-row small.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-count { flex: none; min-width: 1.2rem; height: 1.2rem; padding: 0 0.3rem; border-radius: 999px; background: #ffb547; color: #1a1205; font-size: 0.7rem; font-weight: 800; line-height: 1.2rem; text-align: center; }
