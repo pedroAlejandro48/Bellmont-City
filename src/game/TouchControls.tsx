@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { eAllowed } from "./aim";
 import type { GameState } from "./state";
+import { lookCaptured } from "./state";
 import { watchTouchMode } from "./touchMode";
 import { inHandUse, queueDrop } from "./invRuntime";
 
@@ -21,8 +22,11 @@ export function TouchControls({ state }: { state: GameState }) {
   useEffect(() => () => { state.stick = null; }, [state]);
   // (At the salon's desk there's nothing to walk or press: the joystick and buttons go, so a finger anywhere on the
   // view — bottom half too — turns the character round.)
-  const [salon, setSalon] = useState(false);
-  useEffect(() => { const id = window.setInterval(() => setSalon(state.shop === "salon"), 150); return () => window.clearInterval(id); }, [state]);
+  // (Any other panel or tab open — work application, shops, phone, fridge, menus… — the joystick and the action
+  // buttons go too, so nothing covers the panel's own buttons.)
+  const [salon, setSalon] = useState(false), [panel, setPanel] = useState(false);
+  useEffect(() => { const id = window.setInterval(() => { setSalon(state.shop === "salon"); setPanel(lookCaptured(state)); }, 150); return () => window.clearInterval(id); }, [state]);
+  useEffect(() => { if (panel) { state.stick = null; state.stickRun = false; } }, [panel, state]);
   useEffect(() => { if (salon) { state.stick = null; state.stickRun = false; } }, [salon, state]);
   // (In a car: no joystick — ◀ ▶ on the left, the brake and gas pedals on the right.)
   // (A passenger has no pedals: only E, with the health bars and the inventory.)
@@ -32,7 +36,7 @@ export function TouchControls({ state }: { state: GameState }) {
   const [onBike, setOnBike] = useState(false);
   useEffect(() => { const id = window.setInterval(() => setOnBike(!!(state.scooter.riding || state.pillion)), 150); return () => window.clearInterval(id); }, [state]);
   useEffect(() => { if (inCar) { state.stick = null; state.stickRun = false; } }, [inCar, state]);
-  if (!show || salon) return null;
+  if (!show || salon || panel) return null;
   return <>
     {inCar ? driving && <CarPedals state={state} /> : <Joystick state={state} />}
     <div className={`touch-buttons${inCar ? " in-car" : ""} pointer-events-none fixed z-20 flex items-center gap-3`} aria-label="Actions">
