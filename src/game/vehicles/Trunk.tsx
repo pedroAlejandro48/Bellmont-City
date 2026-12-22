@@ -129,8 +129,10 @@ export function stepTrunk(state: GameState, c: TrunkCar, built: BuiltCar, key: s
       if (a >= REACH + LIFT + LET_GO) held();
     }
   } else if (tr.phase === "held") {
-    // E leaves (the key holder's E shuts the lid too) once everything on its way has been moved; ✕ just leaves.
-    if (state.interactQueued) { state.interactQueued = false; tr.shut = c.mine && t.kind === "lid"; state.uiLock = null; }
+    // The panel's ✕ (or Escape) closes it, and the key holder shuts the lid once everything on its way has been
+    // moved (TrunkPanel sets tr.shut); E does nothing while it's open.
+    if (state.interactQueued) state.interactQueued = false;
+    if (tr.shut && !(c.mine && t.kind === "lid")) tr.shut = false;
     let L = loads.get(key) ?? null;
     const items = c.items();
     if (!L && state.trunkLoad.length) {
