@@ -5,7 +5,8 @@ import { DEFAULT_SAVE } from "@/game/config";
 describe("save update compatibility", () => {
   it("keeps player progress when new fields are missing", () => {
     const save = readSave({ elapsed: 1512, pos: [52, 0.15, 17], rotY: 2 });
-    expect(save.elapsed).toBe(1512);
+    expect(save.elapsed).toBe(756); // an older save (40-minute days) keeps its day and time in 20-minute days
+    expect(readSave({ elapsed: 1512, cycle: 1200 }).elapsed).toBe(1512);
     expect(save.pos).toEqual([52, 0.15, 17]);
     expect(save.health).toBe(100);
   });

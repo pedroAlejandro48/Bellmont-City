@@ -31,17 +31,17 @@ describe("work schedules", () => {
   });
   it("other jobs leave an hour between shifts, inside opening hours", () => {
     const g = job({ place: "grocery", start: 12, hours: 2 });
-    const starts = freeStarts([g], "cafe", "daily", 1, 2);
-    expect(starts.every((h) => h >= 6 && h + 1 <= 17)).toBe(true);
-    expect(starts).not.toContain(11); expect(starts).not.toContain(14);
-    expect(starts).toContain(10); expect(starts).toContain(15);
+    const starts = freeStarts([g], "cafe", "daily", 2, 2);
+    expect(starts.every((h) => h >= 6 && h + 2 <= 17)).toBe(true);
+    expect(starts).not.toContain(10); expect(starts).not.toContain(14);
+    expect(starts).toContain(9); expect(starts).toContain(15);
     expect(freeStarts([], "grocery", "daily", 2, 2)).toEqual(Array.from({ length: 16 }, (_, i) => 6 + i));
   });
   it("pay: only the scheduled time worked; grocery pays more", () => {
     const from = atClock(2, 12), to = from + 2 * HOUR_S;
-    expect(shiftPay("burger", from, to, from, to + 500)).toBeCloseTo(300, 5);
-    expect(shiftPay("burger", from, to, from + HOUR_S, to)).toBeCloseTo(150, 5);
-    expect(shiftPay("grocery", from, to, from, to)).toBeCloseTo(330, 5);
+    expect(shiftPay("burger", from, to, from, to + 500)).toBeCloseTo(100, 5);
+    expect(shiftPay("burger", from, to, from + HOUR_S, to)).toBeCloseTo(50, 5);
+    expect(shiftPay("grocery", from, to, from, to)).toBeCloseTo(110, 5);
   });
   it("tips: whole dollars 1..10, none when slow", () => {
     for (let s = 0; s < 20; s += 0.5) { const t = orderTip(s); expect(Number.isInteger(t)).toBe(true); if (t) { expect(t).toBeGreaterThanOrEqual(1); expect(t).toBeLessThanOrEqual(10); } }

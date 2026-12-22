@@ -137,7 +137,7 @@ service cloud.firestore {
       // while nobody is.)
       allow update: if signedIn() && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastActiveAt', 'expiresAt'])
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clock'])
-          && request.resource.data.clock.keys().hasOnly(['base', 'at'])
+          && request.resource.data.clock.keys().hasOnly(['base', 'at', 'cycle'])
           && request.resource.data.clock.base is number && request.resource.data.clock.at is number)
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['admin'])
           && resource.data.get('admin', resource.data.createdBy) == request.auth.uid

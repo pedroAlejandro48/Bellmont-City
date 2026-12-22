@@ -11,7 +11,7 @@ import type { TrafficLink } from "./trafficShare";
 import type { DoorLink } from "./doors";
 import type { BodyRig } from "./CharacterBody";
 import { readLife, type JobId, type Life, type ParkedBike } from "./life";
-import { timeInfo } from "./config";
+import { CYCLE, timeInfo } from "./config";
 import { THROW_DISTANCE, healthAfterImpact, bikeCrashDamage, MPH_TO_MPS, type SaveData, type SolidBox, type VehicleKind, type RoadPath, GET_UP_SECONDS, KNOCKDOWN_SECONDS, floorHeight, BENCH_SEATS, STARTING_CASH, migrateApt } from "./config";
 
 export type Accident = {
@@ -767,7 +767,7 @@ export function toSave(s: GameState): SaveData {
   const atP = elevatorP(s);
   return {
     health: s.health,
-    elapsed: s.elapsed,
+    elapsed: s.elapsed, cycle: CYCLE,
     // Saved inside a restaurant, the game comes back just outside its door.
     pos: atP ? atP.pos : s.carOut && s.inAuto !== null ? s.carOut : s.home ? [s.home.returnTo[0], 0.15, s.home.returnTo[1]] : s.interior ? [s.interior.outside[0], s.pos.y, s.interior.outside[1]] : [s.pos.x, s.pos.y, s.pos.z],
     rotY: atP ? atP.yaw : s.interior ? s.interior.outsideYaw : s.rotY,

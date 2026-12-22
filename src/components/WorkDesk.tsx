@@ -9,7 +9,7 @@ const useTick = (ms: number) => { const [, set] = useState(0); useEffect(() => {
 /**
  * At a front desk you can work at (state.workDesk): "Work here" if you haven't applied, a note while the
  * application is out, "Start shift" from ten in-game minutes before your shift until it ends. Work here opens the
- * application: the wage, the days (a pattern), one or two hours, and the start times you're free for.
+ * application: the wage, the days (a pattern), two or four hours, and the start times you're free for.
  */
 export function WorkDesk({ state }: { state: GameState }) {
   useTick(200);
@@ -28,7 +28,7 @@ export function WorkDesk({ state }: { state: GameState }) {
 function ApplyPanel({ state, place }: { state: GameState; place: WorkPlace }) {
   const w = WORKPLACE[place], { day } = timeInfo(state.elapsed), anchor = day + 1;
   const [pattern, setPattern] = useState<Pattern>("daily");
-  const [hours, setHours] = useState<1 | 2>(2);
+  const [hours, setHours] = useState<2 | 4>(2);
   const [start, setStart] = useState<number | null>(null);
   const starts = freeStarts(state.life.work, place, pattern, hours, anchor);
   const chosen = start !== null && starts.includes(start) ? start : null;
@@ -47,12 +47,11 @@ function ApplyPanel({ state, place }: { state: GameState; place: WorkPlace }) {
     <p className="work-label">Days</p>
     <div className="work-chips">{PATTERNS.map((p) => <button key={p} type="button" className={pattern === p ? "on" : ""} onClick={() => setPattern(p)}>{PATTERN_NAME[p]}</button>)}</div>
     <p className="work-label">Hours a shift</p>
-    <div className="work-chips">{([1, 2] as const).map((h) => <button key={h} type="button" className={hours === h ? "on" : ""} onClick={() => setHours(h)}>{`${h === 1 ? "1 hour" : "2 hours"} · $${w.wage * h}`}</button>)}</div>
+    <div className="work-chips">{([2, 4] as const).map((h) => <button key={h} type="button" className={hours === h ? "on" : ""} onClick={() => setHours(h)}>{`${h} hours · $${w.wage * h}`}</button>)}</div>
     <p className="work-label">Starts at</p>
     {starts.length ? <div className="work-chips times">{starts.map((h) => <button key={h} type="button" className={chosen === h ? "on" : ""} onClick={() => setStart(h)}>{clockHour(h)}</button>)}</div>
       : <p className="phone-note">No free times for this: your other jobs take them (an hour is kept between shifts).</p>}
     <button type="button" className="phone-btn work-apply-go" disabled={chosen === null} onClick={apply}>Apply</button>
-    <small className="muted">You'll get an answer by message 24 in-game hours after applying.</small>
   </div>;
 }
 

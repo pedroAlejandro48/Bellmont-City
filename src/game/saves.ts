@@ -1,5 +1,5 @@
 import { isTrashKind } from "./inventory";
-import { BENCH_SEATS, DEFAULT_SAVE, type SaveData, type SavedApt, type SavedGround, type SavedHeld, type SavedPack } from "./config";
+import { BENCH_SEATS, CYCLE, DEFAULT_SAVE, OLD_CYCLE, type SaveData, type SavedApt, type SavedGround, type SavedHeld, type SavedPack } from "./config";
 
 export function saveRecord(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -9,9 +9,12 @@ export function readSave(value: unknown): SaveData {
   const data = saveRecord(value);
   const number = (key: keyof SaveData, fallback: number) => typeof data[key] === "number" && Number.isFinite(data[key]) ? data[key] as number : fallback;
   const pos = Array.isArray(data['pos']) && data['pos'].length === 3 && data['pos'].every((v) => typeof v === "number" && Number.isFinite(v)) ? data['pos'] as [number, number, number] : DEFAULT_SAVE.pos;
+  // Saved under another day length: everything in game seconds is scaled so the day and time of day stay the same.
+  const scale = CYCLE / (typeof data["cycle"] === "number" && data["cycle"] > 0 ? data["cycle"] : OLD_CYCLE);
   return {
     health: Math.max(0, Math.min(100, number("health", DEFAULT_SAVE.health))),
-    elapsed: Math.max(0, number("elapsed", DEFAULT_SAVE.elapsed)),
+    elapsed: fin(data["elapsed"]) ? Math.max(0, data["elapsed"] as number) * scale : DEFAULT_SAVE.elapsed,
+    cycle: CYCLE,
     worldSeed: Math.trunc(number("worldSeed", DEFAULT_SAVE.worldSeed ?? 1337)),
     camPitch: number("camPitch", DEFAULT_SAVE.camPitch ?? 0.22),
     scooter: readScooter(data['scooter']),
@@ -20,7 +23,7 @@ export function readSave(value: unknown): SaveData {
     hunger: Math.max(0, Math.min(100, number("hunger", 100))),
     thirst: Math.max(0, Math.min(100, number("thirst", 100))),
     energy: Math.max(0, Math.min(100, number("energy", 100))),
-    ...(data['life'] && typeof data['life'] === 'object' ? { life: data['life'] } : {}),
+    ...(data['life'] && typeof data['life'] === 'object' ? { life: scale === 1 ? data['life'] : rescaleLife(data['life'], scale) } : {}),
     pos: [...pos], rotY: number("rotY", DEFAULT_SAVE.rotY), camYaw: number("camYaw", DEFAULT_SAVE.camYaw),
     ...(data['accident'] ? { accident: readAccident(data['accident']) } : {}),
     ...(data['apt'] ? { apt: readApt(data['apt']) } : {}),
@@ -93,4 +96,14 @@ export function newerBackup(value: unknown, cloudUpdatedAt: string | undefined):
   if (cloudUpdatedAt && Date.parse(backup['updated_at']) <= Date.parse(cloudUpdatedAt)) return null;
   if (!backup['data'] || typeof backup['data'] !== "object" || Array.isArray(backup['data'])) return null;
   return { data: saveRecord(backup['data']), updated_at: backup['updated_at'] };
+}
+/** The game-second timestamps a life keeps (job applications, mail, pots on the stove), scaled to a new day length. */
+function rescaleLife(life: unknown, f: number): unknown {
+  const l = { ...saveRecord(life) };
+  const at = (o: unknown, k: string) => { const r = saveRecord(o); return fin(r[k]) ? { ...r, [k]: (r[k] as number) * f } : o; };
+  if (Array.isArray(l["work"])) l["work"] = l["work"].map((j) => at(j, "applied"));
+  if (Array.isArray(l["mail"])) l["mail"] = l["mail"].map((m) => at(m, "at"));
+  const k = saveRecord(l["kitchen"]);
+  if (Array.isArray(k["stoves"])) l["kitchen"] = { ...k, stoves: k["stoves"].map((b) => b ? at(b, "start") : b) };
+  return l;
 }

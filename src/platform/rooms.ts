@@ -7,6 +7,7 @@ import { ref, remove, set } from "firebase/database";
 import { firestore, realtime } from "./firebase";
 import { joinRealtimeRoom } from "./realtime";
 import type { Account } from "./account";
+import { CYCLE, OLD_CYCLE } from "@/game/dayLength";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 export const ROOM_CODE_LENGTH = 6;
@@ -16,7 +17,7 @@ export const ROOM_LIFETIME_DAYS = 30;
 const LIFETIME_MS = ROOM_LIFETIME_DAYS * 24 * 60 * 60 * 1000;
 
 /** A room's clock: the game time it had (`base`) at `at` (server ms) — it runs on from there only while someone's in. */
-export type RoomClock = { base: number; at: number };
+export type RoomClock = { base: number; at: number; cycle?: number };
 export type RoomInfo = { code: string; seed: number; createdAt: number; createdBy: string; key: string; admin: string; clock?: RoomClock };
 
 const roomKey = (code: string, createdAt: number) => `${code}-${createdAt}`;
@@ -49,7 +50,7 @@ export function roomExpired(body: Record<string, unknown> | undefined, now = Dat
 function readRoom(code: string, body: Record<string, unknown> | undefined): RoomInfo | null {
   const seed = body?.["seed"], createdAt = body?.["createdAt"], createdBy = body?.["createdBy"], admin = body?.["admin"];
   return typeof seed === "number" && typeof createdAt === "number" && typeof createdBy === "string"
-    ? { code, seed, createdAt, createdBy, key: roomKey(code, createdAt), admin: typeof admin === "string" ? admin : createdBy, ...(isClock(body?.["clock"]) ? { clock: body!["clock"] as RoomClock } : {}) } : null;
+    ? { code, seed, createdAt, createdBy, key: roomKey(code, createdAt), admin: typeof admin === "string" ? admin : createdBy, ...(isClock(body?.["clock"]) ? { clock: scaleClock(body!["clock"] as RoomClock) } : {}) } : null;
 }
 
 /** Draws codes until `claim` takes one that no live room has. */
@@ -87,11 +88,11 @@ export async function findRoom(code: string): Promise<RoomInfo | null> {
 const isClock = (v: unknown): v is RoomClock => typeof v === "object" && v !== null && typeof (v as RoomClock).base === "number" && typeof (v as RoomClock).at === "number";
 /** Keeps the room's clock: its game time `base` as of `at` (server ms). */
 export function setRoomClock(code: string, clock: RoomClock) {
-  return updateDoc(doc(firestore, "rooms", code), { clock });
+  return updateDoc(doc(firestore, "rooms", code), { clock: { base: clock.base, at: clock.at, cycle: CYCLE } });
 }
 /** Calls back with the room's clock whenever it's set. */
 export function watchRoomClock(code: string, onClock: (c: RoomClock) => void) {
-  return onSnapshot(doc(firestore, "rooms", code), (snap) => { const c = snap.data()?.["clock"]; if (isClock(c)) onClock(c); }, () => {});
+  return onSnapshot(doc(firestore, "rooms", code), (snap) => { const c = snap.data()?.["clock"]; if (isClock(c)) onClock(scaleClock(c)); }, () => {});
 }
 
 /** Someone is in the room: it lives another ROOM_LIFETIME_DAYS from now. */
@@ -174,4 +175,10 @@ export async function stillMine(code: string, uid: string): Promise<"yes" | "gon
   if (!room) return "gone";
   const m = await getDoc(doc(firestore, "rooms", code, "members", uid));
   return m.exists() ? "yes" : "kicked";
+}
+
+/** A clock kept under another day length (older: OLD_CYCLE) in today's game seconds, same day and time. */
+export function scaleClock(c: RoomClock): RoomClock {
+  const was = typeof c.cycle === "number" && c.cycle > 0 ? c.cycle : OLD_CYCLE;
+  return was === CYCLE ? c : { base: c.base * CYCLE / was, at: c.at, cycle: CYCLE };
 }

@@ -70,7 +70,7 @@ export function OrderMenu({ state }: { state: GameState }) {
               ))}
             </ul>
           )}
-          {!work && <div className="mt-1.5 flex justify-between border-t border-white/10 pt-1.5 text-sm font-bold"><span>Total</span><span className="tabular-nums">{money(total)}</span></div>}
+          <div className="mt-1.5 flex justify-between border-t border-white/10 pt-1.5 text-sm font-bold"><span>Total</span><span className="tabular-nums">{money(total)}</span></div>
         </div>
         {work ? <div className="order-foot work relative flex flex-wrap items-center justify-end gap-2 px-4 pb-3 pt-1">
           {ui.note && <span className="w-full text-xs text-accent">{ui.note}</span>}

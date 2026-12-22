@@ -5,7 +5,7 @@
 import { roomPath } from "./diners";
 import type { Room } from "./restaurantRoom";
 
-export const ARRIVE_MINUTES = 10, LEAVE_MINUTES = 14;
+export const ARRIVE_MINUTES = 20, LEAVE_MINUTES = 28;
 /** The arriving / leaving windows in real seconds. */
 export const shiftWindow = (arriving: boolean, gameMinute: number) => (arriving ? ARRIVE_MINUTES : LEAVE_MINUTES) * gameMinute;
 /** How far along the sidewalk they come from / go to, how fast they walk, the gap between one and the next. */
