@@ -709,9 +709,6 @@ export type CarRun = {
   model: string; pos: THREE.Vector3; yaw: number; speed: number; steer: number; spin: number;
   /** Knocked by a crash: a sideways slide (m/s) and a turn (rad/s) the tyres scrub away (Car.tsx). */
   kick?: { vx: number; vz: number; spin: number };
-  /** Drifting (vehicles/drift.ts; sports cars and the buggy): the slide, whether the brake was down last frame (a
-   * tap starts it), when the last tyre dust was left. */
-  drift?: import("./vehicles/drift").Drift & { kick?: number }; brakeWas?: boolean; dustAt?: number;
   engine: boolean; park: boolean; locked: boolean; braking: boolean; accel: number;
   /** The automatic's selector (carDrive GEARS: 0 P, 1 R, 2 N, 3 D); `park` follows it. */
   gear: 0 | 1 | 2 | 3;

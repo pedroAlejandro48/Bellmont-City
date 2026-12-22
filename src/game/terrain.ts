@@ -54,17 +54,19 @@ export const outside = (x: number, z: number) => Math.max(0, Math.max(Math.abs(x
 // ---- the river ----
 /** Where the +x country road crosses the river (its z there): the road is held straight across it. */
 export const bridgeZ = () => MAIN_ROAD_CENTER;
-/** The river's middle line: x for a given z (bending away from the city on both sides, with slow meanders that
- * fade in away from the bridge, so it crosses the road square). */
+/** The river's middle line: x for a given z. It runs straight north–south (square to the +x country road, which crosses
+ * it on the bridge) for ever, wandering from side to side in irregular meanders that fade in away from the bridge. */
 export function riverX(z: number) {
   const dz = z - bridgeZ(), far = sstep(250, 900, Math.abs(dz));
   const s = SEED % 997;
-  return WORLD_HALF + RIVER_OFF + RIVER_W / 2 + dz * dz * 0.00011 + far * (90 * Math.sin(dz / 610 + s) + 40 * Math.sin(dz / 230 + s * 2.3));
+  return WORLD_HALF + RIVER_OFF + RIVER_W / 2 + far * (85 * Math.sin(dz / 610 + s) + 45 * Math.sin(dz / 233 + s * 2.3) + 22 * Math.sin(dz / 97 + s * 4.1));
 }
+/** How fast the river's line moves sideways along z (dx/dz). */
+export function riverSlope(z: number) { return (riverX(z + 2) - riverX(z - 2)) / 4; }
 /** Signed distance across the river from its middle (+ toward +x), measured square to the line (good enough: it
  * bends slowly). */
 export function riverOffset(x: number, z: number) {
-  const dz = z - bridgeZ(), slope = 2 * dz * 0.00011;
+  const slope = riverSlope(z);
   return (x - riverX(z)) / Math.sqrt(1 + slope * slope);
 }
 /** Depth of the bed under the water at offset `o` from the middle (0 at the banks), irregular, deepest near the middle. */
@@ -86,7 +88,10 @@ export function naturalHeight(x: number, z: number) {
   const hills = sstep(40, 420, d) * (fbm(x / 420, z / 420, SEED + 1, 4) * 26 + fbm(x / 95, z / 95, SEED + 2, 3) * 3.5 + 6);
   // Mountains: a ring far out, with a valley along each country road (passes) and along the river.
   const roadD = distToRoadLine(x, z);
-  const mtn = sstep(1500, 2800, d) * sstep(70, 650, roadD) * (ridged(x / 1100, z / 1100, SEED + 5) * 720 + fbm(x / 260, z / 260, SEED + 6, 3) * 60);
+  // (The river runs north–south through the ring for ever: it gets its own pass, mountains rising only well back
+  // from its banks.)
+  const riverD = Math.max(0, Math.abs(riverOffset(x, z)) - RIVER_W / 2);
+  const mtn = sstep(1500, 2800, d) * sstep(70, 650, roadD) * sstep(150, 900, riverD) * (ridged(x / 1100, z / 1100, SEED + 5) * 720 + fbm(x / 260, z / 260, SEED + 6, 3) * 60);
   let h = hills + Math.max(0, mtn);
   // The river's valley: the land comes down to its banks (wider valley where the land is higher), and the bed
   // goes down from the bank's edge smoothly (no step at the waterline) to its irregular depth.
