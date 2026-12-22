@@ -41,7 +41,8 @@ describe("scooter rules", () => {
   });
   it("allows dismount only at a full stop", () => {
     expect(scooterCanDismount(0)).toBe(true);
-    expect(scooterCanDismount(0.01)).toBe(false);
+    expect(scooterCanDismount(0.01)).toBe(true);
+    expect(scooterCanDismount(0.5)).toBe(false);
     expect(scooterCanDismount(12)).toBe(false);
     expect(scooterCanDismount(-1)).toBe(false);
   });

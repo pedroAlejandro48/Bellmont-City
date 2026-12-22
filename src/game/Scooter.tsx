@@ -290,6 +290,7 @@ export function Scooter({ state }: { state: GameState }) {
       bike.interactQueued = false;
       if (!state.accident && state.health > 0 && !bike.action && (nearby || bike.riding) && (!bike.riding || scooterCanDismount(bike.speed) && offSide !== 0)) {
         bike.action = scooterNextAction(bike.fallen, bike.riding); bike.actionAt = now;
+        if (bike.riding) bike.speed = 0;
         bike.actionOrigin.copy(state.pos); bike.actionSide = bike.riding ? (offSide === -1 ? 1 : -1) : scooterSide([state.pos.x, state.pos.z], [bike.pos.x, bike.pos.z], bike.yaw); state.keys.clear(); state.jumpQueued = false;
       }
     }
@@ -337,11 +338,13 @@ export function Scooter({ state }: { state: GameState }) {
       // in Park; climbing on the throttle the engine cancels the pull up to CLIMB (low gear); off it, it rolls back.
       const grade = bike.susp?.air ? 0 : Math.sin(bike.pitch ?? 0), dir = Math.sign(bike.speed) || (forward ? 1 : reverse ? -1 : 0);
       const brakingInput = forward && bike.speed < -0.1 || reverse && bike.speed > 0.1;
-      if (!bike.park && !brakingInput && (Math.abs(grade) > SLOPE_ROLLS || bike.engine)) {
+      // (A running engine with nothing pressed doesn't let the bike creep on near-flat ground: only real slopes or the
+      // throttle bring gravity in, so it comes to rest and can be got off with the engine still on.)
+      const pushing = bike.engine && (dir > 0 ? forward : reverse);
+      if (!bike.park && !brakingInput && (Math.abs(grade) > SLOPE_ROLLS || pushing)) {
         // (What the engine added this frame, before gravity — taken back by the share of grip lost.)
         const gained = bike.speed - previousSpeed;
         bike.speed += -GRAVITY * grade * dt;
-        const pushing = bike.engine && (dir > 0 ? forward : reverse);
         // (Off the city's roads, steep snowy mountainsides lose grip: the engine's push fades and it slides back.)
         const grip = offRoadGrip(bike.pos.x, bike.pos.z, grade, state.worldSeed);
         if (pushing && dir * grade > 0) bike.speed += dir * Math.min(GRAVITY * Math.abs(grade), CLIMB) * (drive ? drive.throttle : 1) * grip * dt;

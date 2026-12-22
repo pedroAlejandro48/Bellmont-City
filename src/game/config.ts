@@ -1160,7 +1160,9 @@ export function scooterNextAction(fallen: boolean, riding: boolean): "pickup" | 
   return riding ? "dismount" : fallen ? "pickup" : "mount";
 }
 export function scooterBypassReady(startedAt: number, now: number) { return now - startedAt >= SCOOTER_BYPASS_WAIT_SECONDS; }
-export function scooterCanDismount(speed: number) { return speed === 0; }
+/** Stopped enough to get off: under DISMOUNT_SPEED (a slope's or the idling engine's creep never blocks it). */
+export const DISMOUNT_SPEED = 0.35;
+export function scooterCanDismount(speed: number) { return Math.abs(speed) < DISMOUNT_SPEED; }
 /** Fixed-radius steering: tightest at or below 10 mph, a clean 90° street corner at 25 mph, wider above. */
 export const SCOOTER_MIN_RADIUS = 4;
 export const SCOOTER_CORNER_RADIUS = 9;
