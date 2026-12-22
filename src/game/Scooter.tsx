@@ -266,8 +266,17 @@ export function Scooter({ state }: { state: GameState }) {
         toast(state, "Your bike sank", "warn", "It's at the bottom of the river now — there's no getting it back.");
       }
     }
+    // Room beside a ridden bike for a foot and a body: a box where the leg goes down / the rider stands getting off,
+    // on each side (1 = the bike's right, −1 its left). Bikes may stand right up against things; only what the rider
+    // does picks the side with room.
+    const sideFree = (side: 1 | -1) => {
+      const rx = -Math.cos(bike.yaw) * side, rz = Math.sin(bike.yaw) * side;
+      return !world.intersectionWithShape({ x: bike.pos.x + rx * 0.62, y: bike.pos.y + 0.6, z: bike.pos.z + rz * 0.62 }, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bike.yaw), new rapier.Cuboid(0.2, 0.4, 0.32), undefined, undefined, undefined, bodyRef.current ?? undefined,
+        (collider) => { const owner = collider.parent(); return owner?.userData !== "ragdoll" && owner?.userData !== "ground" && owner?.userData !== "scooter" && (collider.shape.type !== rapier.ShapeType.Cuboid || collider.halfExtents().y > 0.12 && collider.halfExtents().y < 100); });
+    };
+    const offSide: 1 | -1 | 0 = bike.riding && !bike.action ? (sideFree(1) ? 1 : sideFree(-1) ? -1 : 0) : 1;
     // One shared E sign for every available action (pickup, mount, and stopped dismount).
-    bike.promptVisible = !state.bench && !state.doorPrompt && !state.interior && (bike.fallen || bike.riding || !nearestBenchSeat(state.pos.x, state.pos.z, state.seatOccupants)) && !bike.action && !state.accident && state.health > 0 && (bike.riding ? scooterCanDismount(bike.speed) : nearby);
+    bike.promptVisible = !state.bench && !state.doorPrompt && !state.interior && (bike.fallen || bike.riding || !nearestBenchSeat(state.pos.x, state.pos.z, state.seatOccupants)) && !bike.action && !state.accident && state.health > 0 && (bike.riding ? scooterCanDismount(bike.speed) && offSide !== 0 : nearby);
     // With someone riding behind: they get off first (asked through presence), then this rider does.
     if (bike.interactQueued && bike.riding && state.myPassenger && !bike.action) {
       bike.interactQueued = false;
@@ -279,9 +288,9 @@ export function Scooter({ state }: { state: GameState }) {
     }
     if (bike.interactQueued) {
       bike.interactQueued = false;
-      if (!state.accident && state.health > 0 && !bike.action && (nearby || bike.riding) && (!bike.riding || scooterCanDismount(bike.speed))) {
+      if (!state.accident && state.health > 0 && !bike.action && (nearby || bike.riding) && (!bike.riding || scooterCanDismount(bike.speed) && offSide !== 0)) {
         bike.action = scooterNextAction(bike.fallen, bike.riding); bike.actionAt = now;
-        bike.actionOrigin.copy(state.pos); bike.actionSide = bike.riding ? -1 : scooterSide([state.pos.x, state.pos.z], [bike.pos.x, bike.pos.z], bike.yaw); state.keys.clear(); state.jumpQueued = false;
+        bike.actionOrigin.copy(state.pos); bike.actionSide = bike.riding ? (offSide === -1 ? 1 : -1) : scooterSide([state.pos.x, state.pos.z], [bike.pos.x, bike.pos.z], bike.yaw); state.keys.clear(); state.jumpQueued = false;
       }
     }
     if (bike.action) {
@@ -302,7 +311,8 @@ export function Scooter({ state }: { state: GameState }) {
             removeItem(state.life.inventory, slot); state.life.bikeKeyIn = true;
           }
           const ahead = new THREE.Vector3(Math.sin(bike.yaw), 0, Math.cos(bike.yaw)), right = new THREE.Vector3(Math.cos(bike.yaw), 0, -Math.sin(bike.yaw));
-          state.pos.copy(bike.pos).addScaledVector(ahead, bikeSeats(state.life.bike).seat[0] - 0.005).addScaledVector(right, -0.5); state.rotY = bike.yaw + Math.PI / 2;
+          // (actionSide −1: off on the bike's right, +1: on its left when the right had no room.)
+          state.pos.copy(bike.pos).addScaledVector(ahead, bikeSeats(state.life.bike).seat[0] - 0.005).addScaledVector(right, 0.5 * bike.actionSide); state.rotY = bike.yaw - bike.actionSide * Math.PI / 2;
         }
         bike.action = null;
       }
@@ -490,7 +500,14 @@ export function Scooter({ state }: { state: GameState }) {
     else if (bike.action === "dismount") { const u = 1 - tA / DISMOUNT_SECONDS; bike.stand = u > 0.8 ? kick((1 - u) / 0.2, true).k : 1; }
     else bike.stand = bike.riding ? 0 : 1;
     const stopped = bike.riding && !bike.action && Math.abs(bike.speed) < 0.6;
-    bike.footDown = (bike.footDown ?? 0) + ((stopped ? 1 : 0) - (bike.footDown ?? 0)) * (1 - Math.exp(-(stopped ? 7 : 10) * dt));
+    // The foot goes down on the right, or on the left when the right has no room; with no room on either side the
+    // rider just sits it upright. A side once chosen is kept while the foot is down and still has room.
+    if (stopped) {
+      const cur = bike.footSide ?? 1;
+      if ((bike.footDown ?? 0) < 0.05 || cur === 0 || cur !== offSide && offSide !== 0 && !(cur === 1 ? sideFree(1) : sideFree(-1))) bike.footSide = offSide;
+    } else if ((bike.footDown ?? 0) < 0.05) bike.footSide = 1;
+    const footOn = stopped && (bike.footSide ?? 1) !== 0;
+    bike.footDown = (bike.footDown ?? 0) + ((footOn ? 1 : 0) - (bike.footDown ?? 0)) * (1 - Math.exp(-(footOn ? 7 : 10) * dt));
     const parkLean = bike.action === "mount" ? PARK_LEAN * (1 - Math.min(1, tA / MOUNT_WALK)) : bike.action === "dismount" ? 0 : PARK_LEAN;
     // Riding, the bike leans into the turn by how hard it's turning (the sideways pull, speed × turn rate), less than
     // a real bike would and never past RIDE_LEAN_MAX, building up gradually while the turn is held.
@@ -500,7 +517,7 @@ export function Scooter({ state }: { state: GameState }) {
       const target = -Math.sign(pull) * Math.min(RIDE_LEAN_MAX, Math.atan(Math.abs(pull) / 9.8) * 0.55 * fade);
       rideLean.current += (target - rideLean.current) * (1 - Math.exp(-(Math.abs(target) > Math.abs(rideLean.current) ? 2.2 : 3.5) * dt));
     }
-    const desiredLean = bike.fallen ? (1 - lift * lift * (3 - 2 * lift)) * -Math.PI / 2 * bike.fallSide : bike.riding && !bike.action ? rideLean.current * (1 - bike.footDown) + Math.min(FOOT_LEAN_MAX, Math.max(FOOT_LEAN, bike.footLean ?? FOOT_LEAN)) * bike.footDown : bike.riding ? 0 : parkLean - bike.tip;
+    const desiredLean = bike.fallen ? (1 - lift * lift * (3 - 2 * lift)) * -Math.PI / 2 * bike.fallSide : bike.riding && !bike.action ? rideLean.current * (1 - bike.footDown) + Math.min(FOOT_LEAN_MAX, Math.max(FOOT_LEAN, bike.footLean ?? FOOT_LEAN)) * bike.footDown * ((bike.footSide ?? 1) || 1) : bike.riding ? 0 : parkLean - bike.tip;
     if (bike.snapLean) { bike.snapLean = false; lean.current = desiredLean; }
     lean.current += (desiredLean - lean.current) * (1 - Math.exp(-9 * dt));
     bike.lean = lean.current;

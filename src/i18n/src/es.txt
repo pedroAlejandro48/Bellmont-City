@@ -1524,3 +1524,28 @@
 1523|Habla con la luna desde una azotea de noche
 1524|Sube por la escalera desde la última planta de un edificio de apartamentos.
 1525|Ahorra $10,000 en el banco
+1526|Anterior
+1527|Siguiente
+1528|¡Hola!
+1529|¡Hola!
+1530|¡Hola, bienvenido!
+1531|¡Buenas tardes!
+1532|¡Buenas noches!
+1533|Bienvenido a {0}.
+1534|Gracias por venir a {0}.
+1535|¿Todo bien?
+1536|¿Vienes a arreglar una multa?
+1537|¿Te encuentras bien?
+1538|Te cuidaremos bien.
+1539|¿Listo para entrenar?
+1540|Buen día para entrenar.
+1541|¿Quieres renovar tu moto?
+1542|¿Hora de un nuevo look?
+1543|Siéntate, veamos qué podemos hacer.
+1544|¿Buscas algo nuevo que conducir?
+1545|Tómate tu tiempo, echa un vistazo.
+1546|¿Buscas un lugar para vivir?
+1547|¿Necesitas algo más?
+1548|¿En qué puedo ayudarte?
+1549|¿Qué puedo hacer por ti hoy?
+1550|¿Qué te trae por aquí?

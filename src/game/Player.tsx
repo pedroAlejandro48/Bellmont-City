@@ -106,6 +106,11 @@ const JUMP_V = 7.2;
 /** The top of the head above the feet (standing), and the elevator car's clear height. */
 const HEAD_TOP = 1.9, CAR_CLEAR = 2.4;
 const RADIUS = 0.35;
+/** Swimming: circles along the body from the hips forward (distance ahead, radius): the chest, the head and the
+ * hands stretched out ahead in the stroke (SWIM_REACH from the hips). */
+const SWIM_REACH = 1.55;
+const SWIM_BODY: [number, number][] = [[0, RADIUS], [0.45, 0.3], [0.9, 0.24], [1.25, 0.18], [SWIM_REACH, 0.12]];
+const STAND_BODY: [number, number][] = [[0, RADIUS]];
 /** Exhausted (hunger, thirst or energy at 0): a slow, struggling walk. */
 const TIRED_WALK = WALK * 0.5;
 /** On a flight of stairs: this much of the usual pace (a tread at a time, up or down). */
@@ -613,12 +618,18 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     }
     // Every other part of the bridge is solid too (pillars, wing walls, abutments, piers, towers, the deck from
     // beside or below): pushed out of whatever the body overlaps in height; tops can be stood on once over them.
-    const bridgeNear = !onBike && !sitting ? bridgeSolidsNear(p.x, p.z, RADIUS + 0.5) : [];
+    // (Swimming the body lies along the way it faces: the head and the hands reaching forward are solid too, so
+    // circles out to SWIM_REACH ahead of the hips are pushed out as well, moving the whole body back.)
+    const swimBody = s.swim > 0.3 && s.swimGo > 0.2;
+    const bridgeNear = !onBike && !sitting ? bridgeSolidsNear(p.x, p.z, RADIUS + 0.5 + (swimBody ? SWIM_REACH : 0)) : [];
     const solidTop = (b: BridgeSolid) => (b.deck ? roadHeight("x", p.x) : b.y1);
+    const sfx = Math.sin(state.rotY), sfz = Math.cos(state.rotY);
     for (const b of bridgeNear) {
       const top = solidTop(b);
       if (p.y >= top - (b.stand ? 0.25 : 0.05) || p.y + 1.8 <= b.y0) continue;
-      const [bx, bz] = circleBoxPush(p.x, p.z, RADIUS, b.box); p.x += bx; p.z += bz;
+      for (const [d, r] of swimBody ? SWIM_BODY : STAND_BODY) {
+        const [bx, bz] = circleBoxPush(p.x + sfx * d, p.z + sfz * d, r, b.box); p.x += bx; p.z += bz;
+      }
     }
     // Walking up onto something more than a kerb's height above the feet (out of a garage's ramp cut onto the
     // sidewalk beside it, say) takes a jump: on foot you only step up so far; otherwise you slide along its edge.
@@ -905,9 +916,9 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         state.rotY = walkK < 1 ? stepYaw(walkK, s.actionYaw, bike.actionOrigin, stance, endYaw) : endYaw;
         stride = walkK < 1 ? Math.sin(Math.PI * walkK) * Math.min(1, bike.actionOrigin.distanceTo(stance) / 0.4) * (1 - bend) : 0;
       } else {
-        // Mount and dismount share one path; dismount (always right side) plays it backward.
+        // Mount and dismount share one path; dismount plays it backward (on whichever side has room: bike.actionSide).
         const k = mount ? progress : dismount ? 1 - progress : 1;
-        const side = mount ? bike.actionSide : -1;
+        const side = bike.actionSide;
         // Overlapping phases make approach, leg lift, swing and sit one continuous motion.
         const sit = ease((k - 0.6) / 0.4);
         // Thighs straddle the seat with undersides on its top; torso leans far enough for straight-ish arms to reach the grips.
@@ -1180,7 +1191,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           const from = standing(o.x, o.z, s.actionYaw - bike.yaw);
           pose = walkUp(from, mountPose(R, seated, R.feet, grips(R, steer), 0, side, hipX), t / MOUNT_WALK);
         } else pose = mountPose(R, seated, R.feet, grips(R, steer), (t - MOUNT_WALK) / MOUNT_MOVE, side, hipX);
-      } else if (bike.action === "dismount") pose = mountPose(R, seated, R.feet, grips(R, steer), 1 - t / DISMOUNT_SECONDS, -1, hipX);
+      } else if (bike.action === "dismount") pose = mountPose(R, seated, R.feet, grips(R, steer), 1 - t / DISMOUNT_SECONDS, bike.actionSide, hipX);
       // The right foot and the side stand (vehicles/kickstand.ts): once seated getting on it kicks the stand up,
       // getting off it kicks it down first; stopped, it goes down to the ground beside the bike (which leans onto it).
       {
@@ -1190,18 +1201,20 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         else if (bike.action === "dismount" && uSeat > 0.8) ({ w, k } = kick((1 - uSeat) / 0.2, true));
         const ankR = pose.ank?.[1];
         if (w > 0 && ankR) ankR.lerp(toFig(standFoot(st, k)).add(new THREE.Vector3(-0.06, 0.075, 0.02)), w);
-        const fd = !bike.action ? bike.footDown ?? 0 : 0;
-        if (fd > 0.001 && ankR) {
+        // (The foot goes down on the side with room: the right unless something's close there — bike.footSide.)
+        const fs = bike.footSide ?? 1, ankF = fs < 0 ? pose.ank?.[0] : ankR;
+        const fd = !bike.action && fs !== 0 ? bike.footDown ?? 0 : 0;
+        if (fd > 0.001 && ankF) {
           // Down ahead of the seat and out to the side (beside the footboard / in front of the peg), so the leg comes
           // forward off the seat's front edge and clears the cushion instead of dropping through its side.
           const e = fd * fd * (3 - 2 * fd), sc = root.current.scale.y || 1;
-          const fz = 0.38, fx = Math.max(R.seat[0] + 0.26, R.feet[0] + 0.04), ground = groundY(-fz, bike.lean);
+          const fz = 0.38 * fs, fx = Math.max(R.seat[0] + 0.26, R.feet[0] + 0.04), ground = groundY(-fz, bike.lean);
           const foot = new THREE.Vector3(fx, ground + 0.075 * sc, fz);
           // (Flat on the ground with the hips staying on the seat: the bike is leaned over onto that side as far as
           // the straightened leg needs — up to FOOT_LEAN_MAX —, and Scooter eases it there through bike.footLean.
           // Only past that (a very short rider on a tall bike) do the hips edge over toward the foot.)
-          const joint = pose.hip.clone().add(new THREE.Vector3(0, 0, hipX * sc)), reach = 0.92 * sc * 0.985;
-          const footAt = (l: number) => new THREE.Vector3(fx, groundY(-fz, l) + 0.075 * sc, fz);
+          const joint = pose.hip.clone().add(new THREE.Vector3(0, 0, hipX * sc * fs)), reach = 0.92 * sc * 0.985;
+          const footAt = (l: number) => new THREE.Vector3(fx, groundY(-fz, l * fs) + 0.075 * sc, fz);
           let need = FOOT_LEAN;
           while (need < FOOT_LEAN_MAX && joint.distanceTo(footAt(need)) > reach) need += 0.01;
           bike.footLean = Math.min(FOOT_LEAN_MAX, need);
@@ -1210,7 +1223,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
             const slide = atMax.clone().sub(joint).setX(0).normalize().multiplyScalar(Math.min(short * 1.15, 0.12) * e);
             pose = { ...pose, hip: pose.hip.clone().add(slide) };
           }
-          ankR.lerp(foot, e);
+          ankF.lerp(foot, e);
           // (Stopped with the foot down the torso stays upright side to side — bent against the bike's lean — still
           // leaning forward to the handlebars.)
           pose = { ...pose, side: -bike.lean * e };

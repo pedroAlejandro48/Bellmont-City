@@ -171,6 +171,15 @@ export function wingTop(u: number) {
   const y0 = RAIL_TOP - 0.05, y1 = 0.4, y2 = 0.3, k = Math.max(0, Math.min(1, t));
   return (1 - k) * (1 - k) * y0 + 2 * (1 - k) * k * y1 + k * k * y2 - 0.02;
 }
+/** How far under the deck's end height (`y`) a wing wall's foot goes: at least 1.2 m, and down past the land all along
+ * it (with 0.4 m buried), so it never hangs over a dip in the ground showing a gap under it. */
+export function wingFoot(ex: number, dir: number, s: number, y: number) {
+  const zc = MAIN_ROAD_CENTER, z = zc + s * (BRIDGE_HALF - PARA_W / 2);
+  const yaw = dir > 0 ? -s * WING_FLARE : Math.PI + s * WING_FLARE, c = Math.cos(yaw), sn = Math.sin(yaw);
+  let low = Infinity;
+  for (let u = 0; u <= WING_L + 0.01; u += 0.5) for (const w of [-0.3, 0, 0.3]) low = Math.min(low, landHeight(ex + c * u + sn * w, z - sn * u + c * w));
+  return Math.max(1.2, y - low + 0.4);
+}
 /** Everything solid of the bridge as upright boxes: its footprint (`box`), bottom `y0` and top `y1`; `deck` pieces'
  * top is the road's height wherever you are on them; `stand`: its top can be stood on (else, like the parapet with
  * its rail, it's only a wall up to its top). The same list makes the bridge's physics colliders and keeps people on
@@ -194,11 +203,11 @@ export function bridgeSolids(): BridgeSolid[] {
       const z = zc + s * pz;
       add(ex - dir * 0.45, z, 0.525, 0.525, y - 1.42, y + RAIL_TOP + 0.25);
       const yaw = dir > 0 ? -s * WING_FLARE : Math.PI + s * WING_FLARE, c = Math.cos(yaw), sn = Math.sin(yaw);
-      // (In 0.75 m pieces, each as tall as the curve's highest point over it.)
-      const n = 8, seg = WING_L / n;
+      // (In 0.25 m pieces, each as tall as the curve over its middle, from the wall's foot: its real shape.)
+      const n = 24, seg = WING_L / n, foot = wingFoot(ex, dir, s, y);
       for (let i = 0; i < n; i++) {
-        const u = (i + 0.5) * seg, top = y + Math.max(wingTop(i * seg), wingTop((i + 1) * seg));
-        add(ex + c * u, z - sn * u, seg / 2 + 0.02, PARA_W / 2, y - 1.22, top, true, yaw);
+        const u = (i + 0.5) * seg, top = y + wingTop(u) + 0.01;
+        add(ex + c * u, z - sn * u, seg / 2 + 0.01, PARA_W / 2, y - foot, top, true, yaw);
       }
     }
     add(ex - dir * 1.4, zc, 1.4, W + 0.6, y - 7, y - 1.42);

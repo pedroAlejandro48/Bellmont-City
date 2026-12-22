@@ -1471,3 +1471,28 @@
 1523|Parla con la luna da un tetto di notte
 1524|Sali la scala dall'ultimo piano di un condominio.
 1525|Risparmia $10.000 in banca
+1526|Precedente
+1527|Successivo
+1528|Ciao!
+1529|Salve!
+1530|Ehi, benvenuto!
+1531|Buon pomeriggio!
+1532|Buonasera!
+1533|Benvenuto da {0}.
+1534|Grazie di essere venuto da {0}.
+1535|Tutto bene?
+1536|Qui per sistemare una multa?
+1537|Ti senti bene?
+1538|Ci prenderemo cura di te.
+1539|Pronto ad allenarti?
+1540|Bella giornata per allenarsi.
+1541|Vuoi rinnovare la tua moto?
+1542|È ora di un nuovo look?
+1543|Siediti, vediamo cosa possiamo fare.
+1544|Cerchi qualcosa di nuovo da guidare?
+1545|Fai con calma, dai un'occhiata.
+1546|Cerchi un posto dove vivere?
+1547|Ti serve altro?
+1548|Come posso aiutarti?
+1549|Cosa posso fare per te oggi?
+1550|Cosa ti porta qui?

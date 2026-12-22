@@ -48,8 +48,8 @@ export function Storefronts({ shops }: { shops: Place[] }) {
       const look = looks[i]!;
       return <group key={`${s.kind}:${i}`} position={[s.door.x, 0, s.door.z]} rotation-y={s.door.yaw}>
         {/* Local +z points out of the wall; the wall is 1.2 m back. */}
-        <mesh material={look.sign} position={[0, 3.55, -1.12]}><planeGeometry args={[3.6, 0.9]} /></mesh>
-        <mesh material={trim} position={[0, 3.55, -1.17]}><boxGeometry args={[3.8, 1.05, 0.08]} /></mesh>
+        <mesh material={look.sign} position={[0, 3.55, -1.005]}><planeGeometry args={[3.6, 0.9]} /></mesh>
+        <mesh material={trim} position={[0, 3.55, -1.07]}><boxGeometry args={[3.8, 1.05, 0.12]} /></mesh>
         {kit
           ? <ModelPart file="storefront" node="awning" position={[0, -0.21, -1.2]} scale={[3.4 / 6, 1, 1]} mats={{ awning: look.awning }} />
           : <mesh material={look.awning} position={[0, 2.85, -0.55]} rotation-x={0.38} castShadow><boxGeometry args={[3.4, 0.06, 1.3]} /></mesh>}

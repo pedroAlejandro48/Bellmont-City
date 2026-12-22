@@ -43,7 +43,7 @@ export type ScooterState = {
   /** Upright tilt (rad, + toward local +x) and its angular velocity while parked. */
   tip: number; tipVel: number;
   /** The side stand (1 down, 0 up) and the stopped rider's right foot on the ground (0..1): Scooter.tsx sets both. */
-  stand?: number; footDown?: number; footLean?: number;
+  stand?: number; footDown?: number; footLean?: number; footSide?: 1 | -1 | 0;
   /** Nose-up tilt (rad) from the wheels' ground (kerbs, ramps), the suspended body height and its springs, and the fall speed off an edge. */
   pitch?: number; roll?: number; susp?: { h: number; hv: number; p: number; pv: number; vy: number; air: boolean };
   /** The engine (started with the key, Enter / the engine button) and Park (P), as on a car. */
@@ -175,6 +175,8 @@ export type GameState = {
   weather: Weather;
   /** The shop whose counter is open (its panel), or null. */
   shop: ShopKind | null;
+  /** A desk's worker greeting you (deskGreet.ts): the bubble over them, and the panel it brings up once due. */
+  deskGreet: { key: string; venue: ShopKind; lines: string[]; at: number; x: number; y: number; z: number; opened: boolean } | null;
   /** The inventory grid is open. */
   inventoryOpen: boolean;
   /** The inventory slot whose thing is out in the right hand (the phone counts as out while it is open). */
@@ -605,6 +607,7 @@ export function createState(save: SaveData): GameState {
     darkness: 0,
     weather: { kind: "clear", clouds: 0, rain: 0, fog: 0 },
     shop: null,
+    deskGreet: null,
     inventoryOpen: false,
     heldSlot: null,
     heldTrash: null, heldTrashL: null, trashDrops: [], invNext: null,

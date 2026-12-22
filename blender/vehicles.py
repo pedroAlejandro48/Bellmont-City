@@ -767,12 +767,24 @@ def truck():
     objs.append(gbox("chassis", 8.4, 0.3, 1.0, 0.3, 0.6, 0, M.dark))
     # cab: hollow (floor, back wall, roof, front, windscreen), two doors, seats, dash, wheel
     cx0, cx1, cfl, croof = 2.3, 4.3, 1.0, 2.6
+    xb_, xf_ = 2.62, 3.85
     objs.append(gbox("cabfloor", cx1 - cx0, 0.08, 2.2, (cx0 + cx1) / 2, cfl, 0, M.carpet))
-    objs.append(gbox("cabback", 0.08, croof - cfl, 2.3, cx0 + 0.04, (croof + cfl) / 2, 0, cab, 0.02))
-    objs.append(gbox("cabroof", cx1 - cx0, 0.1, 2.3, (cx0 + cx1) / 2, croof, 0, cab, 0.04))
-    objs.append(gbox("cabnose", 0.5, 0.9, 2.3, cx1 - 0.25, 0.95, 0, cab, 0.06))
-    objs.append(gbox("windscreen", 0.04, 0.9, 2.0, cx1 - 0.06, 1.95, 0, M.glass, rz=0.08))
-    for s in (-1, 1): objs.append(gbox("apillar", 0.08, 0.95, 0.1, cx1 - 0.06, 1.95, s * 1.1, cab, rz=0.08))
+    objs.append(gbox("cabback", 0.08, croof + 0.05 - 0.72, 2.38, cx0 + 0.04, (croof + 0.05 + 0.72) / 2, 0, cab, 0.02))
+    # The cab's front is closed all round: the roof runs out to the windscreen's top, the nose's top meets its
+    # bottom, the A-pillars and a header frame it, so nothing of the cab is open to the outside but through glass.
+    WB, WT = (cx1 - 0.04, 1.5), (cx1 - 0.16, 2.52)   # the windscreen's bottom and top (side profile), raked back
+    objs.append(prism("cabroof", [(cx0, 2.52), (WT[0] + 0.06, 2.52), (WT[0] + 0.1, croof + 0.05), (cx0, croof + 0.05)], -1.19, 1.19, cab, 0.03))
+    objs.append(prism("cabnose", [(4.09, 0.72), (cx1, 0.72), (cx1, WB[1]), (3.82, WB[1]), (3.82, 1.12), (4.09, 1.12)], -1.19, 1.19, cab, 0.04))
+    wg = [(WB[0] - 0.035, WB[1]), (WB[0], WB[1]), (WT[0], WT[1]), (WT[0] - 0.035, WT[1])]
+    objs.append(prism("windscreen", wg, -1.03, 1.03, M.glass))
+    pil = [(WB[0] - 0.09, WB[1]), (WB[0] + 0.01, WB[1]), (WT[0] + 0.01, WT[1]), (WT[0] - 0.09, WT[1])]
+    for s in (-1, 1):
+        objs.append(prism("apillar", pil, *sorted((s * 1.02, s * 1.19)), cab, 0.01))
+        # (over the door: the strip between the door's top and the roof)
+        objs.append(gbox("doorheader", xf_ - xb_ + 0.02, 0.1, 0.045, (xb_ + xf_) / 2, 2.52, s * (hw + 0.0245), cab))
+        objs.append(prism("doorcorner", [(xf_ - 0.11, 2.5), (xf_, 2.37), (xf_, 2.5)], *sorted((s * (hw + 0.002), s * (hw + 0.047))), cab))
+    objs.append(prism("header", [(WT[0] - 0.09, WT[1] - 0.04), (WT[0] + 0.02, WT[1] - 0.04), (WT[0] + 0.06, 2.53), (WT[0] - 0.09, 2.53)], -1.19, 1.19, cab, 0.01))
+    objs.append(gbox("cowl", 0.14, 0.03, 2.2, WB[0] - 0.05, WB[1] + 0.012, 0, M.trim))
     objs.append(gbox("grille", 0.04, 0.4, 1.4, cx1 + 0.01, 0.95, 0, M.chrome, 0.01))
     objs.append(gbox("bumper", 0.12, 0.3, 2.3, cx1 + 0.06, 0.6, 0, M.chrome, 0.03))
     objs.append(gbox("dash", 0.4, 0.35, 2.1, cx1 - 0.35, 1.45, 0, M.trim, 0.03))
@@ -811,7 +823,7 @@ def truck():
         # the cab's side behind the door and in front of it (round the arch), the wheel's fender, a step behind the wheel
         objs.append(prism("cabside", [(cx0, yt + 0.05), (cx0, 0.75), (xb - 0.006, 0.75), (xb - 0.006, yt + 0.05)], *sorted((s * (hw + 0.004), s * (hw + 0.045))), cab, 0.01))
         fx = [xf + 0.006 + (cx1 - xf - 0.006) * i / 6 for i in range(7)]
-        objs.append(prism("cabside", [(xf + 0.006, yt - 0.12), (xf + 0.006, arch_y(xf + 0.006))] + [(x, arch_y(x) if x < WX + AR else 1.0) for x in fx[1:]] + [(cx1 - 0.08, croof - 0.02)], *sorted((s * (hw + 0.004), s * (hw + 0.045))), cab, 0.01))
+        objs.append(prism("cabside", [(xf + 0.006, yt - 0.12), (xf + 0.006, arch_y(xf + 0.006))] + [(x, arch_y(x) if x < WX + AR else 1.0) for x in fx[1:]] + [(WB[0] + 0.01, WB[1]), (WT[0] + 0.01, WT[1]), (xf + 0.006, 2.53)], *sorted((s * (hw + 0.004), s * (hw + 0.045))), cab, 0.01))
         outer = [(WX + (AR + 0.06) * math.cos(a), 0.48 + (AR + 0.06) * math.sin(a)) for a in [math.pi * i / 20 for i in range(21)]]
         inner = [(WX + AR * math.cos(a), 0.48 + AR * math.sin(a)) for a in [math.pi * i / 20 for i in reversed(range(21))]]
         objs.append(prism("fender", outer + inner, *sorted((s * (hw - 0.35), s * (hw + 0.07))), M.dark, 0.01))

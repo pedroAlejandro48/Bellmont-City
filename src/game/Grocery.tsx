@@ -1,3 +1,4 @@
+import { greetDesk } from "./LifeWorld";
 import { NpcOutfit } from "./Outfit";
 import { ModelPart } from "./Model";
 import { useModelParts } from "./models";
@@ -368,7 +369,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
       // At the counter, on the customer's side, with nothing to pay for (a basket or not): the register's panel (the
       // clerk job), once until stepping away.
       const svc = layout.service, d = Math.hypot(lx - svc.x, lz - svc.z), n = (state.groceryBasket ? items.current.length : 0) + (["left", "right"] as const).filter((sd) => state.storeHands[sd] && !state.storeHands[sd]!.paid).length;
-      if (d < 0.7 && n === 0 && !served.current && !state.shop && !run.current.plan) { served.current = true; state.shop = "grocery"; state.keys.clear(); }
+      if (d < 0.7 && n === 0 && !served.current && !state.shop && !run.current.plan) { served.current = true; state.keys.clear(); if (state.interior) greetDesk(state, state.interior.key, "grocery", layout.frame, layout.staff, 0); }
       if (d > 1.3) served.current = false;
     }
     if (there && me.plan && state.interactQueued) state.interactQueued = false;

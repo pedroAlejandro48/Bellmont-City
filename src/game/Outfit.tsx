@@ -8,7 +8,12 @@ import type { BodyRig } from "./CharacterBody";
 import { genderOfColor, npcOutfit } from "./npcOutfits";
 import { hairSway, type HairSway } from "./hair3d";
 import { heightOf } from "./bodyHeight";
-import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, type Dressed, type SegKey } from "./clothes3d";
+import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, layerSkirts, type Dressed, type SegKey } from "./clothes3d";
+/** A long coat's tail kept over a skirt or a dress worn under it (after both are fitted). */
+export function layerAll(skirts: Dressed["skirts"]) {
+  const coat = skirts.find((s) => s.coat);
+  if (coat) for (const s of skirts) if (s !== coat) layerSkirts(coat, s);
+}
 import { ankleOf, levelFeet } from "./feet";
 
 /** One NPC outfit build a frame (the frame told by the clock's time, the same for every callback in it). */
@@ -98,10 +103,10 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
     // to spend most of the frame on this.)
     const every = low ? (lo ? 4 : 2) : 1;
     if (!culled && (tick.current++ % every) === 0 && b?.dressed.skirts.length && rig.hips.current && rig.thighL.current && rig.shinL.current && rig.thighR.current && rig.shinR.current && rig.root.current.visible)
-      for (const s of b.dressed.skirts) fitSkirt(s, rig.hips.current, [{ thigh: rig.thighL.current, shin: rig.shinL.current }, { thigh: rig.thighR.current, shin: rig.shinR.current }], rig.torso.current ? { obj: rig.torso.current, dy: 0 } : undefined);
+      { for (const s of b.dressed.skirts) fitSkirt(s, rig.hips.current, [{ thigh: rig.thighL.current, shin: rig.shinL.current }, { thigh: rig.thighR.current, shin: rig.shinR.current }], rig.torso.current ? { obj: rig.torso.current, dy: 0 } : undefined); layerAll(b.dressed.skirts); }
     const r = onRagdoll.current, p = parts;
     if (r?.dressed.skirts.length && p[1]?.visible && p[3] && p[4] && p[5] && p[6])
-      for (const s of r.dressed.skirts) fitSkirt(s, s.mesh.parent ?? p[1]!, [{ thigh: p[3], shin: p[4], ragdoll: true }, { thigh: p[5], shin: p[6], ragdoll: true }], p[1] ? { obj: p[1], dy: RAGDOLL_SEG.torso.dy } : undefined);
+      { for (const s of r.dressed.skirts) fitSkirt(s, s.mesh.parent ?? p[1]!, [{ thigh: p[3], shin: p[4], ragdoll: true }, { thigh: p[5], shin: p[6], ragdoll: true }], p[1] ? { obj: p[1], dy: RAGDOLL_SEG.torso.dy } : undefined); layerAll(r.dressed.skirts); }
   }, 0.6);
   return null;
 }

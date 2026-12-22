@@ -2,7 +2,7 @@
 // for the clothes catalog's pictures and 3D viewer, outside the game.
 import * as THREE from "three";
 import { SHOULDER, TORSO_SHAPE } from "../game/bodyShape";
-import { buildOutfit, fitSkirt, heelLift, footPitch, soleContacts, type SegKey } from "../game/clothes3d";
+import { buildOutfit, fitSkirt, layerSkirts, heelLift, footPitch, soleContacts, type SegKey } from "../game/clothes3d";
 import { heightOf } from "../game/bodyHeight";
 import { skinMaterial, stick, type StickName } from "../game/stickParts";
 
@@ -53,6 +53,7 @@ export function makeFigure(worn: readonly number[], colorIn?: string, stance = f
     root.position.y -= low; root.updateMatrixWorld(true);
   }
   for (const sk of dressed.skirts) fitSkirt(sk, hips, [{ thigh: seg.thighL, shin: seg.shinL }, { thigh: seg.thighR, shin: seg.shinR }]);
+  { const coat = dressed.skirts.find((x) => x.coat); if (coat) for (const x of dressed.skirts) if (x !== coat) layerSkirts(coat, x); }
   root.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return { root, seg, dispose: () => { dressed.dispose(); body.dispose(); } };
 }

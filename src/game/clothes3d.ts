@@ -95,7 +95,7 @@ function cuff(rTop: number, rEnd: number, from: number, to: number, m: THREE.Mat
 
 /** A garment's pieces per segment, in the rig's frames. Plus the deformed skirt (hips frame), if any. */
 export type Dressed = { parts: Partial<Record<SegKey, THREE.Object3D[]>>; skirts: Skirt[]; dispose: () => void };
-type Skirt = { mesh: THREE.Mesh; base: Float32Array; rings: number; segs: number; top: number; len: number; tube?: Float32Array };
+export type Skirt = { mesh: THREE.Mesh; base: Float32Array; rings: number; segs: number; top: number; len: number; tube?: Float32Array; coat?: boolean };
 
 // ---------- the drawn layer's meshes and their UVs ----------
 /** Bakes `m` into a copy of `g` and gives every vertex its place on a drawing (non-indexed, so a triangle crossing
@@ -560,7 +560,7 @@ function makeSkirt(p: Piece, rTop: number, len: number, top: number, fit: string
   const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true;
   if (fit === "pleated") { const pos = g.attributes["position"] as THREE.BufferAttribute; for (let i = 0; i < pos.count; i++) { const a = Math.atan2(pos.getZ(i), pos.getX(i)), k = 1 + 0.035 * Math.tanh(Math.sin(a * 12 + 0.26) * 3) * Math.min(1, Math.max(0, (top - pos.getY(i)) / 0.1)); pos.setX(i, pos.getX(i) * k); pos.setZ(i, pos.getZ(i) * k); } }
   put("hips", m);
-  return { mesh: m, base: Float32Array.from((g.attributes["position"] as THREE.BufferAttribute).array as Float32Array), rings, segs, top, len };
+  return { mesh: m, base: Float32Array.from((g.attributes["position"] as THREE.BufferAttribute).array as Float32Array), rings, segs, top, len, ...(coat ? { coat } : {}) };
 }
 const roughOfPiece = (p: Piece) => p.pattern === "leather" ? 0.35 : p.pattern === "satin" ? 0.3 : p.pattern === "sequin" ? 0.35 : 0.85;
 
@@ -681,6 +681,8 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
     kneeUp = Math.max(kneeUp, knee.y);
     if (!l.ragdoll) feet.push({ a: at(l.shin, 0, -0.46, -0.06), b: at(l.shin, 0, -0.46, 0.17) });
   }
+  // (A coat's tail goes round whatever is worn on the legs too — trousers, the slip under a dress — not just the legs.)
+  if (sk.coat) for (const c of caps) c.r += COAT_PAD;
   const pos = sk.mesh.geometry.attributes["position"] as THREE.BufferAttribute, base = sk.base, row = sk.segs + 1;
   // Ring by ring, top to bottom: the cloth is stretched round everything it has to go round at that height — its own
   // shape, the legs' slices there, and (it hangs) the ring above it — like a sheet pulled taut round them: the
@@ -923,6 +925,53 @@ function rayToHull(h: [number, number][], dx: number, dz: number): number {
 }
 /** A bare leg's and a foot's thickness (the skirt only bulges out where one actually pushes it). */
 const LEG = 0.082, FOOT = 0.085;
+/** How far past the legs a coat's tail keeps (trouser legs and a dress's slip are on them). */
+const COAT_PAD = 0.024;
+/**
+ * A long coat over a skirt or a dress: once both are fitted for the frame, every point of the coat's tail is kept
+ * outside the skirt at the same height and the same angle round (both are 36 columns round, starting at the same
+ * place), measured from the middle of that ring of the skirt — so the dress is always under the coat, never through it.
+ */
+export function layerSkirts(outer: Skirt, inner: Skirt, gap = 0.012) {
+  const po = outer.mesh.geometry.attributes["position"] as THREE.BufferAttribute, pi = inner.mesh.geometry.attributes["position"] as THREE.BufferAttribute;
+  const ro = outer.segs + 1, ri = inner.segs + 1;
+  if (outer.segs !== inner.segs) return;
+  const cx: number[] = [], cy: number[] = [], cz: number[] = [];
+  for (let j = 0; j <= inner.rings; j++) {
+    let x = 0, y = 0, z = 0;
+    for (let k = 0; k < inner.segs; k++) { const i = j * ri + k; x += pi.getX(i); y += pi.getY(i); z += pi.getZ(i); }
+    cx.push(x / inner.segs); cy.push(y / inner.segs); cz.push(z / inner.segs);
+  }
+  for (let j = 1; j <= outer.rings; j++) {
+    // (The skirt's ring nearest this ring's height on the body, by where both started.)
+    const by = outer.base[j * ro * 3 + 1]!, f = (inner.top - by) / inner.len;
+    if (f > 1) continue;
+    const jj = Math.max(0, Math.round(f * inner.rings)), c = [cx[jj]!, cy[jj]!, cz[jj]!];
+    for (let k = 0; k <= outer.segs; k++) {
+      const io = j * ro + k, ii = jj * ri + (k % inner.segs);
+      const dx = po.getX(io) - c[0]!, dz = po.getZ(io) - c[2]!, d = Math.hypot(dx, dz);
+      const need = Math.hypot(pi.getX(ii) - c[0]!, pi.getZ(ii) - c[2]!) + gap;
+      if (d > 1e-5 && d < need) { po.setX(io, c[0]! + dx / d * need); po.setZ(io, c[2]! + dz / d * need); }
+    }
+  }
+  // Above where the coat's tail starts the coat's own body covers the skirt: keep the skirt inside the tail's top
+  // ring there (a flared skirt's top used to show through the coat's hem at the hips).
+  let ox = 0, oz = 0;
+  for (let k = 0; k < outer.segs; k++) { ox += po.getX(k); oz += po.getZ(k); }
+  ox /= outer.segs; oz /= outer.segs;
+  for (let j = 0; j <= inner.rings; j++) {
+    const by = inner.base[j * ri * 3 + 1]!;
+    if (by < outer.top - 0.005) break;
+    for (let k = 0; k <= inner.segs; k++) {
+      const ii = j * ri + k, io = k % outer.segs;
+      const dx = pi.getX(ii) - ox, dz = pi.getZ(ii) - oz, d = Math.hypot(dx, dz);
+      const lim = Math.hypot(po.getX(io) - ox, po.getZ(io) - oz) - gap * 0.6;
+      if (d > lim && d > 1e-5 && lim > 0) { pi.setX(ii, ox + dx / d * lim); pi.setZ(ii, oz + dz / d * lim); }
+    }
+  }
+  pi.needsUpdate = true;
+  po.needsUpdate = true;
+}
 /** The trunk's widest layer under a skirt (the top's shell, the skin under it), a hair out. */
 const TRUNK_R = R.torso + 0.016 + 0.01;
 
