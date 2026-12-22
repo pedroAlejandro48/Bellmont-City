@@ -173,8 +173,10 @@ const MAX_STEP = 0.26;
 const UPHILL_MAX = 1.2, UPHILL_SLOW = 0.75;
 /** How fast (m/s) the body may rise or sink against the ground under it while walking a hillside. */
 const SLOPE_BOB = 0.7; // + 0.2 per m/s of speed
-/** The hillside body-height spring's stiffness (rad/s, critically damped): settles in about a step. */
-const HILL_SPRING = 9;
+/** The hillside body-height spring's stiffness (rad/s, critically damped): smooths the climb into one movement. */
+const HILL_SPRING = 6;
+/** Up a hillside, the body's gentle rise (m) in the middle of each step. */
+const HILL_STEP_RISE = 0.012;
 /** How much shorter steps get uphill: the stride over 1 + this × the grade. */
 const HILL_STRIDE = 0.9;
 function uphillPace(grade: number) {
@@ -230,6 +232,13 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     footLift: 0,
     hillV: 0,
     hillD: 0,
+    /** Hillside: the body's height (world), eased by a spring; null when not on a hillside. */
+    hillY: null as number | null,
+    /** Hillside: the soles' height under the root, eased. */
+    hillRel: 0,
+    /** Hillside: last frame's target height and how fast it's rising (m/s, eased). */
+    hillT: null as number | null,
+    hillTV: 0,
     stride: 1,
     /** Running: the body's height when its last foot left the ground (the flight between steps starts there). */
     runTO: 0,
@@ -1344,18 +1353,28 @@ export function Player({ state, city }: { state: GameState; city: City }) {
           // (A critically damped spring, ~a step long: each step's change of foot becomes one smooth rise — not a
           // quick hop up and a settle down; a foot left under it meanwhile is reached by the legs below.)
           if (hillside && !wasAir) {
-            // (On a hillside the body follows the ground right under its middle — smooth, the same for every step —
-            // lowered by half the height between the feet's ground, held steady over the stride; the feet reach their
-            // own ground with the knees (below). Following the lower foot instead made a hop at every hand-over, and
-            // the sole's lowest point flips between heel and toe, so the feet's own ground isn't steady enough.)
+            // (On a hillside the body's height doesn't come from the feet at all — their sole points flip between heel
+            // and toe and the foot carrying the body changes every step, which made quick hops. It follows the ground
+            // right under the body's middle, which rises steadily as you climb, lowered by half the height between the
+            // two feet's ground (eased slowly) at the soles' usual height under the body (eased slowly too), plus one
+            // gentle rise in the middle of every step — all through a critically damped spring in the world, so the
+            // torso moves up in one smooth, continuous movement. The legs reach their own ground with the knees below.)
             const half = Math.abs(fL.g - fR.g) / 2;
-            s.hillD += (Math.min(KNEE_TAKE, half) - s.hillD) * (1 - Math.exp(-(half > s.hillD ? 3 : 0.8) * dt));
-            lift = Math.max(p.y - s.hillD - lowest, Math.max(fL.e, fR.e) - KNEE_TAKE);
-            const w = HILL_SPRING, err = lift;
-            s.hillV += (w * w * err - 2 * w * s.hillV) * dt;
-            const bob = (SLOPE_BOB + 0.2 * Math.hypot(s.vel.x, s.vel.z)) * dt;
-            lift = Math.max(-bob, Math.min(bob, s.hillV * dt));
-          } else { s.hillV = 0; s.hillD = 0; }
+            s.hillD += (Math.min(KNEE_TAKE * 0.8, half) - s.hillD) * (1 - Math.exp(-1.2 * dt));
+            const rel = Math.min(fL.low, fR.low) - ry; // the soles under the root, this frame
+            if (s.hillY === null) { s.hillY = ry; s.hillV = 0; s.hillRel = rel; s.hillT = null; s.hillTV = 0; }
+            s.hillRel += (rel - s.hillRel) * (1 - Math.exp(-1.5 * dt));
+            const stepRise = HILL_STEP_RISE * s.moveBlend * Math.cos(2 * s.phase);
+            const target = p.y - s.hillD - s.hillRel + stepRise;
+            // (The spring also follows how fast the target is rising — the climb's own speed — so the body keeps up
+            // with the slope instead of trailing behind and sinking into it.)
+            if (s.hillT !== null && dt > 0) s.hillTV += ((target - s.hillT) / dt - s.hillTV) * (1 - Math.exp(-8 * dt));
+            s.hillT = target;
+            const w = HILL_SPRING;
+            s.hillV += (w * w * (target - s.hillY) + 2 * w * (s.hillTV - s.hillV)) * dt;
+            s.hillY += s.hillV * dt;
+            lift = s.hillY - ry;
+          } else { s.hillV = 0; s.hillD = 0; s.hillY = null; }
           let y = ry + lift;
           // Running: between steps both feet are off the ground for a moment (gait below). From the push-off of the
           // foot behind until the other lands, the body flies: from where it left the ground to where the landing
