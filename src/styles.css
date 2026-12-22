@@ -223,7 +223,7 @@
 /* However long the order gets, the panel stays on screen and Done stays in reach: the order scrolls instead. */
 .order-menu { max-height: min(78vh, 46rem, calc(100dvh - 2rem)); }
 .order-head, .order-foot { flex: none; }
-.order-summary { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.order-summary { flex: none; display: flex; flex-direction: column; } /* never squeezed under the footer: the menu list above gives way */
 .order-summary .order-lines { flex: 1 1 auto; min-height: 1.5rem; }
 /* Short screens (a phone on its side): the menu on the left, the order and Done on the right, each scrolling. */
 @media (orientation: landscape) and (max-height: 560px) {

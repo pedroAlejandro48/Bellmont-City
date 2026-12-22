@@ -1578,3 +1578,4 @@
 1625|Scannez d'abord : passez-le sur le scanner
 1626|Prenez un panier
 1627|Le caissier scanne les paniers : prenez-en un près de la porte.
+1628|4 heures · {0}

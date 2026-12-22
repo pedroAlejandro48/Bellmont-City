@@ -1,7 +1,6 @@
 // Pure, browser-safe world config + generation (no randomness at module scope).
-export const DAY_SECONDS = 1200; // 20 minutes of daylight
-export const NIGHT_SECONDS = 1200; // 20 minutes of night
-export const CYCLE = DAY_SECONDS + NIGHT_SECONDS;
+import { DAY_SECONDS, NIGHT_SECONDS, CYCLE } from "./dayLength";
+export { DAY_SECONDS, NIGHT_SECONDS, CYCLE, OLD_CYCLE } from "./dayLength";
 export const START_ELAPSED = 45; // early morning
 
 export const BLOCK = 40;
@@ -258,7 +257,7 @@ export function trafficSpawnClear(x: number, z: number, length: number, all: { x
 /** One in-game minute in real seconds (12 in-game hours of daylight take DAY_SECONDS). */
 export const GAME_MINUTE = DAY_SECONDS / (12 * 60);
 /** Signal timing, in in-game minutes: green, then yellow, then red for as long as the other road's green and yellow. */
-export const SIGNAL = { green: 7, yellow: 3, red: 10 } as const;
+export const SIGNAL = { green: 14, yellow: 6, red: 20 } as const; // (doubled when the day was halved: the same real seconds)
 export type Signal = "green" | "yellow" | "red";
 /**
  * The light for traffic moving along `axis` at a signalled intersection. The two roads alternate: while one has
@@ -654,7 +653,10 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
       // (On the land: none in or by the river, on the bridge's line, on cliffs, or past the tree line high up.)
       const y = floorHeight(x, z), slope = Math.hypot(floorHeight(x + 2, z) - floorHeight(x - 2, z), floorHeight(x, z + 2) - floorHeight(x, z - 2)) / 4;
       if (y < -2.6 || y > 430 || slope > 0.85 || (Math.abs(x - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST + 20 && Math.abs(z - MAIN_ROAD_CENTER) < 30)) continue;
-      city.trees.push({ x, z, rot: r() * Math.PI * 2, s: 0.98 + r() * 0.04 });
+      const rot = r() * Math.PI * 2, sz = 0.98 + r() * 0.04;
+      // Thick by the roads and on the low land, thinning out up the mountains (and on steep slopes).
+      if (r() > forestDensity(y, slope)) continue;
+      city.trees.push({ x, z, rot, s: sz });
     }
   }
   // Nothing stands on a parking lot's (or the dealership's) driveway (it crosses the sidewalk).
@@ -688,6 +690,12 @@ function internBuilding(seed: number, b: Building) {
   Object.defineProperty(b, "sig", { value: sig, enumerable: false });
   buildingIntern.set(key, b);
   return b;
+}
+/** The share of forest cells that keep their tree at height `y` on a slope: all on the low land, fewer and fewer
+ * up the mountains (a sixth by 260 m), fewer on steep slopes. */
+export function forestDensity(y: number, slope: number) {
+  const up = Math.min(1, Math.max(0, (y - 25) / 235));
+  return (1 - 0.83 * up * (2 - up)) * (1 - 0.5 * Math.min(1, slope / 0.85));
 }
 /** The same list as last time when it holds the very same things (keeps what's worked out from it). */
 export function sameList<T>(prev: T[] | null, next: T[]): T[] {
@@ -786,6 +794,8 @@ export function floorHeight(x: number, z: number, y?: number) {
 export type SaveData = {
   health: number;
   elapsed: number;
+  /** CYCLE when this was saved (older saves: OLD_CYCLE): elapsed and life timestamps are rescaled on load. */
+  cycle?: number;
   pos: [number, number, number];
   rotY: number;
   camYaw: number;
@@ -845,6 +855,7 @@ export type SavedAccident = { phase: "down" | "rising"; remaining: number; direc
 export const DEFAULT_SAVE: SaveData = {
   health: 100,
   elapsed: START_ELAPSED,
+  cycle: CYCLE,
   pos: [0, SIDEWALK_H, 18],
   rotY: 0,
   camYaw: 0,

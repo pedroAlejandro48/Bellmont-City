@@ -9,7 +9,7 @@
 import { GAME_MINUTE } from "./config";
 import type { HospitalWard } from "./venueRoom";
 
-export const TREAT = 3 * GAME_MINUTE;
+export const TREAT = 6 * GAME_MINUTE; // ~5 s
 const V = 1.25, DOOR = 0.9, MEET = 1.0, SIT = 0.9, FOLLOW = 1.1;
 type P2 = [number, number];
 const dist = (a: P2, b: P2) => Math.hypot(b[0] - a[0], b[1] - a[1]);

@@ -9,11 +9,11 @@ export const WORK_PLACES: WorkPlace[] = ["cafe", "pizza", "fine", "burger", "gro
 
 /** Each workplace's pay (dollars an in-game hour) and its hiring manager (the same in every world, for good). */
 export const WORKPLACE: Record<WorkPlace, { name: string; wage: number; role: string; manager: { first: string; last: string; female: boolean } }> = {
-  cafe: { name: RESTAURANTS.cafe.name, wage: 150, role: "Cashier", manager: { first: "Clara", last: "Mendes", female: true } },
-  pizza: { name: RESTAURANTS.pizza.name, wage: 150, role: "Cashier", manager: { first: "Marco", last: "Bellini", female: false } },
-  fine: { name: RESTAURANTS.fine.name, wage: 150, role: "Cashier", manager: { first: "Kenji", last: "Watanabe", female: false } },
-  burger: { name: RESTAURANTS.burger.name, wage: 150, role: "Cashier", manager: { first: "Dana", last: "Brooks", female: true } },
-  grocery: { name: "Fresh Market", wage: 165, role: "Checkout clerk", manager: { first: "Samuel", last: "Okafor", female: false } },
+  cafe: { name: RESTAURANTS.cafe.name, wage: 50, role: "Cashier", manager: { first: "Clara", last: "Mendes", female: true } },
+  pizza: { name: RESTAURANTS.pizza.name, wage: 50, role: "Cashier", manager: { first: "Marco", last: "Bellini", female: false } },
+  fine: { name: RESTAURANTS.fine.name, wage: 50, role: "Cashier", manager: { first: "Kenji", last: "Watanabe", female: false } },
+  burger: { name: RESTAURANTS.burger.name, wage: 50, role: "Cashier", manager: { first: "Dana", last: "Brooks", female: true } },
+  grocery: { name: "Fresh Market", wage: 55, role: "Checkout clerk", manager: { first: "Samuel", last: "Okafor", female: false } },
 };
 export const managerName = (p: WorkPlace) => `${WORKPLACE[p].manager.first} ${WORKPLACE[p].manager.last}`;
 /** Opening hours (24 h clock; a place open all day counts as 6 AM to midnight for shifts, so they stay in one day). */
@@ -28,7 +28,7 @@ export const PATTERN_NAME: Record<Pattern, string> = { daily: "Every day", odd: 
 
 /** A job applied for at a desk: the schedule chosen, when (elapsed) it was sent, the day the schedule counts from,
  *  hired (the manager's message arrived) and read (the shifts then show in the calendar). */
-export type WorkJob = { place: WorkPlace; pattern: Pattern; hours: 1 | 2; start: number; applied: number; anchor: number; hired: boolean; read: boolean; first?: number };
+export type WorkJob = { place: WorkPlace; pattern: Pattern; hours: 2 | 4; start: number; applied: number; anchor: number; hired: boolean; read: boolean; first?: number };
 /** A message in the phone's Messages app from a hiring manager. */
 export type Mail = { id: string; place: WorkPlace; at: number; text: string; read: boolean };
 /** Your own calendar event: on `day`, from `start` (hours, 0..24) to `end` if given. */
@@ -77,7 +77,7 @@ export function firstDay(job: WorkJob, hiredAt: number) {
  * The start times a new job at `place` can have, for this pattern and length: whole hours inside its opening hours,
  * ending by closing time, at least an hour clear of any shift of the jobs already applied for on a day both fall on.
  */
-export function freeStarts(jobs: readonly WorkJob[], place: WorkPlace, pattern: Pattern, hours: 1 | 2, anchor: number): number[] {
+export function freeStarts(jobs: readonly WorkJob[], place: WorkPlace, pattern: Pattern, hours: 2 | 4, anchor: number): number[] {
   const { opens, closes } = workHours(place), out: number[] = [];
   const others = jobs.filter((j) => j.place !== place);
   for (let h = opens; h + hours <= closes; h++) {
@@ -101,7 +101,7 @@ export function hireMessage(job: WorkJob, r: () => number = Math.random) {
   const hi = pick(["Hi there!", "Hello!", "Hey, good news!", "Hi, it's " + m.first + " here.", "Good news!", "Hello, and congratulations!"], r);
   const got = pick([`I'm happy to tell you you've got the job as our new ${w.role.toLowerCase()} at ${w.name}.`, `We'd love to have you on the team at ${w.name} as our ${w.role.toLowerCase()}.`, `After looking at your application, we're glad to welcome you to ${w.name} as a ${w.role.toLowerCase()}.`, `You're hired! Welcome to ${w.name}, you'll be working with us as a ${w.role.toLowerCase()}.`], r);
   const when = pick([`Your first shift is on Day ${day}, ${shiftTime(job.start, job.hours)}.`, `We'll see you for your first shift on Day ${day}, from ${clockHour(job.start)} to ${clockHour(job.start + job.hours)}.`, `Your first shift will be Day ${day}, starting at ${clockHour(job.start)} and finishing at ${clockHour(job.start + job.hours)}.`], r);
-  const sched = `After that you're on ${PATTERN_NAME[job.pattern].toLowerCase()}, ${job.hours === 1 ? "one hour" : "two hours"} a shift, $${w.wage} an hour.`;
+  const sched = `After that you're on ${PATTERN_NAME[job.pattern].toLowerCase()}, ${job.hours === 2 ? "two hours" : "four hours"} a shift, $${w.wage} an hour.`;
   const tip = job.place === "grocery"
     ? pick(["Come to the register and we'll get you set up.", "Just come up to the till when it's time, we'll take it from there.", "Head to the checkout when you arrive and say hi."], r)
     : pick(["Come up to the counter when you get in and we'll get you in uniform.", "When you arrive, come to the counter and you'll take over the register.", "Just walk up to the register when it's time, we'll hand it over to you."], r);
@@ -112,8 +112,8 @@ export function hireMessage(job: WorkJob, r: () => number = Math.random) {
 export function readWork(v: unknown): WorkJob[] {
   if (!Array.isArray(v)) return [];
   const num = (n: unknown) => typeof n === "number" && Number.isFinite(n);
-  return (v as WorkJob[]).filter((j) => j && WORK_PLACES.includes(j.place) && PATTERNS.includes(j.pattern) && (j.hours === 1 || j.hours === 2) && num(j.start) && num(j.applied) && num(j.anchor))
-    .map((j) => ({ place: j.place, pattern: j.pattern, hours: j.hours, start: j.start, applied: j.applied, anchor: j.anchor, hired: !!j.hired, read: !!j.read, ...(num(j.first) ? { first: j.first } : {}) }));
+  return (v as WorkJob[]).filter((j) => j && WORK_PLACES.includes(j.place) && PATTERNS.includes(j.pattern) && [1, 2, 4].includes(j.hours as number) && num(j.start) && num(j.applied) && num(j.anchor))
+    .map((j) => ({ place: j.place, pattern: j.pattern, hours: (j.hours === 4 ? 4 : 2) as 2 | 4, start: j.start, applied: j.applied, anchor: j.anchor, hired: !!j.hired, read: !!j.read, ...(num(j.first) ? { first: j.first } : {}) }));
 }
 export function readMail(v: unknown): Mail[] {
   if (!Array.isArray(v)) return [];
