@@ -4,7 +4,7 @@ import { MapApp } from "@/components/MapApp";
 import { CalendarApp } from "@/components/CalendarApp";
 import { PATTERN_NAME, WORKPLACE, managerName, nextShifts, shiftTime, type Mail } from "@/game/work";
 import { Chat } from "@/components/Chat";
-import { ChatButton, ChatPopup, phoneScreen, useFriends } from "@/components/Friends";
+import { ChatBadge, ChatPopup, phoneScreen, useFriends } from "@/components/Friends";
 import { acceptRequest, discardRequest } from "@/platform/friends";
 import type { Account } from "@/platform/account";
 import { pay } from "@/components/ShopPanel";
@@ -131,7 +131,7 @@ function MessagesApp({ state, redraw }: { state: GameState; redraw: () => void }
   return <>
     {mail.length > 0 && <ul className="friends-list phone-friends mail-list">{mail.map((m) => <li key={m.id} className={`friends-row tap ${m.read ? "" : "unread"}`} onClick={() => { readMail(state, m); setOpen(m.id); redraw(); }}>
       <ManagerPic m={m} />
-      <span><b data-no-translate>{managerName(m.place)}</b><small>{m.text.slice(0, 60)}…</small></span>
+      <span><b data-no-translate>{managerName(m.place)}</b><small className="one-line">{m.text.replace(/\s+/g, " ")}</small></span>
       {!m.read && <i className="mail-dot" />}
     </li>)}</ul>}
     {state.account ? <Messages state={state} account={state.account} redraw={redraw} /> : mail.length === 0 && <p className="phone-note">Sign in to message your friends.</p>}
@@ -143,8 +143,10 @@ function readMail(state: GameState, m: Mail) {
   for (const j of state.life.work) if (j.place === m.place && j.hired) j.read = true;
 }
 function ManagerPic({ m }: { m: Mail }) {
-  const w = WORKPLACE[m.place];
-  return <span className="mail-pic" style={{ background: w.manager.female ? "#c2477e" : "#3d6fc4" }} data-no-translate>{w.manager.first[0]}{w.manager.last[0]}</span>;
+  const w = WORKPLACE[m.place], name = `${w.manager.first} ${w.manager.last}`;
+  // A colour of its own per manager (the same every time), initials in a circle like the friends' letters.
+  const hue = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+  return <span className="mail-pic" style={{ background: `hsl(${hue} 55% 42%)` }} data-no-translate>{w.manager.first[0]}{w.manager.last[0]}</span>;
 }
 function MailView({ mail, onBack }: { mail: Mail; onBack: () => void }) {
   const { day, hours } = timeInfo(mail.at);
@@ -174,7 +176,7 @@ function Messages({ state, account, redraw }: { state: GameState; account: Accou
     {data.friends.map((f) => <li key={f.uid} className="friends-row tap" onClick={() => open(f.uid)}>
       <Avatar uid={f.uid} photo={f.photo} name={f.name} />
       <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
-      <ChatButton account={account} friend={f} onOpen={() => open(f.uid)} />
+      <ChatBadge account={account} friend={f} />
     </li>)}
     {data.ready && !data.friends.length && !data.requests.length && <li className="friends-empty">No friends yet. Add friends from the main menu.</li>}
   </ul>;

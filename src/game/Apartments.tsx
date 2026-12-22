@@ -916,7 +916,7 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
     {along(wallPieces(minX - T, maxX + T, SH, frontHoles), (a) => [a, maxZ + T / 2], true, frontMats)}
     {along(wallPieces(minX - T, maxX + T, SH, []), (a) => [a, minZ - T / 2], true, backMats)}
     {/* (The left wall — the shaft's side — open at the elevator's window slot.) */}
-    {along(wallPieces(minZ, maxZ, SH, [...(ws === -1 ? sideHoles : []), slotWall]), (a) => [-(maxX + T / 2), a], false, ws === -1 ? windowMats : plainMats)}
+    {along(wallPieces(minZ, maxZ, SH, [...(ws === -1 ? sideHoles : []), slotWall, { ...fl.hallWin, y1: 2.35 }]), (a) => [-(maxX + T / 2), a], false, ws === -1 ? windowMats : plainMats)}
     {along(wallPieces(minZ, maxZ, SH, ws === 1 ? sideHoles : []), (a) => [maxX + T / 2, a], false, ws === 1 ? windowMats : plainMats)}
     {fl.front.map((w, i) => <group key={i}>
       <mesh position={[(w.a0 + w.a1) / 2, (w.y0 + 2.35) / 2, maxZ + T / 2]} material={m.glass}><planeGeometry args={[w.a1 - w.a0, 2.35 - w.y0]} /></mesh>
@@ -929,6 +929,12 @@ function FloorInterior({ actorsAt, fl, state, m, door, bedDoor, fridgeDoor, clos
       <mesh position={[windowX, (w.y0 + 2.35) / 2, (w.a0 + w.a1) / 2]} material={m.frame}>{B([0.06, 2.35 - w.y0, 0.04])}</mesh>
       <mesh position={[ws * (maxX + 0.02), w.y0 + 0.01, (w.a0 + w.a1) / 2]} material={m.white}>{B([0.2, 0.03, w.a1 - w.a0 + 0.08])}</mesh>
     </group>)}
+    {/* The window at the hallway's end, beside the elevator (left wall). */}
+    {(() => { const w = fl.hallWin, x = -(maxX + T / 2); return <group>
+      <mesh position={[x, (w.y0 + 2.35) / 2, (w.a0 + w.a1) / 2]} rotation-y={-Math.PI / 2} material={m.glass}><planeGeometry args={[w.a1 - w.a0, 2.35 - w.y0]} /></mesh>
+      <mesh position={[x, (w.y0 + 2.35) / 2, (w.a0 + w.a1) / 2]} material={m.frame}>{B([0.06, 2.35 - w.y0, 0.04])}</mesh>
+      <mesh position={[-(maxX + 0.02), w.y0 + 0.01, (w.a0 + w.a1) / 2]} material={m.white}>{B([0.2, 0.03, w.a1 - w.a0 + 0.08])}</mesh>
+    </group>; })()}
     {/* The shaft and the storage behind the hallway: their walls to the hallway. */}
     {/* (Side by side with no overlap, and up into the slab above, so no two faces share a plane.) */}
     {/* (Past the stairwell: the stairwell draws its own wall to the hallway, with the doorway onto its landing.) */}

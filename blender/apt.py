@@ -11,6 +11,8 @@ W = D = 14.5; H = 3.0; OUT_ = 0.03
 FRONT = [(-6.45, -2.9, 0.95), (-1.15, 0.19, 0.95), (1.03, 3.3, 0.95), (3.85, 6.1, 1.25)]
 SIDE = {1: [(-8.61, -2.2, 0.95)], -1: [(-9.51, -3.05, 0.95)]}
 TOP = 2.35
+# The window at the hallway's end beside the elevator, on the left (-x) face on every floor (aptRoom hallWin; a = z).
+HALL_WIN = (-11.35, -10.45, 0.95)
 SLOT_Z, SLOT, SLOT_J, MINX = -13.0, 0.7, 0.03, -7.05
 TEX = 512
 
@@ -85,9 +87,10 @@ def storey(ws, mats):
     for f in ('front', 'back', '+x', '-x'):
         if f == 'front': continue
         o = sops if f == side else []
-        if f == '-x': o = o + [(g0, g1, -1, H + 1)]
+        hw = [(HALL_WIN[0], HALL_WIN[1], HALL_WIN[2], TOP)] if f == '-x' else []
+        if f == '-x': o = o + hw + [(g0, g1, -1, H + 1)]
         wall_with(M, wall, f, [(a, b, max(0, y0), min(H, y1)) for (a, b, y0, y1) in o])
-        for w in (sops if f == side else []): window(M, mt, f, *w)
+        for w in (sops if f == side else []) + hw: window(M, mt, f, *w)
     for f in ('front', 'back', '+x'): band(M, sill, f)
     # (the -x face's band stops either side of the slot)
     lo, hi = F['-x'][3]

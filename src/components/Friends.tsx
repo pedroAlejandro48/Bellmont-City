@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useBack } from "@/lib/useBack";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, MessageCircle, Plus, User, UserPlus, X } from "lucide-react";
+import { Check, ChevronDown, Plus, User, UserPlus, X } from "lucide-react";
 import { Chat } from "@/components/Chat";
 import { watchUnread } from "@/platform/chat";
 import { appKind, keyboardNavExtra } from "@/lib/appKind";
@@ -108,10 +108,10 @@ export function FriendsMenu({ account, data }: { account: Account; data: ReturnT
             <button type="button" className="ok" aria-label={`Accept ${r.name}`} onClick={() => void acceptRequest(account, r).catch(() => setMsg("Could not accept. Please try again."))}><Check size={15} /></button>
             <button type="button" aria-label={`Discard ${r.name}'s request`} onClick={() => void discardRequest(account, r.uid).catch(() => {})}><X size={15} /></button>
           </li>)}
-          {friends.map((f) => <li key={f.uid} className="friends-row">
+          {friends.map((f) => <li key={f.uid} className="friends-row tap" onClick={() => setChatting(f.uid)}>
             <Avatar uid={f.uid} photo={f.photo} name={f.name} />
             <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
-            <ChatButton account={account} friend={f} onOpen={() => setChatting(f.uid)} />
+            <ChatBadge account={account} friend={f} />
           </li>)}
           {sent.map((r) => <li key={`s${r.uid}`} className="friends-row">
             <Avatar uid={r.uid} photo={r.photo} name={r.name} />
@@ -269,14 +269,11 @@ export function ChatPopup({ children }: { children: React.ReactNode }) {
   return <div ref={ref} className="friends-popup chat-popup">{children}</div>;
 }
 
-/** A friend row's message icon, with a yellow count of the messages from them not seen yet (gone once opened). */
-export function ChatButton({ account, friend, onOpen }: { account: Account; friend: Friend; onOpen: () => void }) {
+/** A friend row's yellow count of the messages from them not seen yet (gone once opened); tapping the row opens the chat. */
+export function ChatBadge({ account, friend }: { account: Account; friend: Friend }) {
   const [unread, setUnread] = useState(0);
   useEffect(() => watchUnread(account, friend.uid, setUnread), [account, friend.uid]);
-  return <button type="button" className="chat-open" aria-label={`Message ${friend.name}`} onClick={onOpen}>
-    <MessageCircle size={18} strokeWidth={2.3} aria-hidden />
-    {unread > 0 && <span className="chat-badge" aria-label={`${unread} new`}>{unread > 99 ? "99+" : unread}</span>}
-  </button>;
+  return unread > 0 ? <span className="chat-count" aria-label={`${unread} new`}>{unread > 99 ? "99+" : unread}</span> : null;
 }
 
 /** What you can do about another player (in a room's people list): add them, accept or discard their request, take

@@ -375,17 +375,22 @@ def build_car(spec, variant=None):
         card = prism("doorcard", side(hi - 0.03, lo + 0.03, lambda x: yT(x) - 0.03, lambda x: max(yB(x), c.sill) + 0.04), s * (hw - TH) - 0.025 if s > 0 else -(hw - TH) + 0.005, s * (hw - TH) - 0.005 if s > 0 else -(hw - TH) + 0.025, M.cabin, 0.01)
         arm = gbox("doorarm", (hi - lo) * 0.6, 0.05, 0.08, (hi + lo) / 2, c.belt - 0.2, s * (hw - TH - 0.05), M.cabin, 0.015)
         pocket = gbox("doorpocket", (hi - lo) * 0.5, 0.1, 0.04, (hi + lo) / 2, c.sill + 0.22, s * (hw - TH - 0.035), M.dark, 0.01)
-        a = hi - 0.05; b = lo + 0.05; n = 12
-        gp = [(a, c.belt + 0.01)] + [(a - (a - b) * i / n, max(c.belt + 0.02, ry(a - (a - b) * i / n) - 0.055)) for i in range(n + 1)] + [(b, c.belt + 0.01)]
+        # The glass reaches right into the frame all round (it used to stop 5 cm short of each end, leaving open
+        # slits beside the pillars); the frame runs along the top and down both ends to the belt.
+        a = hi - 0.012; b = lo + 0.012; n = 12
+        gp = [(a, c.belt + 0.005)] + [(a - (a - b) * i / n, max(c.belt + 0.02, ry(a - (a - b) * i / n) - 0.03)) for i in range(n + 1)] + [(b, c.belt + 0.005)]
         gl = prism("doorglass", gp, s * (hw - 0.11) - 0.009, s * (hw - 0.11) + 0.009, M.glass)
-        fr_out = [(a + 0.04 - (a + 0.08 - b) * i / n, max(c.belt + 0.02, ry(a + 0.04 - (a + 0.08 - b) * i / n) - 0.01)) for i in range(n + 1)]
+        fa = hi - 0.004; fb = lo + 0.004
+        fr_out = [(fa - (fa - fb) * i / n, max(c.belt + 0.02, ry(fa - (fa - fb) * i / n) - 0.01)) for i in range(n + 1)]
         fr_in = [(x, max(c.belt + 0.01, ry(x) - 0.06)) for x, _ in reversed(fr_out)]
-        fr = prism("doorframe", [(a + 0.04, c.belt)] + fr_out + fr_in, s * (hw - 0.11) - 0.015, s * (hw - 0.11) + 0.015, M.body)
+        fr = prism("doorframe", [(fa, c.belt)] + fr_out + fr_in, s * (hw - 0.11) - 0.015, s * (hw - 0.11) + 0.015, M.body)
+        posts = [prism("doorframe", [(x0, c.belt), (x1, c.belt), (x1, max(c.belt + 0.03, ry(x1) - 0.03)), (x0, max(c.belt + 0.03, ry(x0) - 0.03))], s * (hw - 0.11) - 0.015, s * (hw - 0.11) + 0.015, M.body)
+                 for (x0, x1) in ((fa - 0.035, fa), (fb, fb + 0.035))]
         belt_strip = gbox("beltstrip", hi - lo - 0.04, 0.02, 0.03, (hi + lo) / 2, c.belt + 0.005, s * (hw - 0.03), M.trim)
         hx = lo + 0.2
         han = gbox("handle", 0.16, 0.035, 0.03, hx, c.belt - 0.1, s * (hw + 0.012), M.chrome, 0.01)
         inn = gbox("innerhandle", 0.1, 0.03, 0.02, lo + 0.3, c.belt - 0.08, s * (hw - TH - 0.03), M.chrome, 0.008)
-        parts = [skin, card, arm, pocket, gl, fr, belt_strip, han, inn]
+        parts = [skin, card, arm, pocket, gl, fr, *posts, belt_strip, han, inn]
         if not rear:
             parts.append(gbox("mirror", 0.12, 0.1, 0.16, front - 0.1, c.belt + 0.08, s * (hw + 0.09), M.body, 0.03))
             parts.append(gbox("mirrorglass", 0.005, 0.08, 0.14, front - 0.1 - 0.062, c.belt + 0.08, s * (hw + 0.09), M.chrome))

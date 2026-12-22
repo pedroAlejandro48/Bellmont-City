@@ -54,6 +54,8 @@ export type AptFloor = Room & {
   /** Window openings: on the front wall (x from–to) and on the window side's wall (z from–to), with sill height. */
   front: { a0: number; a1: number; y0: number }[];
   side: { a0: number; a1: number; y0: number }[];
+  /** A window at the hallway's end by the elevator (on the left wall, z from–to), on every floor. */
+  hallWin: { a0: number; a1: number; y0: number };
   /** The bed: its middle, size; where one sits on its edge (hips), lies (hips), and stands beside it to get in. */
   bed: { x: number; z: number; w: number; l: number; edgeX: number; sit: [number, number]; lie: [number, number]; stand: [number, number] };
   /** Spots: in front of the elevator (hallway), the bed, the fridge. */
@@ -179,7 +181,7 @@ export function aptFloor(b: Building, floor: number): AptFloor {
     // (None of the lobby's fixtures — its sofa, armchairs, desk — are up here: they gave seat signs on every floor.)
     ...base, ...{ fixtures: [] as unknown[] }, items, doors: { left: 0, right: 0 },
     key: floorKey(b, floor), upper: floor, y: floorY(floor),
-    solids, walls, plants: [], stairs: st, hallZ: [hall0, hall1], wallZ, divX, door: { x: doorX, z: wallZ }, bedroomDoor: [bd0, bd1], furniture: F, front, side,
+    solids, walls, plants: [], stairs: st, hallZ: [hall0, hall1], wallZ, divX, door: { x: doorX, z: wallZ }, bedroomDoor: [bd0, bd1], furniture: F, front, side, hallWin: { a0: (hall0 + hall1) / 2 - 0.45, a1: (hall0 + hall1) / 2 + 0.45, y0: WIN.y0 },
     // (The bedroom door opens into the bedroom, toward −x: its frame's +z is the room's −x.)
     // (The bathroom door opens into the bathroom, toward +z, like the apartment's.)
     hinged: { apartment: { ox: doorX, oz: inside0, theta: 0 }, bedroom: { ox: divX - INNER_WALL / 2, oz: bd1, theta: -Math.PI / 2 }, bathroom: { ox: bdx1, oz: sw1, theta: 0 } },
