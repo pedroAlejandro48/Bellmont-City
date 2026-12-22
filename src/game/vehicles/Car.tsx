@@ -469,7 +469,8 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         driftYaw = r.yaw;
         if (!r.on) { run.yaw = r.yaw; endDrift(run); }
       } else if (!run.air) {
-        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0, (spec.grip ? 1 : offRoadGrip(run.pos.x, run.pos.z, run.grade ?? 0, state.worldSeed, !!spec.climb)), !paved(run.pos.x, run.pos.z, state.worldSeed));
+        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0, (spec.grip ? 1 : offRoadGrip(run.pos.x, run.pos.z, run.grade ?? 0, state.worldSeed, !!spec.climb)), built.wheels.every((w) => { const q = carToWorld(run, w.x, 0, w.z, tmp.v); return !paved(q.x, q.z, state.worldSeed); }));
+        // (Slowed off road only once all four wheels are on the dirt.)
         run.speed = r.v; run.braking = r.braking;
         run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
       }
@@ -596,8 +597,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // Tyre dust while it slides: a puff at each of the four tyres every DUST_EVERY s.
     if (run.drift && !run.air && now - (run.dustAt ?? -1) >= DUST_EVERY && Math.abs(run.drift.beta) > 0.06) {
       run.dustAt = now;
-      const dirt = !paved(run.pos.x, run.pos.z, state.worldSeed);
-      for (const w of built.wheels) { const p = carToWorld(run, w.x, 0, w.z, tmp.v); puffDust(p.x, garageGround(p.x, p.z, run.pos.y) ?? floorHeight(p.x, p.z), p.z, dirt, spec.r * 3.4); }
+      for (const w of built.wheels) { const p = carToWorld(run, w.x, 0, w.z, tmp.v); puffDust(p.x, garageGround(p.x, p.z, run.pos.y) ?? floorHeight(p.x, p.z), p.z, !paved(p.x, p.z, state.worldSeed), spec.r * 3.4); }
     }
     const accel = (run.speed - prev) / Math.max(dt, 1e-3);
     tmp.accel += (accel - tmp.accel) * (1 - Math.exp(-6 * dt)); run.accel = tmp.accel;

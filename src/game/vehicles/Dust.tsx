@@ -1,5 +1,5 @@
 // Tyre dust off the roads: every car and bike driven off the paved roads (yours and other players') leaves a light brown
-// trail of puffs behind its back tyres, laid every DUST_STEP of the way it went (DustTrails), so there are no gaps, bigger the faster it goes. Each stays where it was made (it doesn't drift away), swelling a little, and fades out over
+// trail of puffs from each tyre that is on the dirt (only those), laid every DUST_STEP of the way it went (DustTrails), so there are no gaps, bigger the faster it goes. Each stays where it was made (it doesn't drift away), swelling a little, and fades out over
 // DUST_LIFE seconds. A fixed pool of sprites (always mounted, so nothing is ever built mid-game).
 
 import { useMemo } from "react";
@@ -72,41 +72,48 @@ export function Dust() {
 /** Leaves dust behind every car and bike moving faster than DUST_SPEED off the paved roads. Each one's way is worked
  * out from how it moved since last frame, so others' cars and bikes in a room count as well as your own. */
 const DUST_SPEED = 2.5;
-type Track = { x: number; z: number; at: number; dust: number; run: number };
+type Track = { x: number; z: number; at: number; run: number[] };
 export function DustTrails({ state }: { state: GameState }) {
   const tracks = useMemo(() => new Map<string, Track>(), []);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime, seen = new Set<string>();
-    const one = (key: string, x: number, y: number, z: number, len: number, wid: number) => {
+    /** One vehicle: its middle (x, y, z), its wheels `along` its way (±) and `wid` apart (0 for a bike). Each wheel
+     * makes its own dust, only while it's on the dirt itself — two wheels off the road, two trails. */
+    const one = (key: string, x: number, y: number, z: number, along: number, wid: number) => {
       seen.add(key);
+      const wheels = wid > 0 ? 4 : 2;
       const tr = tracks.get(key);
-      if (!tr) { tracks.set(key, { x, z, at: t, dust: t, run: 0 }); return; }
+      if (!tr) { tracks.set(key, { x, z, at: t, run: new Array(wheels).fill(0) }); return; }
       const dt = t - tr.at, dx = x - tr.x, dz = z - tr.z;
       tr.x = x; tr.z = z; tr.at = t;
       if (dt <= 0 || dt > 0.5) return;
       const v = Math.hypot(dx, dz) / dt;
-      if (v < DUST_SPEED || v > 80 || paved(x, z, state.worldSeed)) { tr.run = 0; return; }
+      if (v < DUST_SPEED || v > 80) { tr.run.fill(0); return; }
       const g = floorHeight(x, z);
-      if (y - g > 0.8) { tr.run = 0; return; } // (in the air)
-      const fx = dx / (v * dt), fz = dz / (v * dt), size = Math.min(2.4, 0.7 + v * 0.07);
-      // (Puffs laid every `step` along the way moved this frame, each as old as when the tyre passed there, so the
-      // trail is one continuous cloud whatever the speed.)
+      if (y - g > 0.8) { tr.run.fill(0); return; } // (in the air)
+      const fx = dx / (v * dt), fz = dz / (v * dt), size = Math.min(2.4, 0.7 + v * 0.07) * (wid > 0 ? 1 : 0.8);
       const d = v * dt, step = Math.max(DUST_STEP, size * 0.33);
-      tr.run += d;
-      for (let n = 0; tr.run >= step && n < 12; n++) {
-        tr.run -= step;
-        const back = tr.run, age = back / v;
-        const bx = x - fx * (len / 2 + back), bz = z - fz * (len / 2 + back);
-        if (wid > 0) for (const s of [-1, 1]) puffDust(bx + fz * s * wid / 2, floorHeight(bx + fz * s * wid / 2, bz - fx * s * wid / 2), bz - fx * s * wid / 2, true, size, age);
-        else puffDust(bx, floorHeight(bx, bz), bz, true, size * 0.8, age);
+      for (let w = 0; w < wheels; w++) {
+        const sd = wid > 0 ? (w % 2 ? 1 : -1) * wid / 2 : 0;
+        const wa = (wid > 0 ? (w < 2 ? 1 : -1) : (w === 0 ? 1 : -1)) * along;
+        const wx = x + fx * wa + fz * sd, wz = z + fz * wa - fx * sd;
+        if (paved(wx, wz, state.worldSeed)) { tr.run[w] = 0; continue; }
+        // (Puffs laid every `step` along the way this wheel moved this frame, each as old as when the tyre passed
+        // there, so the trail is one continuous cloud whatever the speed.)
+        tr.run[w] = (tr.run[w] ?? 0) + d;
+        for (let n = 0; tr.run[w]! >= step && n < 12; n++) {
+          tr.run[w]! -= step;
+          const back = tr.run[w]!, bx = wx - fx * back, bz = wz - fz * back;
+          puffDust(bx, floorHeight(bx, bz), bz, true, size, back / v);
+        }
+        tr.run[w] = Math.min(tr.run[w]!, step);
       }
-      tr.run = Math.min(tr.run, step);
     };
-    state.cars.forEach((c, i) => { const sp = carSpec(c.model); one(`c${i}`, c.pos.x, c.pos.y, c.pos.z, sp.L * 0.75, sp.W * 0.8); });
+    state.cars.forEach((c, i) => { const sp = carSpec(c.model); one(`c${i}`, c.pos.x, c.pos.y, c.pos.z, sp.L * 0.33, sp.W * 0.8); });
     const b = state.scooter;
-    if (b.id !== null && !b.fallen) one("b", b.pos.x, b.pos.y, b.pos.z, 1.3, 0);
-    for (const [peer, list] of state.remoteCars) list.forEach((w, i) => { if (!w[0]) return; const sp = carSpec(w[0]); one(`r${peer}|${i}`, w[1], -1e9, w[3], sp.L * 0.75, sp.W * 0.8); });
-    for (const [peer, rb] of state.remoteBikes) if (!rb.down) { const p = rb.obj.getWorldPosition(V); one(`rb${peer}`, p.x, p.y, p.z, 1.3, 0); }
+    if (b.id !== null && !b.fallen) one("b", b.pos.x, b.pos.y, b.pos.z, 0.65, 0);
+    for (const [peer, list] of state.remoteCars) list.forEach((w, i) => { if (!w[0]) return; const sp = carSpec(w[0]); one(`r${peer}|${i}`, w[1], -1e9, w[3], sp.L * 0.33, sp.W * 0.8); });
+    for (const [peer, rb] of state.remoteBikes) if (!rb.down) { const p = rb.obj.getWorldPosition(V); one(`rb${peer}`, p.x, p.y, p.z, 0.65, 0); }
     for (const k of tracks.keys()) if (!seen.has(k)) tracks.delete(k);
   });
   return null;
