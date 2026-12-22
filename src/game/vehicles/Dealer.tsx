@@ -264,7 +264,7 @@ function HandedKey({ state }: { state: GameState }) {
 
 /** Display vehicles stand with their lights off: no halos, and every glowing lamp gets an unlit copy of its material. */
 const offMats = new Map<THREE.Material, THREE.Material>();
-function lightsOff(g: THREE.Group) {
+export function lightsOff(g: THREE.Group) {
   const sprites: THREE.Object3D[] = [];
   g.traverse((o) => {
     if ((o as THREE.Sprite).isSprite) { sprites.push(o); return; }

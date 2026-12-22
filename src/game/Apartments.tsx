@@ -1292,7 +1292,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     // (At P the car's way in and out is its back doorway, onto the garage's hall.)
     const atPNow = !!pLobby || state.level?.floor === 0;
     const inDoor = !!sh && !!meShaft && (atPNow ? Math.abs(meShaft[0] - sh.cx) < 0.75 && Math.abs(meShaft[1] - sh.L.bounds.minZ) < 0.4 : inDoorAt(sh, meShaft[0], meShaft[1]));
-    state.noJump = !!meLocal && !!L0 && Math.abs(meLocal[0] - (L0.bounds.minX + SHAFT / 2)) < SHAFT / 2 && meLocal[1] < L0.bounds.minZ + SHAFT + 0.1;
+    state.noJump = !!meLocal && !!L0 && Math.abs(meLocal[0] - (L0.bounds.minX + SHAFT / 2)) < SHAFT / 2 && meLocal[1] < L0.bounds.minZ + SHAFT + 0.1 && meLocal[1] > L0.bounds.minZ - 0.25;
     state.inCar = insideCar;
     state.carRide = insideCar && bHere ? { b: bHere, y: carY(bHere) } : null;
     state.carYOf = (b) => (byKey.has(b) ? carY(b) : null);

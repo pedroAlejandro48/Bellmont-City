@@ -2,9 +2,7 @@ import { APARTMENT_BLOCKS, GARAGE_LANES, addDriveClear, addFloorDip, SIDEWALK_H,
 import { roomKey, toLocal, toWorld, type Frame } from "./restaurantRoom";
 import { LIFT_DOOR, SHAFT, venueLayout } from "./venueRoom";
 import { P_Y, floorY } from "./apartments";
-import { SW, stairGround, stairPlan, type StairPlan } from "./stairs";
-import { P_X1, pHole, pPlan } from "./pstairs";
-export { P_X1, P_MID, P_LAND, pHole, pPlan, pStairFrame } from "./pstairs";
+import { stairPlan, type StairPlan } from "./stairs";
 
 /**
  * The apartment buildings' underground garages (pure layout). Everything is in the building's full entrance frame
@@ -63,7 +61,6 @@ export type Garage = {
   stripW: Rect; tunnelW: Rect; hallW: Rect; allW: Rect;
   /** The stairs down from the lobby: the hole in the lobby's floor (world), and the whole of it with the elevator's
    * shaft at P (world). */
-  stairHoleW: Rect; stairW: Rect;
   /** The two gates: post (local), the arm's world middle, the lane's x range. */
   gates: Record<GateKind, { x: number; z: number; wx: number; wz: number; x0: number; x1: number }>;
 };
@@ -78,12 +75,9 @@ export function rampY(z: number) {
 
 // ---------- the stairs down to P and the elevator's stop there ----------
 const WALL_IN = 0.2;
-/**
- * The elevator's shaft goes down to P, with a second door in its back wall onto the hall (its front stays shut at
- * P). CORE: the shaft at P (the building's full frame). The building's stairwell stops at the lobby; the stairs down
- * to P are their own, narrower, in the strip left of the lanes in front of the shaft (pPlan()), so both lanes stay
- * free all the way to the hall.
- */
+/** The elevator's shaft goes down to P, with a second door in its back wall onto the hall (its front stays shut at
+ * P). CORE: the shaft at P (the building's full frame). The only way down to P on foot is the ramp; the stairwell
+ * stops at the lobby. */
 export const CORE = (() => {
   const x0 = -D / 2 + WALL_IN, z0 = -D, z1 = -D + WALL_IN + SHAFT;
   return { x0, shaftX1: x0 + SHAFT, liftX: x0 + SHAFT / 2, z0, inZ: z0 + WALL_IN, z1 };
@@ -92,20 +86,6 @@ let MAIN: StairPlan | null = null;
 /** The building's stairwell (lobby up) in its full frame (the lobby's frame is the same, moved along x). */
 export const mainStairs = (): StairPlan => (MAIN ??= stairPlan({ minX: CORE.x0, minZ: CORE.inZ }));
 
-/**
- * The stairs from the lobby down to P: a switchback in the strip between the building's left wall (CORE.x0) and the
- * left lane's wall (P_X1), in front of the shaft, with two turns. From the lobby, by the elevator, the upper flight
- * goes down toward the street on the lanes' side (a hole in the lobby's floor, railed); at the half-way landing it
- * turns back, and the lower flight comes down on the wall side — under the lobby's floor, which is a walkway there —
- * to P's landing in front of the shaft, whose doorway opens onto the left lane by the hall.
- * As a StairPlan in a frame turned a quarter (pStairFrame): plan x = the building's z, plan z = −its x; the lower
- * flight (+1) is on the wall side, the upper (−1) on the lanes' side.
- */
-/** In the stairs down to P (their footprint, walls included; the building's full frame). */
-export function inPStairs(lx: number, lz: number) { return lx > CORE.x0 - 0.01 && lx < P_X1 + 0.01 && lz > pPlan().x0 - 0.01 && lz < pPlan().xe + 0.15; }
-/** P's doorway onto the left lane (the building's z from–to) and its height. */
-export const pDoorway = (): [number, number] => [pPlan().x0 + 0.12, pPlan().xa - 0.08];
-export const P_DOOR_H = 2.25;
 /** Near the elevator at P (its shaft, or in the hall just behind it): the garage, else null. */
 export function pAt(x: number, z: number, y: number): Garage | null {
   if (y > P_Y + 1.2 || y < P_Y - 1) return null;
@@ -118,7 +98,7 @@ export function pAt(x: number, z: number, y: number): Garage | null {
 }
 /** Whether each building's elevator doors at P are open (set by the elevators' runtime; shut, they're a wall). */
 export const pDoorOpen = new Map<string, boolean>();
-/** The walls of the shaft at P and of the stairs down to it, with their heights (the building's full frame). */
+/** The walls of the shaft at P and the left lane's wall in front of it, with their heights (the building's full frame). */
 function coreWalls(): GWall[] {
   const G = P_Y, h = LIFT_DOOR / 2, { x0, shaftX1, liftX, z0, inZ, z1 } = CORE;
   return [
@@ -129,30 +109,11 @@ function coreWalls(): GWall[] {
     { x0: liftX - h, x1: liftX + h, z0, z1: inZ + 0.15, y0: G + 2.32, y1: 0 },
     { x0: shaftX1 - 0.15, x1: GARAGE_LANES.laneX0, z0, z1, y0: G, y1: CEIL_P },
     { x0, x1: shaftX1, z0: z1 - 0.15, z1, y0: G, y1: 0 },
-    ...pStairWalls(),
-  ];
-}
-/** The stairs down to P's walls (drawn by the garage too). */
-export function pStairWalls(): GWall[] {
-  const G = P_Y, lobby = floorY(1), { x0, z1 } = CORE, p = pPlan(), [d0, d1] = pDoorway();
-  const xm0 = -p.zm - SW / 2, xm1 = -p.zm + SW / 2, RAIL = lobby + 1.0;
-  return [
-    // The stairs: the building's wall, the lane's wall with P's doorway, the end wall, the wall between the flights
-    // (on up as a parapet beside the lobby's hole), a wall across under the upper flight at P; at the lobby the
-    // parapet on the hole's lane side and across its end.
-    { x0: x0 - WALL_IN, x1: x0, z0: z1, z1: p.xe + 0.15, y0: G, y1: lobby },
-    { x0: P_X1, x1: GARAGE_LANES.laneX0, z0: z1, z1: d0, y0: G, y1: CEIL_P }, { x0: P_X1, x1: GARAGE_LANES.laneX0, z0: d1, z1: GARAGE_LANES.wellZ, y0: G, y1: CEIL_P },
-    { x0: P_X1, x1: GARAGE_LANES.laneX0, z0: d0, z1: d1, y0: G + P_DOOR_H, y1: CEIL_P },
-    { x0, x1: P_X1, z0: p.xe, z1: p.xe + 0.15, y0: G, y1: lobby },
-    { x0: xm0, x1: xm1, z0: p.xa, z1: p.xb, y0: G, y1: RAIL },
-    { x0: xm1, x1: P_X1, z0: p.xa, z1: p.xa + SW, y0: G, y1: p.flights[1]!.y + p.flights[1]!.rise - 0.25 },
-    { x0: P_X1 - 0.1, x1: P_X1, z0: p.xa, z1: Math.min(p.xb, GARAGE_LANES.wellZ), y0: lobby, y1: RAIL },
-    { x0: xm1, x1: P_X1, z0: p.xb, z1: p.xb + 0.1, y0: lobby, y1: RAIL },
+    // (The left lane's wall from the shaft on to the well: under the lobby it's solid behind.)
+    { x0: GARAGE_LANES.laneX0 - GARAGE_LANES.wallT, x1: GARAGE_LANES.laneX0, z0: z1, z1: GARAGE_LANES.wellZ, y0: G, y1: CEIL_P },
   ];
 }
 const CEIL_P = -0.3;
-/** The ceiling over the stairs down to P (under the lobby's walkway beside the hole): its underside. */
-export const P_CEIL = -0.2;
 
 function aabb(f: Frame, r: Rect): Rect {
   const pts = [toWorld(f, r.x0, r.z0), toWorld(f, r.x1, r.z0), toWorld(f, r.x0, r.z1), toWorld(f, r.x1, r.z1)];
@@ -213,9 +174,7 @@ function build(b: Building): Garage {
   const stripW = aabb(f, { x0: lane0, x1: lane1, z0: g.wellZ, z1: kerb });
   const tunnelW = aabb(f, { x0: lane0, x1: lane1, z0: g.hallZ0, z1: g.wellZ });
   const hallW = aabb(f, { x0: hall.x0 - g.wall, x1: hall.x1 + g.wall, z0: hall.z0 - g.wall, z1: hall.z1 + g.wall });
-  const stairHoleW = aabb(f, pHole());
-  const stairW = aabb(f, { x0: CORE.x0 - WALL_IN, x1: GARAGE_LANES.laneX0, z0: CORE.z0 - 0.3, z1: pPlan().xe + 0.15 });
-  const allW = { x0: Math.min(stripW.x0, hallW.x0, tunnelW.x0, stairW.x0), x1: Math.max(stripW.x1, hallW.x1, tunnelW.x1, stairW.x1), z0: Math.min(stripW.z0, hallW.z0, tunnelW.z0, stairW.z0), z1: Math.max(stripW.z1, hallW.z1, tunnelW.z1, stairW.z1) };
+  const allW = { x0: Math.min(stripW.x0, hallW.x0, tunnelW.x0), x1: Math.max(stripW.x1, hallW.x1, tunnelW.x1), z0: Math.min(stripW.z0, hallW.z0, tunnelW.z0), z1: Math.max(stripW.z1, hallW.z1, tunnelW.z1) };
   const gate = (x: number, x0: number, x1: number) => { const [wx, wz] = toWorld(f, (x0 + x1) / 2, g.gateZ); return { x, z: g.gateZ, wx, wz, x0, x1 }; };
   const gates = { out: gate(g.laneX0 + 0.2, g.laneX0, g.divX0), in: gate(g.laneX1 - 0.2, g.divX1, g.laneX1) };
   // The little fences along the cut's sides on the sidewalk, from the face to half way to the kerb (the street half
@@ -223,7 +182,7 @@ function build(b: Building): Garage {
   const fences: Rect[] = [{ x0: lane0 - 0.07, x1: lane0 - 0.01, z0: 0.05, z1: kerb / 2 }, { x0: lane1 + 0.01, x1: lane1 + 0.07, z0: 0.05, z1: kerb / 2 }];
   for (const r of fences) walls.push({ ...r, y0: SIDEWALK_H, y1: SIDEWALK_H + g.fenceH });
   const stops: Rect[] = spots.map((sp) => { const z = sp.z + (sp.yaw === 0 ? 1 : -1) * (Lg / 2 - 0.55); return { x0: sp.x - 0.85, x1: sp.x + 0.85, z0: z - 0.11, z1: z + 0.11 }; });
-  return { key: roomKey(b), b, frame: f, xc, kerb, hall, spots, stops, fences, walls, pillars, stripW, tunnelW, hallW, allW, stairHoleW, stairW, gates };
+  return { key: roomKey(b), b, frame: f, xc, kerb, hall, spots, stops, fences, walls, pillars, stripW, tunnelW, hallW, allW, gates };
 }
 /** Local z of the kerb in front of the building (where its block's sidewalk ends). */
 function kerbOf(f: Frame, b: Building) {
@@ -273,16 +232,16 @@ export const GATE_Y = rampY(GARAGE.gateZ);
 export const garageByKey = (key: string) => garages().find((g) => g.key === key);
 
 const inR = (r: Rect, x: number, z: number, m = 0) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m;
-export type Where = { g: Garage; lx: number; lz: number; part: "ramp" | "hall" | "stairs" };
+export type Where = { g: Garage; lx: number; lz: number; part: "ramp" | "hall" };
 /** Which garage (x, z) at height y is in, and where: on the ramp (any height in the open well; under the lobby's floor behind it), or in the hall (below ground). */
 export function garageAt(x: number, z: number, y: number): Where | null {
   for (const g of garages()) {
     if (!inR(g.allW, x, z)) continue;
     const [lx, lz] = toLocal(g.frame, x, z);
-    // The stairs down to P and their landing (below the lobby's floor; from the lobby's height only over the hole).
-    if (inPStairs(lx, lz) && (y < -0.6 || inR(pHole(), lx, lz))) return { g, lx, lz, part: "stairs" };
     // (Behind the well the ramp is under the lobby's floor: only what's below that floor is in it.)
     if (lx >= GARAGE.laneX0 - GARAGE.wallT && lx <= GARAGE.laneX1 + GARAGE.wallT && lz <= g.kerb && lz >= GARAGE.hallZ0 && (lz >= GARAGE.wellZ || y < -1)) return { g, lx, lz, part: "ramp" };
+    // (The elevator's shaft at P, its back doorway included: the hall's floor runs on under it.)
+    if (y < -1 && lx > CORE.x0 && lx < CORE.shaftX1 && lz >= CORE.z0 - 0.01 && lz < CORE.z1) return { g, lx, lz, part: "hall" };
     if (y < -1 && lx >= g.hall.x0 - GARAGE.wall && lx <= g.hall.x1 + GARAGE.wall && lz >= g.hall.z0 - GARAGE.wall && lz <= g.hall.z1) return { g, lx, lz, part: "hall" };
   }
   return null;
@@ -292,7 +251,6 @@ export function garageGround(x: number, z: number, y: number): number | null {
   const w = garageAt(x, z, y);
   if (!w) return null;
   if (w.part === "ramp") return rampY(w.lz);
-  if (w.part === "stairs") return stairGround(pPlan(), w.lz, -w.lx, y) ?? GARAGE.G;
   return w.g.stops.some((r) => inR(r, w.lx, w.lz)) ? GARAGE.G + BUMPER_H : GARAGE.G;
 }
 /** How tall the bays' wheel stops are. */
@@ -335,7 +293,7 @@ export function wantsGate(kind: GateKind, lx: number, lz: number, speed: number,
 }
 
 /** The underground parts of the ground to leave out (world boxes) — the ramp's strip and the hall. */
-export const groundHoles = (g: Garage): Rect[] => [g.stripW, g.tunnelW, g.hallW, g.stairHoleW];
+export const groundHoles = (g: Garage): Rect[] => [g.stripW, g.tunnelW, g.hallW];
 
 /** A rectangle less some holes, as rectangles (rows of the holes' edges, cells merged along each row). */
 export function rectMinus(o: Rect, holes: Rect[]): Rect[] {
