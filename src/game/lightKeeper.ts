@@ -32,6 +32,14 @@ function patchAdd() {
     for (const o of objects) if (o && o !== this) collect(o);
     return r;
   } as typeof add;
+  // (React Three Fiber puts a child in front of another without add(): it splices it into the parent's children and
+  // sends the child an "added" event. Lights mounted that way — a bought car's headlight — went uncounted, and each
+  // one rebuilt every lit material's code: the freeze after buying a vehicle.)
+  const dispatch = THREE.Object3D.prototype.dispatchEvent;
+  THREE.Object3D.prototype.dispatchEvent = function (this: THREE.Object3D, event: { type: string }) {
+    if (event.type === "added") collect(this);
+    return dispatch.call(this, event as never);
+  } as typeof dispatch;
 }
 
 type Keeper = { target: Record<Kind, number>; fill: Record<Kind, THREE.Light[]> };
@@ -62,6 +70,7 @@ export function keepLightCounts(scene: THREE.Scene, cam: THREE.Camera): void {
     all[kind]++;
     if (s) on[kind]++;
   }
+  if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1") (window as unknown as { __keep?: unknown }).__keep = { all, on, target: { ...k.target }, scene, cam };
   for (const kind of ["point", "spot"] as Kind[]) {
     if (all[kind] > k.target[kind]) {
       // (Two to spare: a light or two more later — a car bought, someone joining with theirs — costs no rebuild.)
