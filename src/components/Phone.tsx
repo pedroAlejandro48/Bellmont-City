@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { watchLast, type ChatMessage } from "@/platform/chat";
+import { tr } from "@/i18n";
 import { ArrowLeft, Banknote, Briefcase, CalendarDays, Check, ListChecks, Map as MapIcon, Maximize2, MessageCircle, Minimize2, ReceiptText, X } from "lucide-react";
 import { MapApp } from "@/components/MapApp";
 import { CalendarApp } from "@/components/CalendarApp";
@@ -128,14 +130,14 @@ function MessagesApp({ state, redraw }: { state: GameState; redraw: () => void }
   const [open, setOpen] = useState<string | null>(null);
   const mail = [...state.life.mail].sort((a, b) => b.at - a.at), letter = open ? mail.find((m) => m.id === open) : null;
   if (letter) return <MailView mail={letter} onBack={() => setOpen(null)} />;
-  return <>
-    {mail.length > 0 && <ul className="friends-list phone-friends mail-list">{mail.map((m) => <li key={m.id} className={`friends-row tap ${m.read ? "" : "unread"}`} onClick={() => { readMail(state, m); setOpen(m.id); redraw(); }}>
-      <ManagerPic m={m} />
-      <span><b data-no-translate>{managerName(m.place)}</b><small className="one-line">{m.text.replace(/\s+/g, " ")}</small></span>
-      {!m.read && <i className="mail-dot" />}
-    </li>)}</ul>}
-    {state.account ? <Messages state={state} account={state.account} redraw={redraw} /> : mail.length === 0 && <p className="phone-note">Sign in to message your friends.</p>}
-  </>;
+  // The hiring managers' messages are chats in the same list as the friends' (on top: they're the game's own).
+  const mailRows = mail.map((m) => <li key={`m${m.id}`} className={`friends-row tap ${m.read ? "" : "unread"}`} onClick={() => { readMail(state, m); setOpen(m.id); redraw(); }}>
+    <ManagerPic m={m} />
+    <span><b data-no-translate>{managerName(m.place)}</b><small className="one-line">{m.text.replace(/\s+/g, " ")}</small></span>
+    {!m.read && <i className="mail-dot" />}
+  </li>);
+  if (state.account) return <Messages state={state} account={state.account} redraw={redraw} mailRows={mailRows} />;
+  return mail.length ? <ul className="friends-list phone-friends mail-list">{mailRows}</ul> : <p className="phone-note">Sign in to message your friends.</p>;
 }
 /** Opening a hiring manager's message: it's read, and that job's coming shifts go in the calendar. */
 function readMail(state: GameState, m: Mail) {
@@ -157,28 +159,37 @@ function MailView({ mail, onBack }: { mail: Mail; onBack: () => void }) {
     <p className="mail-text">{mail.text}</p>
   </div>;
 }
-function Messages({ state, account, redraw }: { state: GameState; account: Account; redraw: () => void }) {
+function Messages({ state, account, redraw, mailRows }: { state: GameState; account: Account; redraw: () => void; mailRows: React.ReactNode[] }) {
   const data = useFriends(account);
+  // Each friend's latest message: the row's one-line preview, and the friends ordered by it (latest first).
+  const [last, setLast] = useState<Record<string, ChatMessage | null>>({});
+  const uids = data.friends.map((f) => f.uid).join(",");
+  useEffect(() => {
+    const stops = data.friends.map((f) => watchLast(account, f.uid, (m) => setLast((o) => ({ ...o, [f.uid]: m }))));
+    return () => stops.forEach((st) => st());
+  }, [account, uids]);
+  const friends = [...data.friends].sort((a, b) => (last[b.uid]?.at ?? 0) - (last[a.uid]?.at ?? 0));
   const wasFull = useRef(false);
   const open = (uid: string) => { wasFull.current = state.phoneFull; state.phoneChat = uid; state.phoneFull = true; redraw(); };
   const back = () => { state.phoneChat = null; state.phoneFull = wasFull.current; redraw(); };
   const friend = state.phoneChat ? data.friends.find((f) => f.uid === state.phoneChat) : null;
   // (On a phone the chat is the home page's own full-screen chat — the same keyboard handling — not squeezed into
   // the in-game phone, whose screen follows the visible height and halved when the keyboard came up.)
-  if (friend) return phoneScreen() ? <ChatPopup><Chat account={account} friend={friend} friends={data.friends} onBack={back} /></ChatPopup> : <Chat account={account} friend={friend} friends={data.friends} onBack={back} />;
-  return <ul className="friends-list phone-friends">
+  if (friend) return phoneScreen() ? <ChatPopup lift={10}><Chat account={account} friend={friend} friends={data.friends} onBack={back} /></ChatPopup> : <Chat account={account} friend={friend} friends={data.friends} onBack={back} />;
+  return <ul className="friends-list phone-friends mail-list">
     {data.requests.map((r) => <li key={`r${r.uid}`} className="friends-row request">
       <Avatar uid={r.uid} photo={r.photo} name={r.name} />
       <span><b><LiveName uid={r.uid} fallback={r.name} /></b><small>wants to be friends</small></span>
       <button type="button" className="ok" aria-label={`Accept ${r.name}`} onClick={() => void acceptRequest(account, r).catch(() => {})}><Check size={15} /></button>
       <button type="button" className="x-red" aria-label={`Discard ${r.name}'s request`} onClick={() => void discardRequest(account, r.uid).catch(() => {})}><X size={15} /></button>
     </li>)}
-    {data.friends.map((f) => <li key={f.uid} className="friends-row tap" onClick={() => open(f.uid)}>
+    {mailRows}
+    {friends.map((f) => { const m = last[f.uid]; return <li key={f.uid} className="friends-row tap" onClick={() => open(f.uid)}>
       <Avatar uid={f.uid} photo={f.photo} name={f.name} />
-      <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
+      <span><b><LiveName uid={f.uid} fallback={f.name} /></b>{m && <small className="one-line" data-no-translate>{m.from === account.id ? `${tr("You")}: ` : ""}{m.text.replace(/\s+/g, " ")}</small>}</span>
       <ChatBadge account={account} friend={f} />
-    </li>)}
-    {data.ready && !data.friends.length && !data.requests.length && <li className="friends-empty">No friends yet. Add friends from the main menu.</li>}
+    </li>; })}
+    {data.ready && !data.friends.length && !data.requests.length && !mailRows.length && <li className="friends-empty">No friends yet. Add friends from the main menu.</li>}
   </ul>;
 }
 

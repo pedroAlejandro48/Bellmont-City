@@ -1579,3 +1579,4 @@
 1626|Nimm einen Korb
 1627|Die Kasse scannt Körbe: nimm einen an der Tür.
 1628|4 Stunden · {0}
+1629|Du

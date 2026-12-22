@@ -26,6 +26,12 @@ export function watchChat(me: Account, friend: string, on: (msgs: ChatMessage[])
   return onSnapshot(q, (s) => on(s.docs.map((d) => read(d.id, d.data()))), () => on([]));
 }
 
+/** Follows the latest message with `friend` (null when there's none yet): a chat row's one-line preview. */
+export function watchLast(me: Account, friend: string, on: (m: ChatMessage | null) => void) {
+  const q = query(messages(me.id, friend), orderBy("at"), limitToLast(1));
+  return onSnapshot(q, (s) => { const d = s.docs[0]; on(d ? read(d.id, d.data()) : null); }, () => on(null));
+}
+
 /** Sends `text` to `friend` (`fwd`: forwarded from another chat) and lets them know. */
 export async function sendMessage(me: Account, friend: string, text: string, fwd = false) {
   const t = text.slice(0, MAX_MESSAGE);

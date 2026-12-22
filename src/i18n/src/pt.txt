@@ -1579,3 +1579,4 @@
 1626|Pegue uma cesta
 1627|O caixa passa cestas: pegue uma na porta.
 1628|4 horas · {0}
+1629|Você

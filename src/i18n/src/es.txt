@@ -1632,3 +1632,4 @@
 1626|Toma una cesta
 1627|El cajero escanea cestas: toma una junto a la puerta.
 1628|4 horas · {0}
+1629|Tú
