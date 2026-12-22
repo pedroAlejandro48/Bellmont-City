@@ -1484,3 +1484,43 @@
 1483|Comisaría
 1484|Peluquería
 1485|Concesionario de coches
+1486|Tareas futuras
+1487|Cada día suben nuevas metas a Hoy. Completadas:
+1488|Ya has hecho todo lo que hay por ahora.
+1489|Conducción
+1490|Consigue un trabajo
+1491|Solicítalo en la app Trabajos del teléfono o en el mostrador de Fresh Market.
+1492|Completa tu primer turno
+1493|Empieza un trabajo desde la app Trabajos y termínalo.
+1494|Come en un restaurante
+1495|Alquila un apartamento
+1496|En la recepción de un edificio de apartamentos. La primera semana es gratis.
+1497|Compra comida en Fresh Market
+1498|Toma una cesta, llénala y paga en la caja.
+1499|Cocina tu propia comida
+1500|Comida en lata de la nevera, una olla en tu fogón, y luego cómela en tu mesa.
+1501|Duerme en tu propia cama
+1502|Entre las 9 PM y las 5 AM.
+1503|Entrena en Iron Bell Gym
+1504|Hazte socio en el mostrador y luego Entrena.
+1505|Compra ropa nueva en Threads
+1506|Toma un carrito, pruébate cosas y paga en el mostrador.
+1507|Córtate el pelo en Shear Bliss
+1508|Pregunta en el mostrador del salón.
+1509|Contrata un seguro médico
+1510|En el mostrador del hospital: así el tratamiento es gratis.
+1511|Gana $500 trabajando
+1512|Cada turno cuenta.
+1513|Compra tu primer coche
+1514|Bellmont Motors los vende al contado o a plazos mensuales.
+1515|Conduce hasta el puente del río
+1516|Toma la carretera rural del este para salir de la ciudad (está en el Mapa).
+1517|Compra una moto
+1518|En Bellmont Motors.
+1519|Llega al nivel 5
+1520|La experiencia viene del trabajo y de estas metas.
+1521|Llega al nivel 3 de Conducción
+1522|La conducción mejora con el tiempo al volante de un coche.
+1523|Habla con la luna desde una azotea de noche
+1524|Sube por la escalera desde la última planta de un edificio de apartamentos.
+1525|Ahorra $10,000 en el banco

@@ -1,7 +1,8 @@
 // Life while playing: daily bills and goals, distances walked and ridden, pay for work, and what each earns in
 // experience and skill, with a message on screen for each.
 import { CYCLE, timeInfo } from "./config";
-import { GUIDE, JOBS, QUEST_TEXT, dailyBills, settleApplications, gainSkill, gainXp, payslip, progressQuest, record, rollQuests, SKILL_NAMES, type JobId, type QuestId, type Skill } from "./life";
+import { JOBS, dailyBills, settleApplications, gainSkill, gainXp, payslip, record, type JobId } from "./life";
+import { reachedGoals, todaysGoals, type GoalEvent } from "./goals";
 import { toast, type GameState } from "./state";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -9,28 +10,19 @@ const money = (n: number) => `$${n.toFixed(2)}`;
 function levelUp(state: GameState, level: number | null) {
   if (level) toast(state, `Level ${level}!`, "level", "New jobs and homes may be open to you.");
 }
-function skillUp(state: GameState, skill: Skill, level: number | null) {
-  
-}
+/** Something that counts for a goal happened (a meal at a restaurant, groceries bought...). */
+export function goalEvent(state: GameState, ev: GoalEvent) { checkGoals(state, ev); }
 
-/** Something happened that a daily goal counts (eating, riding, a job done, an ATM used...). */
-export function lifeEvent(state: GameState, id: QuestId, amount = 1) {
-  const day = timeInfo(state.elapsed).day;
-  for (const q of progressQuest(state.life, id, amount)) {
-    state.life.bank = Math.round((state.life.bank + q.reward) * 100) / 100;
-    record(state.life, day, "Daily goal reward", q.reward);
-    toast(state, "Goal done", "quest", `${QUEST_TEXT[q.id](q)} — +$${q.reward}, +25 XP`);
-    levelUp(state, gainXp(state.life, 25));
+/** Pays for every goal reached now (seen from the life, or by `ev`), with a notice. */
+export function checkGoals(state: GameState, ev?: GoalEvent) {
+  const life = state.life, day = timeInfo(state.elapsed).day;
+  const car = state.inAuto !== null ? state.cars[state.inAuto] : undefined;
+  for (const g of reachedGoals({ life, x: state.pos.x, driving: !!car && car.seat === 0 }, life.goalsDone, ev)) {
+    life.goalsDone.push(g.id);
+    if (g.reward) { life.bank = Math.round((life.bank + g.reward) * 100) / 100; record(life, day, `Goal: ${g.text}`, g.reward); }
+    toast(state, "Goal done", "quest", `${g.text}: +$${g.reward}${g.xp ? `, +${g.xp} XP` : ""}`);
+    levelUp(state, gainXp(life, g.xp));
   }
-}
-
-/** The first-day guide moves on when the player does its step. */
-export function guideDone(state: GameState, step: number) {
-  if (state.life.guide !== step) return;
-  state.life.guide = step + 1;
-  levelUp(state, gainXp(state.life, 20));
-  const next = GUIDE[step + 1];
-  toast(state, next ? "Next step" : "Guide finished", "info", next ? next.text : "You know your way around. Enjoy Bellmont!");
 }
 
 /** Pay for a finished job: taxed, paid into the bank (the tip in cash), with experience and work skill. */
@@ -43,15 +35,15 @@ export function payJob(state: GameState, job: JobId, label: string, base: number
   life.earned += slip.net + tip; life.jobsDone += 1;
   toast(state, `Paid ${money(slip.net + tip)}`, "money", `${money(slip.net)} into your bank (${money(slip.gross)} − ${money(slip.tax)} tax)${tip > 0 ? ` · ${money(tip)} tip in cash` : ""}`);
   levelUp(state, gainXp(state.life, 30 + Math.round(base / 2)));
-  skillUp(state, "work", gainSkill(life, "work", 20));
-  lifeEvent(state, "work", 1);
-  lifeEvent(state, "earn", slip.net + tip);
-  if (job) guideDone(state, 3);
+  gainSkill(life, "work", 20);
+  void job;
+  checkGoals(state);
 }
 
 /** A job application's wait: one game day (24 in-game hours), in real milliseconds. */
 export const APPLY_WAIT_MS = CYCLE * 1000;
 
+let goalClock = 0;
 /** Called every frame: the daily roll-over, distances, skills. */
 export function stepLife(state: GameState, dt: number, moved: { walked: number; ridden: number; ran: boolean }) {
   const { day } = timeInfo(state.elapsed), life = state.life;
@@ -64,14 +56,13 @@ export function stepLife(state: GameState, dt: number, moved: { walked: number; 
   }
   // Job applications: accepted one game day (24 in-game hours) after applying, with a notice.
   for (const id of settleApplications(life, Date.now(), APPLY_WAIT_MS)) toast(state, "Application accepted!", "money", `You got the job: ${JOBS[id].name}. Start it from the phone's Jobs app.`);
-  if (day !== life.questDay) { life.quests = rollQuests(day); life.questDay = day; }
-  if (moved.walked > 0) {
-    // (Fitness only comes from the gym's workouts, never from walking or running about.)
-    lifeEvent(state, "walk", moved.walked);
-  }
-  if (moved.ridden > 0) {
-    lifeEvent(state, "ride", moved.ridden);
-    skillUp(state, "riding", gainSkill(life, "riding", moved.ridden * 0.02));
-  }
-  void dt;
+  // A new game day (or a save from before goals): the next goals not yet done become today's.
+  if (day !== life.questDay || !life.goalsToday.length) { life.goalsToday = todaysGoals(life.goalsDone); life.questDay = day; }
+  // Driving skill: only time behind the wheel of a car, moving (a point every 10 s; level 1 after ~4 minutes).
+  const car = state.inAuto !== null ? state.cars[state.inAuto] : undefined;
+  if (car && car.seat === 0 && Math.abs(car.speed) > 2) gainSkill(life, "driving", dt / 10);
+  // (Goals seen from the life itself: checked a few times a second.)
+  goalClock += dt;
+  if (goalClock > 0.4) { goalClock = 0; checkGoals(state); }
+  void moved;
 }

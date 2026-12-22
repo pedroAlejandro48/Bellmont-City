@@ -2,6 +2,7 @@ import { Model, ModelPart } from "./Model";
 import { useBuildings } from "./stableBuildings";
 import { modelParts, useModelParts } from "./models";
 import { LIGHTS_OFF } from "./life";
+import { goalEvent } from "./lifeRuntime";
 import { pieceByN } from "./clothes";
 import { garmentGeometry, garmentMaterial, hangerGeometry } from "./threadsModels";
 import { displayFootwear } from "./clothes3d";
@@ -1634,6 +1635,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         if (morning) {
           state.uiLock = null; mv.phase = "out"; mv.t0 = now; mv.flap = null;
           if (state.npcLink) state.energy = sleepEnergy(state.energy, mv.slept ?? 8);
+          goalEvent(state, "sleep");
           const h = Math.round((mv.slept ?? 8) * 10) / 10;
         } else if (state.bedGetUp) {
           // "Get up": sitting up on the bed's edge (and staying there).

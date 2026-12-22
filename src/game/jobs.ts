@@ -1,7 +1,7 @@
 // Jobs while playing: starting one (from the phone), its stops, finishing and being paid.
 import { generateCity, timeInfo } from "./config";
 import { JOBS, deliveryPay, gainSkill, gainXp, jobStatus, levelOf, type JobId } from "./life";
-import { lifeEvent, payJob } from "./lifeRuntime";
+import { checkGoals, payJob } from "./lifeRuntime";
 import { BUSK_SPOT, pickAddress } from "./places";
 import { OUTSIDE, roomLayout, toWorld } from "./restaurantRoom";
 import { shopPlaces } from "./shops";
@@ -101,8 +101,7 @@ export function stopBusking(state: GameState) {
     life.earned += b.tips; life.jobsDone += 1;
     const up = gainXp(life, 15 + Math.round(b.tips * 2));
     if (up) toast(state, `Level ${up}!`, "level");
-    gainSkill(life, "charm", 10 + b.tips * 2);
-    lifeEvent(state, "work", 1); lifeEvent(state, "earn", b.tips);
+    checkGoals(state);
   }
   toast(state, `Stopped playing`, "money", b.tips > 0 ? `You made $${b.tips.toFixed(2)} in tips.` : "No tips this time. Try when people are about.");
 }

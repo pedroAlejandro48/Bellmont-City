@@ -10,7 +10,7 @@ import { timeInfo } from "@/game/config";
 import { isDrinkName } from "@/game/food";
 import { BILL_DAYS, FINE_DAYS, GYM_PRICE, HEALTH_PLAN, HOME_NAME, applyForJob, canMoveOut, finesOwed, jobStatus, gainSkill, gainXp, moveOut, payFines, record, rentApartment, spend } from "@/game/life";
 import { APT_FLOORS, freeFloors, rentFor } from "@/game/apartments";
-import { guideDone, lifeEvent, payJob } from "@/game/lifeRuntime";
+import { goalEvent, payJob } from "@/game/lifeRuntime";
 import { canConsume, consume } from "@/game/needs";
 import { GROCERIES, OUTFITS, OUTFIT_PRICE, PAINTS, PAINT_PRICE, SHOPS, TREATMENT_PRICE, clerkPay, foodValue, shopPlaces } from "@/game/shops";
 import { toast, type GameState } from "@/game/state";
@@ -220,6 +220,7 @@ function Salon({ state, refresh }: Props) {
   const done = () => {
     if (!preview || !changed) return;
     if (!pay(state, price, "Haircut")) return;
+    if (preview.style !== current?.style) goalEvent(state, "haircut");
     life.hair = preview; state.hairPreview = null;
     refresh();
   };
@@ -307,7 +308,7 @@ function Reception({ state, refresh }: Props) {
           const r = rentApartment(life, building, f, rentFor(f), day);
           if (r === "full") { toast(state, "No room for the key", "warn", "Make space in your inventory first."); return; }
           toast(state, "Welcome home!", "money", `Floor ${f}. Your key is in your inventory. The first week is free.`);
-          guideDone(state, 4); refresh();
+          refresh();
         }}>Rent</button>
       </li>;
     })}</ul>

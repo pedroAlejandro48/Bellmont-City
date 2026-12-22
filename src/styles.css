@@ -1315,3 +1315,12 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .friends-row.tap:hover { background: rgba(255,255,255,0.06); }
 .phone-body.chat-body { padding: 0; gap: 0; overflow: hidden; }
 .phone-body.chat-body > .chat { flex: 1; height: auto; }
+/* The level button's tab: level, skills and record, over the HUD. */
+.level-badge { cursor: pointer; color: inherit; }
+.level-badge.on { outline: 2px solid #ffb547; }
+.level-tab { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 5.6rem); transform: translateX(-50%); z-index: 95; width: min(22rem, calc(100vw - 1.5rem)); max-height: min(34rem, calc(100dvh - 9rem)); display: flex; flex-direction: column; padding: 0.7rem 0.9rem 0.8rem; color: #fff; animation: level-tab-in 0.22s ease-out; }
+@media (min-width: 640px) and (min-height: 561px) { .level-tab { bottom: 9rem; } }
+.level-tab-head { display: flex; align-items: flex-start; justify-content: space-between; }
+.level-tab-head .phone-close { position: static; flex-shrink: 0; }
+.level-tab-body { overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 0.35rem; }
+@keyframes level-tab-in { from { opacity: 0; transform: translate(-50%, 0.6rem); } to { opacity: 1; transform: translate(-50%, 0); } }

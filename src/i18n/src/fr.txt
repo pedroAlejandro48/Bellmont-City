@@ -1431,3 +1431,43 @@
 1483|Commissariat
 1484|Salon de coiffure
 1485|Concessionnaire automobile
+1486|Tâches à venir
+1487|De nouveaux objectifs passent dans Aujourd'hui chaque jour. Terminés :
+1488|Tu as tout fait pour le moment.
+1489|Conduite
+1490|Te faire embaucher
+1491|Postule dans l'appli Emplois du téléphone ou au comptoir de Fresh Market.
+1492|Terminer ton premier service
+1493|Commence un travail depuis l'appli Emplois et termine-le.
+1494|Prendre un repas au restaurant
+1495|Louer un appartement
+1496|À la réception d'un immeuble. La première semaine est gratuite.
+1497|Faire les courses chez Fresh Market
+1498|Prends un panier, remplis-le et paie à la caisse.
+1499|Cuisiner ton propre repas
+1500|Des conserves du frigo, une casserole sur ta plaque, puis mange à ta table.
+1501|Dormir dans ton propre lit
+1502|Entre 21 h et 5 h.
+1503|T'entraîner à Iron Bell Gym
+1504|Deviens membre à l'accueil, puis Entraîne-toi.
+1505|Acheter de nouveaux vêtements chez Threads
+1506|Prends un chariot, essaie des vêtements, paie au comptoir.
+1507|Te faire couper les cheveux chez Shear Bliss
+1508|Demande à l'accueil du salon.
+1509|Souscrire une assurance santé
+1510|À l'accueil de l'hôpital : les soins sont alors gratuits.
+1511|Gagner 500 $ en travaillant
+1512|Chaque service compte.
+1513|Acheter ta première voiture
+1514|Bellmont Motors les vend comptant ou en mensualités.
+1515|Rouler jusqu'au pont sur la rivière
+1516|Prends la route de campagne Est pour sortir de la ville (elle est sur la Carte).
+1517|Acheter une moto
+1518|Chez Bellmont Motors.
+1519|Atteindre le niveau 5
+1520|L'expérience vient du travail et de ces objectifs.
+1521|Atteindre le niveau 3 en Conduite
+1522|La conduite progresse avec le temps passé au volant d'une voiture.
+1523|Parler à la lune depuis un toit la nuit
+1524|Prends l'échelle depuis le dernier étage d'un immeuble.
+1525|Épargner 10 000 $ à la banque

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Banknote, Briefcase, Check, CircleUser, ListChecks, Map as MapIcon, Maximize2, MessageCircle, Minimize2, ReceiptText, X } from "lucide-react";
+import { ArrowLeft, Banknote, Briefcase, Check, ListChecks, Map as MapIcon, Maximize2, MessageCircle, Minimize2, ReceiptText, X } from "lucide-react";
 import { MapApp } from "@/components/MapApp";
 import { Chat } from "@/components/Chat";
 import { ChatButton, useFriends } from "@/components/Friends";
@@ -8,9 +8,11 @@ import type { Account } from "@/platform/account";
 import { pay } from "@/components/ShopPanel";
 import { BILL_DAYS, LOAN_RATE, bills, canPayAhead, payAhead, payCarAhead, payBikeAhead, type BillId } from "@/game/life";
 import { formatClock, timeInfo } from "@/game/config";
-import { FINE_DAYS, finesOwed, payFines, GUIDE, JOBS, QUEST_TEXT, SKILLS, SKILL_NAMES, applyForJob, borrow, deposit, jobStatus, levelOf, loanLimit, repay, skillLevel, withdraw, type JobId } from "@/game/life";
+import { FINE_DAYS, finesOwed, payFines, JOBS, SKILLS, SKILL_NAMES, applyForJob, borrow, deposit, jobStatus, levelOf, loanLimit, repay, skillLevel, withdraw, type JobId } from "@/game/life";
 import { canStart, quitJob, startJob } from "@/game/jobs";
-import { APPLY_WAIT_MS, guideDone, lifeEvent } from "@/game/lifeRuntime";
+import { APPLY_WAIT_MS } from "@/game/lifeRuntime";
+import { GOALS, futureGoals, futureLabel, goalOf } from "@/game/goals";
+import { createPortal } from "react-dom";
 import { toast, type GameState } from "@/game/state";
 import { Avatar } from "@/components/Avatar";
 import { LiveName } from "@/platform/liveNames";
@@ -26,7 +28,6 @@ const APPS = [
   { id: "map", name: "Map", icon: MapIcon, color: "#2e9d5b" },
   { id: "messages", name: "Messages", icon: MessageCircle, color: "#25a35a" },
   { id: "goals", name: "Goals", icon: ListChecks, color: "#d6455d" },
-  { id: "profile", name: "Profile", icon: CircleUser, color: "#3a8fb7" },
 ] as const;
 
 /** The phone is drawn at 360 × 640 (9:16) and scaled: the whole screen's height on a phone held sideways, half the
@@ -69,10 +70,10 @@ export function Phone({ state }: { state: GameState }) {
     <div className="phone-status"><span>{formatClock(hours)}</span><span>Day {day} · {WEATHER_NAME[state.weather.kind]}</span><span>{money(state.cash)} cash</span></div>
     <div className="phone-screen">
       <div className={`phone-page phone-home ${ph.app ? "behind" : ""}`}>
-        {state.life.guide < GUIDE.length && <button type="button" className="phone-guide" onClick={() => go("goals")}>
-          <span className="phone-guide-step">Getting started · {state.life.guide + 1}/{GUIDE.length}</span>
-          <span>{GUIDE[state.life.guide]!.text}</span>
-        </button>}
+        {(() => { const g = nextGoal(state); return g && <button type="button" className="phone-guide" onClick={() => go("goals")}>
+          <span className="phone-guide-step">Today</span>
+          <span>{g.text}</span>
+        </button>; })()}
         <div className="phone-grid">
           {APPS.map((a) => <button key={a.id} type="button" className="phone-app" onClick={() => go(a.id)}>
             <span className="phone-icon" style={{ background: a.color }}><a.icon size={26} />{a.id === "bank" && asks > 0 && <i className="phone-badge">{asks}</i>}</span><span>{a.name}</span>
@@ -90,7 +91,6 @@ export function Phone({ state }: { state: GameState }) {
             {ph.app === "map" && <MapApp state={state} onPick={close} />}
             {ph.app === "messages" && <MessagesApp state={state} redraw={() => tick((n) => n + 1)} />}
             {ph.app === "goals" && <GoalsApp state={state} />}
-            {ph.app === "profile" && <ProfileApp state={state} />}
           </div>
         </>}
       </div>
@@ -354,38 +354,49 @@ function JobsApp({ state, onDone }: { state: GameState; onDone: () => void }) {
   </>;
 }
 
+/** The first of today's goals not done yet. */
+function nextGoal(state: GameState) {
+  const l = state.life, id = l.goalsToday.find((g) => !l.goalsDone.includes(g));
+  return id ? goalOf(id) ?? null : null;
+}
+
 function GoalsApp({ state }: { state: GameState }) {
-  const life = state.life;
+  const life = state.life, today = life.goalsToday.map(goalOf).filter((g) => !!g), later = futureGoals(life.goalsDone, life.goalsToday);
   return <>
     <p className="phone-label">Today</p>
-    {life.quests.map((q, i) => <div key={i} className={`phone-quest ${q.done ? "done" : ""}`}>
-      <span>{QUEST_TEXT[q.id](q)}</span><small>+${q.reward} · 25 XP</small>
-      <div className="phone-bar"><i style={{ width: `${(100 * q.progress) / q.goal}%` }} /></div>
-    </div>)}
-    {life.guide < GUIDE.length && <>
-      <p className="phone-label">Getting started</p>
-      <ol className="phone-steps">{GUIDE.map((g, i) => <li key={i} className={i < life.guide ? "done" : i === life.guide ? "now" : ""}><b>{g.text}</b>{i === life.guide && <small>{g.hint}</small>}</li>)}</ol>
+    {today.map((g) => { const done = life.goalsDone.includes(g.id); return <div key={g.id} className={`phone-quest ${done ? "done" : ""}`}>
+      <span>{g.text}</span>{!done && g.hint && <small>{g.hint}</small>}<small>+${g.reward}{g.xp ? ` · ${g.xp} XP` : ""}</small>
+    </div>; })}
+    {!today.length && <p className="phone-note">You've done everything there is for now.</p>}
+    {later.length > 0 && <>
+      <p className="phone-label">{futureLabel(life.goalsDone)}</p>
+      <ol className="phone-steps">{later.map((g) => <li key={g.id}><b>{g.text}</b></li>)}</ol>
     </>}
+    <p className="phone-note">New goals move up to Today each day. Completed: <span data-no-translate>{life.goalsDone.length}/{GOALS.length}</span></p>
   </>;
 }
 
-function ProfileApp({ state }: { state: GameState }) {
+/** Level, skills and record: the tab the level button opens. */
+function LevelTab({ state, onClose }: { state: GameState; onClose: () => void }) {
   const life = state.life, lv = levelOf(life.xp);
-  return <>
-    <div className="profile-level"><div className="ring" style={{ background: `conic-gradient(#ffb547 ${lv.progress * 360}deg, rgba(255,255,255,0.12) 0)` }}><b>{lv.level}</b></div>
+  return <div className="level-tab hud-panel" role="dialog" aria-label="Level">
+    <div className="level-tab-head"><div className="profile-level"><div className="ring" style={{ background: `conic-gradient(#ffb547 ${lv.progress * 360}deg, rgba(255,255,255,0.12) 0)` }}><b>{lv.level}</b></div>
       <div><b>Level {lv.level}</b><small>{Math.round(lv.into)} / {lv.need} XP to the next</small></div></div>
-    <p className="phone-label">Skills</p>
-    {SKILLS.map((s) => { const pts = life.skills[s], l = skillLevel(pts), next = 25 * (l + 1) ** 2, prev = 25 * l * l; return <div key={s} className="phone-quest">
-      <span>{SKILL_NAMES[s]} <small>level {l}</small></span>
-      <div className="phone-bar"><i style={{ width: `${l >= 10 ? 100 : (100 * (pts - prev)) / (next - prev)}%` }} /></div>
-    </div>; })}
-    <p className="phone-label">Record</p>
-    <div className="phone-stat"><span>Earned from work</span><b>{money(life.earned)}</b></div>
-    <div className="phone-stat"><span>Jobs done</span><b>{life.jobsDone}</b></div>
-    <div className="phone-stat"><span>Credit score</span><b>{life.credit}</b></div>
-    <div className="phone-stat"><span>Criminal record</span><b className={life.record ? "bad" : "good"}>{life.record || "Clean"}</b></div>
-    <div className="phone-stat"><span>Health plan</span><b>{life.insured ? "On" : "None"}</b></div>
-  </>;
+      <button type="button" className="phone-close x-red" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
+    <div className="level-tab-body">
+      <p className="phone-label">Skills</p>
+      {SKILLS.map((k) => { const pts = life.skills[k], l = skillLevel(pts), next = 25 * (l + 1) ** 2, prev = 25 * l * l; return <div key={k} className="phone-quest">
+        <span>{SKILL_NAMES[k]} <small>level {l}</small></span>
+        <div className="phone-bar"><i style={{ width: `${l >= 10 ? 100 : (100 * (pts - prev)) / (next - prev)}%` }} /></div>
+      </div>; })}
+      <p className="phone-label">Record</p>
+      <div className="phone-stat"><span>Earned from work</span><b>{money(life.earned)}</b></div>
+      <div className="phone-stat"><span>Jobs done</span><b>{life.jobsDone}</b></div>
+      <div className="phone-stat"><span>Credit score</span><b>{life.credit}</b></div>
+      <div className="phone-stat"><span>Criminal record</span><b className={life.record ? "bad" : "good"}>{life.record || "Clean"}</b></div>
+      <div className="phone-stat"><span>Health plan</span><b>{life.insured ? "On" : "None"}</b></div>
+    </div>
+  </div>;
 }
 
 /** Messages at the top of the screen: they slide in, wait a moment and slide away. */
@@ -412,9 +423,12 @@ export function LevelBadge({ state }: { state: GameState }) {
   const [, tick] = useState(0);
   useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 500); return () => window.clearInterval(id); }, []);
   const lv = levelOf(state.life.xp);
-  return <div className="hud-panel hud-square level-badge" aria-label={`Level ${lv.level}`}>
-    <div className="ring" style={{ background: `conic-gradient(#ffb547 ${lv.progress * 360}deg, rgba(255,255,255,0.14) 0)` }}><b>{lv.level}</b></div>
-  </div>;
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className={`hud-panel hud-square level-badge ${open ? "on" : ""}`} aria-label={`Level ${lv.level}`} onClick={() => setOpen((o) => !o)}>
+      <div className="ring" style={{ background: `conic-gradient(#ffb547 ${lv.progress * 360}deg, rgba(255,255,255,0.14) 0)` }}><b>{lv.level}</b></div>
+    </button>
+    {open && createPortal(<LevelTab state={state} onClose={() => setOpen(false)} />, document.body)}
+  </>;
 }
 
-void lifeEvent;

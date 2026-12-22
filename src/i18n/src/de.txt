@@ -1431,3 +1431,43 @@
 1483|Polizeiwache
 1484|Friseursalon
 1485|Autohaus
+1486|Künftige Aufgaben
+1487|Jeden Tag rücken neue Ziele zu Heute auf. Erledigt:
+1488|Du hast vorerst alles geschafft.
+1489|Fahren
+1490|Einen Job bekommen
+1491|Bewirb dich in der Jobs-App des Handys oder an der Theke von Fresh Market.
+1492|Deine erste Schicht abschließen
+1493|Starte einen Job in der Jobs-App und schließe ihn ab.
+1494|In einem Restaurant essen
+1495|Eine Wohnung mieten
+1496|An der Rezeption eines Wohnhauses. Die erste Woche ist kostenlos.
+1497|Bei Fresh Market einkaufen
+1498|Nimm einen Korb, füll ihn und bezahle an der Kasse.
+1499|Selbst eine Mahlzeit kochen
+1500|Dosen aus dem Kühlschrank, ein Topf auf deinem Herd, dann am Tisch essen.
+1501|Im eigenen Bett schlafen
+1502|Zwischen 21 und 5 Uhr.
+1503|Im Iron Bell Gym trainieren
+1504|Werde an der Theke Mitglied, dann Trainieren.
+1505|Neue Kleidung bei Threads kaufen
+1506|Nimm einen Wagen, probiere an, bezahle an der Theke.
+1507|Bei Shear Bliss die Haare schneiden lassen
+1508|Frag an der Theke des Salons.
+1509|Eine Krankenversicherung abschließen
+1510|An der Theke des Krankenhauses: Behandlungen sind dann kostenlos.
+1511|500 $ mit Arbeit verdienen
+1512|Jede Schicht zählt.
+1513|Dein erstes Auto kaufen
+1514|Bellmont Motors verkauft sie bar oder in Monatsraten.
+1515|Bis zur Flussbrücke fahren
+1516|Nimm die östliche Landstraße aus der Stadt (sie ist auf der Karte).
+1517|Ein Motorrad kaufen
+1518|Bei Bellmont Motors.
+1519|Level 5 erreichen
+1520|Erfahrung gibt es für Arbeit und für diese Ziele.
+1521|Fahren-Level 3 erreichen
+1522|Fahren wird mit der Zeit am Steuer eines Autos besser.
+1523|Nachts von einem Dach mit dem Mond sprechen
+1524|Nimm die Leiter im obersten Stock eines Wohnhauses.
+1525|10.000 $ auf der Bank sparen

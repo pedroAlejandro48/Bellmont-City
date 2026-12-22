@@ -4,7 +4,7 @@ import { NpcOutfit } from "./Outfit";
 import { isEmptyKind, isTrashKind } from "./inventory";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { handFree } from "./handsHeld";
-import { guideDone, lifeEvent } from "./lifeRuntime";
+import { goalEvent } from "./lifeRuntime";
 import { Html } from "@react-three/drei";
 import { quality } from "./quality";
 import { useFrame } from "@react-three/fiber";
@@ -322,7 +322,7 @@ export function Food({ state }: { state: GameState }) {
     if (eat && st - eat.at >= EAT_SECONDS) {
       const pk = view.packs.find((p) => p.id === eat.pack), price = pk ? priceOf(kindOf(pk), eat.item)?.price ?? 0 : 0;
       const after = consume(state, eat.item, price);
-      lifeEvent(state, "eat", 1); guideDone(state, 2);
+      goalEvent(state, "restaurant");
       state.hunger = after.hunger; state.thirst = after.thirst; state.energy = after.energy; state.health = after.health;
       link.send({ type: "ate", pack: eat.pack, item: eat.item });
       // Until the shared state shows it gone, that item is not started again.

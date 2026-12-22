@@ -1431,3 +1431,43 @@
 1483|Stazione di polizia
 1484|Parrucchiere
 1485|Concessionaria auto
+1486|Compiti futuri
+1487|Ogni giorno nuovi obiettivi salgono in Oggi. Completati:
+1488|Per ora hai fatto tutto.
+1489|Guida
+1490|Fatti assumere
+1491|Candidati nell'app Lavori del telefono o al bancone di Fresh Market.
+1492|Completa il tuo primo turno
+1493|Inizia un lavoro dall'app Lavori e finiscilo.
+1494|Mangia in un ristorante
+1495|Affitta un appartamento
+1496|Alla reception di un condominio. La prima settimana è gratis.
+1497|Fai la spesa da Fresh Market
+1498|Prendi un cestino, riempilo e paga alla cassa.
+1499|Cucina un pasto tuo
+1500|Cibo in scatola dal frigo, una pentola sul fornello, poi mangialo al tuo tavolo.
+1501|Dormi nel tuo letto
+1502|Tra le 21 e le 5.
+1503|Allenati all'Iron Bell Gym
+1504|Diventa socio al banco, poi Allenati.
+1505|Compra vestiti nuovi da Threads
+1506|Prendi un carrello, prova i capi e paga al bancone.
+1507|Fatti tagliare i capelli da Shear Bliss
+1508|Chiedi al banco del salone.
+1509|Sottoscrivi un'assicurazione sanitaria
+1510|Al banco dell'ospedale: le cure diventano gratuite.
+1511|Guadagna $500 lavorando
+1512|Ogni turno conta.
+1513|Compra la tua prima auto
+1514|Bellmont Motors le vende in contanti o a rate mensili.
+1515|Guida fino al ponte sul fiume
+1516|Prendi la strada di campagna Est fuori città (è sulla Mappa).
+1517|Compra una moto
+1518|Da Bellmont Motors.
+1519|Raggiungi il livello 5
+1520|L'esperienza arriva dal lavoro e da questi obiettivi.
+1521|Raggiungi il livello 3 di Guida
+1522|La guida migliora con il tempo al volante di un'auto.
+1523|Parla con la luna da un tetto di notte
+1524|Sali la scala dall'ultimo piano di un condominio.
+1525|Risparmia $10.000 in banca

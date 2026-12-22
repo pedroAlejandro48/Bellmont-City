@@ -7,7 +7,6 @@ import { floorHeight, timeInfo } from "./config";
 import { TABLE } from "./restaurantRoom";
 import { DROP_CONTACT, DROP_TIME } from "./food";
 import { DRINKS, ITEMS, addItem, asEmpty, itemInfo, isItemKind, isTrashKind, isVehicleKey, kindByName, pressSlot, removeItem, type DrinkKind, type ItemKind } from "./inventory";
-import { guideDone, lifeEvent } from "./lifeRuntime";
 import { localKey, worldKey } from "./life";
 import { canConsume, consume } from "./needs";
 import { foodValue } from "./shops";
@@ -38,7 +37,7 @@ export function pressInventorySlot(state: GameState, slot: number) {
   if (r.kind === "hide") { if (slot === 0) state.phone = { open: false, app: null, atm: false }; state.heldSlot = null; return; }
   if (slot === 0 && !inv[0]) { toast(state, "Your phone isn't with you", "warn", "Pick it up where you put it down."); return; }
   if (r.kind === "show") {
-    if (slot === 0) { if (state.heldSlot === 0) state.heldSlot = null; state.phone = { open: true, app: null, atm: false }; state.keys.clear(); guideDone(state, 0); return; }
+    if (slot === 0) { if (state.heldSlot === 0) state.heldSlot = null; state.phone = { open: true, app: null, atm: false }; state.keys.clear(); return; }
     // (Swapping one inventory thing for another is fine: it goes back in the inventory.) Something else in the right
     // hand: over to the left hand if that's free, or else put down on the floor — then this one comes out.
     if (state.heldSlot === null && !handFree(state, "right")) {
@@ -261,7 +260,6 @@ export function stepInventory(state: GameState) {
       // The bottle is empty now: trash in the hand, to put down (Q).
       // (Its own empty: a juice bottle still looks like that juice's bottle, a can like that can.)
       if (a.kind === "drink" && itemInfo(kind).trash) { const e = (DRINKS as readonly string[]).includes(kind) ? asEmpty(`empty:${kind as DrinkKind}`) : itemInfo(kind).trash!; if (a.fromHand === "left") state.heldTrashL = e; else state.heldTrash = e; }
-      lifeEvent(state, "eat", 1);
     }
     if (t >= USE_SECONDS) state.invAct = null;
     return;

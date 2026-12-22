@@ -75,7 +75,6 @@ import { TrunkPanel } from "@/components/TrunkPanel";
 import { pressInventorySlot, queueDrop } from "./invRuntime";
 import { LevelBadge, Phone, Toasts } from "@/components/Phone";
 import { MiniMap } from "@/components/MiniMap";
-import { guideDone } from "./lifeRuntime";
 import { autoLowerQuality, qualityChosen, quality, readQuality, softwareRendering, startQuality, qualitySettings, type QualitySettings } from "./quality";
 import { useFrame } from "@react-three/fiber";
 
