@@ -5,6 +5,7 @@ import type { AptFloor } from "./aptRoom";
 import { smooth, walkTo, type Reach } from "./restaurantRoom";
 import type { WareKind } from "./pantry";
 import { isPotLike } from "./kitchen";
+import { legTo } from "./bathMoves";
 
 type V3 = [number, number, number];
 export type KPose = {
@@ -17,6 +18,8 @@ export type KPose = {
   pourK?: number;
   /** A thing shown in a hand just for this move (put away after washing, or out of the bag). */
   holdL?: WareKind | null; holdR?: WareKind | null;
+  /** The legs set by the move (the right foot on the bin's pedal). */
+  legs?: { hipL: number; kneeL: number; hipR: number; kneeR: number };
 };
 export type KSeg = { dur: number; pose: (k: number) => KPose; end?: string };
 export type KPlan = { segs: KSeg[]; total: number };
@@ -261,31 +264,44 @@ export function fromTable(place: { at: V3; stand: [number, number]; yaw: number 
     { dur: 0.6, pose: (k) => { const e = smooth(k); return { x, z, yaw, crouch: 0.1 * (1 - e), lean: 0.3 * (1 - e), left: R(carryAt(x, z, yaw, -1), 1, "low"), right: R(carryAt(x, z, yaw, 1), smooth(1 - e) * 0 + (1 - e), "low") }; } },
   ];
 }
-/** At the bin: the lid opens, the burnt pot is tipped over it and the black food slides in (event "dumped"). */
+/** The bin's pedal from where one stands at it: the ankle this far ahead when the foot is on the tab (m). */
+const PEDAL_F = 0.33, PEDAL_ON = 0.06, PEDAL_DOWN = 0.035;
+/** The right leg reaching its ankle `f` ahead, `y` up (the left stands straight). */
+const footAt = (f: number, y: number) => { const r = legTo(f, y, 0); return { hipL: 0, kneeL: 0, hipR: r.hip, kneeR: r.knee }; };
+/** Lifting the right foot onto the pedal's tab and pressing it (k 0..1, one movement): the lid opens as it goes down. */
+const footOn = (k: number) => { const e = smooth(k); return { legs: footAt(PEDAL_F * e, PEDAL_ON * e - (PEDAL_ON - PEDAL_DOWN) * smooth((k - 0.65) / 0.35) + 0.09 * Math.sin(Math.PI * Math.min(1, e / 0.8))), lid: smooth((k - 0.62) / 0.38) }; };
+/** Letting the pedal up and the foot going back beside the other (one movement): the lid closes as it goes. */
+const footOff = (k: number) => { const e = smooth(k); return { legs: footAt(PEDAL_F * (1 - e), PEDAL_DOWN + (0 - PEDAL_DOWN) * e + 0.07 * Math.sin(Math.PI * e)), lid: 1 - e }; };
+/** At the bin: the right foot on the pedal opens the lid, the burnt pot is tipped over it and the black food slides
+ * in (event "dumped"); the foot comes back and the lid closes as it does. */
 export function dumpInBin(fl: AptFloor, from: [number, number], fromYaw: number, c: Carry): KSeg[] {
   // The pot lifted up and out over the bin (elbow away from the body), tipped right over and shaken out.
   const [x, z] = fl.kitchen.trashStand, t = fl.kitchen.trash, hold = carryAt(x, z, 0, 1);
   const lift: V3 = [t[0] - 0.12, t[1] + 0.62, t[2] - 0.22], over: V3 = [t[0] + 0.05, t[1] + 0.5, t[2] - 0.12];
-  const left = c.left ? R(carryAt(x, z, 0, -1), 1, "low") : null;
+  const left = c.left ? R(carryAt(x, z, 0, -1), 1, "low") : null, held = footAt(PEDAL_F, PEDAL_DOWN);
   return [
     walk(from, fromYaw, [x, z], 0, c),
-    { dur: 0.5, pose: (k) => ({ x, z, yaw: 0, crouch: 0, lean: 0.1 * k, left, right: R(lerp3(hold, lift, smooth(k)), 1, "out"), lid: smooth(k) }) },
-    { dur: 0.6, pose: (k) => { const e = smooth(k); return { x, z, yaw: 0, crouch: 0, lean: 0.1 + 0.12 * e, left, right: R(lerp3(lift, over, e), 1, "out"), lid: 1, potTilt: 1.5 * e }; } },
-    { dur: 1.5, end: "dumped", pose: (k) => ({ x, z, yaw: 0, crouch: 0, lean: 0.22, left, right: R([over[0], over[1] + 0.04 * Math.abs(Math.sin(k * 9)), over[2]], 1, "out"), lid: 1, potTilt: 1.5 + 0.5 * k, stream: k < 0.85 ? "burnt" : null, pourK: Math.min(1, k / 0.85) }) },
-    { dur: 0.8, pose: (k) => { const e = smooth(k); return { x, z, yaw: 0, crouch: 0, lean: 0.22 * (1 - e), left, right: R(lerp3(over, hold, e), 1, e > 0.5 ? "low" : "out"), lid: 1 - e, potTilt: 2.0 * (1 - e) }; } },
+    { dur: 0.8, pose: (k) => ({ x, z, yaw: 0, crouch: 0, lean: 0.1 * smooth(k), left, right: R(lerp3(hold, lift, smooth(k)), 1, "out"), ...footOn(k) }) },
+    { dur: 0.6, pose: (k) => { const e = smooth(k); return { x, z, yaw: 0, crouch: 0, lean: 0.1 + 0.12 * e, left, right: R(lerp3(lift, over, e), 1, "out"), lid: 1, legs: held, potTilt: 1.5 * e }; } },
+    { dur: 1.5, end: "dumped", pose: (k) => ({ x, z, yaw: 0, crouch: 0, lean: 0.22, left, right: R([over[0], over[1] + 0.04 * Math.abs(Math.sin(k * 9)), over[2]], 1, "out"), lid: 1, legs: held, potTilt: 1.5 + 0.5 * k, stream: k < 0.85 ? "burnt" : null, pourK: Math.min(1, k / 0.85) }) },
+    { dur: 0.9, pose: (k) => { const e = smooth(k); return { x, z, yaw: 0, crouch: 0, lean: 0.22 * (1 - e), left, right: R(lerp3(over, hold, e), 1, e > 0.5 ? "low" : "out"), potTilt: 2.0 * (1 - e), ...footOff(k) }; } },
   ];
 }
-/** At the bin: the lid lifts, the right hand goes out over it and lets go of the empty bottle or can in it (event
- * "tossed"), the hand comes back and the lid drops. */
+/** At the bin: the right foot steps onto the pedal and presses it, the lid lifts, the hand goes out over it and
+ * lets go of the empty bottle or can in it (event "tossed"); then the pedal is let up, the foot goes back beside the
+ * other and the lid closes as it does, the hand coming back. */
 export function tossInBin(fl: AptFloor, from: [number, number], fromYaw: number, c: Carry, hand: "left" | "right" = "right"): KSeg[] {
   const [x, z] = fl.kitchen.trashStand, t = fl.kitchen.trash, side = hand === "right" ? 1 : -1, hold = carryAt(x, z, 0, side), over: V3 = [t[0] + 0.02, t[1] + 0.52, t[2] - 0.05];
   const other = hand === "right" ? (c.left ? R(carryAt(x, z, 0, -1), 1, "low") : null) : (c.right ? R(carryAt(x, z, 0, 1), 1, "low") : null);
-  const pose = (lean: number, r: Reach | null, lid: number): KPose => ({ x, z, yaw: 0, crouch: 0, lean, left: hand === "left" ? r : other, right: hand === "right" ? r : other, lid });
+  const pose = (lean: number, r: Reach | null, foot: { legs: NonNullable<KPose["legs"]>; lid: number }): KPose => ({ x, z, yaw: 0, crouch: 0, lean, left: hand === "left" ? r : other, right: hand === "right" ? r : other, ...foot });
+  const held = { legs: footAt(PEDAL_F, PEDAL_DOWN), lid: 1 };
   return [
     walk(from, fromYaw, [x, z], 0, c),
-    { dur: 0.55, pose: (k) => { const e = smooth(k); return pose(0.15 * e, R(lerp3(hold, over, e), 1, "out"), e); } },
-    { dur: 0.3, end: "tossed", pose: () => pose(0.15, R(over, 1, "out"), 1) },
-    { dur: 0.6, pose: (k) => { const e = smooth(k); return pose(0.15 * (1 - e), R(lerp3(over, hold, e), 1 - e, e > 0.5 ? "low" : "out"), 1 - e); } },
+    // The foot first; the hand starts toward the bin as the lid comes up.
+    { dur: 0.75, pose: (k) => pose(0.06 * smooth(k), R(hold, 1, "low"), footOn(k)) },
+    { dur: 0.5, pose: (k) => { const e = smooth(k); return pose(0.06 + 0.09 * e, R(lerp3(hold, over, e), 1, "out"), held); } },
+    { dur: 0.3, end: "tossed", pose: () => pose(0.15, R(over, 1, "out"), held) },
+    { dur: 0.8, pose: (k) => { const e = smooth(k); return pose(0.15 * (1 - e), R(lerp3(over, hold, e), 1 - e, e > 0.5 ? "low" : "out"), footOff(k)); } },
   ];
 }
 export { still };

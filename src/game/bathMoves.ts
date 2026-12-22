@@ -123,7 +123,7 @@ export const showerSpots = (fl: AptFloor) => {
 const THIGH = 0.46, SHIN = 0.46, HIP = 0.95, ANKLE = HIP - THIGH - SHIN;
 /** One leg reaching an ankle point `f` forward and `y` up from the hip's foot (the floor under it), the hip `drop`
  * lowered: the thigh's forward swing (negative) and the knee's bend. */
-function legTo(f: number, y: number, drop: number): { hip: number; knee: number } {
+export function legTo(f: number, y: number, drop: number): { hip: number; knee: number } {
   const dz = f, dy = (y + ANKLE) - (HIP - drop), d = Math.min(THIGH + SHIN - 1e-4, Math.max(0.05, Math.hypot(dz, dy)));
   const knee = Math.acos(Math.max(-1, Math.min(1, (d * d - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN))));
   const toward = Math.atan2(dz, -dy), lead = Math.acos(Math.max(-1, Math.min(1, (THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d))));

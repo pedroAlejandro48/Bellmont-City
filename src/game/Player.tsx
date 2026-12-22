@@ -466,10 +466,11 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       const useStick = stickPush > 0.12 && !fwdKey && !back && !left && !right;
       const direction = useStick ? stick!.y : Number(fwdKey) - Number(back);
       const sideways = useStick ? stick!.x : Number(right) - Number(left);
-      // Nobody runs holding a drink, nor anywhere indoors.
+      // Nobody runs holding a drink, nor anywhere indoors — but the apartment floors' hallways (and the roof).
+      const hallRun = !!state.level && state.level.floor >= 2 && state.lightRoom === "hall" && !state.inCar;
       // (Out of energy: no running.)
       // (The joystick runs after a double tap: tap, then press again and push. A plain push always walks.)
-      running = !holdingDrink && (!state.interior || (state.level?.floor ?? 0) > 15) && !exhausted && (useStick ? state.stickRun && stickPush > 0.3 : shift && fwdKey && !back);
+      running = !holdingDrink && (!state.interior || (state.level?.floor ?? 0) > 15 || hallRun) && !exhausted && (useStick ? state.stickRun && stickPush > 0.3 : shift && fwdKey && !back);
       state.runningNow = running;
       // Fitness (from the gym and running) makes running faster: 2.5% a level.
       const run = RUN * (1 + 0.025 * skillLevel(state.life.skills.fitness));

@@ -1984,7 +1984,9 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       // (At P the call button is on the garage's side of the shaft's back wall, left of the doors as you face them.)
       const L = at.layout, [lx, lz] = toLocal(L.frame, p.x, p.z), ex = L.bounds.minX + SHAFT / 2, ez = here === 0 ? CORE.z0 : L.bounds.minZ + SHAFT, k = here === 0 ? -1 : 1;
       const bxL = ex + k * (LIFT_DOOR / 2 + 0.3), d = (lz - ez) * k;
-      if (Math.abs(lx - ex) < 1.1 && d > 0 && d < 1.6 && facesAt(state.rotY - L.frame.rot, lx, lz, ex, ez)) {
+      // (Near the button and looking at it: from right in front of it or from the side — in first person the dot on
+      // it is what counts.)
+      if (Math.abs(lx - bxL) < 1.6 && d > 0.05 && d < 1.8 && (state.firstPerson || facesAt(state.rotY - L.frame.rot, lx, lz, bxL, ez, 1.3))) {
         show(bxL, ez + k * 0.06, 1.42, liftLabel(aptKey(at.b), here), [bxL, ez + k * 0.03, 0.2, 0.32, 0.1, k === 1 ? 0 : Math.PI, 0.99]);
         act = () => { const [bx, bz] = toW(bxL, ez + k * 0.03), [ox, oz] = toW(bxL, ez + k * 1.03); callLift(aptKey(at.b), here, [bx, yNow + 1.15, bz], [ox - bx, oz - bz]); };
       }
@@ -2000,7 +2002,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       if (kp) {
         show(kp.at[0], kp.at[2], kp.at[1], kp.label, kitchenBox(floor, kp.at));
         if (kp.act) act = kp.act;
-      } else if (Math.abs(lx - ex) < 1.1 && lz - hz0 > 0 && lz - hz0 < 1.5 && sees(ex, hz0)) {
+      } else if (Math.abs(lx - (ex + LIFT_DOOR / 2 + 0.3)) < 1.6 && lz - hz0 > 0.05 && lz - hz0 < 1.8 && (state.firstPerson || sees(ex + LIFT_DOOR / 2 + 0.3, hz0, 1.3))) {
         show(ex + LIFT_DOOR / 2 + 0.3, hz0 + 0.06, 1.42, liftLabel(lvl.building, lvl.floor), [ex + LIFT_DOOR / 2 + 0.3, hz0 + 0.03, 0.2, 0.32, 0.1, 0, 0.99]);
         act = () => { const [bx, bz] = toW(ex + LIFT_DOOR / 2 + 0.3, hz0 + 0.03), [ox, oz] = toW(ex + LIFT_DOOR / 2 + 0.3, hz0 + 1.03); callLift(lvl.building, lvl.floor, [bx, yNow + 1.15, bz], [ox - bx, oz - bz]); };
       } else if (lx > dx - 1.7 && lx < dx + 0.3 && lz < wz && lz > wz - 1.4 && sees(dx - 0.5, wz)) {

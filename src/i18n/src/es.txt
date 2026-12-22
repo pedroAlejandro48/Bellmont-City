@@ -1555,7 +1555,7 @@
 1553|Empezar turno
 1554|Próximo turno: día {0}, {1}
 1155|Solicitud enviada
-1555|{0}, de {1}, te escribirá en menos de 24 horas del juego.
+1555|{0}, de {1}, te escribirá pronto.
 1556|Solicitud de empleo
 1557|Trabajar en {0}
 1558|{0} la hora

@@ -1502,7 +1502,7 @@
 1553|Schicht beginnen
 1554|Nächste Schicht: Tag {0}, {1}
 1155|Bewerbung gesendet
-1555|{0} von {1} schreibt dir innerhalb von 24 Spielstunden.
+1555|{0} von {1} schreibt dir bald.
 1556|Bewerbung
 1557|Bei {0} arbeiten
 1558|{0} pro Stunde

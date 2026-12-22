@@ -38,7 +38,7 @@ function ApplyPanel({ state, place }: { state: GameState; place: WorkPlace }) {
   const apply = () => {
     if (chosen === null) return;
     state.life.work.push({ place, pattern, hours, start: chosen, applied: state.elapsed, anchor, hired: false, read: false });
-    toast(state, "Application sent", "info", `${managerName(place)} from ${w.name} will message you within 24 in-game hours.`);
+    toast(state, "Application sent", "info", `${managerName(place)} from ${w.name} will message you soon.`);
     close();
   };
   return <div className="work-apply hud-panel pointer-events-auto" role="dialog" aria-label="Job application">

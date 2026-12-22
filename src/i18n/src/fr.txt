@@ -1502,7 +1502,7 @@
 1553|Commencer le service
 1554|Prochain service : jour {0}, {1}
 1155|Candidature envoyée
-1555|{0}, de {1}, vous écrira dans les 24 heures de jeu.
+1555|{0}, de {1}, vous écrira bientôt.
 1556|Candidature
 1557|Travailler chez {0}
 1558|{0} de l'heure
