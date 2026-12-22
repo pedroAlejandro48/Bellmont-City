@@ -24,13 +24,13 @@ function ThingIcon({ k }: { k: TrunkThing }) {
 export function TrunkPanel({ state }: { state: GameState }) {
   const [, tick] = useState(0);
   useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 150); return () => window.clearInterval(id); }, []);
-  // Escape closes it like ✕ (the lid stays as it is).
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && state.uiLock === "trunk") { state.uiLock = null; tick((n) => n + 1); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [state]);
+  // Escape closes it like ✕: the panel goes and, if you hold the key, the lid is pulled shut.
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && state.uiLock === "trunk") { if (state.trunk) state.trunk.shut = true; state.uiLock = null; tick((n) => n + 1); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [state]);
   if (state.uiLock !== "trunk" || !state.trunk || !state.trunkView) return null;
   const items = state.trunkView.items;
   const pendingIn = state.trunkLoad.filter((q) => q.dir === "in").length, pendingOut = state.trunkLoad.filter((q) => q.dir === "out").length;
   const inv = state.life.inventory;
-  const close = () => { state.uiLock = null; tick((n) => n + 1); };
+  const close = () => { if (state.trunk) state.trunk.shut = true; state.uiLock = null; tick((n) => n + 1); };
   const take = (i: number) => {
     const k = items[i]!;
     // (Room in the inventory for it and everything else already on its way out.)
