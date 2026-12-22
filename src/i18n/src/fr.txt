@@ -698,7 +698,7 @@
 743|Tu as gagné {0} $ de pourboires.
 744|Pas de pourboires cette fois. Réessaie quand il y a du monde.
 745|Ton plat est prêt
-746|{0} : retire-le du feu dans les 10 minutes, sinon il brûle.
+746|{0} : retire-le du feu dans les 30 minutes, sinon il brûle.
 747|Ton plat a brûlé !
 748|{0} est fichu : jette-le à la poubelle.
 749|C'était bon

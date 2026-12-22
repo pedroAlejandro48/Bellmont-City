@@ -64,7 +64,7 @@ export function shelfSections(tag: string, w: number): { kind: string; side: 1 |
 /** A pot holds up to three cans, a pan two. */
 export const CAPACITY: Record<"pot" | "pan", number> = { pot: 3, pan: 2 };
 /** Cooking takes 30 in-game minutes; left on the stove 10 more after that, it burns. */
-export const COOK_MINUTES = 30, BURN_AFTER = 10;
+export const COOK_MINUTES = 30, BURN_AFTER = 30;
 /** What a cooked meal of `n` cans gives: 35% hunger a can (three fill you), and 10% thirst and energy a can. */
 export function mealEffect(n: number) {
   return { hunger: n >= 3 ? 100 : 35 * n, thirst: 10 * n, energy: 10 * n };

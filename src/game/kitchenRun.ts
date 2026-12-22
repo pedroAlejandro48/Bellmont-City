@@ -97,7 +97,7 @@ export class KitchenRun {
       const told = this.told[i]!;
       if (told.start !== st.start) Object.assign(told, { start: st.start, ready: false, burnt: false });
       const now = stoveState(k, i, s.elapsed, GAME_MINUTE), what = st.cans.map((c) => CAN_INFO[c].name).join(" and ");
-      if (now === "ready" && !told.ready) { told.ready = true; toast(s, "Your food is ready", "info", `${what}: take it off the stove within 10 minutes or it burns.`); }
+      if (now === "ready" && !told.ready) { told.ready = true; toast(s, "Your food is ready", "info", `${what}: take it off the stove within 30 minutes or it burns.`); }
       if (now === "burnt" && !told.burnt) { told.burnt = true; told.ready = true; toast(s, "Your food burned!", "warn", `${what} is ruined: throw it in the bin.`); }
     });
   }

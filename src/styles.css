@@ -1323,7 +1323,8 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .map-find-sub button { width: 100%; text-align: left; padding: 0.4rem 0.6rem; border-radius: 0.6rem; font-size: 0.76rem; }
 
 /* Messages: the friends list, and a chat filling the (full-screen) phone. */
-.phone-friends { margin-top: 0; }
+.phone-friends { margin-top: 0; max-height: none; flex: 1; min-height: 0; }
+.phone .mail-list { max-height: none; }
 .friends-row.tap { cursor: pointer; }
 .friends-row.tap:hover { background: rgba(255,255,255,0.06); }
 .phone-body.chat-body { padding: 0; gap: 0; overflow: hidden; }

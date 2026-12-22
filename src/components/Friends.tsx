@@ -132,14 +132,14 @@ export function FriendsMenu({ account, data }: { account: Account; data: ReturnT
 }
 
 /** A phone: the chat takes the whole screen there. */
-const phoneScreen = () => typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches && Math.min(window.innerWidth, window.innerHeight) < 700;
+export const phoneScreen = () => typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches && Math.min(window.innerWidth, window.innerHeight) < 700;
 
 /**
  * Where an open chat shows. On a phone: the whole screen (over everything), its text box and send button at the
  * bottom — kept above the keyboard when it's up (the visible part of the screen is followed). On a computer: under
  * the Friends button, as tall as fits — never past the bottom of the window.
  */
-function ChatPopup({ children }: { children: React.ReactNode }) {
+export function ChatPopup({ children }: { children: React.ReactNode }) {
   const [phone] = useState(phoneScreen);
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
