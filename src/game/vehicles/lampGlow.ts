@@ -27,21 +27,52 @@ const v = new THREE.Vector3(), inv = new THREE.Matrix4();
 export function addLampGlows(root: THREE.Object3D, isLamp: (m: THREE.Mesh) => boolean, mat: THREE.SpriteMaterial, size: number | ((p: THREE.Vector3) => number), join = 0.22, out = 0.05) {
   root.updateMatrixWorld(true);
   const rootInv = inv.copy(root.matrixWorld).invert().clone();
-  const clusters: { sum: THREE.Vector3; n: number; owner: THREE.Object3D }[] = [];
+  const clusters: { sum: THREE.Vector3; n: number; owner: THREE.Object3D; min: THREE.Vector3; max: THREE.Vector3 }[] = [];
   const box = new THREE.Box3();
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || !isLamp(m)) return;
     const pos = m.geometry.getAttribute("position");
     if (!pos) return;
-    const step = Math.max(1, Math.floor(pos.count / 400));
-    for (let i = 0; i < pos.count; i += step) {
+    // Each lamp is a piece of its own: vertices joined by triangles (or standing on the same spot) are one lamp,
+    // so lamps close together (a roof bar's) never melt into one glow between them.
+    const parent = new Int32Array(pos.count).map((_, i) => i);
+    const find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]!]!; i = parent[i]!; } return i; };
+    const join2 = (a: number, b: number) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; };
+    const idx = m.geometry.getIndex();
+    const tris = idx ? idx.count : pos.count;
+    for (let t = 0; t + 2 < tris; t += 3) {
+      const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2;
+      join2(i0, i1); join2(i1, i2);
+    }
+    const spot = new Map<string, number>();
+    for (let i = 0; i < pos.count; i++) {
+      const k = `${Math.round(pos.getX(i) * 2000)},${Math.round(pos.getY(i) * 2000)},${Math.round(pos.getZ(i) * 2000)}`;
+      const j = spot.get(k); if (j === undefined) spot.set(k, i); else join2(i, j);
+    }
+    const byRoot = new Map<number, (typeof clusters)[number]>();
+    for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).applyMatrix4(rootInv);
-      let c = clusters.find((k) => k.owner === m.parent && k.sum.clone().divideScalar(k.n).distanceTo(v) < join);
-      if (!c) { c = { sum: new THREE.Vector3(), n: 0, owner: m.parent ?? root }; clusters.push(c); }
-      c.sum.add(v); c.n++;
+      const r = find(i);
+      let c = byRoot.get(r);
+      if (!c) { c = { sum: new THREE.Vector3(), n: 0, owner: m.parent ?? root, min: v.clone(), max: v.clone() }; byRoot.set(r, c); clusters.push(c); }
+      c.sum.add(v); c.n++; c.min.min(v); c.max.max(v);
     }
   });
+  // Pieces of one lamp (a lens and its rim, pieces touching) or very close together count as one.
+  const near = (a: (typeof clusters)[number], b: (typeof clusters)[number]) => {
+    if (a.owner !== b.owner) return false;
+    const gap = Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x, a.min.y - b.max.y, b.min.y - a.max.y, a.min.z - b.max.z, b.min.z - a.max.z);
+    return gap < 0.03 || a.sum.clone().divideScalar(a.n).distanceTo(b.sum.clone().divideScalar(b.n)) < join * 0.5;
+  };
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < clusters.length && !merged; i++) for (let j = i + 1; j < clusters.length && !merged; j++) {
+      const a = clusters[i]!, b = clusters[j]!;
+      if (!near(a, b)) continue;
+      a.sum.add(b.sum); a.n += b.n; a.min.min(b.min); a.max.max(b.max); clusters.splice(j, 1); merged = true;
+    }
+  }
   if (!clusters.length) return [];
   root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; if (b) box.union(b.clone().applyMatrix4(m.matrixWorld).applyMatrix4(rootInv)); } });
   const mid = box.getCenter(new THREE.Vector3());

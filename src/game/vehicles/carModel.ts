@@ -430,10 +430,16 @@ export function buildCar(spec: CarSpec): BuiltCar {
   if (c.lightbar) { box(0.08, 0.08, c.W - 0.5, M.trim, c.rf - 0.05, c.roof + 0.08, 0); for (let i = -3; i <= 3; i++) box(0.02, 0.05, 0.1, head, c.rf, c.roof + 0.08, i * 0.2); }
   // (The buggy has its own little speedometer on the column and no mirrors.)
   if (c.buggy) gaugeG.visible = false;
-  blenderBody(c.id, g, { doors: byOrder, wheels, lid, turn, keep: c.buggy ? [gaugeG] : [gaugeG, ...mirrorGlass], body, head, tail, rev, glass: M.glass2 });
+  const fromBlender = blenderBody(c.id, g, { doors: byOrder, wheels, lid, turn, keep: c.buggy ? [gaugeG] : [gaugeG, ...mirrorGlass], body, head, tail, rev, glass: M.glass2 });
   // White halos round the headlights (and smaller ones on a roof light bar), shown while the lights are on.
   const headGlow = glowMaterial("white");
-  addLampGlows(g, (m) => m.material === head, headGlow, (p) => (p.y > c.roof - 0.05 ? 0.42 : p.y < c.sill + 0.25 ? 0.5 : 0.95));
+  // (On a Blender model the brake glows go on its own tail lamps, wherever they are.)
+  if (fromBlender) {
+    const old: THREE.Object3D[] = []; g.traverse((o) => { if (o.userData["brakeGlow"]) old.push(o); });
+    for (const o of old) o.removeFromParent();
+    for (const sp of addLampGlows(g, (m) => m.material === tail, glowM, c.buggy ? 0.45 : 0.75, 0.22, 0.04)) sp.userData["brakeGlow"] = true;
+  }
+  addLampGlows(g, (m) => m.material === head, headGlow, (p) => (p.y > c.roof - 0.05 ? 0.42 : p.y < c.sill + 0.25 ? 0.5 : 0.95), 0.4);
   return {
     spec: c, group: g, doors: byOrder, wheels, wheelTurn: turn, seats, head, tail, rev, glow: glowM, headGlow, wheelCenter: wc.clone(),
     box: { hx: L2 + 0.05, hy: (c.roof + 0.04) / 2, hz: hw, cx: 0, cy: (c.roof + 0.04) / 2 },
