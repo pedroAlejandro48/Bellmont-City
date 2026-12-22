@@ -5,7 +5,6 @@ import { footBox } from "./aim";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { Headlight } from "./Headlight";
 import * as THREE from "three";
-import { VehiclePrep } from "./vehicles/Prepare";
 import { canInteractScooter, scooterSide, floorHeight, headingVelocity, smoothSteer, stickDrive, scooterNextAction, scooterSpeed, scooterCanDismount, scooterTurn, scooterTurnRadius, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, nearestBenchSeat, scooterTipStep, SCOOTER_MASS, SCOOTER_COLLISION_PARTS, SCOOTER_COLLISION_GROUPS, bikeOutOfBoxes, fallenBikeOutOfBoxes, bikeCanPushVehicle, BIKE_PUSH_SPEED, bikeImpactCrashes, bikeTouchesCircle, footprintBlocked, scooterFootprint, WORLD_HALF } from "./config";
 import { crashBike, solidBikes, toast, type GameState } from "./state";
 import { addItem, removeItem } from "./inventory";
@@ -118,7 +117,7 @@ export type ScooterLook = { darkness: number; scooter: { riding: boolean; steeri
 /** A bought motorcycle's model (bikeModel), with its own copies of the head and tail light materials. */
 const ownBike = (id: string, color: string): LitBike => litBike(id, color);
 
-export function ScooterModel({ state, headlight = true, frontRef, prep = false }: { state: ScooterLook; headlight?: boolean; frontRef?: (group: THREE.Group | null) => void; prep?: boolean }) {
+export function ScooterModel({ state, headlight = true, frontRef }: { state: ScooterLook; headlight?: boolean; frontRef?: (group: THREE.Group | null) => void }) {
   const tail = useRef<THREE.MeshStandardMaterial>(null);
   const front = useRef<THREE.Group | null>(null);
   const beam = useRef<THREE.SpotLight>(null);
@@ -181,7 +180,7 @@ export function ScooterModel({ state, headlight = true, frontRef, prep = false }
   const body = useModelParts("scooter", "scooter");
   const lowered = useMemo(() => body?.map((p) => ({ ...p, geometry: lowerGeometry(p.geometry, IDENT, "scooter") })) ?? null, [body]);
   return <group ref={shadows}>
-    {built && <group rotation-y={-Math.PI / 2}><primitive object={built.group} />{prep && <VehiclePrep root={built.group} name={bikeSpec(kind.split("|")[0]!).name} top={1.25} />}</group>}
+    {built && <group rotation-y={-Math.PI / 2}><primitive object={built.group} /></group>}
     {!built && <primitive object={stand} />}
     {!built && blender && <>
       {lowered?.map((p, i) => { const m: Record<string, THREE.Material> = { paint: materials.paint, rubber: materials.rubber, chrome: materials.chrome, light: materials.light, taillight: tailMat }; return <mesh key={i} geometry={p.geometry} material={m[p.name] ?? p.material} castShadow receiveShadow />; })}
@@ -517,7 +516,7 @@ export function Scooter({ state }: { state: GameState }) {
     }
   });
   return <>
-    <group ref={root}><ScooterModel state={state} prep frontRef={(el) => { front.current = el; }} /></group>
+    <group ref={root}><ScooterModel state={state} frontRef={(el) => { front.current = el; }} /></group>
     <InteractionPrompt state={state} sample={() => ({ visible: state.scooter.promptVisible, x: state.scooter.pos.x, y: state.scooter.pos.y + 0.65, z: state.scooter.pos.z, time: state.simulationTime, box: footBox(scooterFootprint(state.scooter.pos.x, state.scooter.pos.z, state.scooter.yaw, state.scooter.fallen, state.scooter.fallSide), state.scooter.pos.y, state.scooter.fallen ? 0.55 : 1.2) })} />
   </>;
 }

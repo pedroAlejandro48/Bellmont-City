@@ -1431,5 +1431,3 @@
 1483|Commissariat
 1484|Salon de coiffure
 1485|Concessionnaire automobile
-1486|Préparation de ta {0}…
-1487|Ta {0} est prête !
