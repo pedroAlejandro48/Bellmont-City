@@ -93,6 +93,14 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
 }
 
 /** The front wheels' angle eased toward where the driver steers (and back when let go). */
+/** The drawn front-wheel angle for a steering share: at speed the grip limit is small (a few degrees), so the wheels
+ * are drawn turned by the share of the lock asked for, at least SHOW_LOCK — you can see them turn. */
+export const SHOW_LOCK = 0.42;
+export function shownSteer(steer: number, speed: number) {
+  const lim = steerLimit(speed);
+  return lim < 1e-4 ? 0 : (steer / lim) * Math.max(lim, SHOW_LOCK);
+}
+
 export function carSteer(steer: number, input: number, speed: number, dt: number) {
   // Slow: as quick as ever; faster, the wheel turns more slowly (smoother) — letting go still recentres it briskly.
   const v = Math.abs(speed), soft = 1 + Math.max(0, v - 6) / 18;

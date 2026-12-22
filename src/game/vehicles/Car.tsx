@@ -23,7 +23,7 @@ import { addItem, isItemKind, removeItem, type ItemKind } from "../inventory";
 import { hitByVehicle, solidBikes, toast, type CarRun, type GameState, type VehicleSolid } from "../state";
 import { carGid, carKeyOf, type OwnedCar } from "../life";
 import { buildCar, carHulls, carSpec, needleAngle, type BuiltCar } from "./carModel";
-import { CAR_BRAKE, CAR_ROLL, DRIVE, GRAVITY, NEUTRAL, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring, cornerRoll, offRoadGrip, paved } from "./carDrive";
+import { CAR_BRAKE, CAR_ROLL, DRIVE, GRAVITY, NEUTRAL, PARK, REVERSE, SLOPE_ROLLS, shiftGear, wheelGround, carSpeed, carSteer, shownSteer, SHOW_LOCK, carYawStep, doorDrive, IN_SECONDS, pitchFromForces, spring, cornerRoll, offRoadGrip, paved } from "./carDrive";
 import { inKeys, outsideSpot as doorSpot, posePath, seatedPose as carSeated, stand, SWIM_OUT, SWIM_OUT_FLOAT, swimOutPose, swimOutSpot } from "./carMoves";
 import { BUGGY_IN, buggyOutside, buggyPose, buggySeated } from "./buggyMoves";
 // (The buggy has no doors: its own spot beside each seat, its own move in and out, its own seated poses.)
@@ -165,7 +165,7 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export function carsWire(state: GameState): CarWire[] {
   // ([17] the car's id across the room, [18] 1 locked + 2 Park. A car lent to whoever holds its key goes out with
   // no model: they send it now, and nobody draws it twice.)
-  return state.cars.map((c, i) => [state.lent.has(i) ? "" : c.model, r3(c.pos.x), r3(c.susp.h), r3(c.pos.z), r3(c.yaw), r3(c.susp.p), r3(c.susp.r), r3(c.steer), r3(c.spin % (Math.PI * 2)), r3(c.doors[0]), r3(c.doors[1]), r3(c.doors[2]), r3(c.doors[3]), c.engine ? 1 : 0, (c.braking ? 1 : 0) + (c.engine && (c.gear === REVERSE || c.speed < -0.3) ? 2 : 0), r3(c.lid), (state.life.cars[i]?.trunk ?? []).join(","), state.life.cars[i] ? carGid(state.myUid ?? "", state.life.cars[i]!) : "", (c.locked ? 1 : 0) + (c.park ? 2 : 0)]);
+  return state.cars.map((c, i) => [state.lent.has(i) ? "" : c.model, r3(c.pos.x), r3(c.susp.h), r3(c.pos.z), r3(c.yaw), r3(c.susp.p), r3(c.susp.r), r3(c.show ?? c.steer), r3(c.spin % (Math.PI * 2)), r3(c.doors[0]), r3(c.doors[1]), r3(c.doors[2]), r3(c.doors[3]), c.engine ? 1 : 0, (c.braking ? 1 : 0) + (c.engine && (c.gear === REVERSE || c.speed < -0.3) ? 2 : 0), r3(c.lid), (state.life.cars[i]?.trunk ?? []).join(","), state.life.cars[i] ? carGid(state.myUid ?? "", state.life.cars[i]!) : "", (c.locked ? 1 : 0) + (c.park ? 2 : 0)]);
 }
 export function isCarWire(v: unknown): v is CarWire[] {
   return Array.isArray(v) && v.every((r) => Array.isArray(r) && r.length >= 15 && typeof r[0] === "string" && r.slice(1, 13).every((n) => typeof n === "number" && Number.isFinite(n)));
@@ -392,7 +392,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // ----- getting in / out: the pose for Player, the door -----
     run.pose = null;
     if (mine && run.act) {
-      const a = run.act, t = now - a.at, turn = run.steer * 2.2, buggy = !!built.spec.buggy, keys = buggy ? null : inKeys(built, a.seat, turn);
+      const a = run.act, t = now - a.at, turn = (run.show ?? run.steer) * 2.2, buggy = !!built.spec.buggy, keys = buggy ? null : inKeys(built, a.seat, turn);
       const dur = buggy ? BUGGY_IN : IN_SECONDS, moveAt = (tt: number) => (keys ? posePath(keys, tt) : buggyPose(built, a.seat, tt, turn));
       const doorAt0 = (tt: number) => (keys ? doorDrive(tt) : 0);
       if (a.kind === "in") {
@@ -440,12 +440,12 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       }
     }
     stepTrunk(state, tcar, built, `own${index}`);
-    if (mine && run.seat !== null && !run.act) run.pose = seatedPose(built, run.seat, run.steer * 2.2);
+    if (mine && run.seat !== null && !run.act) run.pose = seatedPose(built, run.seat, (run.show ?? run.steer) * 2.2);
     if (mine && run.seat !== null) { const o = outsideSpot(built, run.seat), w = carToWorld(run, o.x, 0, o.z); state.carOut = [w.x, garageGround(w.x, w.z, run.pos.y) ?? floorHeight(w.x, w.z), w.z]; }
     // ----- driving -----
     const driving = mine && run.seat === 0 && !run.act && !state.accident && state.health > 0;
     const prev = run.speed;
-    let driftYaw: number | null = null;
+    let driftYaw: number | null = null, showWant: number | null = null;
     if (driving) {
       const keyL = state.keys.has("KeyA") || state.keys.has("ArrowLeft"), keyR = state.keys.has("KeyD") || state.keys.has("ArrowRight");
       const keyF = state.keys.has("KeyW") || state.keys.has("ArrowUp"), keyB = state.keys.has("KeyS") || state.keys.has("ArrowDown");
@@ -463,7 +463,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         const a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15;
         const r = driftStep({ pull: a0, top: spec.mph * MPH_TO_MPS, brake: spec.brake ?? CAR_BRAKE }, run.drift, inp, now, dt, dirt);
         // (The front wheels turn only as you steer them — straight when you don't.)
-        run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
+        run.steer = carSteer(run.steer, inp.steer, run.speed, dt); showWant = inp.steer * SHOW_LOCK * 1.2;
         run.speed = run.drift.v * Math.cos(run.drift.beta); run.braking = inp.brake;
         driftYaw = r.yaw;
         if (!r.on) { run.yaw = r.yaw; endDrift(run); }
@@ -490,6 +490,11 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         run.speed += -GRAVITY * (run.grade ?? 0) * dt; run.speed -= Math.sign(run.speed) * Math.min(Math.abs(run.speed), CAR_ROLL * dt);
       } else run.speed = Math.abs(run.speed) < 0.05 ? 0 : run.speed * Math.exp(-2.5 * dt);
       run.steer = carSteer(run.steer, 0, run.speed, dt); run.braking = false;
+    }
+    // (The wheels are drawn at the steering shown clearly — in a slide, at what you're asking for — eased.)
+    {
+      const want = showWant ?? shownSteer(run.steer, run.speed), cur = run.show ?? want, step = 3.2 * dt;
+      run.show = Math.abs(want - cur) <= step ? want : cur + Math.sign(want - cur) * step;
     }
     if (!driving && run.drift) endDrift(run);
     if (run.speed !== 0 || run.drift) {
@@ -639,10 +644,10 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       // (Every wheel stays on the ground under it, whatever the body does.)
       const gw = wheelGround(ground, carToWorld(run, w.x, 0, w.z, tmp.v).x, tmp.v.z, cfx, cfz, spec.r).h, body = run.susp.h + w.x * Math.sin(run.susp.p) - w.z * Math.sin(run.susp.r);
       w.steer.position.y = spec.r + Math.max(-0.16, Math.min(0.16, gw - body));
-      w.steer.rotation.y = w.front ? run.steer : 0;
+      w.steer.rotation.y = w.front ? (run.show ?? run.steer) : 0;
       w.spin.rotation.z = -run.spin;
     }
-    built.wheelTurn.rotation.x = -run.steer * 2.2;
+    built.wheelTurn.rotation.x = -(run.show ?? run.steer) * 2.2;
     built.needle.rotation.z = needleAngle(Math.abs(run.speed) * 2.236936);
     if (run.flood !== undefined) run.doors[run.flood] = 1;
     built.doors.forEach((d, i) => { d.open = run.doors[i]!; d.piv.rotation.y = d.side * d.open * 1.1; });
