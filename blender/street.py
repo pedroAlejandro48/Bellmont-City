@@ -174,8 +174,8 @@ def blob(name, centre, rad, tint, m, rnd, subdiv=3, lump=0.2, decimate=0.55):
 # Twelve kinds of tree, all with full round crowns made of clumps: (kind, tint). Kinds: round (a dome of clumps),
 # tall (a narrow oval stack), wide (a broad umbrella), cloud (separate clumps on their own branches), young (small
 # and round), pear (a rounded cone).
-TREE_KINDS = [("round", 0), ("tall", 2), ("wide", 1), ("cloud", 3), ("round", 1), ("young", 0),
-              ("pear", 2), ("round", 3), ("wide", 0), ("tall", 1), ("cloud", 2), ("young", 3)]
+TREE_KINDS = [("round", 0), ("tall", 2), ("wide", 1), ("pear", 0), ("round", 1), ("young", 0),
+              ("pear", 2), ("round", 3), ("wide", 0), ("tall", 1), ("wide", 3), ("young", 3)]
 
 def trees_one(v, bark, leaves):
     rnd = random.Random(v * 173 + 22)
