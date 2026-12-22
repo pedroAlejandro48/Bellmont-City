@@ -193,13 +193,14 @@ function cutGeo(f: Garage["frame"], kerb: number) {
   const top = new THREE.BufferGeometry();
   top.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); top.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); top.setIndex(idx); top.computeVertexNormals();
   if ((top.attributes["normal"] as THREE.BufferAttribute).getY(0) < 0) { top.setIndex(idx.map((_, i) => idx[i - (i % 3) + (2 - (i % 3))]!)); top.computeVertexNormals(); }
-  // The sides: quads from the ramp up to the sidewalk's top, facing into the cut.
-  const sv: number[] = [];
+  // The sides: quads from the ramp up to the underside of the sidewalk's slab (y 0), facing into the cut. (The slab's
+  // own side faces, RampedBlocks, stand in the same planes from 0 up to SIDEWALK_H: drawn twice there, they flickered.)
+  const sv: number[] = [], TOP = 0;
   for (let i = 0; i < N; i++) {
-    const za = kerb * (1 - i / N), zb = kerb * (1 - (i + 1) / N), ya = rampY(za), yb = rampY(zb);
+    const za = kerb * (1 - i / N), zb = kerb * (1 - (i + 1) / N), ya = Math.min(TOP, rampY(za)), yb = Math.min(TOP, rampY(zb));
     // Left side (x = lane0) faces +x; right side (x = lane1) faces −x.
-    sv.push(lane0, ya, za, lane0, SIDEWALK_H, za, lane0, yb, zb, lane0, yb, zb, lane0, SIDEWALK_H, za, lane0, SIDEWALK_H, zb);
-    sv.push(lane1, ya, za, lane1, yb, zb, lane1, SIDEWALK_H, za, lane1, SIDEWALK_H, za, lane1, yb, zb, lane1, SIDEWALK_H, zb);
+    sv.push(lane0, ya, za, lane0, TOP, za, lane0, yb, zb, lane0, yb, zb, lane0, TOP, za, lane0, TOP, zb);
+    sv.push(lane1, ya, za, lane1, yb, zb, lane1, TOP, za, lane1, TOP, za, lane1, yb, zb, lane1, TOP, zb);
   }
   const sides = new THREE.BufferGeometry(); sides.setAttribute("position", new THREE.Float32BufferAttribute(sv, 3));
   // (The sidewalk slab's scale: its texture covers a 40 m block.)
