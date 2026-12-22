@@ -744,7 +744,7 @@
 743|Has ganado ${0} en propinas.
 744|Esta vez no hubo propinas. Prueba cuando haya gente.
 745|Tu comida está lista
-746|{0}: retíralo de la estufa en 10 minutos o se quema.
+746|{0}: retíralo de la estufa en 30 minutos o se quema.
 747|¡Se te quemó la comida!
 748|{0} se ha estropeado: tíralo a la basura.
 749|Estaba bueno

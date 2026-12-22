@@ -4,7 +4,7 @@ import { MapApp } from "@/components/MapApp";
 import { CalendarApp } from "@/components/CalendarApp";
 import { PATTERN_NAME, WORKPLACE, managerName, nextShifts, shiftTime, type Mail } from "@/game/work";
 import { Chat } from "@/components/Chat";
-import { ChatButton, useFriends } from "@/components/Friends";
+import { ChatButton, ChatPopup, phoneScreen, useFriends } from "@/components/Friends";
 import { acceptRequest, discardRequest } from "@/platform/friends";
 import type { Account } from "@/platform/account";
 import { pay } from "@/components/ShopPanel";
@@ -161,7 +161,9 @@ function Messages({ state, account, redraw }: { state: GameState; account: Accou
   const open = (uid: string) => { wasFull.current = state.phoneFull; state.phoneChat = uid; state.phoneFull = true; redraw(); };
   const back = () => { state.phoneChat = null; state.phoneFull = wasFull.current; redraw(); };
   const friend = state.phoneChat ? data.friends.find((f) => f.uid === state.phoneChat) : null;
-  if (friend) return <Chat account={account} friend={friend} friends={data.friends} onBack={back} />;
+  // (On a phone the chat is the home page's own full-screen chat — the same keyboard handling — not squeezed into
+  // the in-game phone, whose screen follows the visible height and halved when the keyboard came up.)
+  if (friend) return phoneScreen() ? <ChatPopup><Chat account={account} friend={friend} friends={data.friends} onBack={back} /></ChatPopup> : <Chat account={account} friend={friend} friends={data.friends} onBack={back} />;
   return <ul className="friends-list phone-friends">
     {data.requests.map((r) => <li key={`r${r.uid}`} className="friends-row request">
       <Avatar uid={r.uid} photo={r.photo} name={r.name} />

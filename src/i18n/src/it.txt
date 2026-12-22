@@ -698,7 +698,7 @@
 743|Hai guadagnato {0} $ di mance.
 744|Niente mance stavolta. Riprova quando c'è gente in giro.
 745|Il tuo cibo è pronto
-746|{0}: toglilo dai fornelli entro 10 minuti o si brucia.
+746|{0}: toglilo dai fornelli entro 30 minuti o si brucia.
 747|Il tuo cibo si è bruciato!
 748|{0} è rovinato: buttalo nel cestino.
 749|Era buono

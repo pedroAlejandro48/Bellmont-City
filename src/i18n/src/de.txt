@@ -698,7 +698,7 @@
 743|Du hast {0} $ Trinkgeld verdient.
 744|Diesmal kein Trinkgeld. Versuch es, wenn Leute unterwegs sind.
 745|Dein Essen ist fertig
-746|{0}: Nimm es innerhalb von 10 Minuten vom Herd, sonst brennt es an.
+746|{0}: Nimm es innerhalb von 30 Minuten vom Herd, sonst brennt es an.
 747|Dein Essen ist angebrannt!
 748|{0} ist hin: Wirf es in den Mülleimer.
 749|Das war gut

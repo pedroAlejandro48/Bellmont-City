@@ -698,7 +698,7 @@
 743|Você ganhou ${0} em gorjetas.
 744|Sem gorjetas desta vez. Tente quando tiver gente por perto.
 745|Sua comida está pronta
-746|{0}: tire do fogão em até 10 minutos ou queima.
+746|{0}: tire do fogão em até 30 minutos ou queima.
 747|Sua comida queimou!
 748|{0} estragou: jogue no lixo.
 749|Que delícia

@@ -745,7 +745,7 @@
   "You made ${0} in tips.",
   "No tips this time. Try when people are about.",
   "Your food is ready",
-  "{0}: take it off the stove within 10 minutes or it burns.",
+  "{0}: take it off the stove within 30 minutes or it burns.",
   "Your food burned!",
   "{0} is ruined: throw it in the bin.",
   "That was good",
