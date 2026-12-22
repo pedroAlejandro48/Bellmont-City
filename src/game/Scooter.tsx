@@ -271,7 +271,7 @@ export function Scooter({ state }: { state: GameState }) {
     // does picks the side with room.
     const sideFree = (side: 1 | -1) => {
       const rx = -Math.cos(bike.yaw) * side, rz = Math.sin(bike.yaw) * side;
-      return !world.intersectionWithShape({ x: bike.pos.x + rx * 0.62, y: bike.pos.y + 0.6, z: bike.pos.z + rz * 0.62 }, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bike.yaw), new rapier.Cuboid(0.2, 0.4, 0.32), undefined, undefined, undefined, bodyRef.current ?? undefined,
+      return !world.intersectionWithShape({ x: bike.pos.x + rx * 0.58, y: bike.pos.y + 0.75, z: bike.pos.z + rz * 0.58 }, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bike.yaw), new rapier.Cuboid(0.3, 0.55, 0.34), undefined, undefined, undefined, bodyRef.current ?? undefined,
         (collider) => { const owner = collider.parent(); return owner?.userData !== "ragdoll" && owner?.userData !== "ground" && owner?.userData !== "scooter" && (collider.shape.type !== rapier.ShapeType.Cuboid || collider.halfExtents().y > 0.12 && collider.halfExtents().y < 100); });
     };
     const offSide: 1 | -1 | 0 = bike.riding && !bike.action ? (sideFree(1) ? 1 : sideFree(-1) ? -1 : 0) : 1;
@@ -502,11 +502,16 @@ export function Scooter({ state }: { state: GameState }) {
     const stopped = bike.riding && !bike.action && Math.abs(bike.speed) < 0.6;
     // The foot goes down on the right, or on the left when the right has no room; with no room on either side the
     // rider just sits it upright. A side once chosen is kept while the foot is down and still has room.
+    // If the side the foot is on loses its room (rolling up beside a wall, a car parking alongside) the leg comes
+    // straight back up — the rider balances the bike upright, no foot, no stand — and only once it's up does it go
+    // down on the other side, if that one has room.
+    let footOn = false;
     if (stopped) {
-      const cur = bike.footSide ?? 1;
-      if ((bike.footDown ?? 0) < 0.05 || cur === 0 || cur !== offSide && offSide !== 0 && !(cur === 1 ? sideFree(1) : sideFree(-1))) bike.footSide = offSide;
+      const cur = bike.footSide ?? 1, up = (bike.footDown ?? 0) < 0.05;
+      const curFree = cur !== 0 && (cur === offSide || sideFree(cur));
+      if (up && !curFree) bike.footSide = offSide;
+      footOn = (bike.footSide ?? 1) !== 0 && (up ? true : curFree);
     } else if ((bike.footDown ?? 0) < 0.05) bike.footSide = 1;
-    const footOn = stopped && (bike.footSide ?? 1) !== 0;
     bike.footDown = (bike.footDown ?? 0) + ((footOn ? 1 : 0) - (bike.footDown ?? 0)) * (1 - Math.exp(-(footOn ? 7 : 10) * dt));
     const parkLean = bike.action === "mount" ? PARK_LEAN * (1 - Math.min(1, tA / MOUNT_WALK)) : bike.action === "dismount" ? 0 : PARK_LEAN;
     // Riding, the bike leans into the turn by how hard it's turning (the sideways pull, speed × turn rate), less than
