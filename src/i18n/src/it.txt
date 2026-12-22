@@ -1579,3 +1579,4 @@
 1626|Prendi un cestino
 1627|Il cassiere scansiona i cestini: prendine uno alla porta.
 1628|4 ore · {0}
+1629|Tu

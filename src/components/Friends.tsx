@@ -139,7 +139,7 @@ export const phoneScreen = () => typeof window !== "undefined" && matchMedia("(p
  * bottom — kept above the keyboard when it's up (the visible part of the screen is followed). On a computer: under
  * the Friends button, as tall as fits — never past the bottom of the window.
  */
-export function ChatPopup({ children }: { children: React.ReactNode }) {
+export function ChatPopup({ children, lift = 0 }: { children: React.ReactNode; lift?: number }) {
   const [phone] = useState(phoneScreen);
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -237,7 +237,8 @@ export function ChatPopup({ children }: { children: React.ReactNode }) {
         el.style.top = `${top}px`;
         // (A phone on its side leaves only a strip above the keyboard: the chat shrinks to it — no minimum height that would
         // push the box under the keyboard — and in a very short strip the header steps aside for the messages and box.)
-        const h = Math.max(72, bottom - top - (kbUp ? (sideways ? (sideButtons ? -1 : 14) : vk && !braveBar ? 14 : braveBar ? 11 : swipeBrowser ? 12 : 0) : 0));
+        // (`lift`: extra room above the keyboard — the in-game phone's chat, whose box sat a few px under it.)
+        const h = Math.max(72, bottom - top - (kbUp ? lift : 0) - (kbUp ? (sideways ? (sideButtons ? -1 : 14) : vk && !braveBar ? 14 : braveBar ? 11 : swipeBrowser ? 12 : 0) : 0));
         el.style.height = `${h}px`;
         el.classList.toggle("kb-tight", kbUp && h < 240);
         el.classList.toggle("kb-up", kbUp);
@@ -264,7 +265,7 @@ export function ChatPopup({ children }: { children: React.ReactNode }) {
       if (vkApi && before !== undefined) vkApi.overlaysContent = before;
       if (meta) meta.content = metaBefore;
     };
-  }, [phone]);
+  }, [phone, lift]);
   if (phone) return createPortal(<div ref={ref} className="chat-full">{kbDebug && <span className="kb-debug" aria-hidden />}{children}</div>, document.body);
   return <div ref={ref} className="friends-popup chat-popup">{children}</div>;
 }
