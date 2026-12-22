@@ -5,14 +5,12 @@ import { useBuildings } from "./stableBuildings";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { stairsTexture, parkingStairsTexture } from "./Signs";
+import { stairsTexture } from "./Signs";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { APT_FLOORS, aptKey, floorKey, floorY } from "./apartments";
 import { FLOOR_CLEAR, aptFloorOf } from "./aptRoom";
 import type { Building, City } from "./config";
-import { OUTSIDE, toLocal, toWorld, worldYaw, type Box, type Frame } from "./restaurantRoom";
-import { garageAt } from "./garage";
-import { pPlan, pStairFrame } from "./pstairs";
+import { toLocal, toWorld, type Box, type Frame } from "./restaurantRoom";
 import { LAMP, lightFixture } from "./roomLight";
 import { LAND_W, SW, TREAD, lobbyStairWall, flightUnder, floorAtHeight, footNow, footReach, legsToFeet, legsToFeetAt, stairGround, stairPlan, stepFeet, treadMiddle, type Feet, type StairPlan } from "./stairs";
 import type { GameState } from "./state";
@@ -20,8 +18,6 @@ import { venueLayout, type VenueLayout } from "./venueRoom";
 import { useModelParts } from "./models";
 import { ModelPart } from "./Model";
 
-/** Heights on the stairs down to P where you change between the lobby and the garage (a gap between, so no flicker). */
-const LOBBY_UP = -1.2, LOBBY_DOWN = -1.6;
 /** The top of the stairwell (the top floor's ceiling), world height. */
 const topOf = () => floorY(APT_FLOORS) + FLOOR_CLEAR;
 
@@ -148,24 +144,6 @@ function Stairwell({ b }: { b: Building }) {
   </group>;
 }
 
-/** The stairs down to P (steps, landings, handrails), in the building's full frame: Blender's `pstairs` once loaded. */
-export function PStairsModel() {
-  const geo = useMemo(() => stairGeometry(pPlan(), false), []);
-  const mats = useMemo(() => ({
-    steps: new THREE.MeshStandardMaterial({ color: "#c9c3b8", roughness: 0.85 }),
-    rails: new THREE.MeshStandardMaterial({ color: "#5a5f66", roughness: 0.35, metalness: 0.6 }),
-  }), []);
-  useEffect(() => () => { geo.steps.dispose(); geo.rails.dispose(); Object.values(mats).forEach((m) => m.dispose()); }, [geo, mats]);
-  const kit = useModelParts("stairs", "pstairs") !== null;
-  // (The plan's frame is the building's turned a quarter: plan x along the building's z, plan z along its −x.)
-  return <group rotation-y={-Math.PI / 2}>
-    {kit ? <ModelPart file="stairs" node="pstairs" /> : <>
-      <mesh geometry={geo.steps} material={mats.steps} castShadow receiveShadow />
-      <mesh geometry={geo.rails} material={mats.rails} />
-    </>}
-  </group>;
-}
-
 /** The building the player's in (its lobby, a floor, the stairs), if it's an apartment building. */
 function buildingIn(state: GameState, byKey: Map<string, Building>) {
   const key = state.interior?.phase === "inside" ? state.interior.key : null;
@@ -196,9 +174,7 @@ export function Stairs({ state, city }: { state: GameState; city: City }) {
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] === "1" && draw) { const v = of(draw); (window as unknown as { __stairs?: unknown }).__stairs = { key: aptKey(draw), plan: v.plan, w: (x: number, z: number) => toWorld(v.layout.frame, x, z), rot: v.layout.frame.rot }; }
     state.stairGround = null; state.stairFeet = null;
     const p = state.pos;
-    // The stairs down to P (over the hole in the lobby's floor, or below it in the garage): their own plan.
-    const gw = !state.level && !state.inCar ? garageAt(p.x, p.z, p.y) : null;
-    const pg = gw?.part === "stairs" ? gw.g : null, sb = b;
+    const sb = b;
     // The panels over the half-way landings are real lights (the light pool lights the nearest): within two floors.
     if (sb) {
       const { plan, layout } = of(sb), top = topOf(), py = state.pos.y;
@@ -209,15 +185,13 @@ export function Stairs({ state, city }: { state: GameState; city: City }) {
         lightFixture({ id: `${aptKey(sb)}:stair${i}`, x, y: ceil - 0.3, z, power: LAMP.power, distance: 13, decay: LAMP.decay, color: "#fff3dc", room: "stairs" });
       });
     }
-    if (!sb && !pg) { feet.current = null; return; }
-    let plan: StairPlan = pPlan(), f: Frame = { ox: 0, oz: 0, c: 1, s: 0, rot: 0 }, g: number | null = null, down = false;
-    if (sb) { const v = of(sb); plan = v.plan; f = v.layout.frame; const [a, c] = toLocal(f, p.x, p.z); g = stairGround(plan, a, c, p.y); }
-    if (g === null && pg) { const pf = pStairFrame(pg.frame), [a, c] = toLocal(pf, p.x, p.z), h = stairGround(pPlan(), a, c, p.y); if (h !== null) { plan = pPlan(); f = pf; g = h; down = true; } }
-    if (!sb && !down) { feet.current = null; return; }
+    if (!sb) { feet.current = null; return; }
+    const v0 = of(sb), plan: StairPlan = v0.plan, f: Frame = v0.layout.frame;
+    const g = (() => { const [a, c] = toLocal(f, p.x, p.z); return stairGround(plan, a, c, p.y); })();
     const [lx, lz] = toLocal(f, p.x, p.z);
     const here = (x: number, z: number) => { const [a, c] = toLocal(f, x, z); return stairGround(plan, a, c, p.y); };
     // The lobby's opening onto the stairs: shut while you're up the stairwell (open from the lobby's floor).
-    if (sb && !down) {
+    {
       const lobby = state.rooms.get(aptKey(sb)) as (VenueLayout & { stairGate?: Box & { home?: [number, number] } }) | undefined;
       const gate = lobby?.stairGate;
       if (gate?.home && !state.level) { const away = g !== null && Math.abs(p.y - floorY(1)) > 0.9; gate.x = away ? gate.home[0] : 1e6; gate.z = away ? gate.home[1] : 1e6; }
@@ -227,16 +201,7 @@ export function Stairs({ state, city }: { state: GameState; city: City }) {
     // Underfoot: the stairs (a slope for the body).
     const g0 = g;
     state.stairGround = (x, z) => here(x, z) ?? (state.level ? state.level.y : g0);
-    if (down && pg) {
-      const key = aptKey(pg.b), inter = state.interior;
-      // Going down below the lobby you're in the garage (its walls, not the lobby's) once below LOBBY_DOWN; coming back
-      // up, in the lobby from LOBBY_UP — well before the lobby's floor, so the building's outside walls never catch you.
-      if (inter?.key === key && inter.phase === "inside" && p.y < LOBBY_DOWN) state.interior = null;
-      else if (!inter && p.y > LOBBY_UP && state.rooms.has(key)) {
-        const L = venueLayout(pg.b);
-        state.interior = { key, phase: "inside", startedAt: 0, from: [0, 0], fromYaw: 0, outside: toWorld(L.frame, OUTSIDE[0], OUTSIDE[1]), outsideYaw: worldYaw(L.frame, 0), cameraSet: true };
-      }
-    } else if (b) {
+    if (b) {
       // Which floor this is now: the one nearest your feet (the stairs' room is the same on every floor).
       const cur = state.level?.floor ?? 1, fl = Math.max(1, floorAtHeight(p.y, cur));
       if (fl !== cur && state.interior) {

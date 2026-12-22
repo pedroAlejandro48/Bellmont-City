@@ -176,6 +176,8 @@ const SLOPE_BOB = 0.7; // + 0.2 per m/s of speed
 /** The hillside body-height spring's stiffness (rad/s, critically damped): smooths the climb into one movement. */
 const HILL_SPRING = 6;
 /** Up a hillside, the body's gentle rise (m) in the middle of each step. */
+/** How stiffly the body follows a sudden rise or drop underfoot (rad/s of a critically damped spring). */
+const STEP_SPRING = 14;
 const HILL_STEP_RISE = 0.012;
 /** How much shorter steps get uphill: the stride over 1 + this × the grade. */
 const HILL_STRIDE = 0.9;
@@ -233,7 +235,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     hillV: 0,
     hillD: 0,
     /** Hillside: the body's height (world), eased by a spring; null when not on a hillside. */
-    hillY: null as number | null,
+    hillY: null as number | null, stepY: null as number | null, stepV: 0, stepTV: 0, stepPrev: null as number | null, stepAt: 0,
     /** Hillside: the soles' height under the root, eased. */
     hillRel: 0,
     /** Hillside: last frame's target height and how fast it's rising (m/s, eased). */
@@ -1389,6 +1391,21 @@ export function Player({ state, city }: { state: GameState; city: City }) {
               y += Math.max(0, fly - y) * gait.k;
             }
           } else s.runTO = y;
+          // Hard little rises underfoot (a kerb, a rock, a bay's wheel stop): the ground's height jumps in one frame,
+          // so the body eases up and down to it instead (a stiff, critically damped spring in the world, following the
+          // ground's steady rise and fall at once) — the feet below reach their ground by bending (raiseFoot below).
+          const nowS = performance.now() / 1000, fresh = nowS - s.stepAt < 0.2; s.stepAt = nowS;
+          if (!hillside && s.grounded && !wasAir) {
+            if (s.stepY === null || !fresh || Math.abs(y - s.stepY) > 0.45) { s.stepY = y; s.stepV = 0; s.stepTV = 0; }
+            else if (dt > 0) {
+              const rawV = Math.max(-6, Math.min(6, (y - (s.stepPrev ?? y)) / dt));
+              s.stepTV += (rawV - s.stepTV) * (1 - Math.exp(-4 * dt));
+              const w = STEP_SPRING;
+              s.stepV += (w * w * (y - s.stepY) + 2 * w * (s.stepTV - s.stepV)) * dt;
+              s.stepY += s.stepV * dt;
+            }
+            s.stepPrev = y; y = s.stepY;
+          } else { s.stepY = null; s.stepPrev = null; }
           root.current.position.y = y; s.footLift = y - p.y;
           // A foot that would now be in the ground (the one uphill, or a swinging one over a rise) is lifted onto it:
           // hip and knee bend together (two-bone, in the leg's own plane), the sole laid along the slope again.

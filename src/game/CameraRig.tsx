@@ -23,6 +23,7 @@ export function CameraRig({ state }: { state: GameState }) {
   const { world, rapier } = useRapier();
   const distance = useRef(6);
   const smoothLook = useRef({ yaw: state.camYaw, pitch: state.camPitch });
+  const camY = useRef<{ y: number | null; v: number; tv: number; last: number | null }>({ y: null, v: 0, tv: 0, last: null });
   const forwardSince = useRef<number | null>(null);
   /** Going through a restaurant door: which side of its wall the camera has come through to (it stays there). */
   const doorSide = useRef<{ key: string; side: "in" | "out" } | null>(null);
@@ -260,6 +261,21 @@ export function CameraRig({ state }: { state: GameState }) {
     const { target, direction, up, sphere } = vectors;
     target.copy(state.pos); target.y += state.bench ? 1.65 : 1.3;
     if (car) { target.set(car.pos.x, car.susp.h + 1.0, car.pos.z); }
+    // The height it follows is eased: a kerb, a rock, a wheel stop or a hillside's uneven ground lifts the character in
+    // a frame, and the whole view used to jump with it. A critically damped spring follows the steady rise and fall at
+    // once (an elevator, a ramp, a fall — its speed fed forward, smoothed) and only smooths out the sudden steps.
+    {
+      const cy = camY.current, ty = target.y;
+      if (cy.y === null || car || dt <= 0 || Math.abs(ty - cy.y) > 1.5) { cy.y = ty; cy.v = 0; cy.tv = 0; }
+      else {
+        const raw = Math.max(-30, Math.min(30, (ty - (cy.last ?? ty)) / dt));
+        cy.tv += (raw - cy.tv) * (1 - Math.exp(-5 * dt));
+        const w = 10;
+        cy.v += (w * w * (ty - cy.y) + 2 * w * (cy.tv - cy.v)) * dt;
+        cy.y += cy.v * dt;
+      }
+      cy.last = ty; target.y = cy.y;
+    }
     const blend = 1 - Math.exp(-18 * dt);
     smoothLook.current.yaw += Math.atan2(Math.sin(state.camYaw - smoothLook.current.yaw), Math.cos(state.camYaw - smoothLook.current.yaw)) * blend;
     smoothLook.current.pitch += (state.camPitch - smoothLook.current.pitch) * blend;
