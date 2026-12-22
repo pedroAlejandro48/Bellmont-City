@@ -106,7 +106,6 @@ export function HandOver({ state, channel }: { state: GameState; channel: NamedR
       state.dropQueued = false; state.kitchenQ = false;
       const [kind, k] = split(item);
       state.giveOut = { id: Math.random().toString(36).slice(2, 10), to: target, item, key: kind === "inv" && state.heldSlot !== null ? keyVehicleName(state.life, state.life.inventory[state.heldSlot]) : null, at: now };
-      toast(state, "Offered", "info", `Waiting for ${state.peerNames.get(target) ?? "them"} to take it.`);
     }
     const out = state.giveOut;
     if (out && (now - out.at > OFFER_MS || !peers.some((p) => p.peer === out.to))) state.giveOut = null;

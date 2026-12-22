@@ -56,7 +56,6 @@ export function pressInventorySlot(state: GameState, slot: number) {
       const t = trashSide === "right" ? state.heldTrash! : state.heldTrashL!, e = asEmpty(t);
       addItem(inv, e, slot);
       if (trashSide === "right") state.heldTrash = null; else state.heldTrashL = null;
-      toast(state, `${itemInfo(e).name} stored`, "info", `In slot ${slot + 1}.`);
       return;
     }
     // (Only what one eats or drinks: canned food and kitchenware stay in the bag for the kitchen.)
@@ -65,18 +64,16 @@ export function pressInventorySlot(state: GameState, slot: number) {
       addItem(inv, fromBag, slot);
       state.groceryBag.splice(state.groceryBag.indexOf(fromBag), 1);
       if (!state.groceryBag.length) state.groceryBag = null;
-      toast(state, `${itemInfo(fromBag).name} from the bag`, "info", `In slot ${slot + 1}.`);
       return;
     }
     // Pots, pans, plates, bowls, cups, glasses and silverware never go in the inventory: they stay in your hands.
     const kh = state.life.kitchen.hands;
     if ((["right", "left"] as const).some((h) => kh[h])) { toast(state, "Kitchenware stays in your hands", "warn", "Put it down (Q) or put it away in a kitchen."); return; }
     const water = carriedWater(state);
-    if (!water) { toast(state, `Slot ${slot + 1} is empty`, "info"); return; }
+    if (!water) { return; }
     addItem(inv, "water", slot);
     // The bottle leaves the hand: in the food world it's used up (it lives in the inventory now).
     state.foodSend?.({ type: "trash", pack: water.id, x: state.pos.x, y: -5, z: state.pos.z });
-    toast(state, "Bottled Water stored", "info", `In slot ${slot + 1}.`);
   }
 }
 
@@ -317,7 +314,7 @@ export function stepInventory(state: GameState) {
         state.groundItems = state.groundItems.filter((x) => x !== g);
         if (isTrashKind(g.kind)) { if (a.left) state.heldTrashL = g.kind; else state.heldTrash = g.kind; }
         else if (g.kind === "groceryBag") state.groceryBag = g.contents ?? [];
-        else { const slot = addItem(state.life.inventory, isVehicleKey(g.kind) ? localKey(g.kind as ItemKind, state.myUid) : g.kind); if (slot > 0) toast(state, `${itemInfo(g.kind).name} → slot ${slot + 1}`, "info"); }
+        else addItem(state.life.inventory, isVehicleKey(g.kind) ? localKey(g.kind as ItemKind, state.myUid) : g.kind);
       }
     }
   }
@@ -334,7 +331,6 @@ function takeNext(state: GameState) {
 export function giveItem(state: GameState, kind: ItemKind) {
   const slot = addItem(state.life.inventory, kind);
   if (slot < 0) { toast(state, "Your inventory is full", "warn"); return false; }
-  toast(state, `${itemInfo(kind).name} → slot ${slot + 1}`, "money");
   void timeInfo;
   return true;
 }

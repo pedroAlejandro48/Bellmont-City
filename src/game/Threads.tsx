@@ -180,7 +180,6 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
           const bags = [...state.thrBags];
           for (const b of bagsOf(ns)) { const i = bags[0] ? (bags[1] ? -1 : 1) : 0; if (i >= 0) bags[i] = b; else bags[0] = [...bags[0]!, ...b]; }
           state.thrBags = bags;
-          toast(state, `Paid $${total.toFixed(2)}`, "money", "Your new clothes are in the bag. Wear them from your closet at home.");
         }
       }
       if (ask.pay && cart && !thr.pay && cart.items.length) {
@@ -300,7 +299,6 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         else {
           cart.items = []; cart.bags = py.bags; cart.held = true; thr.pay = null;
           body = [P[0], P[1], C.yaw]; left = handle(0); right = handle(1);
-          toast(state, "Thank you for shopping at Threads", "money", `Pieces: ${n} · Bags: ${nb}`);
         }
       }
       drawFit(null);

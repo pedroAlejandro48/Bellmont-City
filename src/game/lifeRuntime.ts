@@ -10,7 +10,7 @@ function levelUp(state: GameState, level: number | null) {
   if (level) toast(state, `Level ${level}!`, "level", "New jobs and homes may be open to you.");
 }
 function skillUp(state: GameState, skill: Skill, level: number | null) {
-  if (level) toast(state, `${SKILL_NAMES[skill]} ${level}`, "level", "Skill improved.");
+  
 }
 
 /** Something happened that a daily goal counts (eating, riding, a job done, an ATM used...). */
@@ -64,7 +64,7 @@ export function stepLife(state: GameState, dt: number, moved: { walked: number; 
   }
   // Job applications: accepted one game day (24 in-game hours) after applying, with a notice.
   for (const id of settleApplications(life, Date.now(), APPLY_WAIT_MS)) toast(state, "Application accepted!", "money", `You got the job: ${JOBS[id].name}. Start it from the phone's Jobs app.`);
-  if (day !== life.questDay) { life.quests = rollQuests(day); life.questDay = day; toast(state, "New day, new goals", "quest", "See them in the phone's Goals app."); }
+  if (day !== life.questDay) { life.quests = rollQuests(day); life.questDay = day; }
   if (moved.walked > 0) {
     // (Fitness only comes from the gym's workouts, never from walking or running about.)
     lifeEvent(state, "walk", moved.walked);

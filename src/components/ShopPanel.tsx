@@ -160,7 +160,6 @@ function Swatches({ state, refresh, what }: Props & { what: "outfit" | "paint" }
     if (what === "outfit" && !needFreeHands(state, "changing your outfit")) return;
     if (!pay(state, price, what === "outfit" ? "New outfit" : "Bike paint")) return;
     if (what === "outfit") life.outfit = pick; else life.bikePaint = pick;
-    toast(state, what === "outfit" ? "Looking sharp!" : "Fresh paint!", "money");
     setPick(null); refresh();
   };
   return <>
@@ -222,7 +221,6 @@ function Salon({ state, refresh }: Props) {
     if (!preview || !changed) return;
     if (!pay(state, price, "Haircut")) return;
     life.hair = preview; state.hairPreview = null;
-    toast(state, "Looking fresh!", "money");
     refresh();
   };
   return <>
@@ -253,7 +251,7 @@ function Gym({ state, refresh }: Props) {
       }}>{done ? "Come back tomorrow" : "Work out"}</button>
       <p className="phone-note">One session a day. Only workouts here train fitness.</p>
       <div className="phone-job"><div><b>Member</b><p>{`${money(GYM_PRICE)} every 30 days from your bank · ${life.gymDue! - day} days left.`}</p></div>
-        <button type="button" className="phone-btn ghost" onClick={() => { life.gymDue = null; toast(state, "Membership cancelled", "info"); refresh(); }}>Cancel</button></div>
+        <button type="button" className="phone-btn ghost" onClick={() => { life.gymDue = null; refresh(); }}>Cancel</button></div>
     </> : <div className="phone-job"><div><b>Membership</b><p>{`${money(GYM_PRICE)} a month (every 30 days, from your bank after the first). Work out as a member.`}</p></div>
       <button type="button" className="phone-btn" onClick={() => {
         if (!pay(state, GYM_PRICE, "Gym membership (first month)")) return;
@@ -279,7 +277,7 @@ function Hospital({ state, refresh }: Props) {
     <p className="phone-label">Health plan (B9)</p>
     <div className="phone-job"><div><b>{life.insured ? "You're covered" : "Bellmont Care"}</b><p>{`${money(HEALTH_PLAN)} a month from your bank (the first month when you sign up). Treatment is free while it's on.`}</p></div>
       <button type="button" className={`phone-btn ${life.insured ? "ghost" : ""}`} onClick={() => {
-        if (life.insured) { life.insured = false; toast(state, "Health plan cancelled", "info"); refresh(); return; }
+        if (life.insured) { life.insured = false; refresh(); return; }
         if (!pay(state, HEALTH_PLAN, "Health plan (first month)")) return;
         life.insured = true; life.insuredDay = today(state); life.healthDue = today(state) + BILL_DAYS; toast(state, "Health plan started", "info", `${money(HEALTH_PLAN)} a month from your bank.`); refresh();
       }}>{life.insured ? "Cancel" : "Sign up"}</button></div>
@@ -314,7 +312,7 @@ function Reception({ state, refresh }: Props) {
       </li>;
     })}</ul>
     {mineHere && (canMoveOut(life)
-      ? <button type="button" className="phone-btn ghost" onClick={() => { if (window.confirm("Move out and hand back your key?")) { moveOut(life, day); toast(state, "You moved out", "info"); refresh(); } }}>Move out</button>
+      ? <button type="button" className="phone-btn ghost" onClick={() => { if (window.confirm("Move out and hand back your key?")) { moveOut(life, day); refresh(); } }}>Move out</button>
       : <p className="phone-note">You can move out once you've paid your first rent (day {home?.nextRent}). If the rent can't be paid from your bank, you'll be evicted and lose everything in the apartment.</p>)}
   </>;
 }
@@ -326,7 +324,7 @@ function Police({ state, refresh }: Props) {
     <p className="phone-label">Unpaid tickets</p>
     {life.fines.length === 0 ? <p className="phone-note">Nothing to pay. Ride under 30 mph and stop at red lights to keep it that way.</p> :
       <ul className="phone-list">{life.fines.map((f, i) => <li key={i}><span>{f.reason}<small>Day {f.day} · due by day {f.day + FINE_DAYS}</small></span><b className="bad">{money(f.amount)}</b></li>)}</ul>}
-    <button type="button" className="phone-btn" disabled={owed <= 0 || life.bank < owed} onClick={() => { if (payFines(life, day)) toast(state, "Fines paid", "money", "Thank you. Ride safe!"); refresh(); }}>Pay {money(owed)} from the bank</button>
+    <button type="button" className="phone-btn" disabled={owed <= 0 || life.bank < owed} onClick={() => { payFines(life, day); refresh(); }}>Pay {money(owed)} from the bank</button>
     <p className="phone-note">Tickets not paid within {FINE_DAYS} days go on your loan with 25% extra and on your record, which lowers what the bank will lend.</p>
   </>;
 }

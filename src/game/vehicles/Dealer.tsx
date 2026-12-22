@@ -91,8 +91,8 @@ function DealerLot({ state }: { state: GameState }) {
   // (Built once and kept: driving past the lot mounts it again and again, and rebuilding every model and its far
   // copy each time stalled the game for most of a second.)
   const models = useMemo(() => (lotCache.models ??= [
-    ...cars.map((v, i) => ({ v, spot: DEALER.cars[i]!, group: trafficCar(v.id, v.color, false).group, front: carSpec(v.id).L / 2 + 0.55 })),
-    ...bikes.map((v, i) => ({ v, spot: DEALER.bikes[i]!, group: bikeModel(v.id, v.color).group, front: 1.35 })),
+    ...cars.map((v, i) => ({ v, spot: DEALER.cars[i]!, group: lightsOff(trafficCar(v.id, v.color, false).group), front: carSpec(v.id).L / 2 + 0.55 })),
+    ...bikes.map((v, i) => ({ v, spot: DEALER.bikes[i]!, group: lightsOff(bikeModel(v.id, v.color).group), front: 1.35 })),
   ]), []);
   const cards = useMemo(() => (lotCache.cards ??= models.map((m) => new THREE.MeshStandardMaterial({ map: cardTexture(m.v), roughness: 0.6 }))), [models]);
   // From afar the display vehicles are one thinned vertex-coloured mesh (like far traffic): the full Blender
@@ -260,4 +260,22 @@ function HandedKey({ state }: { state: GameState }) {
   return <group ref={g} visible={false}>
     <ModelPart file="lifekit" node="fobKey" shadow={false} />
   </group>;
+}
+
+/** Display vehicles stand with their lights off: no halos, and every glowing lamp gets an unlit copy of its material. */
+const offMats = new Map<THREE.Material, THREE.Material>();
+function lightsOff(g: THREE.Group) {
+  const sprites: THREE.Object3D[] = [];
+  g.traverse((o) => {
+    if ((o as THREE.Sprite).isSprite) { sprites.push(o); return; }
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) return;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    if (!mat.emissive || (mat.emissive.r + mat.emissive.g + mat.emissive.b) * (mat.emissiveIntensity ?? 1) < 0.05) return;
+    let off = offMats.get(mat);
+    if (!off) { const c = mat.clone(); c.emissive.setRGB(0, 0, 0); c.emissiveIntensity = 0; c.color.multiplyScalar(0.6); off = c; offMats.set(mat, c); }
+    m.material = off;
+  });
+  for (const o of sprites) o.removeFromParent();
+  return g;
 }

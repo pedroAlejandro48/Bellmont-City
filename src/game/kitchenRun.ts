@@ -117,7 +117,6 @@ export class KitchenRun {
           s.hunger = Math.min(100, s.hunger + g.hunger); s.thirst = Math.min(100, s.thirst + g.thirst); s.energy = Math.min(100, s.energy + g.energy);
           plate.eaten = true; plate.silver = true;
           lifeEvent(s, "eat", 1);
-          toast(s, "That was good", "info", `A home-cooked meal: +${Math.round(g.hunger)}% hunger.`);
         }
         const h = (["right", "left"] as const).find((x) => k.hands[x]?.ware === "silverware");
         if (h) k.hands[h] = null;
@@ -398,7 +397,7 @@ export class KitchenRun {
         if (what === "show") { this.view.can = cans[Number(i)]!; }
         if (what === "canIn" && k.stoves[bi]) k.stoves[bi]!.cans.push(cans[Number(i)]!);
         if (what === "toss") { this.view.can = null; this.view.tossAt = c.state.simulationTime; }
-        if (what === "cook" && k.stoves[bi]) { k.stoves[bi]!.start = c.state.elapsed; toast(s, "Cooking", "info", `Ready in ${COOK_MINUTES} minutes.`); }
+        if (what === "cook" && k.stoves[bi]) { k.stoves[bi]!.start = c.state.elapsed; }
       }, [`stove${bi}`]);
     }
   }

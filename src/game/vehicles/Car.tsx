@@ -434,7 +434,6 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           if (a.seat === 0 && run.engine && own && slot > 0 && !own.from) {
             if (state.heldSlot === slot) state.heldSlot = null;
             removeItem(state.life.inventory, slot); own.keyIn = true;
-            toast(state, "The key is in the car", "info", "You left the engine running: whoever gets in at the wheel takes the key.");
           }
         }
       }

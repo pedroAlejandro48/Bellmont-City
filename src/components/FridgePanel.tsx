@@ -48,7 +48,6 @@ export function FridgePanel({ state, onClose }: { state: GameState; onClose: () 
     const slot = addItem(life.inventory, kindByName(name));
     if (slot < 0) { toast(state, "Your inventory is full", "warn", "Make room for it first."); return; }
     fridge.splice(fridge.indexOf(name), 1);
-    toast(state, `${name} → slot ${slot + 1}`, "info", "Hold it (its number), then E to " + (isDrinkName(name) ? "drink" : "eat") + " it.");
     tick((n) => n + 1);
   };
   void canConsume; void consume; void foodValue; void lifeEvent;

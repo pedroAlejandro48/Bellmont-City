@@ -126,7 +126,6 @@ export function LifeWorld({ state }: { state: GameState }) {
           if (audience > 0 && Math.random() < Math.min(0.85, 0.3 + audience * 0.12)) {
             const tip = Math.round((0.5 + Math.random() * 2.5) * (1 + skillLevel(state.life.skills.charm) * 0.1) * 100) / 100;
             b.tips += tip; state.cash = Math.round((state.cash + tip) * 100) / 100;
-            toast(state, `+$${tip.toFixed(2)} tip`, "money");
           }
         }
       }

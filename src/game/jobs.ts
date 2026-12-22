@@ -61,7 +61,6 @@ export function startJob(state: GameState, id: JobId): string | null {
 export function quitJob(state: GameState) {
   if (state.busking) stopBusking(state);
   state.job = null; state.waypoint = null;
-  toast(state, "Job cancelled", "warn");
 }
 
 /** At a stop with E: collect, or deliver and be paid. True if the press was used. */
@@ -91,7 +90,6 @@ export function startBusking(state: GameState) {
   state.busking = { since: state.simulationTime, tips: 0, nextTip: state.simulationTime + 5 };
   state.keys.clear();
   if (state.waypoint?.label === "Busking spot") state.waypoint = null;
-  toast(state, "Playing", "info", "People walking by may tip you. Move or press E to stop.");
 }
 export function stopBusking(state: GameState) {
   const b = state.busking;

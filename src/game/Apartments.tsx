@@ -708,7 +708,6 @@ function CarAt({ state, buildings, m, carY, light, doors, shown }: { state: Game
 function putAwayBags(state: GameState) {
   const n = state.thrBags.reduce((a, b) => a + b.length, 0);
   state.thrBags = [];
-  toast(state, "Clothes put away", "info", `New pieces in your closet: ${n}`);
 }
 
 /** The fridge's glass shelves (heights) and its door's bins. */
@@ -1438,7 +1437,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
         if (mv.lockOnly && a > KEY.reach + KEY.turn * 0.5 && mv.phase !== "held") {
           mv.phase = "held";
           const h = state.life.home;
-          if (h) { h.unlocked = !h.unlocked; toast(state, h.unlocked ? "Unlocked" : "Locked", "info", h.unlocked ? "Open it with E. Anyone can go in while it's unlocked." : "Only your key opens it now."); }
+          if (h) { h.unlocked = !h.unlocked; }
         }
       } else if (mv.kind === "keyIn" && mv.lockOnly) {
         // (Done: where the body is now, it stays.)
@@ -1636,7 +1635,6 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
           state.uiLock = null; mv.phase = "out"; mv.t0 = now; mv.flap = null;
           if (state.npcLink) state.energy = sleepEnergy(state.energy, mv.slept ?? 8);
           const h = Math.round((mv.slept ?? 8) * 10) / 10;
-          toast(state, "Good morning!", "info", `It's 6 AM: you slept ${h} h, energy ${Math.round(state.energy)}%.`);
         } else if (state.bedGetUp) {
           // "Get up": sitting up on the bed's edge (and staying there).
           state.uiLock = null; mv.phase = "out"; mv.t0 = now; mv.flap = null; mv.sitStop = true;

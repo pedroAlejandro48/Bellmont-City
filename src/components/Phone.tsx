@@ -236,7 +236,7 @@ function BankApp({ state, atm }: { state: GameState; atm: boolean }) {
     {life.fines.length > 0 && <>
       <p className="phone-label">Tickets</p>
       <div className="phone-stat"><span>{life.fines.length} unpaid (due within {FINE_DAYS} days)</span><b className="bad">{money(finesOwed(life))}</b></div>
-      <button type="button" className="phone-btn" disabled={life.bank < finesOwed(life)} onClick={() => { if (payFines(life, day)) toast(state, "Fines paid", "money"); refresh(); }}>Pay all tickets</button>
+      <button type="button" className="phone-btn" disabled={life.bank < finesOwed(life)} onClick={() => { payFines(life, day); refresh(); }}>Pay all tickets</button>
     </>}
     <p className="phone-label">Credit and loans</p>
     <div className="phone-stat"><span>Credit score</span><b className={life.credit >= 700 ? "good" : life.credit < 580 ? "bad" : ""}>{life.credit}</b></div>
@@ -294,13 +294,13 @@ function BillsApp({ state }: { state: GameState }) {
       <button type="button" className={`phone-btn ${canPayAhead(b) ? "" : "waiting"}`} aria-disabled={!canPayAhead(b)} onClick={() => {
         if (!canPayAhead(b)) return;
         if (!pay(state, b.amount, `${label(b.id)} (paid ahead)`)) return;
-        payAhead(life, b.id); toast(state, "Bill paid", "money", `${label(b.id)}: ${BILL_DAYS} more days.`); refresh((n) => n + 1);
+        payAhead(life, b.id); refresh((n) => n + 1);
       }}>Pay</button>
     </div>)}
     {owed > 0 && <div className="phone-job bill">
       <BillIcon id="fines" />
       <div><b>{`Traffic tickets (${life.fines.length})`}</b><p>{`${money(owed)} · on the loan +25% if unpaid`}</p><small className="bad">{left(FINE_DAYS - (day - oldest))}</small></div>
-      <button type="button" className={`phone-btn ${life.bank >= owed ? "" : "waiting"}`} onClick={() => { if (payFines(life, day)) toast(state, "Fines paid", "money"); else toast(state, "Not enough money", "warn", `Tickets cost ${money(owed)} from your bank.`); refresh((n) => n + 1); }}>Pay</button>
+      <button type="button" className={`phone-btn ${life.bank >= owed ? "" : "waiting"}`} onClick={() => { if (!payFines(life, day)) toast(state, "Not enough money", "warn", `Tickets cost ${money(owed)} from your bank.`); refresh((n) => n + 1); }}>Pay</button>
     </div>}
     {life.cars.map((c, i) => c.loan && <div key={`car${i}`} className="phone-job bill">
       <BillIcon id="car" />
@@ -308,7 +308,7 @@ function BillsApp({ state }: { state: GameState }) {
       <button type="button" className={`phone-btn ${c.loan.due - day <= BILL_DAYS - 1 ? "" : "waiting"}`} aria-disabled={c.loan.due - day > BILL_DAYS - 1} onClick={() => {
         const l = c.loan; if (!l || l.due - day > BILL_DAYS - 1) return;
         if (!pay(state, l.each, `${l.name} (paid ahead)`)) return;
-        payCarAhead(life, i); toast(state, "Bill paid", "money", c.loan ? `${l.name}: ${BILL_DAYS} more days.` : `${l.name} is paid off!`); refresh((n) => n + 1);
+        payCarAhead(life, i); refresh((n) => n + 1);
       }}>Pay</button>
     </div>)}
     {life.bikeLoan && (() => { const l = life.bikeLoan; return <div className="phone-job bill">
@@ -317,7 +317,7 @@ function BillsApp({ state }: { state: GameState }) {
       <button type="button" className={`phone-btn ${l.due - day <= BILL_DAYS - 1 ? "" : "waiting"}`} aria-disabled={l.due - day > BILL_DAYS - 1} onClick={() => {
         if (l.due - day > BILL_DAYS - 1) return;
         if (!pay(state, l.each, `${l.name} (paid ahead)`)) return;
-        payBikeAhead(life); toast(state, "Bill paid", "money", life.bikeLoan ? `${l.name}: ${BILL_DAYS} more days.` : `${l.name} is paid off!`); refresh((n) => n + 1);
+        payBikeAhead(life); refresh((n) => n + 1);
       }}>Pay</button>
     </div>; })()}
     {life.loan > 0 && <div className="phone-job bill">
