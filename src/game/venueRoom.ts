@@ -5,7 +5,8 @@
 import { threadsLayout } from "./threads";
 import { GARAGE_LANES, LOBBY_DOOR_X, buildingLayout, type Building, type VenueKind } from "./config";
 import { LEAF, WALL, roomKey, type Box, type Frame, type RoomLayout } from "./restaurantRoom";
-import { SW, landingOpening, stairPlan, stairWalls } from "./stairs";
+import { SW, landingOpening, lobbyStairWall, stairPlan, stairWalls } from "./stairs";
+import { pHoleRails } from "./pstairs";
 
 export type FixtureType =
   | "desk" | "chairOffice" | "bench" | "waitChair" | "flag" | "board" | "redCross" | "bed" | "curtain"
@@ -271,9 +272,11 @@ export function venueLayout(b: Building, full = false): VenueLayout {
   let stairGate: Box | undefined;
   if (venue === "apartments") {
     const sh = shaftSolids(minX, minZ); solids.push(...sh.walls, sh.door, sh.back); liftDoor = sh.door; liftBack = sh.back;
-    // The stairwell beside the shaft (open onto the lobby at its landing: up on one side, down to P on the other); its
-    // opening has a gate that shuts while you're up or down the stairs (they're open to nothing in between).
-    const st = stairPlan(bounds), sw = stairWalls(st);
+    // The stairwell beside the shaft (open onto the lobby at its landing); its opening has a gate that shuts while
+    // you're up the stairs (they're open to nothing in between). The lobby's own wall beside its landing.
+    // The rails round the hole over the stairs down to P (in front of the elevator, beside the garage's well).
+    const st = stairPlan(bounds), rails = pHoleRails().map((q) => ({ x: (q.x0 + q.x1) / 2 - LOBBY_DOOR_X, z: (q.z0 + q.z1) / 2, hx: (q.x1 - q.x0) / 2, hz: (q.z1 - q.z0) / 2 }));
+    const sw = [...stairWalls(st), lobbyStairWall(st), ...rails];
     solids.push(...sw);
     const [a, c] = landingOpening(st);
     stairGate = { x: 1e6, z: 1e6, hx: (c - a) / 2, hz: SW / 2, home: [(a + c) / 2, st.z1 + SW / 2] } as Box;

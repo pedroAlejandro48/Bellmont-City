@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ExitSign } from "./Signs";
 import { CharacterBody, useBodyRig } from "./CharacterBody";
-import { BUILDING_ENTRANCE, GARAGE_LANES, SIDEWALK_H, type Building, type VenueKind } from "./config";
+import { BUILDING_ENTRANCE, GARAGE_LANES, LOBBY_DOOR_X, SIDEWALK_H, type Building, type VenueKind } from "./config";
 import { quality } from "./quality";
 import { LAMP, lightFixture } from "./roomLight";
 import { CEILING, DOOR_H, LEAF, WALL, WINDOW, toWorld } from "./restaurantRoom";
@@ -26,6 +26,7 @@ export const LOBBY_KEYS = new Set<string>();
 import { canvas, groundY, makeBlankWall, tex } from "./textures";
 import { LIFT_DOOR, SHAFT, venueLayout, type Fixture, type VenueLayout } from "./venueRoom";
 import { rectMinus } from "./garage";
+import { pHole } from "./pstairs";
 import { DRINK_SHELF, drinkSection } from "./groceryRun";
 import type { ItemKind } from "./inventory";
 import { HAT_STAND_HEAD, HAT_TABLE, TIE_STAND, GLASSES_WALL, RAIL2_BARS, SOCK_TABLE, SHOE_SHELVES, SHOE_WALL_H } from "./threads";
@@ -761,10 +762,11 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
     <group ref={inner}><Baked deps={[own, m, layout]} skip={still}>
       {well ? <>
         {/* (No floor over the garage's well: the lobby's floor is the strip by the door and everything behind the well.) */}
-        <mesh position={[(ex0 + well.x0) / 2, 0.004, well.z0 / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[well.x0 - ex0, -well.z0]} /></mesh>
-        {/* (Behind it, round the stairwell's way down to the garage: its flights below the lobby's landing.) */}
+        {rectMinus({ x0: ex0, x1: well.x0, z0: well.z0, z1: 0 }, [{ x0: pHole().x0 - LOBBY_DOOR_X, x1: pHole().x1 - LOBBY_DOOR_X, z0: pHole().z0, z1: pHole().z1 }]).map(({ x0: a0, x1: a1, z0: b0, z1: b1 }, i) =>
+          <mesh key={`fs${i}`} position={[(a0 + a1) / 2, 0.004, (b0 + b1) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[a1 - a0, b1 - b0]} /></mesh>)}
+        {/* (Behind it, round the hole over the stairs down to the garage: their upper flight, railed.) */}
         {/* (…and none over the elevator's shaft either: the car passes through the lobby's level on its way to P.) */}
-        {(() => { const st = stairPlan(bounds), h = { x0: st.xa, x1: st.xe + 0.05, z0: st.z0 - 0.05, z1: st.z1 + 0.05 };
+        {(() => { const ph = pHole(), h = { x0: ph.x0 - LOBBY_DOOR_X, x1: ph.x1 - LOBBY_DOOR_X, z0: ph.z0, z1: ph.z1 };
           const shaft = { x0: ex0 - 0.01, x1: bounds.minX + SHAFT, z0: -depth - 0.01, z1: bounds.minZ + SHAFT };
           return rectMinus({ x0: ex0, x1: ex1, z0: -depth, z1: well.z0 }, [h, shaft]).map(({ x0: a0, x1: a1, z0: b0, z1: b1 }, i) =>
           <mesh key={`fl${i}`} position={[(a0 + a1) / 2, 0.004, (b0 + b1) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow geometry={roomPlane(a1 - a0, b1 - b0, (a0 + a1) / 2 - ex0, (b0 + b1) / 2 + depth, width, depth)} />); })()}
