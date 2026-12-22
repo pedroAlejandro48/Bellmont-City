@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { RigidBody, TrimeshCollider, CuboidCollider, ConvexHullCollider } from "@react-three/rapier";
 import * as THREE from "three";
 import { WORLD_HALF, RIVER_W, BRIDGE_X, BRIDGE_PAST, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF } from "./config";
-import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, WATER_Y, SNOW_LINE, outside, roadHeight, roadCenter, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP, WING_L, WING_FLARE, TOWER, TOWER_DX, bridgeSolids, rocksInCell, rockShape, ROCK_CELL, type Rock } from "./terrain";
+import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, riverSlope, WATER_Y, SNOW_LINE, outside, roadHeight, roadCenter, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP, WING_L, WING_FLARE, TOWER, TOWER_DX, bridgeSolids, rocksInCell, rockShape, ROCK_CELL, type Rock } from "./terrain";
 import { worldReady } from "./loading";
 import type { GameState } from "./state";
 import { quality } from "./quality";
@@ -266,7 +266,7 @@ function River({ state }: { state: GameState }) {
     for (let z = center - 6000; z <= center + 6000; z += z - center > -400 && z - center < 400 ? 10 : 60) zs.push(z);
     const pos: number[] = [], idx: number[] = [], half = RIVER_W / 2 + 16, ACROSS = 24;
     zs.forEach((z, r) => {
-      const cx = riverX(z), dz = 0.00022 * (z - MAIN_ROAD_CENTER), len = Math.hypot(1, dz);
+      const cx = riverX(z), dz = riverSlope(z), len = Math.hypot(1, dz);
       for (let a = 0; a <= ACROSS; a++) { const o = -half + (2 * half * a) / ACROSS; pos.push(cx + o / len, WATER_Y, z - o * dz / len); }
       if (r > 0) for (let a = 0; a < ACROSS; a++) { const i0 = (r - 1) * (ACROSS + 1) + a, i1 = r * (ACROSS + 1) + a; idx.push(i0, i0 + 1, i1, i0 + 1, i1 + 1, i1); }
     });
