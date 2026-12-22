@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Banknote, Briefcase, Check, ListChecks, Map as MapIcon, Maximize2, MessageCircle, Minimize2, ReceiptText, X } from "lucide-react";
+import { ArrowLeft, Banknote, Briefcase, CalendarDays, Check, ListChecks, Map as MapIcon, Maximize2, MessageCircle, Minimize2, ReceiptText, X } from "lucide-react";
 import { MapApp } from "@/components/MapApp";
+import { CalendarApp } from "@/components/CalendarApp";
+import { PATTERN_NAME, WORKPLACE, managerName, nextShifts, shiftTime, type Mail } from "@/game/work";
 import { Chat } from "@/components/Chat";
 import { ChatButton, useFriends } from "@/components/Friends";
 import { acceptRequest, discardRequest } from "@/platform/friends";
 import type { Account } from "@/platform/account";
 import { pay } from "@/components/ShopPanel";
 import { BILL_DAYS, LOAN_RATE, bills, canPayAhead, payAhead, payCarAhead, payBikeAhead, type BillId } from "@/game/life";
-import { formatClock, timeInfo } from "@/game/config";
+import { CYCLE, formatClock, timeInfo } from "@/game/config";
 import { FINE_DAYS, finesOwed, payFines, JOBS, SKILLS, SKILL_NAMES, applyForJob, borrow, deposit, jobStatus, levelOf, loanLimit, repay, skillLevel, withdraw, type JobId } from "@/game/life";
 import { canStart, quitJob, startJob } from "@/game/jobs";
 import { APPLY_WAIT_MS } from "@/game/lifeRuntime";
@@ -27,6 +29,7 @@ const APPS = [
   { id: "jobs", name: "Jobs", icon: Briefcase, color: "#e07a1f" },
   { id: "map", name: "Map", icon: MapIcon, color: "#2e9d5b" },
   { id: "messages", name: "Messages", icon: MessageCircle, color: "#25a35a" },
+  { id: "calendar", name: "Calendar", icon: CalendarDays, color: "#e0533d" },
   { id: "goals", name: "Goals", icon: ListChecks, color: "#d6455d" },
 ] as const;
 
@@ -62,6 +65,7 @@ export function Phone({ state }: { state: GameState }) {
   const app = APPS.find((a) => a.id === ph.app);
   const scale = usePhoneScale();
   const asks = state.roomMoney ? state.roomMoney.list.filter((t) => t.kind === "request" && t.to === state.roomMoney!.uid && t.status === "pending").length : 0;
+  const unread = state.life.mail.filter((m) => !m.read).length;
   const full = state.phoneFull, chatting = ph.app === "messages" && !!state.phoneChat;
   // Full screen keeps the phone's proportions inside: everything grows with it (the screen's width or height over
   // the phone's own 360 × 640, whichever is reached first; never smaller than the phone was).
@@ -76,7 +80,7 @@ export function Phone({ state }: { state: GameState }) {
         </button>; })()}
         <div className="phone-grid">
           {APPS.map((a) => <button key={a.id} type="button" className="phone-app" onClick={() => go(a.id)}>
-            <span className="phone-icon" style={{ background: a.color }}><a.icon size={26} />{a.id === "bank" && asks > 0 && <i className="phone-badge">{asks}</i>}</span><span>{a.name}</span>
+            <span className="phone-icon" style={{ background: a.color }}><a.icon size={26} />{a.id === "bank" && asks > 0 && <i className="phone-badge">{asks}</i>}{a.id === "messages" && unread > 0 && <i className="phone-badge">{unread}</i>}</span><span>{a.name}</span>
           </button>)}
         </div>
         {state.job && <div className="phone-card"><b>{JOBS[state.job.id].name}</b><span>{state.waypoint?.label ?? ""}</span><button type="button" className="phone-btn ghost" onClick={() => { quitJob(state); tick((n) => n + 1); }}>Quit job</button></div>}
@@ -91,6 +95,7 @@ export function Phone({ state }: { state: GameState }) {
             {ph.app === "map" && <MapApp state={state} onPick={close} />}
             {ph.app === "messages" && <MessagesApp state={state} redraw={() => tick((n) => n + 1)} />}
             {ph.app === "goals" && <GoalsApp state={state} />}
+            {ph.app === "calendar" && <CalendarApp state={state} />}
           </div>
         </>}
       </div>
@@ -120,8 +125,35 @@ function useVisibleHeight() {
  * out of it and it goes back to the size it was.
  */
 function MessagesApp({ state, redraw }: { state: GameState; redraw: () => void }) {
-  if (!state.account) return <p className="phone-note">Sign in to message your friends.</p>;
-  return <Messages state={state} account={state.account} redraw={redraw} />;
+  const [open, setOpen] = useState<string | null>(null);
+  const mail = [...state.life.mail].sort((a, b) => b.at - a.at), letter = open ? mail.find((m) => m.id === open) : null;
+  if (letter) return <MailView mail={letter} onBack={() => setOpen(null)} />;
+  return <>
+    {mail.length > 0 && <ul className="friends-list phone-friends mail-list">{mail.map((m) => <li key={m.id} className={`friends-row tap ${m.read ? "" : "unread"}`} onClick={() => { readMail(state, m); setOpen(m.id); redraw(); }}>
+      <ManagerPic m={m} />
+      <span><b data-no-translate>{managerName(m.place)}</b><small>{m.text.slice(0, 60)}…</small></span>
+      {!m.read && <i className="mail-dot" />}
+    </li>)}</ul>}
+    {state.account ? <Messages state={state} account={state.account} redraw={redraw} /> : mail.length === 0 && <p className="phone-note">Sign in to message your friends.</p>}
+  </>;
+}
+/** Opening a hiring manager's message: it's read, and that job's coming shifts go in the calendar. */
+function readMail(state: GameState, m: Mail) {
+  m.read = true;
+  for (const j of state.life.work) if (j.place === m.place && j.hired) j.read = true;
+}
+function ManagerPic({ m }: { m: Mail }) {
+  const w = WORKPLACE[m.place];
+  return <span className="mail-pic" style={{ background: w.manager.female ? "#c2477e" : "#3d6fc4" }} data-no-translate>{w.manager.first[0]}{w.manager.last[0]}</span>;
+}
+function MailView({ mail, onBack }: { mail: Mail; onBack: () => void }) {
+  const { day, hours } = timeInfo(mail.at);
+  return <div className="mail-view">
+    <button type="button" className="mail-back" aria-label="Back" onClick={onBack}><ArrowLeft size={16} /></button>
+    <div className="mail-from"><ManagerPic m={mail} /><span><b data-no-translate>{managerName(mail.place)}</b><small>{`Hiring manager · ${WORKPLACE[mail.place].name}`}</small></span></div>
+    <small className="mail-when">{`Day ${day} · ${formatClock(hours)}`}</small>
+    <p className="mail-text">{mail.text}</p>
+  </div>;
 }
 function Messages({ state, account, redraw }: { state: GameState; account: Account; redraw: () => void }) {
   const data = useFriends(account);
@@ -333,10 +365,19 @@ function JobsApp({ state, onDone }: { state: GameState; onDone: () => void }) {
   const { level } = levelOf(state.life.xp);
   return <>
     {state.job && <div className="phone-card"><b>Now: {JOBS[state.job.id].name}</b><span>{state.waypoint?.label}</span><button type="button" className="phone-btn ghost" onClick={() => { quitJob(state); setMsg(null); }}>Quit job</button></div>}
-    {(Object.keys(JOBS) as JobId[]).map((id) => {
+    {state.life.work.map((j) => {
+      const w = WORKPLACE[j.place], next = nextShifts(j, state.elapsed, 1)[0];
+      const left = Math.max(1, Math.ceil((j.applied + CYCLE - state.elapsed) / (CYCLE / 24)));
+      return <div key={j.place} className="phone-job">
+        <div><b>{w.name}</b> <small>{w.role}</small><p>{`$${w.wage} an hour · ${PATTERN_NAME[j.pattern]} · ${shiftTime(j.start, j.hours)}`}</p>
+          {!j.hired && <small className="muted">{`Application sent · an answer in about ${left} in-game hours`}</small>}
+          {j.hired && !j.read && <small className="muted">{`You got it! Read the message from ${managerName(j.place)}.`}</small>}
+          {j.hired && j.read && next && <small className="muted">{`Next shift: Day ${next.day}, ${shiftTime(next.start, j.hours)}`}</small>}</div>
+        <button type="button" className="phone-btn ghost" onClick={() => { state.life.work = state.life.work.filter((x) => x !== j); setTick((n) => n + 1); }}>{j.hired ? "Quit" : "Withdraw"}</button>
+      </div>;
+    })}
+    {(["courier", "delivery"] as JobId[]).map((id) => {
       const j = JOBS[id], why = canStart(state, id), st = jobStatus(state.life, id);
-      // (The shop clerk's job is applied for at Fresh Market's counter: it shows here once applied.)
-      if (id === "clerk" && st === "none") return null;
       const wait = st === "pending" ? Math.max(1, Math.ceil((APPLY_WAIT_MS - (Date.now() - (state.life.applied[id] ?? 0))) / (APPLY_WAIT_MS / 24))) : 0;
       return <div key={id} className="phone-job">
         <div><b>{j.name}</b> <small>{j.code}</small><p>{j.blurb}</p>{j.minLevel > level && <small className="bad">Unlocks at level {j.minLevel}</small>}
@@ -348,9 +389,8 @@ function JobsApp({ state, onDone }: { state: GameState; onDone: () => void }) {
             : <button type="button" className="phone-btn" disabled={!!why} title={why ?? ""} onClick={() => { const r = startJob(state, id); if (r) setMsg(r); else onDone(); }}>Start</button>}
       </div>;
     })}
-    <p className="phone-note">Playing in the park needs no application. The others are applied for here (the shop clerk at Fresh Market's counter) and accepted after 24 in-game hours.</p>
+    <p className="phone-note">To work at a restaurant or Fresh Market, go up to its counter and tap Work here.</p>
     {msg && <p className="phone-note bad">{msg}</p>}
-    <p className="phone-note">Pay goes into your bank, after 10% income tax. Tips are cash.</p>
   </>;
 }
 

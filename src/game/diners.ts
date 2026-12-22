@@ -25,7 +25,7 @@ export function arrivalGap(kind: RestaurantKind, hours: number) {
   return peak ? 22 : 110;
 }
 
-type Step = "arrive" | "enter" | "queue" | "order" | "sign" | "wait" | "pickup" | "toChair" | "seat" | "eat" | "rise" | "toDoor" | "exit" | "leave" | "away";
+type Step = "arrive" | "enter" | "queue" | "order" | "asked" | "sign" | "wait" | "pickup" | "toChair" | "seat" | "eat" | "rise" | "toDoor" | "exit" | "leave" | "away";
 export type Diner = {
   id: number; key: string; seed: number; step: Step; since: number;
   x: number; z: number; yaw: number; speed: number;
@@ -66,12 +66,16 @@ export type DinerContext = {
   /** A customer out of the door with food to go: the street takes them over (world position, facing, gender). */
   adopt?: (d: { x: number; z: number; yaw: number; female: boolean; holder: string }) => void;
   random: () => number;
+  /** A player is working this place's register: customers come steadily (in short bursts, with gaps) for them. */
+  working?: (key: string) => boolean;
 };
 
 export class DinerSim {
   diners: Diner[] = [];
   private nextId = 1;
   private nextAt = new Map<string, number>();
+  /** While someone works a register: the line was full (the next customer walks in as soon as there's room). */
+  private full = new Set<string>();
 
   rows(): DinerRow[] {
     const hand = (h: Diner["left"]) => (h ? [r2(h.at[0]), r2(h.at[1]), r2(h.at[2]), r2(h.k), h.pole] : [0, 0, 0, 0, 0]);
@@ -86,11 +90,34 @@ export class DinerSim {
       const at = ctx.rooms(key);
       if (!at) continue;
       const gap = arrivalGap(at.kind, ctx.hours);
+      if (ctx.working?.(key) && Number.isFinite(gap)) {
+        // Someone's working the register: customers keep coming — now and then two or three close together,
+        // now and then nobody for about ten seconds — never more than three waiting to order; once the line has
+        // been full, the next one walks in as soon as one has ordered.
+        const coming = this.diners.filter((d) => d.key === key && (d.step === "arrive" || d.step === "enter" || d.step === "queue" || d.step === "order" || d.step === "asked")).length;
+        const due = this.nextAt.get(key) ?? now + 2;
+        if (coming >= MAX_QUEUE) { this.full.add(key); this.nextAt.set(key, due); continue; }
+        if (this.full.has(key)) { this.full.delete(key); this.nextAt.set(key, now); continue; }
+        if (now < due) { this.nextAt.set(key, due); continue; }
+        const r = ctx.random();
+        this.nextAt.set(key, now + (r < 0.2 ? 1.5 + ctx.random() * 2 : r < 0.32 ? 9 + ctx.random() * 1.5 : 4.5 + ctx.random() * 4));
+        if (this.diners.filter((d) => d.key === key).length >= 9) continue;
+        this.spawn(key, now, ctx);
+        continue;
+      }
       const due = this.nextAt.get(key);
       if (due === undefined) { this.nextAt.set(key, now + (Number.isFinite(gap) ? gap * ctx.random() : 30)); continue; }
       if (now < due) continue;
       this.nextAt.set(key, now + (Number.isFinite(gap) ? gap * (0.5 + ctx.random()) : 60));
       if (!Number.isFinite(gap) || this.diners.filter((d) => d.key === key).length >= 6) continue;
+      this.spawn(key, now, ctx);
+    }
+    for (const d of this.diners) this.stepOne(d, ctx, food);
+    this.diners = this.diners.filter((d) => d.step !== "away");
+  }
+
+  private spawn(key: string, now: number, ctx: DinerContext) {
+    {
       const side = ctx.random() < 0.5 ? 1 : -1, start: [number, number] = [side * 11, 2.3];
       this.diners.push({
         id: this.nextId++, key, seed: Math.floor(ctx.random() * 1e6), step: "arrive", since: now, x: start[0], z: start[1], yaw: -side * Math.PI / 2, speed: 0,
@@ -98,8 +125,6 @@ export class DinerSim {
         mode: ctx.random() < 0.5 ? "togo" : "here", order: 0, chair: -1, plan: null, sit: 0, reach: null, reachK: 0, hand: "right", lean: 0, shuffle: 0, left: null, right: null, path: [],
       });
     }
-    for (const d of this.diners) this.stepOne(d, ctx, food);
-    this.diners = this.diners.filter((d) => d.step !== "away");
   }
 
   private walk(d: Diner, to: [number, number], toYaw: number, now: number) {
@@ -129,7 +154,7 @@ export class DinerSim {
     };
     // Told where to wait and pointed there: the cashier is free for whoever is next.
     const talk = food.sessions.get(d.key);
-    if (talk?.by === me && d.step !== "queue" && d.step !== "order" && (talk.stage === "told" ? now - talk.at > 3.8 : true)) food.handle(me, { type: "bye", key: d.key }, now);
+    if (talk?.by === me && d.step !== "queue" && d.step !== "order" && d.step !== "asked" && (talk.stage === "told" ? now - talk.at > 3.8 : true)) food.handle(me, { type: "bye", key: d.key }, now);
     switch (d.step) {
       case "arrive": {
         if (this.walking(d, now)) {
@@ -175,10 +200,22 @@ export class DinerSim {
           // Three already waiting for food to go: this one eats in instead.
           if (d.mode === "togo" && this.diners.filter((o) => o.key === d.key && (o.step === "wait" || o.step === "pickup")).length >= MAX_QUEUE) d.mode = "here";
           food.handle(me, { type: "order", key: d.key, kind, names, mode: d.mode, text: toldLine(d.mode, ctx.random) }, now);
+          // (Someone working the register types it in first.)
+          if (food.sessions.get(d.key)?.stage === "asked") { this.go(d, "asked", now); return; }
           d.order = food.orders[food.orders.length - 1]?.id ?? 0;
           if (d.mode === "togo") { this.walk(d, pickupSpot(places, this.diners.filter((o) => o !== d && o.key === d.key && (o.step === "wait" || o.step === "pickup")).length), Math.PI, now); this.go(d, "wait", now); }
           else this.go(d, "sign", now);
         }
+        return;
+      }
+      case "asked": {
+        // Waiting while it's typed in; once it's placed, on as usual.
+        d.yaw = Math.PI;
+        const o = [...food.orders].reverse().find((q) => q.by === me && q.key === d.key);
+        if (!o) { if (food.sessions.get(d.key)?.by !== me) this.toDoor(d, now); return; }
+        d.order = o.id;
+        if (d.mode === "togo") { this.walk(d, pickupSpot(places, this.diners.filter((q) => q !== d && q.key === d.key && (q.step === "wait" || q.step === "pickup")).length), Math.PI, now); this.go(d, "wait", now); }
+        else this.go(d, "sign", now);
         return;
       }
       case "sign": {
@@ -356,7 +393,7 @@ export function lineAhead(d: Diner, diners: Diner[], people: { x: number; z: num
   const mine = d.z;
   let n = 0;
   for (const q of people) if (inLine(q.x, q.z) && q.z < mine - 0.2) n++;
-  for (const o of diners) if (o !== d && o.key === d.key && (o.step === "queue" || o.step === "order") && (o.step === "order" || o.id < d.id)) n++;
+  for (const o of diners) if (o !== d && o.key === d.key && (o.step === "queue" || o.step === "order" || o.step === "asked") && (o.step === "order" || o.step === "asked" || o.id < d.id)) n++;
   return n;
 }
 

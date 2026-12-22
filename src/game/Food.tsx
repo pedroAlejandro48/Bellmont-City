@@ -18,7 +18,7 @@ import { canConsume, consume } from "./needs";
 import { CharacterBody, useBodyRig, type BodyRig } from "./CharacterBody";
 import { POLES, carryElbow, handWorld, pointArm, reachArm } from "./arms";
 import {
-  DROP_CONTACT, DROP_TIME, EAT_SECONDS, FoodSim, isDrinkName, priceOf, readSnapshot, GRAB_CONTACT, GRAB_TIME, PACK_SIZE, atCounter, trayLayout, canReach, cents, greetingLine, localFoodLink, orderTotal, placesOf, runnerPose, toldLine, viewOf,
+  DROP_CONTACT, DROP_TIME, EAT_SECONDS, FoodSim, isDrinkName, priceOf, readSnapshot, GRAB_CONTACT, GRAB_TIME, PACK_SIZE, atCounter, trayLayout, canReach, cents, greetingLine, localFoodLink, orderTotal, placesOf, runnerPose, sameOrder, toldLine, viewOf,
   type FoodLink, type FoodPack, type FoodView, type Places, type Trip,
 } from "./food";
 import { COUNTER, TABLE, roomLayout, toLocal, toWorld, walkTime, walkTo, worldYaw, type RoomLayout } from "./restaurantRoom";
@@ -30,6 +30,9 @@ import type { DoorUse } from "./doors";
 import { benchJoints } from "./config";
 import { bodyColor } from "@/platform/account";
 import { toast, type GameState } from "./state";
+import { setUniformDresser } from "./uniformDress";
+import { orderTip } from "./work";
+import { pathWalk, type PathWalk } from "./workShift";
 
 /** How long after the cashier says hello the menu comes up (s). */
 const MENU_DELAY = 2.2;
@@ -77,7 +80,7 @@ export function Food({ state }: { state: GameState }) {
   /** The bin you face with empties in hand (its E sign shows). */
   const binSign = useRef<{ x: number; z: number } | null>(null);
   const meal = useRef({ handsNagAt: -99 as number | undefined, benchDone: false, leftTray: 0, justAte: null as null | { pack: number; item: string; left: number; until: number }, toss: null as null | { bin: { x: number; z: number }; from: [number, number]; fromYaw: number; at: number; front: [number, number]; yaw: number; items: { id: number; hand: "left" | "right"; trash?: "right" | "left" | "slot" }[]; sent: Set<number> } });
-  const mine = useRef({ greeted: "" as string, greetAt: 0, wasHost: true, published: "", publishedAt: 0, inside: null as string | null, sessionSeenAt: 0 });
+  const mine = useRef({ work: null as string | null, workAt: 0, greeted: "" as string, greetAt: 0, wasHost: true, published: "", publishedAt: 0, inside: null as string | null, sessionSeenAt: 0 });
 
   useFrame(() => {
     const link: FoodLink = state.foodLink ?? local;
@@ -85,6 +88,13 @@ export function Food({ state }: { state: GameState }) {
     const me = link.me(), nowS = Date.now() / 1000, m = mine.current;
     const inter = state.interior, here = inter && inter.phase !== "leaving" ? inter.key : null;
     if (here !== m.inside) { m.inside = here; link.setInside(here); }
+    // Working a register (WorkShift): the cashier steps away into the kitchen while you're on, and back after.
+    const sh = state.shift, wk = sh && sh.place !== "grocery" && (sh.phase === "flashIn" || sh.phase === "walkIn" || sh.phase === "working") ? sh.key : null;
+    if (wk !== m.work || (wk && Date.now() - m.workAt > 3000)) {
+      if (m.work && m.work !== wk) link.send({ type: "work", key: m.work, on: false });
+      if (wk) link.send({ type: "work", key: wk, on: true });
+      m.work = wk; m.workAt = Date.now();
+    }
 
     // ---------- the host runs everything ----------
     if (link.isHost()) {
@@ -109,6 +119,7 @@ export function Food({ state }: { state: GameState }) {
         doorUses: (key, leaf) => [...(state.doorUsesNow?.(key, leaf) ?? []).filter((u) => !npcUses.includes(u)).map((u) => ({ ...u, start: u.start + clockGap })), ...npcUses.filter((u) => u.key === key && u.leaf === leaf)],
         addDoorUse: (use) => { npcUses.push(use); },
         adopt: (d) => { state.npcAdopt.push(d); },
+        working: (key) => sim.workers.has(key),
       }, sim);
       // Street NPCs eat their food to go on the park benches: they ask for things directly.
       state.foodHandle = (by, req) => sim.handle(by, req, Date.now() / 1000);
@@ -148,7 +159,7 @@ export function Food({ state }: { state: GameState }) {
         link.send({ type: "greet", key: place.key, text: greetingLine(place.kind, timeInfo(state.elapsed).hours) });
       }
       const greetAge = ours && session ? ageNow(live.current, session.ago) : 0;
-      state.foodUi.open = !!(ours && session?.stage === "greet" && greetAge >= MENU_DELAY);
+      state.foodUi.open = !!(ours && session?.stage === "greet" && greetAge >= MENU_DELAY && !state.workApply);
       state.foodUi.key = place.key; state.foodUi.kind = place.kind;
     } else {
       if (m.greeted) {
@@ -158,6 +169,27 @@ export function Food({ state }: { state: GameState }) {
         else if (Date.now() - m.greetAt > 500) { m.greetAt = Date.now(); link.send({ type: "bye", key }); }
       }
       state.foodUi.open = false; state.foodUi.note = null;
+    }
+    // ---------- working the register: the customer's order typed in ----------
+    const wkPlace = sh?.phase === "working" && sh.place !== "grocery" ? byKey.get(sh.key) : undefined;
+    const ask = wkPlace ? view.sessions.get(wkPlace.key) : undefined;
+    if (wkPlace && ask?.stage === "asked" && ask.ask && ask.by !== me && ask.mode) {
+      const id = `${ask.by}|${ask.text}`;
+      if (state.foodUi.work?.id !== id) state.foodUi.work = { id, text: ask.text, names: ask.ask, mode: ask.mode, by: ask.by, seen: performance.now() / 1000 };
+      state.foodUi.open = true; state.foodUi.key = wkPlace.key; state.foodUi.kind = wkPlace.kind;
+    } else if (state.foodUi.work) { state.foodUi.work = null; state.foodUi.open = false; state.foodUi.note = null; }
+    const take = state.workTake;
+    if (take) {
+      state.workTake = null;
+      const w = state.foodUi.work;
+      if (wkPlace && w && sameOrder(w.names, take.names) && w.mode === take.mode) {
+        link.send({ type: "take", key: wkPlace.key, names: take.names, mode: take.mode });
+        // Quick work earns a tip — only from customers who aren't players.
+        const tip = w.by.startsWith("npc:") ? orderTip(performance.now() / 1000 - w.seen) : 0;
+        if (sh) { sh.tips += tip; sh.orders += 1; }
+        if (tip > 0) toast(state, `+$${tip} tip`, "money");
+        state.foodUi.note = null;
+      } else state.foodUi.note = w && !sameOrder(w.names, take.names) ? "That's not what they ordered" : "Check dine in or take out";
     }
     // An order from the menu: paid for here, then sent.
     const order = state.foodOrder;
@@ -534,6 +566,8 @@ function dressUp(rig: BodyRig, kind: RestaurantKind) {
   return () => { head.remove(hat); torso.remove(apron); hat.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); apron.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); };
 }
 
+setUniformDresser(dressUp);
+
 function Worker({ rigRef, color, kind, id }: { rigRef: (rig: BodyRig) => void; color: string; kind: RestaurantKind; id: number }) {
   const rig = useBodyRig();
   useEffect(() => { rigRef(rig); return dressUp(rig, kind); }, [rig, kind, rigRef]);
@@ -567,6 +601,9 @@ const Staffed = memo(function Staffed({ place, state, live, hands, staffAt }: { 
   const setRunner = useMemo(() => (r: BodyRig) => { runner.current = r; }, []);
   const setWaiter = useMemo(() => (r: BodyRig) => { waiter.current = r; }, []);
   const walk = useRef({ phase: 0, x: 0, z: 0 }), walkW = useRef({ phase: 0, x: 0, z: 0 });
+  /** The cashier stepping away to the kitchen while a player works the register (and back): the walk, when it
+   *  started, and where they are on it. */
+  const away = useRef<{ out: boolean; walk: PathWalk | null; t0: number; at: { x: number; z: number; yaw: number; speed: number }; phase: number }>({ out: false, walk: null, t0: 0, at: { x: P.cashier.x, z: P.cashier.z, yaw: P.cashier.yaw, speed: 0 }, phase: 0 });
   const commute = useRef<{ key: string; paths: ReturnType<typeof commutePath>[]; doors: boolean[]; phase: number[] }>({ key: "", paths: [], doors: [], phase: [] });
   const bubble = useRef<THREE.Group>(null);
   const [said, setSaid] = useState<{ text: string; shown: boolean }>({ text: "", shown: false });
@@ -608,14 +645,23 @@ const Staffed = memo(function Staffed({ place, state, live, hands, staffAt }: { 
       return;
     }
     for (const r of rigs) if (r?.root.current && !r.root.current.visible) r.root.current.visible = true;
-    // ---- cashier: behind the register, facing the customers ----
+    // ---- cashier: behind the register, facing the customers (or in the kitchen while a player works it) ----
     const c = cashier.current;
+    const aw = away.current, wantOut = view.workers.has(key);
+    if (wantOut !== aw.out) {
+      const inner: [number, number] = [P.doorway.x, Math.max(room.bounds.minZ + 0.7, Math.max(P.kitchen.z, room.divider.z - 1.1) - 0.5)];
+      const pts: [number, number][] = wantOut ? [[aw.at.x, aw.at.z], [P.doorway.x, P.doorway.z], inner] : [[aw.at.x, aw.at.z], [P.doorway.x, P.doorway.z], [P.cashier.x, P.cashier.z]];
+      aw.walk = pathWalk(pts, aw.at.yaw, wantOut ? Math.PI : P.cashier.yaw, 1.25); aw.t0 = now; aw.out = wantOut;
+    }
+    if (aw.walk) { aw.at = aw.walk.at(now - aw.t0); if (now - aw.t0 > aw.walk.T) { aw.walk = null; aw.at.speed = 0; } }
+    const atRegister = !aw.out && !aw.walk;
     if (c?.root.current) {
-      const [x, z] = toWorld(f, P.cashier.x, P.cashier.z);
+      const [x, z] = toWorld(f, aw.at.x, aw.at.z);
       c.root.current.position.set(x, SIDEWALK_H, z);
-      c.root.current.rotation.set(0, worldYaw(f, P.cashier.yaw), 0);
-      poseBody(c, 0, 0, now + place.seed);
-      if (session) {
+      c.root.current.rotation.set(0, worldYaw(f, aw.at.yaw), 0);
+      aw.phase += dt * aw.at.speed * 4.2;
+      poseBody(c, aw.phase, Math.min(1, aw.at.speed / 1.2), now + place.seed);
+      if (session && atRegister) {
         const age = ageNow(L, session.ago);
         // Talking: a little nod while speaking.
         const talk = age < 3 ? Math.sin(age * 9) * 0.05 * (1 - smooth((age - 2.4) / 0.6)) : 0;
@@ -634,7 +680,7 @@ const Staffed = memo(function Staffed({ place, state, live, hands, staffAt }: { 
     // ---- runner: the kitchen, out to the counter with food or to take it back ----
     // ---- the kitchen: the runner (food to go) and the waiter (the tables), each on their own trips ----
     const bodies: { x: number; z: number; r: number }[] = [];
-    const [cx, cz] = toWorld(f, P.cashier.x, P.cashier.z);
+    const [cx, cz] = toWorld(f, aw.at.x, aw.at.z);
     bodies.push({ x: cx, z: cz, r: 0.3 });
     for (const worker of ["runner", "waiter"] as const) {
       const r = worker === "runner" ? runner.current : waiter.current, tk = worker === "runner" ? key : `${key}|w`;
@@ -695,7 +741,9 @@ const Staffed = memo(function Staffed({ place, state, live, hands, staffAt }: { 
     const text = session?.text ?? "";
     if (show !== said.shown || (show && text !== said.text)) setSaid({ text: show ? text : said.text, shown: show });
     if (bubble.current) {
-      const [x, z] = toWorld(f, P.cashier.x, P.cashier.z);
+      // (A customer telling a player at the register what they'd like: over the customer.)
+      const sp = session?.stage === "asked" ? P.customer : P.cashier;
+      const [x, z] = toWorld(f, sp.x, sp.z);
       bubble.current.position.set(x, SIDEWALK_H + 2.28, z);
     }
   });

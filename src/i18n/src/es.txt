@@ -1549,3 +1549,85 @@
 1548|¿En qué puedo ayudarte?
 1549|¿Qué puedo hacer por ti hoy?
 1550|¿Qué te trae por aquí?
+
+1551|Solicitud enviada · {0} te escribirá
+1552|¡Te contrataron! Lee el mensaje de {0}
+1553|Empezar turno
+1554|Próximo turno: día {0}, {1}
+1155|Solicitud enviada
+1555|{0}, de {1}, te escribirá en menos de 24 horas del juego.
+1556|Solicitud de empleo
+1557|Trabajar en {0}
+1558|{0} la hora
+1559|Días
+1560|Horas por turno
+1561|1 hora · {0}
+1562|2 horas · {0}
+1563|Empieza a las
+1564|No hay horarios libres: tus otros trabajos los ocupan (se deja una hora entre turnos).
+1565|Recibirás la respuesta por mensaje 24 horas del juego después de solicitar.
+1566|Terminar turno
+1567|Todos los días
+1568|Días impares
+1569|Días pares
+1570|Cada 3 días
+1571|2 días sí, 1 no
+1572|Cajero
+1573|Cajero de caja
+1574|Añadir evento
+1575|¿Qué tienes planeado?
+1576|Empieza
+1577|Termina
+1578|Sin hora de fin
+1579|Guardar
+1580|Nada planeado.
+1581|Hoy · Día {0}
+1582|Día {0}
+1583|Eliminar evento
+1584|Calendario
+1585|Turno en {0}
+1586|{0} de paga · {1}
+1587|Vence el alquiler
+1588|{0} de tu banco · piso {1}
+1589|Vence el plan de salud
+1590|{0} de tu banco
+1591|Vence la cuota del gimnasio
+1592|Vence {0}
+1593|{0} · quedan {1} pagos
+1594|{0} · queda 1 pago
+1595|{0} · quedan {1}
+1596|Las multas pasan al préstamo
+1597|{0} sin pagar · +25% si no se paga antes
+1598|Renunciar
+1599|Retirar
+1600|Responsable de contratación · {0}
+1601|Día {0} · {1}
+1602|Solicitud enviada · respuesta en unas {0} horas del juego
+1603|¡Lo conseguiste! Lee el mensaje de {0}.
+1604|{0}, de {1}, te envió un mensaje.
+1605|¡Te contrataron!
+1450|Inicia sesión para escribir a tus amigos.
+1606|Para trabajar en un restaurante o en Fresh Market, ve a su mostrador y toca Trabajar aquí.
+1607|{0} la hora · {1} · {2}
+1608|Su pedido
+1609|Para comer aquí
+1610|Enviar pedido
+1611|Eso no es lo que pidieron
+1612|Revisa si es para comer aquí o para llevar
+1613|+{0} de propina
+1614|Ahora no hay ningún restaurante abierto
+1615|Recoge el pedido en {0}
+735|Entrega en {0}
+301|Para comprar, toma una cesta junto a la puerta, llénala (E) y paga aquí (E).
+1616|Turno terminado: {0}
+1617|{0} de paga + {1} de propinas fueron a tu banco.
+1618|{0} de paga fueron a tu banco.
+1619|{0} de paga + {1} de propinas fueron a tu banco. Llegaste tarde: ese tiempo no se paga.
+1620|{0} de paga fueron a tu banco. Llegaste tarde: ese tiempo no se paga.
+1621|Propinas en {0}
+1622|Caja
+1623|Escáner
+1624|Bolsa
+1625|Escanéalo primero: pásalo por el escáner
+1626|Toma una cesta
+1627|El cajero escanea cestas: toma una junto a la puerta.

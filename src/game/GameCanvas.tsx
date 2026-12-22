@@ -62,6 +62,10 @@ import type { GameExtras } from "./CloudGame";
 import { lookSupport } from "./mouseLook";
 import { DrinkPill, TouchControls } from "./TouchControls";
 import { frameError, frameErrors, guardFrames, onFrameError } from "./frameError";
+import { DeliveryBag } from "./DeliveryBag";
+import { RestaurantShift } from "./WorkShift";
+import { ShiftTimer, WorkDesk } from "@/components/WorkDesk";
+import { ScanPanel } from "@/components/ScanPanel";
 import { LifeWorld } from "./LifeWorld";
 import { Billboards } from "./Billboards";
 import { RoofAccess } from "./Roof";
@@ -571,9 +575,9 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
         <group name="perf:player"><Scooter state={state} /><OwnBikes state={state} /><Player state={state} city={city} /><Ragdoll state={state} /></group>
         <CameraRig state={state} />
         {Extra && <group name="perf:room"><Extra state={state} /></group>}
-        <Later at={10} now={indoors}><group name="perf:food"><Food state={state} /></group></Later>
+        <Later at={10} now={indoors}><group name="perf:food"><Food state={state} /><RestaurantShift state={state} /></group></Later>
         <group name="perf:inventory"><InventoryWorld state={state} /><DeskStorage state={state} /></group>
-        <Later at={18} now={indoors}><group name="perf:life"><LifeWorld state={state} /><VenueSeats state={state} /><Hospital state={state} city={city} /><Gym state={state} city={city} /><Threads state={state} city={city} /><Grocery state={state} city={city} /><Apartments state={state} city={city} /><Stairs state={state} city={city} /><RoofAccess state={state} city={city} /><Dealer state={state} city={city} /></group></Later>
+        <Later at={18} now={indoors}><group name="perf:life"><LifeWorld state={state} /><DeliveryBag state={state} /><VenueSeats state={state} /><Hospital state={state} city={city} /><Gym state={state} city={city} /><Threads state={state} city={city} /><Grocery state={state} city={city} /><Apartments state={state} city={city} /><Stairs state={state} city={city} /><RoofAccess state={state} city={city} /><Dealer state={state} city={city} /></group></Later>
       </Physics>
     </Suspense>
   </>;
@@ -793,16 +797,20 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
         <div ref={dayBox} className="day-phone hud-panel absolute left-1/2 top-4 flex h-8 items-center gap-2 whitespace-nowrap px-2.5 sm:hidden">
           <span className="font-display text-base leading-none tracking-wide">Day {hud.day}</span>
           <span className="text-[10px] leading-none text-muted-foreground">{hud.isDay ? "☀" : "☾"} {formatClock(hud.hours)}</span>
+          <div className="shift-timer-slot"><ShiftTimer state={state} /></div>
         </div>
         {/* Wide screens: the day and time centred at the top. */}
-        <div className="day-wide hidden justify-center pt-5 sm:flex">
+        <div className="day-wide hidden flex-col items-center gap-2 pt-5 sm:flex">
           <div className="hud-panel flex items-baseline gap-4 px-6 py-2.5">
             <span className="font-display text-3xl tracking-wide">Day {hud.day}</span>
             <span className="text-sm text-muted-foreground">
               {hud.isDay ? "☀" : "☾"} {formatClock(hud.hours)}
             </span>
           </div>
+          <ShiftTimer state={state} />
         </div>
+        <WorkDesk state={state} />
+        <ScanPanel state={state} />
         <div className="absolute right-4 top-4 flex flex-col items-end gap-1.5">
           <div ref={actionsRow} className="hud-actions relative flex items-center gap-2 sm:gap-3">
             {/* (Saving happens on its own, all the time: nothing to show.) */}

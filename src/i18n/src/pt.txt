@@ -1496,3 +1496,85 @@
 1548|Como posso ajudar?
 1549|O que posso fazer por você hoje?
 1550|O que o traz aqui?
+
+1551|Candidatura enviada · {0} vai te mandar mensagem
+1552|Você foi contratado! Leia a mensagem de {0}
+1553|Começar turno
+1554|Próximo turno: dia {0}, {1}
+1155|Candidatura enviada
+1555|{0}, do {1}, vai te mandar mensagem em até 24 horas de jogo.
+1556|Candidatura de emprego
+1557|Trabalhar em {0}
+1558|{0} por hora
+1559|Dias
+1560|Horas por turno
+1561|1 hora · {0}
+1562|2 horas · {0}
+1563|Começa às
+1564|Sem horários livres: seus outros empregos os ocupam (fica uma hora entre os turnos).
+1565|Você receberá a resposta por mensagem 24 horas de jogo após se candidatar.
+1566|Encerrar turno
+1567|Todos os dias
+1568|Dias ímpares
+1569|Dias pares
+1570|A cada 3 dias
+1571|2 dias sim, 1 não
+1572|Caixa
+1573|Operador de caixa
+1574|Adicionar evento
+1575|O que está planejado?
+1576|Começa
+1577|Termina
+1578|Sem hora de término
+1579|Salvar
+1580|Nada planejado.
+1581|Hoje · Dia {0}
+1582|Dia {0}
+1583|Excluir evento
+1584|Calendário
+1585|Turno em {0}
+1586|{0} de pagamento · {1}
+1587|Aluguel vence
+1588|{0} do seu banco · andar {1}
+1589|Plano de saúde vence
+1590|{0} do seu banco
+1591|Mensalidade da academia vence
+1592|{0} vence
+1593|{0} · faltam {1} pagamentos
+1594|{0} · falta 1 pagamento
+1595|{0} · faltam {1}
+1596|As multas vão para o empréstimo
+1597|{0} não pagos · +25% se não pagar até lá
+1598|Pedir demissão
+1599|Retirar
+1600|Gerente de contratação · {0}
+1601|Dia {0} · {1}
+1602|Candidatura enviada · resposta em cerca de {0} horas de jogo
+1603|Conseguiu! Leia a mensagem de {0}.
+1604|{0}, do {1}, te mandou uma mensagem.
+1605|Você foi contratado!
+1450|Entre para mandar mensagens aos amigos.
+1606|Para trabalhar num restaurante ou no Fresh Market, vá ao balcão e toque em Trabalhar aqui.
+1607|{0} por hora · {1} · {2}
+1608|O pedido
+1609|Para comer aqui
+1610|Enviar pedido
+1611|Não foi isso que pediram
+1612|Confira: comer aqui ou para viagem
+1613|+{0} de gorjeta
+1614|Nenhum restaurante está aberto agora
+1615|Pegue o pedido em {0}
+735|Entregue em {0}
+301|Para comprar, pegue uma cesta na porta, encha (E) e pague aqui (E).
+1616|Turno encerrado: {0}
+1617|{0} de pagamento + {1} de gorjetas foram para o seu banco.
+1618|{0} de pagamento foram para o seu banco.
+1619|{0} de pagamento + {1} de gorjetas foram para o seu banco. Você se atrasou: esse tempo não é pago.
+1620|{0} de pagamento foram para o seu banco. Você se atrasou: esse tempo não é pago.
+1621|Gorjetas em {0}
+1622|Caixa
+1623|Leitor
+1624|Sacola
+1625|Passe primeiro no leitor
+1626|Pegue uma cesta
+1627|O caixa passa cestas: pegue uma na porta.
