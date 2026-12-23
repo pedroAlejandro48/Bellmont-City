@@ -1575,7 +1575,7 @@
 1622|Cassa
 1623|Scanner
 1624|Busta
-1625|Prima scansiona: passalo sullo scanner
+1625|Prima scansiona: tienilo sopra lo scanner
 1626|Prendi un cestino
 1627|Il cassiere scansiona i cestini: prendine uno alla porta.
 1628|4 ore · {0}

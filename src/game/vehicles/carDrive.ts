@@ -73,11 +73,14 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
   const toward = (x: number, target: number, rate: number) => (x < target ? Math.min(target, x + rate * dt) : Math.max(target, x - rate * dt));
   if (gear === PARK) return { v: toward(v, 0, BRAKE * 1.5), braking: false };
   // (Gravity along a slope: downhill it rolls by itself unless braked; rolling resistance holds it on gentle ones.)
+  // (v0: before this frame's gravity — standing on a steep ramp one frame's pull back is more than the 5 cm/s the
+  // low gear allows, so pressing the gas from a stop used to do nothing until it had rolled back.)
+  const v0 = v;
   if (!inp.brake) v += -GRAVITY * grade * dt;
   const dir = !engine ? 0 : gear === DRIVE ? 1 : gear === REVERSE ? -1 : 0;
   // (Low gear: on the gas up a slope the engine also carries the slope, up to CLIMB m/s² — a steep garage ramp
   // is climbed at the car's usual pull.)
-  if (dir !== 0 && inp.gas && !inp.brake && dir * v >= -0.05 && dir * grade > 0) v += dir * Math.min(GRAVITY * Math.abs(grade), spec.grip ? GRAVITY : CLIMB) * inp.throttle * grip * dt;
+  if (dir !== 0 && inp.gas && !inp.brake && dir * v0 >= -0.05 && dir * grade > 0) v += dir * Math.min(GRAVITY * Math.abs(grade), spec.grip ? GRAVITY : CLIMB) * inp.throttle * grip * dt;
   // (On a slope only the tyres' rolling resistance holds it back, so it keeps rolling downhill.)
   const sloped = Math.abs(grade) > SLOPE_ROLLS, coast = sloped ? CAR_ROLL : CAR_COAST;
   // (The brake bites at once: even a light pull on the stick brakes at least half as hard as a full press.)

@@ -1575,7 +1575,7 @@
 1622|Caisse
 1623|Scanner
 1624|Sac
-1625|Scannez d'abord : passez-le sur le scanner
+1625|Scannez d'abord : maintenez-le au-dessus du scanner
 1626|Prenez un panier
 1627|Le caissier scanne les paniers : prenez-en un près de la porte.
 1628|4 heures · {0}

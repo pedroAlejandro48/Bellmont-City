@@ -1575,7 +1575,7 @@
 1622|Caixa
 1623|Leitor
 1624|Sacola
-1625|Passe primeiro no leitor
+1625|Passe primeiro no leitor: segure sobre ele
 1626|Pegue uma cesta
 1627|O caixa passa cestas: pegue uma na porta.
 1628|4 horas · {0}

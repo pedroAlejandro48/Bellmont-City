@@ -230,7 +230,8 @@ export type GameState = {
   /** The garage (its building's key) you're in — the ramp or the hall — and whether you're under the street. */
   garage: { key: string; under: boolean } | null;
   /** The garages' boom gates' arms while down (cars stop against them). */
-  gateBoxes: SolidBox[];
+  /** The lowered gate arms (y: the ground under each arm). */
+  gateBoxes: (SolidBox & { y: number })[];
   /** Whether your car wants a gate up (garage key), for the room (presence `gate`). */
   gateReq: string | null;
   /** Other players' gate requests (garage keys). */

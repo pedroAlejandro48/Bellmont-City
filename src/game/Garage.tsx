@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { Baked } from "./Baked";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CITY_GROUND_SIZE, SIDEWALK_H } from "./config";
-import { BUMPER_H, CORE, GARAGE, GATE, GATE_Y, garageAt, garageWalls, garages, gateAngle, pDoorOpen, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
+import { BUMPER_H, CORE, GARAGE, GATE, garageAt, garageWalls, garages, gateAngle, pDoorOpen, rampY, stepGate, wantsGate, type Garage, type GateKind } from "./garage";
 import { toLocal, toWorld } from "./restaurantRoom";
 import { floorY } from "./apartments";
 import { Panel, SKIN } from "./Restaurants";
@@ -343,7 +343,7 @@ function GarageView({ g, mats: base, gate }: { g: Garage; mats: Mats; gate: (key
         way out's on the left (turned round, its arm across the left lane, its plate facing the way out). */}
     {(["in", "out"] as const).map((k) => {
       const gt = g.gates[k], len = gt.x1 - gt.x0 - 0.35;
-      return <group key={k} position={[gt.x, GATE_Y, gateZ]} rotation-y={k === "in" ? 0 : Math.PI}>
+      return <group key={k} position={[gt.x, gt.y, gt.z]} rotation-y={k === "in" ? 0 : Math.PI}>
         {kit ? <ModelPart file="garage" node="gGatePost" /> : <>
           {box("post", -0.16, 0.16, 0, armY + 0.12, -0.16, 0.16, mats.yellow)}
           {box("cap", -0.17, 0.17, armY + 0.12, armY + 0.18, -0.17, 0.17, mats.black)}
@@ -379,7 +379,7 @@ export function Garages({ state }: { state: GameState }) {
       if (run.seat !== 0 || run.pos.y > 1 || run.pos.y < G - 1) continue;
       for (const g of garages()) {
         const [lx, lz] = toLocal(g.frame, run.pos.x, run.pos.z);
-        if (lz > gateZ + 9 || lz < gateZ - 9 || lx < laneX0 - 2 || lx > laneX1 + 2) continue;
+        if (lz > gateZ + 9 || lz < GARAGE.outGateZ - 9 || lx < laneX0 - 2 || lx > laneX1 + 2) continue;
         const home = state.life.home, resident = home?.kind === "apartment" && home.building === g.key;
         for (const k of ["in", "out"] as const) if (wantsGate(k, lx, lz, run.speed, resident, state.gateReq === `${g.key}|${k}`)) req = `${g.key}|${k}`;
       }
@@ -388,7 +388,7 @@ export function Garages({ state }: { state: GameState }) {
     const bike = state.scooter;
     if (bike.riding && !bike.fallen && bike.pos.y < 1 && bike.pos.y > G - 1) for (const g of garages()) {
       const [lx, lz] = toLocal(g.frame, bike.pos.x, bike.pos.z);
-      if (lz > gateZ + 9 || lz < gateZ - 9 || lx < laneX0 - 2 || lx > laneX1 + 2) continue;
+      if (lz > gateZ + 9 || lz < GARAGE.outGateZ - 9 || lx < laneX0 - 2 || lx > laneX1 + 2) continue;
       const home = state.life.home, resident = home?.kind === "apartment" && home.building === g.key;
       for (const k of ["in", "out"] as const) if (wantsGate(k, lx, lz, bike.speed, resident, state.gateReq === `${g.key}|${k}`)) req = `${g.key}|${k}`;
     }
@@ -399,7 +399,7 @@ export function Garages({ state }: { state: GameState }) {
       const v = stepGate(gates.current.get(key) ?? 0, open, dt);
       gates.current.set(key, v);
       const gt = g.gates[k];
-      if (v < 0.5) { const [x, z] = toWorld(g.frame, (gt.x0 + gt.x1) / 2, gateZ + (k === "in" ? 0.22 : -0.22)); boxes.push({ x, z, hx: 0.06, hz: (gt.x1 - gt.x0) / 2, yaw: g.frame.rot + Math.PI / 2 }); }
+      if (v < 0.5) { const [x, z] = toWorld(g.frame, (gt.x0 + gt.x1) / 2, gt.z + (k === "in" ? 0.22 : -0.22)); boxes.push({ x, z, y: gt.y, hx: 0.06, hz: (gt.x1 - gt.x0) / 2, yaw: g.frame.rot + Math.PI / 2 }); }
     }
     state.gateBoxes = boxes;
     // The hall's lights (and the ramp's) for the light pool, while you're in it or on the ramp.

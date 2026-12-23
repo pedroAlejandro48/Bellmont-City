@@ -5,16 +5,20 @@ import { itemInfo, type ItemKind } from "@/game/inventory";
 import type { GameState } from "@/game/state";
 
 /**
- * Working Fresh Market's till: the customer's basket, the scanner and the bag. Drag each thing out of the basket,
- * over the scanner (it beeps green) and drop it in the bag — your arm moves it in the store as it goes in. Done
+ * Working Fresh Market's till: the customer's basket, the scanner and the bag. Drag each thing out of the basket
+ * and hold it over the scanner for SCAN_MS (a red line sweeps up and down; taken off sooner, it starts again; then it
+ * beeps green) and drop it in the bag — your arm moves it in the store as it goes in. Done
  * lights up once everything is in the bag; it hands the bag over.
  */
+const SCAN_MS = 1000;
 export function ScanPanel({ state }: { state: GameState }) {
   const [, redraw] = useState(0);
   useEffect(() => { const id = window.setInterval(() => redraw((n) => n + 1), 120); return () => window.clearInterval(id); }, []);
   const scan = state.groceryScan;
   const scanner = useRef<HTMLDivElement>(null), bag = useRef<HTMLDivElement>(null), root = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<{ i: number; x: number; y: number; scanned: boolean } | null>(null);
+  const [drag, setDrag] = useState<{ i: number; x: number; y: number; scanned: boolean; over: number | null } | null>(null);
+  // Held over the scanner long enough: scanned (checked as the panel redraws, so holding still counts).
+  useEffect(() => { if (drag && !drag.scanned && drag.over !== null && Date.now() - drag.over >= SCAN_MS) { setDrag({ ...drag, scanned: true, over: null }); setBeep(Date.now()); } });
   const [beep, setBeep] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   if (!scan) return null;
@@ -26,15 +30,17 @@ export function ScanPanel({ state }: { state: GameState }) {
   const move = (e: React.PointerEvent) => {
     if (!drag) return;
     const r = rel(e.clientX, e.clientY);
-    let scanned = drag.scanned;
-    if (!scanned && inside(scanner.current, e.clientX, e.clientY)) { scanned = true; setBeep(Date.now()); }
-    setDrag({ ...drag, x: r.x, y: r.y, scanned });
+    // Over the scanner: the time starts (kept while it stays there); off it before it's scanned, it starts again.
+    const on = inside(scanner.current, e.clientX, e.clientY);
+    let scanned = drag.scanned, over = on ? drag.over ?? Date.now() : null;
+    if (!scanned && over !== null && Date.now() - over >= SCAN_MS) { scanned = true; over = null; setBeep(Date.now()); }
+    setDrag({ ...drag, x: r.x, y: r.y, scanned, over: scanned ? null : over });
   };
   const drop = (e: React.PointerEvent) => {
     if (!drag) return;
     if (inside(bag.current, e.clientX, e.clientY)) {
       if (drag.scanned) { scan.bagged.push(drag.i); setNote(null); }
-      else setNote("Scan it first: pass it over the scanner");
+      else setNote("Scan it first: hold it over the scanner");
     }
     setDrag(null);
   };
@@ -44,10 +50,10 @@ export function ScanPanel({ state }: { state: GameState }) {
       <div className="scan-basket">
         <span className="scan-label">Basket</span>
         <div className="scan-items">{left.map(({ k, i }) => <button key={i} type="button" className="scan-item" aria-label={itemInfo(k).name}
-          onPointerDown={(e) => { root.current?.setPointerCapture?.(e.pointerId); const r = rel(e.clientX, e.clientY); setDrag({ i, x: r.x, y: r.y, scanned: false }); }}>
+          onPointerDown={(e) => { root.current?.setPointerCapture?.(e.pointerId); const r = rel(e.clientX, e.clientY); setDrag({ i, x: r.x, y: r.y, scanned: false, over: null }); }}>
           <ItemIcon kind={k} /></button>)}</div>
       </div>
-      <div ref={scanner} className={`scan-scanner ${Date.now() - beep < 400 ? "beep" : ""}`}><ScanLine size={30} /><span className="scan-label">Scanner</span></div>
+      <div ref={scanner} className={`scan-scanner ${Date.now() - beep < 400 ? "beep" : ""} ${drag?.over != null ? "scanning" : ""}`}>{drag?.over != null && <i key={drag.over} className="scan-beam" />}<ScanLine size={30} /><span className="scan-label">Scanner</span></div>
       <div ref={bag} className="scan-bag"><ShoppingBag size={34} /><span className="scan-label">Bag</span>
         <div className="scan-bagged">{scan.bagged.map((i) => <span key={i}><ItemIcon kind={kinds[i]!} /></span>)}</div></div>
     </div>

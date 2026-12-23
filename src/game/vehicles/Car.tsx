@@ -13,7 +13,7 @@ import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
 import { aimBox } from "../aim";
 import { InteractionPrompt } from "../InteractionPrompt";
-import { GARAGE, GATE_Y, garageGround } from "../garage";
+import { GARAGE, garageGround } from "../garage";
 import { WATER_Y, waterAt } from "../terrain";
 import { carCrashDamage, circleBoxPush, floorHeight, footprintBlocked, MPH_TO_MPS, scooterFootprint, stickDrive, VEHICLE_MASS, WORLD_HALF, type SolidBox } from "../config";
 import { carMass, crash, type CrashBody } from "./crash";
@@ -524,7 +524,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const closer = (o: { x: number; z: number }) => Math.hypot(nx - o.x, nz - o.z) < Math.hypot(run.pos.x - o.x, run.pos.z - o.z) - 1e-4;
       const blocks = (o: SolidBox) => footprintBlocked(box, [], [o]) && (!footprintBlocked(cur, [], [o]) || closer(o));
       const solid = others.some((o) => footprintBlocked(box, [o], []) && (!footprintBlocked(cur, [o], []) || closer(o)))
-        || state.gateBoxes.some((o) => run.pos.y < GATE_Y + 0.6 && footprintBlocked(box, [], [o]))
+        || state.gateBoxes.some((o) => run.pos.y < o.y + 0.6 && run.pos.y > o.y - 1.5 && footprintBlocked(box, [], [o]))
         || bikes.some(blocks);
       // Vehicles it runs into: traffic, its owner's other cars, other players' cars (the dealer's display ones are fixed).
       const hitVeh = solid ? null : state.vehicles.find((v) => blocks(v.box)) ?? null;
