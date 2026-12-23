@@ -16,7 +16,7 @@ import { RACE_HOURS } from "./karting";
 import type { KartRaceRun } from "./kartState";
 import { WARP_OUT, WARP_TOTAL } from "./RaceWarp";
 import { serverNow } from "@/lib/serverTime";
-import { offTrack } from "./karting";
+import { offTrack, STAND, clubSolids } from "./karting";
 
 const day = (s: GameState) => timeInfo(s.elapsed).day;
 /** The club's standard kart for a race when you have none of your own (grey, the number you're given). */
@@ -235,6 +235,28 @@ export function besideTrack(x: number, y: number, z: number) {
   const [wx, wz] = fromClub(best.u, best.v), fu = -du * best.dir, fv = -dv * best.dir;
   return { x: wx, y, z: wz, yaw: Math.atan2(fu, fv) };
 }
+/** A free spot on foot next to the grandstand's seats (the walkway on their left, in front of the catch fence's end),
+ *  turned to watch the track (−v): clear of the club's solids, the track and other players. `seed` spreads players. */
+export function standSpot(others: { x: number; z: number }[] = [], seed = 0) {
+  const spots: [number, number][] = [];
+  for (let row = 0; row < 8; row++) for (const u of [-12.4, -13.4, -14.4]) spots.push([u, STAND.v0 + 0.8 + row * 1.0]);
+  const solids = clubSolids();
+  const n = spots.length;
+  for (let k = 0; k < n; k++) {
+    const [u, v] = spots[(k + seed) % n]!;
+    if (offTrack(u, v, 0, 0.4)) continue;
+    if (solids.some((b) => {
+      const c = Math.cos(b.yaw), s = Math.sin(b.yaw), du = u - b.u, dv = v - b.v;
+      const lu = du * c - dv * s, lv = du * s + dv * c;
+      return b.y0 < 1.8 && Math.abs(lu) < b.hu + 0.4 && Math.abs(lv) < b.hv + 0.4;
+    })) continue;
+    const [x, z] = fromClub(u, v);
+    if (others.some((o) => Math.hypot(o.x - x, o.z - z) < 0.9)) continue;
+    return { x, y: KART_CLUB.base, z, yaw: Math.PI };
+  }
+  const [x, z] = fromClub(-14, 29.4);
+  return { x, y: KART_CLUB.base, z, yaw: Math.PI };
+}
 /** The race this game last cleared the grounds for. */
 let clearedFor: string | null = null;
 /** Spots on the sidewalk outside the entrance (the strip between the fence and the kerb, south of the club), nearest
@@ -245,9 +267,30 @@ function streetSpot(k: number): [number, number, number] {
 }
 /** When a race starts, every vehicle of yours that isn't a kart and is on the track is taken out
  *  to the street by the entrance and parked along the kerb — with whoever is in it still in it. */
-function clearGrounds(state: GameState) {
+function clearGrounds(state: GameState, raceId: string) {
   let k = 0, mineMoves = false;
   const moves: (() => void)[] = [];
+  // Your kart on the track when a race you aren't in starts: back to its bay in the kart parking (you in it).
+  const racing = entryOf(state, raceId).ok;
+  const own = state.life.kart.own;
+  const taken = state.life.cars.flatMap((c) => (isKartModel(c.model) ? [bayAt(c.x, c.z)] : [])).filter((b) => b >= 0);
+  state.life.cars.forEach((c, i) => {
+    if (!isKartModel(c.model) || c.race || c.from || racing || !onTrack(c.x, c.y, c.z, 0.6)) return;
+    const free = freeBays(taken);
+    const bay = own && !taken.includes(own.bay) ? own.bay : free[0] ?? own?.bay ?? 0;
+    taken.push(bay);
+    if (own) own.bay = bay;
+    if (state.inAuto === i) mineMoves = true;
+    moves.push(() => {
+      const p = parkingBay(bay), [x, z] = fromClub(p.u, p.v), yaw = Math.PI, r = state.cars[i];
+      c.x = x; c.z = z; c.y = KART_CLUB.base; c.yaw = yaw; c.park = true;
+      if (r) {
+        r.pos.set(x, KART_CLUB.base, z); r.yaw = yaw; r.susp.h = KART_CLUB.base; r.speed = 0; r.gear = 0; r.park = true;
+        delete r.drift; delete r.kick;
+        if (r.act && r.act.kind !== "in" && r.act.kind !== "out") r.act = null;
+      }
+    });
+  });
   state.life.cars.forEach((c, i) => {
     if (isKartModel(c.model) || !onTrack(c.x, c.y, c.z, 1.0)) return;
     const [x, z, yaw] = streetSpot(k++);
@@ -276,10 +319,12 @@ function clearGrounds(state: GameState) {
     const [x, z, yaw] = streetSpot(k++);
     moves.push(() => { p.x = x; p.y = KART_CLUB.base; p.z = z; p.yaw = yaw; p.fallen = false; });
   }
-  // On foot on the track: out beside it, just past the nearer barrier, turned to look in.
+  // On foot on the track: next to the grandstand's seats, turned to watch the race.
   if (state.inAuto === null && !b.riding && onTrack(state.pos.x, state.pos.y, state.pos.z, 0.3)) {
-    const spot = besideTrack(state.pos.x, state.pos.y, state.pos.z);
-    if (spot) {
+    let seed = 0;
+    for (const ch of state.myUid ?? "") seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const spot = standSpot(state.others, seed % 24);
+    {
       mineMoves = true;
       moves.push(() => {
         state.pos.set(spot.x, spot.y, spot.z); state.rotY = spot.yaw; state.camYaw = spot.yaw;
@@ -295,7 +340,7 @@ function clearGrounds(state: GameState) {
 export function stepKartRace(state: GameState, dt: number, players: Racer[] = [], host = true) {
   dropClubKart(state);
   const now = raceNow(state.elapsed);
-  if (now && now.phase !== "done" && clearedFor !== now.id) { clearedFor = now.id; clearGrounds(state); }
+  if (now && now.phase !== "done" && clearedFor !== now.id) { clearedFor = now.id; clearGrounds(state, now.id); }
   let run = state.kartRace;
   if (run && (!now || now.id !== run.id)) {
     // The race is over (its results time passed): anyone still in it is taken out.
