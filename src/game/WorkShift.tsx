@@ -25,6 +25,7 @@ export function beginShift(state: GameState, place: WorkPlace, key: string): Shi
   const job = state.life.work.find((j) => j.place === place && j.hired && j.read);
   const s = job ? shiftNow(job, state.elapsed) : null;
   if (!job || !s) return null;
+  job.inFor = s.from; // (Clocked in: no more late messages for this shift.)
   return {
     place, key, from: s.from, to: s.to, clockIn: state.elapsed, phase: "flashIn", t0: state.simulationTime, uniform: false, tips: 0, orders: 0, endNow: false,
     cam: { distance: state.camDistance, first: state.firstPerson, yaw: state.camYaw, pitch: state.camPitch, orbit: state.camOrbit }, walk: null,

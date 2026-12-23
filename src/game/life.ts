@@ -1,4 +1,5 @@
-import { readEvents, readMail, readWork, type CalEvent, type Mail, type WorkJob } from "./work";
+import { readEvents, readMail, readWork, type CalEvent, type Mail, type WorkJob, type WorkPlace } from "./work";
+import { readCoCheck, readCowork, readWorkRec, type CoChat, type CoCheck, type WorkRec } from "./workTalk";
 import { readHair, type Hair } from "./hair";
 import { pieceByN } from "./clothes";
 import { newMoonBond, readMoonBond, type MoonBond } from "./moon";
@@ -117,6 +118,10 @@ export type Life = {
   work: WorkJob[];
   mail: Mail[];
   events: CalEvent[];
+  /** Being late (workTalk.ts): each workplace's strikes, firings and ban; the coworkers' chats; check-ins to come. */
+  workRec: Partial<Record<WorkPlace, WorkRec>>;
+  cowork: Partial<Record<WorkPlace, CoChat>>;
+  coCheck: CoCheck[];
   /** The cars you own, where each was left (parked), locked or not, in Park or not. The car key (inventory
    *  "carKey") opens them. A save without this gets the Metro parked by the park and its key. */
   cars: OwnedCar[];
@@ -203,7 +208,7 @@ export function newLife(day = 1): Life {
     bank: 1000, loan: 0, credit: 650, xp: 0, gifts: GIFTS.length,
     skills: { fitness: 0, driving: 0, work: 0 }, goalsDone: [], goalsToday: [],
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], work: [], mail: [], events: [], cars: [{ ...FIRST_CAR }],
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], work: [], mail: [], events: [], workRec: {}, cowork: {}, coCheck: [], cars: [{ ...FIRST_CAR }],
   };
 }
 
@@ -260,6 +265,7 @@ export function readLife(value: unknown, day = 1): Life {
     applied: v["applied"] && typeof v["applied"] === "object" ? Object.fromEntries(Object.entries(v["applied"] as Record<string, unknown>).filter(([k, t]) => k in JOBS && typeof t === "number")) as Partial<Record<JobId, number>> : {},
     hired: Array.isArray(v["hired"]) ? (v["hired"] as unknown[]).filter((j): j is JobId => typeof j === "string" && j in JOBS) : [],
     work: readWork(v["work"]), mail: readMail(v["mail"]), events: readEvents(v["events"]),
+    workRec: readWorkRec(v["workRec"]), cowork: readCowork(v["cowork"]), coCheck: readCoCheck(v["coCheck"]),
     cars: readCars(v["cars"]) ?? [{ ...FIRST_CAR }],
     gifts: num("gifts", 0, GIFTS.length, 0),
   };

@@ -1580,3 +1580,13 @@
 1627|Il cassiere scansiona i cestini: prendine uno alla porta.
 1628|4 ore · {0}
 1629|Tu
+1630|Responsabile · {0}
+1631|Fiducia
+1632|Fiducia {0}%
+1633|sta scrivendo…
+1634|{0} ti ha inviato un messaggio
+1635|Sei stato licenziato
+1636|{0} ti ha licenziato da {1}.
+1637|Apri Messaggi sul telefono.
+1638|{0} ha risposto
+1639|Sulla tua candidatura da {0}.

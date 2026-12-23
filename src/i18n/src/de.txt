@@ -1580,3 +1580,13 @@
 1627|Die Kasse scannt Körbe: nimm einen an der Tür.
 1628|4 Stunden · {0}
 1629|Du
+1630|Manager · {0}
+1631|Vertrauen
+1632|Vertrauen {0} %
+1633|schreibt…
+1634|{0} hat dir eine Nachricht geschickt
+1635|Du wurdest gefeuert
+1636|{0} hat dich bei {1} entlassen.
+1637|Öffne Nachrichten auf deinem Handy.
+1638|{0} hat geantwortet
+1639|Zu deiner Bewerbung bei {0}.
