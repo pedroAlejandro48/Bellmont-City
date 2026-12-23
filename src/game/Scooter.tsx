@@ -18,7 +18,7 @@ import { bikeSeats, litBike, setBikeLights, type LitBike } from "./vehicles/bike
 import { glowMaterial } from "./vehicles/lampGlow";
 import { bikeDrive, bikeSpec } from "./vehicles/bikeSpecs";
 import { BIKE_SHOVE_SPEED } from "./config";
-import { garageGround, GATE_Y, GARAGE, garages, garageWalls } from "./garage";
+import { garageGround, GARAGE, garages, garageWalls } from "./garage";
 import { wheelGround, spring, GRAVITY, CLIMB, SLOPE_ROLLS, offRoadGrip } from "./vehicles/carDrive";
 import { bikeWheels } from "./vehicles/bikeModel";
 import { ModelPart } from "./Model";
@@ -336,7 +336,7 @@ export function Scooter({ state }: { state: GameState }) {
       }
       // Gravity on slopes (the garage ramp, kerb ramps, lot driveways), as on a car: pulled downhill unless braking or
       // in Park; climbing on the throttle the engine cancels the pull up to CLIMB (low gear); off it, it rolls back.
-      const grade = bike.susp?.air ? 0 : Math.sin(bike.pitch ?? 0), dir = Math.sign(bike.speed) || (forward ? 1 : reverse ? -1 : 0);
+      const grade = bike.susp?.air ? 0 : Math.sin(bike.pitch ?? 0), dir = forward && !reverse ? 1 : reverse && !forward ? -1 : Math.sign(bike.speed); // (the way asked, so a throttle from a stop on a ramp always climbs)
       const brakingInput = forward && bike.speed < -0.1 || reverse && bike.speed > 0.1;
       // (A running engine with nothing pressed doesn't let the bike creep on near-flat ground: only real slopes or the
       // throttle bring gravity in, so it comes to rest and can be got off with the engine still on.)
@@ -404,7 +404,7 @@ export function Scooter({ state }: { state: GameState }) {
         } else bike.speed = 0;
       }
       // A garage's boom gate while it's down: the bike stops at the arm (crashes into it above 20 mph) — wait for it.
-      if (bike.speed !== 0 && bike.pos.y < GATE_Y + GARAGE.armY + 0.3 && state.gateBoxes.length && bikeOutOfBoxes(bike.pos.x + hx * bike.speed * dt + hx * Math.sign(bike.speed) * 0.05, bike.pos.z + hz * bike.speed * dt + hz * Math.sign(bike.speed) * 0.05, bike.yaw, state.gateBoxes).hit >= 0 && bikeOutOfBoxes(bike.pos.x, bike.pos.z, bike.yaw, state.gateBoxes).hit < 0) {
+      if (bike.speed !== 0 && state.gateBoxes.some((o) => bike.pos.y < o.y + GARAGE.armY + 0.3 && bike.pos.y > o.y - 1.5) && bikeOutOfBoxes(bike.pos.x + hx * bike.speed * dt + hx * Math.sign(bike.speed) * 0.05, bike.pos.z + hz * bike.speed * dt + hz * Math.sign(bike.speed) * 0.05, bike.yaw, state.gateBoxes).hit >= 0 && bikeOutOfBoxes(bike.pos.x, bike.pos.z, bike.yaw, state.gateBoxes).hit < 0) {
         if (fast && bike.riding) crash(); else bike.speed = 0;
       }
       const [vx, vz] = headingVelocity(bike.yaw, bike.speed);

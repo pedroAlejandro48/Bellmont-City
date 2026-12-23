@@ -1628,7 +1628,7 @@
 1622|Caja
 1623|Escáner
 1624|Bolsa
-1625|Escanéalo primero: pásalo por el escáner
+1625|Escanéalo primero: mantenlo sobre el escáner
 1626|Toma una cesta
 1627|El cajero escanea cestas: toma una junto a la puerta.
 1628|4 horas · {0}

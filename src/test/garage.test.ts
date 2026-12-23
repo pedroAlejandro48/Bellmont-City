@@ -81,13 +81,13 @@ describe("apartment garages", () => {
     expect(wantsGate("in", inX, GARAGE.gateZ + 3, 0, false, false)).toBe(false);
     expect(wantsGate("in", inX, GARAGE.gateZ - 3, 0, true, false)).toBe(false);
     expect(wantsGate("in", outX, GARAGE.gateZ + 3, 0, true, false)).toBe(false);
-    expect(wantsGate("out", outX, GARAGE.gateZ - 3, 0, false, false)).toBe(true);
-    expect(wantsGate("out", outX, GARAGE.gateZ + 3, 0, false, false)).toBe(false);
-    expect(wantsGate("out", inX, GARAGE.gateZ - 3, 0, false, false)).toBe(false);
+    expect(wantsGate("out", outX, GARAGE.outGateZ - 3, 0, false, false)).toBe(true);
+    expect(wantsGate("out", outX, GARAGE.outGateZ + 3, 0, false, false)).toBe(false);
+    expect(wantsGate("out", inX, GARAGE.outGateZ - 3, 0, false, false)).toBe(false);
     expect(wantsGate("in", inX, GARAGE.gateZ + 3, 5, true, false)).toBe(false);
     // Kept up while passing, down once the car is through.
     expect(wantsGate("in", inX, GARAGE.gateZ - 1, 3, true, true)).toBe(true);
     expect(wantsGate("in", inX, GARAGE.gateZ - 4, 3, true, true)).toBe(false);
-    expect(wantsGate("out", outX, GARAGE.gateZ + 4, 3, false, true)).toBe(false);
+    expect(wantsGate("out", outX, GARAGE.outGateZ + 4, 3, false, true)).toBe(false);
   });
 });

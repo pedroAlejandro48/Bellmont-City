@@ -32,7 +32,7 @@ export const GARAGE = {
   hallZ0: -14.5, hallZ1: -33.5, half: 21, wall: 0.3,
   /** The divider runs from the face down the ramp's top to LANE_END (below, the way out swings left round the
    * stairs); the gates' arms are across the lanes at GATE_Z. */
-  laneEnd: -5.5, gateZ: -0.6, armY: 1.0,
+  laneEnd: -10.5, gateZ: -0.6, outGateZ: -10, armY: 1.0,
   /** The divider starts DIV_Z0 out from the face (just inside the kerb). */
   divZ0: 0,
   /** The little fences on the sidewalk along both sides of the cut: from the face out to half the sidewalk, FENCE_H tall. */
@@ -62,7 +62,7 @@ export type Garage = {
   /** The stairs down from the lobby: the hole in the lobby's floor (world), and the whole of it with the elevator's
    * shaft at P (world). */
   /** The two gates: post (local), the arm's world middle, the lane's x range. */
-  gates: Record<GateKind, { x: number; z: number; wx: number; wz: number; x0: number; x1: number }>;
+  gates: Record<GateKind, { x: number; z: number; y: number; wx: number; wz: number; x0: number; x1: number }>;
 };
 
 /** The ramp's height (above the street) at local z (inside the portal; the sidewalk's cut is a curb ramp). */
@@ -177,8 +177,8 @@ function build(b: Building): Garage {
   // (The elevator's shaft from P up through the lobby: cut out of the ground and the sidewalk slab like every floor's slab.)
   const shaftW = aabb(f, { x0: CORE.x0 + 0.03, x1: CORE.shaftX1 - 0.03, z0: CORE.z0 + 0.03, z1: CORE.z1 - 0.03 });
   const allW = { x0: Math.min(stripW.x0, hallW.x0, tunnelW.x0), x1: Math.max(stripW.x1, hallW.x1, tunnelW.x1), z0: Math.min(stripW.z0, hallW.z0, tunnelW.z0), z1: Math.max(stripW.z1, hallW.z1, tunnelW.z1) };
-  const gate = (x: number, x0: number, x1: number) => { const [wx, wz] = toWorld(f, (x0 + x1) / 2, g.gateZ); return { x, z: g.gateZ, wx, wz, x0, x1 }; };
-  const gates = { out: gate(g.laneX0 + 0.2, g.laneX0, g.divX0), in: gate(g.laneX1 - 0.2, g.divX1, g.laneX1) };
+  const gate = (k: GateKind, x: number, x0: number, x1: number) => { const z = gateZOf(k), [wx, wz] = toWorld(f, (x0 + x1) / 2, z); return { x, z, y: gateYOf(k), wx, wz, x0, x1 }; };
+  const gates = { out: gate("out", g.laneX0 + 0.2, g.laneX0, g.divX0), in: gate("in", g.laneX1 - 0.2, g.divX1, g.laneX1) };
   // The little fences along the cut's sides on the sidewalk, from the face to half way to the kerb (the street half
   // stays open); solid to everyone (garageWalls, the physics, NPCs through fenceBoxes).
   const fences: Rect[] = [{ x0: lane0 - 0.07, x1: lane0 - 0.01, z0: 0.05, z1: kerb / 2 }, { x0: lane1 + 0.01, x1: lane1 + 0.07, z0: 0.05, z1: kerb / 2 }];
@@ -231,6 +231,9 @@ addFloorDip((x, z) => {
 });
 /** The gates' arms stand on the ramp here (their pivots' height). */
 export const GATE_Y = rampY(GARAGE.gateZ);
+/** Each gate's place along the lanes: the way in just inside the portal, the way out down at the ramp's foot. */
+export function gateZOf(k: GateKind) { return k === "in" ? GARAGE.gateZ : GARAGE.outGateZ; }
+export function gateYOf(k: GateKind) { return rampY(gateZOf(k)); }
 export const garageByKey = (key: string) => garages().find((g) => g.key === key);
 
 const inR = (r: Rect, x: number, z: number, m = 0) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m;
@@ -288,7 +291,7 @@ export function wantsGate(kind: GateKind, lx: number, lz: number, speed: number,
   const g = GARAGE, [x0, x1] = kind === "in" ? [g.divX1, g.laneX1] : [g.laneX0, g.divX0];
   if (lx < x0 - 0.4 || lx > x1 + 0.4) return false;
   // How far the car still is from the gate on its way (> 0: before it).
-  const d = kind === "in" ? lz - g.gateZ : g.gateZ - lz;
+  const d = kind === "in" ? lz - g.gateZ : g.outGateZ - lz;
   if (already) return d > -3.6 && d < 8;
   if (Math.abs(speed) > GATE.stopSpeed) return false;
   return d > 0 && d < 6.5 && (kind === "out" || resident);

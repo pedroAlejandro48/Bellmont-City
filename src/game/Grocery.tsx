@@ -173,7 +173,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
   const extras = useRef<Shopper[]>([]);
   const workSpawn = useRef(0.5);
   const arm = useRef<{ seen: number; q: number[]; done: number[]; cur: { i: number; t0: number } | null; hand: { t0: number; given: boolean } | null }>({ seen: 0, q: [], done: [], cur: null, hand: null });
-  const clerkMove = useRef<{ aside: boolean; walk: PathWalk | null; t0: number; x: number; z: number; yaw: number }>({ aside: false, walk: null, t0: 0, x: layout.staff.x, z: layout.staff.z, yaw: layout.staff.yaw });
+  const clerkMove = useRef<{ aside: boolean; walk: PathWalk | null; t0: number; x: number; z: number; yaw: number; doors: { t: number; leaf: "left" | "right" }[] }>({ aside: false, walk: null, doors: [], t0: 0, x: layout.staff.x, z: layout.staff.z, yaw: layout.staff.yaw });
   const workerItem = useRef<THREE.Group>(null);
   // (In a room: the host's last word on the shopper heard here; what this host last sent.)
   const heard = useRef(""), sentKey = useRef(""), sentT0 = useRef(0), sentAt = useRef(0);
@@ -730,9 +730,25 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
       root.visible = true;
       const aside: [number, number] = [s.x - 0.05, cfx.z - cfx.w / 2 - 0.6];
       if (cm.aside !== staffed) {
-        cm.aside = staffed; cm.t0 = now;
-        cm.walk = pathWalk([[cm.x, cm.z], [s.x, s.z - 0.45], staffed ? aside : [s.x, s.z]], cm.yaw, s.yaw);
+        cm.aside = staffed; cm.t0 = now; cm.doors = [];
+        if (staffed) cm.walk = pathWalk([[cm.x, cm.z], [s.x, s.z - 0.45], aside], cm.yaw, s.yaw);
+        else {
+          // The player's shift is over (time up or ended): the clerk walks out of the store by the left leaf and
+          // straight back in by the right one to the register — one continuous walk, the door opening each way.
+          const out = commutePath(layout, [s.x, s.z], 0, false).pts, back = commutePath(layout, [s.x, s.z], 0, true).pts;
+          const turn: [number, number] = [0, 3.4];
+          const pts: [number, number][] = [[cm.x, cm.z], [s.x, s.z - 0.45], ...out.slice(1, -1), turn, ...back.slice(2)];
+          cm.walk = pathWalk(pts, cm.yaw, s.yaw);
+          // When the walk passes the doorway (going out, then coming in).
+          let was = false;
+          for (let t = 0; t <= cm.walk.T; t += 0.05) {
+            const a = cm.walk.at(t), at = Math.abs(a.x) < 1.4 && a.z > -1.3 && a.z < 0.6;
+            if (at && !was) cm.doors.push({ t: t - 0.9, leaf: cm.doors.length ? "right" : "left" });
+            was = at;
+          }
+        }
       }
+      for (const d of cm.doors.splice(0).filter((d) => { if (now - cm.t0 < d.t) return true; const wall = performance.now() / 1000; state.extraDoorUses = [...state.extraDoorUses.filter((u) => wall - u.start < 30), { key: layout.key, leaf: d.leaf, mode: "open", start: wall, lead: 0.8, pass: 0.8 + OPENER_PASS[d.leaf] }]; return false; })) cm.doors.push(d);
       if (cm.walk) {
         const a = cm.walk.at(Math.min(now - cm.t0, cm.walk.T)); cm.x = a.x; cm.z = a.z; cm.yaw = a.yaw;
         if (now - cm.t0 >= cm.walk.T) cm.walk = null;

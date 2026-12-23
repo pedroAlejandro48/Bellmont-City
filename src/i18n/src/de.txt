@@ -1575,7 +1575,7 @@
 1622|Kasse
 1623|Scanner
 1624|Tüte
-1625|Erst scannen: über den Scanner ziehen
+1625|Erst scannen: über dem Scanner halten
 1626|Nimm einen Korb
 1627|Die Kasse scannt Körbe: nimm einen an der Tür.
 1628|4 Stunden · {0}
