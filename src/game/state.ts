@@ -318,6 +318,8 @@ export type GameState = {
   phoneFull: boolean;
   /** The friend whose chat is open in the phone's Messages (null: the list). */
   phoneChat: string | null;
+  /** A place the Map app opens on, picked (a location sent in a chat): its id in mapPlaces. */
+  mapFocus: string | null;
   /** Where the moon is in the sky (a unit vector from the viewer), kept by Sky. */
   moonDir: THREE.Vector3;
   /** Talking to the moon: her face in the sky (mood, blush 0..1) and until when it shows. */
@@ -510,6 +512,15 @@ export type GameState = {
   cars: CarRun[];
   /** Which of them you're in (or getting into / out of): its index, else null. */
   inAuto: number | null;
+  /** A Go Karts Club race going on here (kartState.ts), and the race karts others' vehicles can hit. */
+  kartRace: import("./kartState").KartRaceRun | null;
+  raceKarts: import("./kartState").RaceKartSolid[];
+  /** Knocks given to race karts by a car this frame (Car.tsx → KartRace). */
+  kartImpulses: { key: string; vx: number; vz: number }[];
+  /** The Go Karts Club's cabins' panels (ticket office, paint shop) while open. */
+  kartPanel: "tickets" | "paint" | null;
+  /** Other players' Go Karts Club bookings and race entries (rooms, presence `kart`). */
+  kartPeers: Map<string, { booked: string[]; name: string; color: number; num: number; racing: string | null; inside: boolean; dress: boolean }>;
   /** Pressed for the car (Enter: engine, P: Park, L: lock with the key in hand), taken by Car.tsx. */
   carEngineQueued: boolean; carParkQueued: boolean; carLockQueued: boolean;
   /** The gear selector: steps asked for (R key −1 up, F key +1 down), or a place swiped to (0 P … 3 D). */
@@ -647,7 +658,7 @@ export function createState(save: SaveData): GameState {
     interactQueued: false, hoodUp: false, hairPreview: null, hoodMove: null,
     avatar: { body: [], ragdoll: [], scooter: [] },
     // (Guests stay white; their gender — for the clothes — comes from the starter outfit they chose.)
-    bodyColor: "#ffffff", gender: guestGender(save.life), account: null, phoneFull: false, phoneChat: null, moonDir: new THREE.Vector3(0, 1, 0), moonFace: null,
+    bodyColor: "#ffffff", gender: guestGender(save.life), account: null, phoneFull: false, phoneChat: null, mapFocus: null, moonDir: new THREE.Vector3(0, 1, 0), moonFace: null,
     others: [],
     otherBikes: [],
     parkedBikes: [],
@@ -663,7 +674,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, workTake: null, groceryScan: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, carEngineQueued: false, carParkQueued: false, carLockQueued: false, carGearStep: 0, carGearTo: null, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carPush: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null, myUid: null, lent: new Map(), bikeIds: new Map(), roomMoney: null,
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, workTake: null, groceryScan: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, kartRace: null, raceKarts: [], kartImpulses: [], kartPanel: null, kartPeers: new Map(), carEngineQueued: false, carParkQueued: false, carLockQueued: false, carGearStep: 0, carGearTo: null, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carPush: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null, myUid: null, lent: new Map(), bikeIds: new Map(), roomMoney: null,
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {
@@ -739,6 +750,8 @@ export type CarRun = {
   /** Drifting (vehicles/drift.ts; sports cars and the buggy): the slide, whether the brake was down last frame (a
    * tap starts it), when the last tyre dust was left. */
   drift?: import("./vehicles/drift").Drift & { kick?: number }; brakeWas?: boolean; dustAt?: number;
+  /** A kart's slide: how long it's gone straight (s; 2 ends it). */
+  kStraight?: number;
   engine: boolean; park: boolean; locked: boolean; braking: boolean; accel: number;
   /** The automatic's selector (carDrive GEARS: 0 P, 1 R, 2 N, 3 D); `park` follows it. */
   gear: 0 | 1 | 2 | 3;
@@ -775,7 +788,7 @@ export function toSave(s: GameState): SaveData {
     cash: s.cash,
     // (In a fitting room the save keeps what you came in wearing, not what you're trying on.)
     // (Other players' cars you're holding the key of aren't yours to keep: their owners save them.)
-    life: { ...s.life, ...(s.thr.fit ? { wearing: s.thr.fit.saved } : {}), cars: s.life.cars.filter((c) => !c.from) },
+    life: { ...s.life, ...(s.thr.fit ? { wearing: s.thr.fit.saved } : {}), cars: s.life.cars.filter((c) => !c.from && !c.race) },
     hunger: Math.round(s.hunger * 100) / 100,
     energy: Math.round(s.energy * 100) / 100,
     thirst: Math.round(s.thirst * 100) / 100,

@@ -1,4 +1,6 @@
 import { readBikes, type ParkedBike } from "@/game/life";
+import { withHelmet } from "@/game/helmet";
+import { strappedIn } from "@/game/kartState";
 import { CarLend } from "./CarLend";
 import { HandOver } from "./HandOver";
 import { carKnocked, carsWire, hiddenInCar, isCarWire, type CarWire } from "../game/vehicles/Car";
@@ -158,7 +160,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       if (w !== lastHeld.current.body) { lastHeld.current = { at: now, body: w }; void channel.presence({ held: w }).catch(() => {}); }
       else lastHeld.current.at = now;
       // What this player is wearing (clothes' piece numbers), when it changes.
-      const wear = withUniform(withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height), state.shift?.uniform ? uniformKind(state) : null).join(",");
+      const wear = withHelmet(withUniform(withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height), state.shift?.uniform ? uniformKind(state) : null), strappedIn(state) ? state.life.kart.own?.color ?? 9 : null).join(",");
       if (wear !== lastWear.current) { lastWear.current = wear; void channel.presence({ wear }).catch(() => {}); }
       // Which motorcycle they own and its paint (others draw their bike as it).
       const bk = `${state.life.bike}|${state.life.bikePaint ?? ""}|${state.life.bikeId}`;

@@ -20,7 +20,8 @@ export const CHECK_AFTER = HOUR_S;
 /** Per workplace: strikes (a warning given), times fired, the day the ban ends (applications before it are turned
  *  down), how many were turned down this ban. */
 export type WorkRec = { strikes: number; fired: number; bannedUntil: number; rejects: number };
-export type CoMsg = { me: boolean; text: string; at: number };
+/** A message: yours or theirs; `code` a Go Karts Club invite code in it (tap to copy), `loc` a place to open on the map. */
+export type CoMsg = { me: boolean; text: string; at: number; code?: string; loc?: "kart" };
 export type Tone = "nice" | "dry" | "mean";
 /** A coworker's chat: the messages, trust 0–100, mean messages so far (2 = they never answer again), nice replies,
  *  check-ins, the hobby questions asked, what you've said you like, whether they've invited you (and to what), your
@@ -29,15 +30,21 @@ export type CoChat = {
   msgs: CoMsg[]; trust: number; mean: number; nice: number; checks: number; asked: number;
   likes: Record<string, number>; followed: string[]; invited: string | null;
   waiting: Tone[]; replyAt: number; unread: number;
-  /** What your last waiting message said (the reply answers it). */
-  last: { likes: string[]; reason: string | null; asks?: boolean } | null;
+  /** What your last waiting message said (the reply answers it; `re` which question and whether yes or no). */
+  last: { likes: string[]; reason: string | null; asks?: boolean; re?: string } | null;
+  /** When the second mean answer was sent (real ms): they start typing twice, then never again. */
+  ghost?: number;
+  /** Messages sent right after the reply (the invite's code and location). */
+  extra?: { text: string; code?: string; loc?: "kart" }[] | undefined;
   /** What their latest message was about (the answers offered follow it). */
   topic?: Topic | undefined;
   /** The four answers offered to their latest message (2 nice, 1 dry, 1 mean, shuffled); gone once one is sent. */
   options?: CoOption[] | undefined;
 };
-export type Topic = { k: "check"; fired?: boolean } | { k: "q"; q: number } | { k: "follow"; h: string; i?: number } | { k: "invite" } | { k: "confused" } | { k: "dry" } | { k: "chat" };
-export type CoOption = { text: string; tone: Tone; likes: string[]; reason: string | null; asks: boolean };
+export type Topic = { k: "check"; fired?: boolean } | { k: "ask"; id: string } | { k: "invite"; to: "cars" | "food" };
+/** An answer offered: its tone, the hobby it says you like, a reason for being late, whether it asks them back,
+ *  whether it's the yes or the no, and `re` (question id:yes|no) so their reply reacts to exactly it. */
+export type CoOption = { text: string; tone: Tone; likes: string[]; reason: string | null; asks: boolean; ans?: "yes" | "no"; re?: string };
 export type CoCheck = { place: WorkPlace; at: number; fired: boolean };
 
 export const newChat = (): CoChat => ({ msgs: [], trust: 0, mean: 0, nice: 0, checks: 0, asked: 0, likes: {}, followed: [], invited: null, waiting: [], replyAt: 0, unread: 0, last: null });
@@ -276,35 +283,36 @@ export function readMessage(text: string): { tone: Tone; likes: string[]; reason
 const CHECK_FIRST = [
   "Hey, it's {co} from {place}. You were late today, is everything okay?",
   "Hi! {co} here, from work. Noticed you didn't make it in on time today. All good?",
-  "Hey, it's {co}, from the {place} counter. {mgr} was looking for you earlier. You alright?",
-  "Hi, this is {co} from {place}. Got your number from the staff list, hope that's okay. Just wanted to check you're alright after today.",
+  "Hey, it's {co}, from the {place} counter. {mgr} was looking for you earlier. Are you alright?",
+  "Hi, this is {co} from {place}. Got your number from the staff list, hope that's okay. Are you alright after today?",
 ];
 const CHECK_FIRED = [
   "Hey, it's {co} from {place}. I heard {mgr} let you go today... are you okay?",
-  "Hi, {co} here, from work. Word got around about today. How are you holding up?",
-  "Hey, it's {co}. I'm really sorry about what happened with {mgr}. You doing okay?",
+  "Hi, {co} here, from work. Word got around about today. Are you holding up okay?",
+  "Hey, it's {co}. I'm really sorry about what happened with {mgr}. Are you doing okay?",
 ];
 const CHECK_AGAIN = [
-  "Hey, it's me again. Late again today, huh? Everything okay?",
-  "Hi again! Rough day? You weren't in on time again.",
-  "Hey you. Checking in again, you okay?",
+  "Hey, it's me again. Late again today, huh? Is everything okay?",
+  "Hi again! You weren't in on time again. Is everything alright?",
+  "Hey you. Checking in again, are you okay?",
   "Me again! Didn't see you at the start of your shift today. All good?",
 ];
 const CHECK_AGAIN_FIRED = [
   "Hey... I heard {mgr} let you go. I'm so sorry. Are you okay?",
-  "Oh no, I just heard about {mgr} and today. How are you feeling?",
-  "I can't believe {mgr} let you go. Talk to me, are you alright?",
+  "Oh no, I just heard about {mgr} and today. Are you alright?",
+  "I can't believe {mgr} let you go. Talk to me, are you okay?",
 ];
 const CHECK_CLOSE = [
-  "Hey, I got worried when you weren't in today. Talk to me, is everything alright?",
+  "Hey, I got worried when you weren't in today. Is everything alright?",
   "Not gonna lie, work wasn't the same without you today. Are you okay?",
-  "I kept looking at the door today. Everything alright with you?",
+  "I kept looking at the door today. Is everything alright with you?",
 ];
 const CHECK_CLOSE_FIRED = [
-  "I just heard what {mgr} did. I'm honestly upset. How are you doing? I'm here.",
+  "I just heard what {mgr} did. I'm honestly upset. Are you doing okay? I'm here.",
   "Hey, I heard you got let go. That really sucks, I'll miss you at work. Are you okay?",
 ];
 
+/** What they say back to a reason you gave for being late. */
 const REASON_REPLY: Record<string, string[]> = {
   sick: ["Oh no, I hope you feel better soon. Rest up and drink lots of water.", "Being sick is the worst. Take care of yourself first, work can wait.", "Aw, feel better! I'll tell the others you weren't feeling well."],
   slept: ["Haha, the alarm struggle is real. Happens to the best of us.", "Oh I've so been there. I set three alarms now.", "Sleep wins sometimes. At least you're rested now, right?"],
@@ -312,173 +320,230 @@ const REASON_REPLY: Record<string, string[]> = {
   family: ["Family comes first. I hope everything's okay at home.", "I totally get it, family stuff can't wait. I hope they're alright.", "Aw, that's important. I hope everything is okay with them."],
   sad: ["That sounds really rough. I'm here if you want to talk about it.", "I'm sorry you're going through that. You don't have to be okay all the time.", "Thanks for telling me. Seriously, I'm here for you."],
   fine: ["Okay good, I was a little worried.", "Phew, glad to hear it!", "Good, good. Just wanted to make sure."],
-};
-const LIKE_REPLY: Record<string, string[]> = {
-  sports: ["Oh nice, I didn't know you were sporty!", "That's awesome, I love a good game.", "Sports? Respect, I get tired just walking to work."],
-  music: ["Music is everything to me too!", "Ooh, I love that. We should swap playlists.", "That's so cool, music makes every shift better."],
-  gaming: ["A gamer! Okay, I like you even more now.", "Oh nice, I play a bit too, mostly to unwind.", "Ha, I could talk about games for hours."],
-  movies: ["Ooh, I need recommendations then.", "Same, I'm always looking for something good to watch.", "Movie nights are the best."],
-  food: ["Okay chef! I'm jealous, I can barely make toast.", "Food is the way to my heart honestly.", "That's amazing, you'll have to tell me your best recipe."],
-  outdoors: ["I love that, being outside clears my head.", "Ooh, nature person! That's so nice.", "That sounds so peaceful."],
-  art: ["Wait, that's so cool. You'll have to show me something you made.", "I love creative people.", "That's amazing, I can't even draw a stick figure."],
-  reading: ["A reader! I love that.", "Ooh, I'm always looking for a good book.", "That's so nice, I wish I read more."],
-  dance: ["Haha I love that energy!", "Okay, I need to see your moves sometime.", "Dancing is the best way to forget a long shift."],
-  fitness: ["Wow, dedicated! I respect that.", "Nice, I keep saying I'll start going to the gym.", "That's great, it must feel so good."],
-  cars: ["Oh nice, a car person!", "Ha, I love a good engine sound.", "That's cool, I barely know where the oil goes."],
-  fashion: ["I knew it, you always look put together!", "Ooh, style tips please.", "That's fun, Threads has some cute stuff lately."],
+  hurt: ["It's okay, thanks for saying sorry. We all have those days.", "Apology accepted. Let's start over, okay?", "Thank you for saying that. No hard feelings."],
 };
 const WARM = ["That's really nice to hear.", "Haha I like that.", "Aw, that's great.", "Love that.", "Honestly, same!", "You're easy to talk to, you know that?", "That made me smile.", "Ooh, nice.", "I'm glad you told me.", "Okay, that's cool."];
 const CLOSER = ["Honestly, you're one of my favorite people at work.", "I'm really glad we started talking.", "Talking to you is the best part of my day lately.", "We should've talked sooner, you're great."];
-const QUESTIONS = [
-  "So what do you like to do when you're not at work?",
-  "Do you play any sports, or are you more of a watch-from-the-couch person?",
-  "What kind of music are you into?",
-  "Do you play video games at all?",
-  "Seen any good movies or shows lately?",
-  "Are you a cook, or more of a takeout person?",
-  "Beach, mountains or city? Where would you rather spend a day off?",
-  "What does your perfect day off look like?",
-  "Is there a hobby you've always wanted to try?",
-  "Are you more into going out, like concerts and parties, or chill nights in?",
-  "What's something you could talk about for hours?",
-  "Do you like being creative? Drawing, writing, that kind of thing?",
-];
-const FOLLOW: Record<string, string[]> = {
-  sports: ["How long have you been playing?", "Do you play on a team?"],
-  music: ["Do you play anything yourself?", "Who are you listening to these days?"],
-  gaming: ["What are you playing right now?", "Are you more into story games or competitive ones?"],
-  movies: ["What's your all-time favorite?", "Are you a popcorn-at-the-cinema person?"],
-  food: ["What's your best dish?", "Sweet or savory?"],
-  outdoors: ["Been to the river past the bridge? It's beautiful.", "What's the best place you've been to?"],
-  art: ["What do you like to make the most?", "How did you get into it?"],
-  reading: ["What are you reading right now?", "What's the best book you've read?"],
-  dance: ["Where do you go dancing?", "What kind of dancing?"],
-  fitness: ["How often do you go?", "What's your favorite workout?"],
-  cars: ["What's your dream car?", "Ever been to a car meet?"],
-  fashion: ["Where do you shop?", "What's your style like?"],
-};
-/** Placeholder invitations by what you like most (the real events come later). */
-const INVITE: Record<string, string[]> = {
-  sports: ["There's a pickup game at the park this weekend, a few of us from work are going. Want to come?", "A couple of us play ball in the park sometimes. You should totally join us next time!"],
-  music: ["A friend's band is playing a small show soon. You should come with me!", "There's a little live music night coming up. Want to come along?"],
-  gaming: ["We're doing a game night at my place soon. You in?", "Some of us are having a gaming night soon, you have to come!"],
-  movies: ["There's a movie night coming up, want to come along?", "Wanna catch a movie together sometime soon?"],
-  food: ["I'm having a little dinner with some friends soon, you should come!", "There's a food festival coming up, want to go together?"],
-  outdoors: ["A few of us are going on a hike by the river soon. Want to join?", "We're planning a picnic in the park soon, come with us!"],
-  art: ["There's a little art fair coming up, I think you'd love it. Come with me?", "Want to go to a painting night together sometime?"],
-  reading: ["There's a book swap coming up soon, want to come?", "I'm going to a little poetry night soon, come with me?"],
-  dance: ["There's a dance night coming up... you have to come!", "We're going dancing soon, you're coming, no excuses!"],
-  fitness: ["Want to work out together sometime? I need a gym buddy.", "There's a fun run coming up, want to do it together?"],
-  cars: ["There's a car meet coming up, want to check it out together?", "A friend is taking his car to a meet soon, want to come?"],
-  fashion: ["Want to go shopping at Threads together sometime? I need your opinion.", "There's a little fashion pop-up coming up, come with me?"],
-  "": ["We should hang out outside of work sometime. There's something coming up I think you'd like, want to come?", "Hey, a few of us are getting together soon. I'd really like you to come."],
-};
 /** Each coworker's own life, for when you ask about them. */
 const SELF: Record<WorkPlace, string[]> = {
   cafe: ["Me? I bake way too much and take pictures of everything I bake.", "I'm all about baking and photography, my camera roll is 90% cakes.", "Honestly I just love baking, and long walks with my camera."],
-  pizza: ["Me? Football every Sunday, and I cook for my whole family.", "I play five-a-side with my cousins, and I make the best lasagna in town, no joke.", "Football and food, that's my whole personality."],
-  fine: ["I read a lot, mostly novels, and I paint on quiet evenings.", "I'm a bit of a bookworm, and I've been learning watercolor.", "For me it's books and painting. Quiet things."],
-  burger: ["me? video games and skating mostly", "i skate a lot, and play games way too late at night", "gaming and skateboarding, that's pretty much it"],
-  grocery: ["Me? I keep a little garden, and on Fridays I go salsa dancing.", "I love my garden, and dancing, salsa especially.", "Gardening and dancing keep me young."],
+  pizza: ["Me? Go-karts every Sunday, and I cook for my whole family.", "I race karts with my cousins, and I make the best lasagna in town, no joke.", "Racing and food, that's my whole personality."],
+  fine: ["I cook a lot, I'm trying to learn every sauce there is.", "I'm a bit of a home chef, and secretly I love the go-kart track.", "For me it's cooking. Slow, quiet, lots of tasting."],
+  burger: ["me? karting and video games mostly", "i race at the kart club a lot, and play games way too late at night", "go-karts and gaming, that's pretty much it"],
+  grocery: ["Me? I keep a little garden and cook everything I grow.", "I love cooking for my grandkids, and a little racing, believe it or not.", "Cooking and my garden keep me young."],
 };
-const DRY_REPLY = ["ok.", "cool.", "alright.", "sure.", "got it.", "okay then.", "mm.", "right.", "k.", "if you say so.", "fair enough.", "noted."];
-const CONFUSED = ["Wow... okay. What did I do?", "Um. Where's that coming from?", "...I was just checking on you.", "Okay, that was kind of rude. Did I say something wrong?", "Whoa. Sorry I asked, I guess?", "Uh... okay?"];
 
-// ─── Your four answers ────────────────────────────────────────────────────────────────────────────────────────────
-/** What you could say you like, by hobby. */
-const SAY_LIKE: Record<string, string[]> = {
-  sports: ["I play basketball at the park whenever I can!", "I'm a big football fan, I play with friends on weekends.", "I love tennis, I try to play every week."],
-  music: ["I'm really into rock, and I'm learning guitar!", "Music is my thing, I always have a playlist going.", "I love concerts, live music is the best."],
-  gaming: ["I play video games a lot, mostly on PC.", "I love video games, especially story ones.", "Honestly, gaming is how I unwind after work."],
-  movies: ["I love movies, I watch something almost every night.", "I'm into anime and good series lately.", "Movie nights are my favorite thing."],
-  food: ["I love cooking, I try a new recipe every week!", "I bake a lot, cakes mostly.", "Food is life honestly, I love trying new restaurants."],
-  outdoors: ["I love hiking, the mountains past the river are amazing.", "Camping and nature, that's my happy place.", "I go for long walks in the park, it clears my head."],
-  art: ["I like drawing, I always carry a sketchbook.", "Photography! I take my camera everywhere.", "I paint a little, mostly landscapes."],
-  reading: ["I read a lot, mostly fantasy novels.", "Books! I could read all day.", "I love comics and manga."],
-  dance: ["I love dancing, salsa especially!", "Going out dancing with friends is the best.", "I love a good party with good music."],
-  fitness: ["I go to the gym almost every day.", "Yoga keeps me sane honestly.", "I love working out, it's my reset button."],
-  cars: ["I'm a car person, I love driving the country roads.", "Cars! I could talk about engines all day.", "I'm saving up for a motorcycle!"],
-  fashion: ["I love fashion, Threads is my favorite store.", "Shopping for outfits is my hobby, haha.", "I'm really into putting outfits together."],
+/**
+ * Everything they ask is a yes-or-no question, so the two nice answers are always a yes and a no that fit it, and
+ * their next message reacts to exactly what you said. `likes` is the hobby a yes tells them you like (racing or
+ * cooking), `then` the follow-ups a yes opens.
+ */
+type Ans = { t: string; reason?: string; asks?: boolean };
+/** A question: a yes-or-no one (`yes`/`no` answers and reactions), or an open one (`open`: two different nice
+ *  answers from `a`, reacted to by `re`) — the open ones follow up on something you said yes to. */
+type Ask = { q: string[]; yes: Ans[]; no: Ans[]; yesRe: string[]; noRe: string[]; likes?: string; noLikes?: string; then?: string[]; open?: Ans[]; re?: string[] };
+const openAsk = (q: string[], a: Ans[], re: string[], likes?: string): Ask => ({ q, yes: [], no: [], yesRe: [], noRe: [], open: a, re, ...(likes ? { likes } : {}) });
+const ASKS: Record<string, Ask> = {
+  race: {
+    q: ["Random question, do you like racing?", "So, are you into racing at all?", "Okay, important question: do you like going fast?"],
+    yes: [{ t: "Yes! I love racing, the faster the better." }, { t: "Totally, I'm all about speed. Racing is my thing!" }, { t: "Yeah, I love it! Go-karts especially." }],
+    no: [{ t: "Not really, but I've always wanted to give it a try!" }, { t: "Not much, honestly, but it looks fun." }, { t: "Not really my thing yet, but I'm curious about it!" }],
+    yesRe: ["No way, me too! I live for the go-kart track.", "Yes! Finally someone who gets it.", "I knew it, you have racer energy."],
+    noRe: ["You should try it at least once, it's so much fun!", "Ha, I get it. It's addictive once you start, though.", "Fair! It's easier than it looks, I promise."],
+    likes: "cars", then: ["karted"],
+  },
+  cook: {
+    q: ["Do you cook much?", "Do you like cooking?", "So, do you cook at home a lot?"],
+    yes: [{ t: "Yes! I love cooking, I try a new recipe every week." }, { t: "Yeah, I really do. My kitchen is my happy place." }, { t: "I do! Cooking relaxes me after a long day." }],
+    no: [{ t: "Not really, I mostly eat out, but I'd love to learn!" }, { t: "Honestly no, I can barely boil an egg, haha." }, { t: "Not much, but I've been wanting to get better at it." }],
+    yesRe: ["Okay chef! I'm honestly jealous.", "I love that, cooking for yourself is the best.", "That's amazing, I need your recipes."],
+    noRe: ["Haha, everyone starts somewhere. It's more fun than it looks!", "You'd pick it up fast, I bet. I can show you some easy stuff.", "Same at first! Then I got hooked."],
+    likes: "food", then: ["dish"],
+  },
+  club: {
+    q: ["Have you been to the Go Karts Club yet? The track up in the northwest?", "Have you been to the new go-kart track up northwest?"],
+    yes: [{ t: "Yes! I love that place, the bridge over the track is so cool." }, { t: "I have! I want to go back already." }],
+    no: [{ t: "Not yet, but now I really want to go!" }, { t: "No, I haven't. Is it worth it?" }],
+    yesRe: ["Isn't it great? That bridge corner is my favorite.", "Right?! I go almost every weekend."],
+    noRe: ["You have to! It's so worth it, the track is amazing.", "Oh it's so worth it. Three races a day, and anyone can watch."],
+    likes: "cars", noLikes: "cars",
+  },
+  bake: {
+    q: ["Do you bake too, or just cook?", "Are you a baker at all?"],
+    yes: [{ t: "Yes! Cakes are my weakness, haha." }, { t: "I do, bread mostly. The smell is the best part." }],
+    no: [{ t: "Not really, baking is so precise! I just cook." }, { t: "No, but I'd love to learn how." }],
+    yesRe: ["Ooh, you'll have to bring something to work sometime!", "A baker! Now I'm hungry."],
+    noRe: ["Ha, I know, it's basically chemistry.", "It's easier than it looks, you'd be great at it."],
+    likes: "food",
+  },
+  karted: openAsk(["What do you love most about it?", "So what's the best part of racing for you?"],
+    [{ t: "The speed, and that feeling when you nail a corner." }, { t: "Racing my friends and trash-talking after, haha." }, { t: "Overtaking someone on the last lap, nothing beats it." }],
+    ["Same! The corners are everything.", "Ha, the trash talk is half the fun.", "The last-lap pass is the best feeling ever."], "cars"),
+  laps: openAsk(["What kind of driver are you on the track?", "Okay, how do you drive on the track, careful or wild?"],
+    [{ t: "I brake late and hope for the best, haha." }, { t: "Calm and smooth, I pick my moment to pass." }, { t: "Wild at the start, careful at the end." }],
+    ["Haha, a true racer then.", "Smart, careful drivers win more than you think.", "That's actually a solid strategy."], "cars"),
+  dish: openAsk(["What's your best dish?", "Okay, what's the one thing you cook best?"],
+    [{ t: "My pasta, my friends say it's the best in town." }, { t: "Homemade pizza! I'll make you some sometime." }, { t: "A spicy curry, it takes hours but it's worth it." }],
+    ["Okay, now I need to try it.", "You can't just say that and not bring me some!", "That sounds amazing, I'm hungry now."], "food"),
+  contest: openAsk(["If you were in a cooking competition, what would you make?", "What would you cook to impress a judge?"],
+    [{ t: "Something spicy, I love bold flavours." }, { t: "A big homemade lasagna, it never fails." }, { t: "A dessert, judges always love dessert." }],
+    ["Ooh, bold, I like it.", "A classic! You'd win, I bet.", "Smart move, honestly."], "food"),
+  week: openAsk(["What are you up to this weekend?", "Any plans for your next day off?"],
+    [{ t: "Nothing much, just resting and maybe a long drive.", asks: true }, { t: "Probably seeing friends, and sleeping in!" }, { t: "No plans yet, I'm open to ideas, haha." }],
+    ["A long drive sounds perfect.", "Sleeping in is underrated.", "Ha, I'll think of something."]),
+  day: openAsk(["How's your day been?", "So how's today going for you?"],
+    [{ t: "Pretty good actually, better now!", asks: true }, { t: "Long, but I'm okay. How about yours?", asks: true }, { t: "Busy, but good. Thanks for asking!" }],
+    ["Yay, I'm glad.", "Aw, I hope it gets better from here.", "Love to hear it."]),
+  coffee: {
+    q: ["Do you like coffee, by the way?", "Random, but do you like coffee?"],
+    yes: [{ t: "Yes! I can't start the day without it." }, { t: "I love it, two cups a day at least." }],
+    no: [{ t: "Not really, I'm more of a tea person." }, { t: "No, it makes me way too jumpy, haha." }],
+    yesRe: ["Same, I'd be useless without it.", "A true coffee person, I respect it."],
+    noRe: ["Tea people are calmer, I've noticed.", "Ha, fair enough!"],
+  },
+  morning: {
+    q: ["Are you a morning person?", "Be honest, are you a morning person?"],
+    yes: [{ t: "I am, believe it or not!" }, { t: "Yes! I love early mornings, the city is so quiet." }],
+    no: [{ t: "No, mornings are hard for me, haha." }, { t: "Not at all, I'm a night owl." }],
+    yesRe: ["Ha, a rare breed!", "Respect. I can't do it."],
+    noRe: ["Ha, that explains the alarm thing!", "Night owls unite."],
+  },
+  music: openAsk(["What music are you into lately?", "What do you listen to when you drive?"],
+    [{ t: "A bit of everything, my playlist is chaos, haha." }, { t: "Rock mostly, loud, with the windows down." }, { t: "Chill stuff, it keeps me calm." }],
+    ["Ha, the best kind of playlist.", "The only way to drive.", "Ooh, I need some recommendations then."]),
+  pets: {
+    q: ["Do you have any pets?", "Are you an animal person?"],
+    yes: [{ t: "Yes! I'm obsessed with animals." }, { t: "I do, I'd show you a hundred pictures if I could." }],
+    no: [{ t: "Not right now, but I'd love a dog someday." }, { t: "No, my apartment is way too small, haha." }],
+    yesRe: ["Aw, I love that.", "Okay, now I need pictures."],
+    noRe: ["A dog would be perfect for you, I can tell.", "Ha, one day!"],
+  },
+  river: {
+    q: ["Have you been to the river past the bridge?", "Have you ever crossed the big bridge out east?"],
+    yes: [{ t: "Yes! It's so beautiful out there." }, { t: "I have, the view from the bridge is amazing." }],
+    no: [{ t: "Not yet, but it's on my list!" }, { t: "No, I haven't been out of the city much." }],
+    yesRe: ["Right? It's my favorite place to clear my head.", "So pretty, especially at sunset."],
+    noRe: ["You have to go, it's worth the drive.", "You'll love it, trust me."],
+  },
+  sweet: {
+    q: ["Do you have a sweet tooth?", "Are you a dessert person?"],
+    yes: [{ t: "A huge one, honestly." }, { t: "Yes, I always save room for dessert." }],
+    no: [{ t: "Not really, I'm more into salty food." }, { t: "No, give me fries over cake any day." }],
+    yesRe: ["Ha, me too, it's a problem.", "The best kind of person."],
+    noRe: ["Fair! Fries are elite.", "Ha, more dessert for me then."],
+  },
+  threads: {
+    q: ["Have you been to Threads lately? They have some nice stuff.", "Do you shop at Threads?"],
+    yes: [{ t: "Yes! I love that store." }, { t: "I do, a bit too much, haha." }],
+    no: [{ t: "Not really, I don't shop much." }, { t: "No, I should check it out!" }],
+    yesRe: ["I knew it, you always look put together.", "Ha, same, my closet is full."],
+    noRe: ["Fair, saves money!", "You should, they have good stuff."],
+  },
+  // (After a dry answer, and after a mean one.)
+  dryq: {
+    q: ["ok. anything else?", "cool. you good?", "alright. is that all?", "sure. everything fine then?"],
+    yes: [{ t: "Actually, yes! Sorry, I'm a bit tired. How's your day going?", asks: true }, { t: "Yeah, sorry, I was distracted. How are you?", asks: true }],
+    no: [{ t: "No, that's all, sorry for being short. Have a good night!" }, { t: "Nope, sorry, I'm just tired today. Thanks for texting though!" }],
+    yesRe: ["Oh, okay! I'm good, thanks for asking.", "Ha, no worries, happens to me too."],
+    noRe: ["No worries, get some rest!", "Okay, sleep well then."],
+  },
+  hurt: {
+    q: ["Wow... okay. Did I say something wrong?", "Um. Did I do something to upset you?", "That was kind of rude. Did I say something wrong?"],
+    yes: [{ t: "A little, but I overreacted. I'm really sorry.", reason: "hurt" }, { t: "Kind of, but that was out of line. Sorry.", reason: "hurt" }],
+    no: [{ t: "No, you didn't. I'm sorry, I'm just having a bad day.", reason: "hurt" }, { t: "Not at all, that was rude of me. Sorry.", reason: "hurt" }],
+    yesRe: [], noRe: [],
+  },
 };
-/** Answers to their follow-up question about a hobby, by which question (FOLLOW[h][i]). */
-const SAY_MORE: Record<string, [string[], string[]]> = {
-  sports: [["Since I was a kid! It's my favorite thing.", "A few years now, I got hooked fast."], ["Just with friends, nothing serious, but it's so much fun.", "Yeah, a small local team! We're terrible but we love it."]],
-  music: [["A bit of guitar, badly, haha.", "I'm learning piano, slowly!"], ["Lots of indie rock lately, I'll send you some songs!", "A bit of everything, my playlist is chaos, haha."]],
-  gaming: [["A big open-world adventure, I'm so hooked.", "An old racing game I can't stop playing, haha."], ["Story games, I love a good adventure.", "Competitive! I get way too into it, haha."]],
-  movies: [["Oh, that's hard. Anything with a good twist!", "An old space movie I've seen like ten times."], ["Always! Popcorn is half the fun.", "Couch and blanket, all the way."]],
-  food: [["My pasta is pretty famous among my friends, haha.", "Homemade pizza, I'll make you some!"], ["Sweet, always! I'm a dessert person.", "Savory, give me fries over cake any day."]],
-  outdoors: [["Not yet, but now I really want to go!", "Yes! I love sitting by the water there."], ["The mountains up north, the view was unreal.", "A little beach I went to as a kid, I still think about it."]],
-  art: [["Little sketches of people and places.", "Portraits mostly, they're hard but fun."], ["I started as a kid and never stopped.", "A friend got me into it, now I can't stop."]],
-  reading: [["A fantasy series, I'm on the third book!", "A mystery novel, I can't put it down."], ["That's tough, but anything with dragons, haha.", "An old adventure book my grandpa gave me."]],
-  dance: [["Wherever the music is good! Some clubs downtown.", "Mostly at friends' parties, haha."], ["Salsa mostly, but I'll dance to anything.", "Anything with a good beat!"]],
-  fitness: [["Most days, it really helps my mood.", "Three or four times a week, when I can."], ["Running! It clears my head.", "Lifting, it feels so good after."]],
-  cars: [["Something classic and fast, one day!", "A big off-road pickup, honestly."], ["Not yet, but I'd love to go to one.", "A couple! I love seeing everyone's builds."]],
-  fashion: [["Threads mostly, they have nice stuff.", "A bit everywhere, I love finding hidden gems."], ["Comfy but put together, if that makes sense!", "Simple and clean, with one fun piece."]],
+/** The yes-or-no questions that find out what you like (racing, cooking); a yes opens its open follow-ups. */
+const MAIN = ["race", "cook", "club", "bake"], SMALL = ["day", "week", "coffee", "music", "morning", "pets", "river", "sweet", "threads"];
+const CHECK_YES: [string, string][] = [
+  ["slept", "Yeah, I'm okay, thanks for asking! I overslept, my alarm didn't go off 😅"],
+  ["traffic", "Yes, all good now! The traffic was crazy, I got stuck for ages."],
+  ["family", "I'm okay, thank you. Some family stuff came up, it's fine now."],
+  ["fine", "Yeah, I'm fine! Just a messy day. That's sweet of you to ask."],
+];
+const CHECK_NO: [string, string][] = [
+  ["sick", "Not really, I woke up sick. Feeling a bit better now, though. Thanks for asking 🙏"],
+  ["sad", "Honestly, not great. I've been having a rough time lately."],
+  ["family", "Not really... some family stuff came up. Thanks for checking on me."],
+];
+const FIRED_YES: [string, string][] = [["fine", "Yeah, I'll be okay. I'll find something else. Thank you 🙏"], ["fine", "I am, thanks. It was my own fault, I'll do better next time."]];
+const FIRED_NO: [string, string][] = [["sad", "Not really, I'm pretty down about it. Thanks for checking on me."], ["sad", "Honestly, no. But it means a lot that you texted."]];
+/** Invitations (trust at 100%): to a race at the Go Karts Club, or to a cooking contest (coming later). */
+const INVITE: Record<"cars" | "food", string[]> = {
+  cars: ["A few of us are racing at the Go Karts Club this week. Want to come race with me? I want to beat you, haha!", "There's a race at the Go Karts Club coming up. Do you want to come with me? Loser buys burgers!"],
+  food: ["There's a cooking contest coming up soon. Do you want to enter it with me?", "I'm going to a cooking competition soon. Want to come cook with me?"],
 };
-const QUESTION_LIKES: string[][] = [[], ["sports", "fitness"], ["music", "dance"], ["gaming"], ["movies"], ["food"], ["outdoors"], [], [], ["dance", "music", "movies", "gaming"], [], ["art", "reading"]];
-const WHY_LATE: [string, string][] = [
-  ["sick", "Thanks for asking 🙏 I woke up sick, I'm feeling a bit better now."],
-  ["slept", "Aw, thanks for checking! I overslept, my alarm didn't go off 😅"],
-  ["traffic", "Thank you! The traffic was crazy, I got stuck for ages."],
-  ["family", "That's really kind of you. Some family stuff came up, it's okay now."],
-  ["sad", "Thanks for checking on me. Honestly, I've been having a rough time lately."],
-  ["fine", "That's sweet of you to ask! I'm okay, just a messy day."],
-];
-const FIRED_NICE: [string, string][] = [
-  ["sad", "Thanks for checking on me, it means a lot. I'm a bit down, honestly."],
-  ["fine", "That's really kind of you. I'll be okay, I'll find something else."],
-  ["slept", "Thank you. I overslept again, I know it's my fault. I'll miss working with you."],
-  ["family", "Thanks for asking. Family stuff kept me, it's been a hard week."],
-];
-const SAY_YES = ["I'd love to! Count me in 😊", "Yes! That sounds amazing.", "Aw, I'm so in. Thanks for inviting me!", "Really? I'd love that, thank you!"];
-const SAY_SORRY = ["Sorry, that came out wrong. I'm having a bad day.", "I'm really sorry, I didn't mean that. Thanks for checking on me.", "That was rude of me, sorry. You've been nothing but nice."];
-const SAY_NICE = ["Haha, I'm really glad we're talking!", "Thanks for being so nice to me 😊", "You're honestly so easy to talk to.", "This made my day, thank you!"];
-const SAY_ASK = ["How have things been at work?", "What about you, what do you do for fun?", "How's your day going?", "Anything fun planned for your day off?"];
+const CODE_LINE = ["Oh, and here's my invite code for the club: {code}. It's 25% off your first week if you get a membership!", "Use my invite code {code} at the ticket cabin, it's 25% off your first membership week!"];
+const COOK_LATER = ["They haven't said where it'll be yet, I'll send you the place as soon as I know!", "I'll send you the place once they announce it!"];
+const INVITE_YES: Record<"cars" | "food", string[]> = {
+  cars: ["Yay! See you at the track 🏁", "Yes! Get ready to lose, haha. See you there!"],
+  food: ["Yay! We're going to win this.", "Amazing! Start practicing your best dish."],
+};
+const INVITE_NO = ["No worries at all! Maybe next time.", "That's okay! The offer stands whenever you want."];
+const SAY_YES_INV = ["I'd love to! Count me in 😊", "Yes! That sounds amazing, thank you for inviting me!", "Aw, I'm so in. Thanks!"];
+const SAY_NO_INV = ["I can't make it this time, but thank you so much for asking!", "I'd love to, but I can't this time. Next one for sure!"];
+const DRY_REPLY_Q = ASKS["dryq"]!.q;
 const SAY_DRY: Record<string, string[]> = {
-  check: ["i'm fine.", "it's nothing.", "yeah.", "whatever."],
+  check: ["i'm fine.", "it's nothing.", "whatever."],
   invite: ["maybe.", "i'll see.", "idk."],
-  any: ["ok", "yeah", "idk", "cool", "sure", "mhm", "i guess", "k", "fine"],
+  any: ["idk", "i guess", "maybe", "sure", "whatever", "mhm", "meh", "k"],
 };
 const SAY_MEAN = [
   "Mind your own business.", "Why do you even care?", "Nobody asked you.", "Ugh, leave me alone.", "You're so annoying.",
   "Stop texting me, weirdo.", "Shut up.", "Lol, who even are you?", "Send me a pic of yourself 😏", "You're kinda hot, come over tonight 😏",
 ];
-const SAY_NO = ["Why would I go anywhere with you?", "Ew, no. I don't hang out with coworkers.", "Lol no, you're not that fun."];
+const SAY_NO_MEAN = ["Why would I go anywhere with you?", "Ew, no. I don't hang out with coworkers.", "Lol no, you're not that fun."];
+const WHAT_ABOUT = ["What about you?", "And you?", "How about you?"];
 
-/** Past the questions about something you've already said you like (no "do you play sports?" after football). */
-function skipKnown(c: CoChat) {
-  while (c.asked < QUESTIONS.length && (QUESTION_LIKES[c.asked] ?? []).some((h) => c.likes[h])) c.asked += 1;
-  return c.asked;
+const asked = (c: CoChat) => new Set(c.followed);
+/** The next thing they ask: a follow-up your last yes opened, else the next racing/cooking question, else small talk. */
+function nextAsk(c: CoChat, opened: string[] | undefined, r: R): string {
+  const done = asked(c);
+  const f = (opened ?? []).find((id) => !done.has(id));
+  if (f) return f;
+  const m = MAIN.find((id) => !done.has(id));
+  if (m) return m;
+  const s = SMALL.filter((id) => !done.has(id));
+  if (s.length) return pick(s, r);
+  // (All asked: the ones asked longest ago.)
+  const recent = c.followed.slice(-6);
+  const old = SMALL.filter((id) => !recent.includes(id));
+  return pick(old.length ? old : SMALL, r);
 }
-const asking = (t: string, r: R) => (r() < 0.4 ? { text: t + " " + pick(["What about you?", "And you?", "How about you?"], r), asks: true } : { text: t, asks: false });
-/** The four answers to their latest message: two nice ones that fit it, a dry one and a mean one, shuffled. */
+const topicAsk = (c: CoChat): Ask | null => (c.topic?.k === "ask" ? ASKS[c.topic.id] ?? null : null);
+
+/** The four answers to their latest message: two nice ones (a yes and a no to a yes-or-no question, two different
+ *  answers to an open one), a dry one and a mean one, shuffled. */
 export function makeOptions(c: CoChat, r: R = Math.random): CoOption[] {
-  const t = c.topic ?? { k: "chat" as const };
-  // (Nothing you've already said is offered again.)
+  const t = c.topic ?? { k: "ask" as const, id: "day" };
   const mine = new Set(c.msgs.filter((m) => m.me).map((m) => m.text));
-  const pk = (pool: readonly string[]) => { const left = pool.filter((x) => ![...mine].some((m) => m.startsWith(x))); return pick(left.length ? left : pool, r); };
-  const nice: CoOption[] = [], o = (text: string, likes: string[] = [], reason: string | null = null, asks = false): CoOption => ({ text, tone: "nice", likes, reason, asks });
-  const hobbies = (pool: string[]) => {
-    const hs = [...(pool.length ? pool : Object.keys(SAY_LIKE))].sort(() => r() - 0.5);
-    // (One hobby asked about: two different answers about it.)
-    const fresh2 = (h: string) => { const all = SAY_LIKE[h]!, left = all.filter((x) => ![...mine].some((m) => m.startsWith(x))); return [...(left.length >= 2 ? left : all)].sort(() => r() - 0.5); };
-    const lines = hs.length > 1 ? hs.slice(0, 2).map((h) => [h, pk(SAY_LIKE[h]!)] as const) : fresh2(hs[0]!).slice(0, 2).map((l) => [hs[0]!, l] as const);
-    lines.forEach(([h, l], i) => { const a = i === 0 ? asking(l, r) : { text: l, asks: false }; nice.push(o(a.text, [h], null, a.asks)); });
-  };
+  const pk = <T extends { t: string }>(pool: readonly T[]) => { const left = pool.filter((x) => !mine.has(x.t)); return pick(left.length ? left : pool, r); };
+  const pks = (pool: readonly string[]) => { const left = pool.filter((x) => !mine.has(x)); return pick(left.length ? left : pool, r); };
+  let yes: CoOption, no: CoOption;
+  const opt = (text: string, ans: "yes" | "no", likes: string[] = [], reason: string | null = null, asks = false, re?: string): CoOption => ({ text, tone: "nice", likes, reason, asks, ans, ...(re ? { re } : {}) });
   if (t.k === "check") {
-    const two = [...(t.fired ? FIRED_NICE : WHY_LATE)].sort(() => r() - 0.5).slice(0, 2);
-    for (const [why, text] of two) nice.push(o(text, [], why));
-  } else if (t.k === "q") hobbies(QUESTION_LIKES[t.q] ?? []);
-  else if (t.k === "follow") {
-    const [x, y] = [...(SAY_MORE[t.h]?.[t.i ?? 0] ?? SAY_NICE)].sort(() => r() - 0.5);
-    const a = asking(x!, r); nice.push(o(a.text, [t.h], null, a.asks), o(y!, [t.h]));
+    const [ry, ty] = pick(t.fired ? FIRED_YES : CHECK_YES, r), [rn, tn] = pick(t.fired ? FIRED_NO : CHECK_NO, r);
+    yes = opt(ty, "yes", [], ry); no = opt(tn, "no", [], rn);
+  } else if (t.k === "invite") {
+    yes = opt(pks(SAY_YES_INV), "yes", [], null, false, `inv:${t.to}:yes`); no = opt(pks(SAY_NO_INV), "no", [], null, false, `inv:${t.to}:no`);
+  } else if (t.k === "ask" && ASKS[t.id]?.open) {
+    // An open question: two different nice answers to it.
+    // (Each answer keeps its index: their reaction is the one written for it.)
+    const a = ASKS[t.id]!, all = a.open!.map((x, i) => ({ ...x, i })), left = all.filter((x) => !mine.has(x.t)), pool = [...(left.length >= 2 ? left : all)].sort(() => r() - 0.5);
+    yes = opt(pool[0]!.t, "yes", a.likes ? [a.likes] : [], null, !!pool[0]!.asks, `${t.id}:o${pool[0]!.i}`); delete yes.ans;
+    no = opt(pool[1]!.t, "no", a.likes ? [a.likes] : [], null, !!pool[1]!.asks, `${t.id}:o${pool[1]!.i}`); delete no.ans;
+  } else {
+    const id = t.k === "ask" ? t.id : "day", a = ASKS[id] ?? ASKS["day"]!;
+    const y = pk(a.yes), n = pk(a.no);
+    // (A yes sometimes asks them back.)
+    const back = !y.asks && !y.reason && r() < 0.35;
+    yes = opt(back ? `${y.t} ${pick(WHAT_ABOUT, r)}` : y.t, "yes", a.likes ? [a.likes] : [], y.reason ?? null, !!y.asks || back, `${id}:yes`);
+    no = opt(n.t, "no", a.noLikes ? [a.noLikes] : [], n.reason ?? null, !!n.asks, `${id}:no`);
   }
-  else if (t.k === "invite") { const [a, b] = [...SAY_YES].sort(() => r() - 0.5); nice.push(o(a!), o(b!)); }
-  else if (t.k === "confused") { const [a, b] = [...SAY_SORRY].sort(() => r() - 0.5); nice.push(o(a!, [], "sad"), o(b!, [], "sad")); }
-  else { nice.push(o(pk(SAY_NICE)), o(pk(SAY_ASK), [], null, true)); }
-  const dry: CoOption = { text: pk(SAY_DRY[t.k === "check" || t.k === "invite" ? t.k : "any"]!), tone: "dry", likes: [], reason: null, asks: false };
-  const mean: CoOption = { text: pk(t.k === "invite" ? SAY_NO : SAY_MEAN), tone: "mean", likes: [], reason: null, asks: false };
-  const all = [...nice, dry, mean];
+  const dry: CoOption = { text: pks(SAY_DRY[t.k === "check" || t.k === "invite" ? t.k : "any"]!), tone: "dry", likes: [], reason: null, asks: false };
+  const mean: CoOption = { text: pks(t.k === "invite" ? SAY_NO_MEAN : SAY_MEAN), tone: "mean", likes: [], reason: null, asks: false };
+  const all = [yes, no, dry, mean];
   for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [all[i], all[j]] = [all[j]!, all[i]!]; }
   return all;
 }
@@ -504,60 +569,84 @@ export function chooseOption(c: CoChat, i: number, at: number, nowMs: number, r:
   if (!o) return;
   apply(c, o.text, o, at, nowMs, r);
 }
-function apply(c: CoChat, t: string, m: { tone: Tone; likes: string[]; reason: string | null; asks: boolean }, at: number, nowMs: number, r: R) {
+/** After the second mean answer they start typing twice and give up: typing shows during these spans (ms after it). */
+export const GHOST_TYPING: [number, number][] = [[1400, 4600], [6400, 9000]];
+export const ghostTyping = (c: CoChat, nowMs: number) => !!c.ghost && GHOST_TYPING.some(([a, b]) => nowMs - c.ghost! >= a && nowMs - c.ghost! < b);
+function apply(c: CoChat, t: string, m: { tone: Tone; likes: string[]; reason: string | null; asks: boolean; re?: string }, at: number, nowMs: number, r: R) {
   c.options = undefined;
   c.msgs.push({ me: true, text: t, at });
   for (const k of m.likes) c.likes[k] = (c.likes[k] ?? 0) + 1;
   if (c.mean >= 2) return; // (They stopped answering for good.)
   if (m.tone === "mean") { c.mean += 1; c.trust = Math.max(0, c.trust - 20); }
   else if (m.tone === "nice") { c.trust = Math.min(100, c.trust + 10); c.nice += 1; }
-  if (c.mean >= 2) { c.waiting = []; return; }
+  if (c.mean >= 2) { c.waiting = []; c.ghost = nowMs; return; }
   c.waiting.push(m.tone);
-  c.last = { likes: m.likes, reason: m.reason, asks: m.asks };
+  c.last = { likes: m.likes, reason: m.reason, asks: m.asks, ...(m.re ? { re: m.re } : {}) };
   c.replyAt = nowMs + 1800 + r() * 2600 + Math.min(4000, t.length * 25);
   if (c.msgs.length > 200) c.msgs.splice(0, c.msgs.length - 200);
 }
 
-/** The coworker's reply to what's waiting (one reply for several quick messages). */
+/** A one-time invite code for the Go Karts Club (4 letters and digits, no look-alikes). */
+export function inviteCode(r: R = Math.random) {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for (let i = 0; i < 4; i++) s += A[Math.floor(r() * A.length) % A.length];
+  return /\d/.test(s) && /[A-Z]/.test(s) ? s : s.slice(0, 3) + "7";
+}
+
+/**
+ * The coworker's reply to what's waiting (one reply for several quick messages): a reaction to exactly what you
+ * answered, a bit about themselves if you asked, then their next yes-or-no question — or, at 100% trust, the
+ * invitation (with, for a race, an invite code in it and the club's location sent after it: `c.extra`).
+ */
 export function coworkerReply(p: WorkPlace, c: CoChat, last: CoChat["last"], r: R = Math.random): string | null {
   const tones = c.waiting;
   c.waiting = [];
+  c.extra = undefined;
   if (!tones.length || c.mean >= 2) return null;
   const used = theirs(c);
-  if (tones.includes("mean")) { c.topic = { k: "confused" }; return fresh(() => styled(p, pick(CONFUSED, r), r), used); }
-  if (!tones.includes("nice")) { c.topic = { k: "dry" }; return fresh(() => styled(p, pick(DRY_REPLY, r), r), used); }
-  const asked = c.asked, followed = c.followed.length, invited = c.invited, prev = c.topic;
-  // (A line they've already said isn't said again.)
+  if (tones.includes("mean")) { c.topic = { k: "ask", id: "hurt" }; c.followed.push("hurt"); return fresh(() => styled(p, pick(ASKS["hurt"]!.q, r), r), used); }
+  if (!tones.includes("nice")) { c.topic = { k: "ask", id: "dryq" }; return fresh(() => styled(p, pick(DRY_REPLY_Q, r), r), used); }
   const said = used.join(" ").toLowerCase();
   const pickNew = (pool: readonly string[]) => { const left = pool.filter((x) => !said.includes(x.toLowerCase().replace(/[.!]$/, ""))); return pick(left.length ? left : pool, r); };
+  const followed = c.followed.length, invited = c.invited;
   return fresh(() => {
-    c.asked = asked; c.followed.length = followed; c.invited = invited; c.topic = { k: "chat" };
+    c.followed.length = followed; c.invited = invited; c.extra = undefined;
     const parts: string[] = [];
-    const like = last?.likes.find((k) => LIKE_REPLY[k]);
-    if (last?.reason && REASON_REPLY[last.reason] && c.nice <= 2) parts.push(pickNew(REASON_REPLY[last.reason]!));
-    else if (like && prev?.k !== "follow") parts.push(pickNew(LIKE_REPLY[like]!));
-    else parts.push(pickNew(WARM));
+    const [rid, ans] = (last?.re ?? "").split(":").length === 3 ? [`${last!.re!.split(":")[0]}:${last!.re!.split(":")[1]}`, last!.re!.split(":")[2]] : (last?.re ?? "").split(":");
+    let opened: string[] | undefined;
+    if (rid?.startsWith("inv:")) parts.push(pickNew(ans === "yes" ? INVITE_YES[(rid.slice(4) as "cars" | "food")] ?? INVITE_YES.cars : INVITE_NO));
+    else if (last?.reason && REASON_REPLY[last.reason]) parts.push(pickNew(REASON_REPLY[last.reason]!));
+    else if (rid && ASKS[rid]) {
+      const a = ASKS[rid]!, oi = ans?.startsWith("o") ? Number(ans.slice(1)) : -1;
+      if (oi >= 0 && a.re?.[oi]) parts.push(a.re[oi]!);
+      else { const pool = ans === "yes" ? a.yesRe : a.noRe; parts.push(pickNew(pool.length ? pool : WARM)); }
+      if (ans === "yes") opened = a.then;
+    } else parts.push(pickNew(WARM));
     // (Asked about themselves: a bit about their own life.)
     if (last?.asks) { const own = SELF[p].filter((x) => !said.includes(x.toLowerCase().replace(/[.!]$/, ""))); if (own.length) parts.push(pick(own, r)); }
     if (c.trust >= 100 && !c.invited) {
-      // Trust at 100%: an invitation to what they think you'd like most.
-      const top = Object.entries(c.likes).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
-      c.invited = top || "hangout";
-      parts.push(pick(CLOSER, r), pick(INVITE[INVITE[top] ? top : ""]!, r)); c.topic = { k: "invite" };
-    } else if (like && !c.followed.includes(like) && r() < 0.6) {
-      const i = r() < 0.5 ? 0 : 1;
-      c.followed.push(like); parts.push(FOLLOW[like]![i]!); c.topic = { k: "follow", h: like, i };
-    } else if (!c.invited && skipKnown(c) < QUESTIONS.length) {
-      c.topic = { k: "q", q: c.asked }; parts.push(QUESTIONS[c.asked]!); c.asked += 1;
-    } else if (c.trust >= 70 && r() < 0.4) parts.push(pickNew(CLOSER));
-    return styled(p, parts.map((x) => (/[.!?…]$/u.test(x) ? x : x + ".")).join(" "), r);
+      // Trust at 100%: an invitation to a race or the cooking contest, whichever you've said yes to more.
+      const to: "cars" | "food" = (c.likes["food"] ?? 0) > (c.likes["cars"] ?? 0) ? "food" : "cars";
+      c.invited = to;
+      parts.push(pickNew(CLOSER), pick(INVITE[to], r));
+      c.topic = { k: "invite", to };
+      if (to === "cars") { const code = inviteCode(r); c.extra = [{ text: fill(pick(CODE_LINE, r), { code }), code }, { text: "Go Karts Club", loc: "kart" }]; }
+      else c.extra = [{ text: pick(COOK_LATER, r) }];
+    } else {
+      const id = nextAsk(c, opened, r);
+      c.followed.push(id); if (c.followed.length > 40) c.followed.splice(0, c.followed.length - 40); c.topic = { k: "ask", id };
+      if (c.trust >= 70 && c.trust < 100 && r() < 0.2 && !CLOSER.some((x) => said.includes(x.toLowerCase().replace(/[.!]$/, "")))) parts.push(pickNew(CLOSER));
+      parts.push(pick(ASKS[id]!.q, r));
+    }
+    return styled(p, parts.map((x) => (/[.!?…🏁😊]$/u.test(x) ? x : x + ".")).join(" "), r);
   }, used);
 }
 
 // ─── The clock ────────────────────────────────────────────────────────────────────────────────────────────────────
 export type LateEvent = { kind: LateKind | "check" | "reply"; place: WorkPlace; text: string };
 /** The state stepLife keeps in the life (work.ts types live there too). */
-export type WorkLife = { work: WorkJob[]; mail: Mail[]; workRec: Partial<Record<WorkPlace, WorkRec>>; cowork: Partial<Record<WorkPlace, CoChat>>; coCheck: CoCheck[] };
+export type WorkLife = { work: WorkJob[]; mail: Mail[]; workRec: Partial<Record<WorkPlace, WorkRec>>; cowork: Partial<Record<WorkPlace, CoChat>>; coCheck: CoCheck[]; /** Go Karts Club invite codes coworkers gave you, not used yet. */ kartCodes?: string[] };
 export const recOf = (life: WorkLife, p: WorkPlace): WorkRec => (life.workRec[p] ??= { strikes: 0, fired: 0, bannedUntil: 0, rejects: 0 });
 export const chatOf = (life: WorkLife, p: WorkPlace): CoChat => (life.cowork[p] ??= newChat());
 export const bannedAt = (life: WorkLife, p: WorkPlace, day: number) => (life.workRec[p]?.bannedUntil ?? 0) > day;
@@ -615,7 +704,12 @@ export function stepWorkTalk(life: WorkLife, now: number, nowMs: number, r: R = 
     const last = chat.last;
     chat.last = null;
     const text = coworkerReply(p, chat, last, r);
-    if (text) { chat.msgs.push({ me: false, text, at: now }); chat.unread += 1; chat.options = makeOptions(chat, r); out.push({ kind: "reply", place: p, text }); }
+    if (text) {
+      chat.msgs.push({ me: false, text, at: now }); chat.unread += 1;
+      for (const x of chat.extra ?? []) { chat.msgs.push({ me: false, at: now, ...x }); chat.unread += 1; if (x.code) (life.kartCodes ??= []).push(x.code); }
+      chat.extra = undefined;
+      chat.options = makeOptions(chat, r); out.push({ kind: "reply", place: p, text });
+    }
   }
   // (Chats from before the answers were offered: their last message gets its four.)
   for (const chat of Object.values(life.cowork)) {
@@ -651,18 +745,30 @@ export function readCowork(v: unknown): Partial<Record<WorkPlace, CoChat>> {
   for (const [k, x] of Object.entries(v as Record<string, CoChat>)) {
     if (!(k in WORKPLACE) || !x || !Array.isArray(x.msgs)) continue;
     out[k as WorkPlace] = {
-      msgs: x.msgs.filter((m) => m && typeof m.text === "string" && typeof m.at === "number").slice(-200).map((m) => ({ me: !!m.me, text: m.text.slice(0, 1000), at: m.at })),
+      msgs: x.msgs.filter((m) => m && typeof m.text === "string" && typeof m.at === "number").slice(-200).map((m) => ({ me: !!m.me, text: m.text.slice(0, 1000), at: m.at, ...(typeof m.code === "string" && /^[A-Z0-9]{4}$/.test(m.code) ? { code: m.code } : {}), ...(m.loc === "kart" ? { loc: "kart" as const } : {}) })),
       trust: Math.max(0, Math.min(100, n(x.trust))), mean: Math.min(2, n(x.mean)), nice: n(x.nice), checks: n(x.checks), asked: n(x.asked),
       likes: x.likes && typeof x.likes === "object" ? Object.fromEntries(Object.entries(x.likes).filter(([h, c]) => h in HOBBIES && typeof c === "number")) : {},
-      followed: Array.isArray(x.followed) ? x.followed.filter((h) => typeof h === "string" && h in HOBBIES) : [],
+      followed: Array.isArray(x.followed) ? x.followed.filter((h) => typeof h === "string" && h in ASKS).slice(-40) : [],
       invited: typeof x.invited === "string" ? x.invited : null,
       waiting: Array.isArray(x.waiting) ? x.waiting.filter((t): t is Tone => t === "nice" || t === "dry" || t === "mean") : [], replyAt: n(x.replyAt), unread: n(x.unread),
-      topic: x.topic && typeof x.topic === "object" && typeof (x.topic as { k?: unknown }).k === "string" ? x.topic : undefined,
-      options: Array.isArray(x.options) ? x.options.filter((o) => o && typeof o.text === "string" && (o.tone === "nice" || o.tone === "dry" || o.tone === "mean")).slice(0, 4).map((o) => ({ text: o.text.slice(0, 300), tone: o.tone, likes: Array.isArray(o.likes) ? o.likes.filter((h) => typeof h === "string") : [], reason: typeof o.reason === "string" ? o.reason : null, asks: !!o.asks })) : undefined,
-      last: x.last && Array.isArray(x.last.likes) ? { likes: x.last.likes.filter((h) => typeof h === "string"), reason: typeof x.last.reason === "string" ? x.last.reason : null, asks: !!x.last.asks } : null,
+      topic: readTopic(x.topic),
+      ...(typeof x.ghost === "number" ? { ghost: x.ghost } : {}),
+      // (Answers saved before every question was a yes-or-no one are made again.)
+      options: Array.isArray(x.options) && x.options.some((o) => o && (o.ans === "yes" || o.ans === "no")) ? x.options.filter((o) => o && typeof o.text === "string" && (o.tone === "nice" || o.tone === "dry" || o.tone === "mean")).slice(0, 4).map((o) => ({ text: o.text.slice(0, 300), tone: o.tone, likes: Array.isArray(o.likes) ? o.likes.filter((h) => typeof h === "string") : [], reason: typeof o.reason === "string" ? o.reason : null, asks: !!o.asks, ...(o.ans === "yes" || o.ans === "no" ? { ans: o.ans } : {}), ...(typeof o.re === "string" ? { re: o.re } : {}) })) : undefined,
+      last: x.last && Array.isArray(x.last.likes) ? { likes: x.last.likes.filter((h) => typeof h === "string"), reason: typeof x.last.reason === "string" ? x.last.reason : null, asks: !!x.last.asks, ...(typeof x.last.re === "string" ? { re: x.last.re } : {}) } : null,
     };
   }
   return out;
+}
+/** A saved topic (older saves' kinds — questions, follow-ups, chat — become a fresh question; their old answers are
+ * dropped below and made again for it). */
+function readTopic(t: unknown): Topic | undefined {
+  if (!t || typeof t !== "object") return undefined;
+  const o = t as Record<string, unknown>;
+  if (o["k"] === "check") return { k: "check", ...(o["fired"] ? { fired: true } : {}) };
+  if (o["k"] === "ask" && typeof o["id"] === "string" && ASKS[o["id"]]) return { k: "ask", id: o["id"] };
+  if (o["k"] === "invite") return { k: "invite", to: o["to"] === "food" ? "food" : "cars" };
+  return { k: "ask", id: o["k"] === "confused" ? "hurt" : o["k"] === "dry" ? "dryq" : "day" };
 }
 export function readCoCheck(v: unknown): CoCheck[] {
   if (!Array.isArray(v)) return [];

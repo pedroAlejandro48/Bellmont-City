@@ -25,6 +25,8 @@ export type Pose = {
   /** The torso bent sideways about the frame's forward axis (radians, + toward the right): −the bike's lean keeps it
    * upright in the world while the bike leans onto the foot. */
   side?: number;
+  /** The soles turned toes-up this far from level (radians, in the frame) whatever the legs do — feet on pedals. */
+  footTilt?: number;
 };
 
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
@@ -123,6 +125,7 @@ export function poseRig(rig: BodyRig, frame: THREE.Matrix4, o: Pose) {
     }
   }
   root.userData["pointFeet"] = true;
+  root.userData["footTilt"] = o.footTilt ?? null;
 }
 
 /** Where a body part is, in the figure frame. */

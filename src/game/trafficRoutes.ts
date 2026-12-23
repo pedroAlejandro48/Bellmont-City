@@ -1,4 +1,4 @@
-import { WORLD_HALF, MAIN_ROAD_CENTER, VEHICLE_SIZE, isAvenue, nextStreet, roadLane, type RoadPath, type VehicleKind } from "./config";
+import { WORLD_HALF, MAIN_ROAD_CENTER, VEHICLE_SIZE, inKartSquare, isAvenue, nextStreet, roadLane, type RoadPath, type VehicleKind } from "./config";
 
 /** Where a vehicle is headed after a turn: the new road, its direction, and which of its lanes (slot). */
 export type TurnTarget = RoadPath & { slot: number };
@@ -123,4 +123,11 @@ export function pointAlongTurn(turn: TrafficTurn, from: number, distance: number
   // Beyond the curve: continue straight down the new lane.
   const next = turn.next;
   return next.axis === "x" ? { x: prev.x + next.dir * left, z: prev.z } : { x: prev.x, z: prev.z + next.dir * left };
+}
+
+/** Whether the road on from an intersection (`intersection` along `axis`, the cross road's line `cross`) heading `dir`
+ * goes on, rather than ending (the streets the Go Karts Club took). */
+export function roadGoesOn(axis: "x" | "z", dir: 1 | -1, intersection: number, cross: number) {
+  const t = intersection + dir * 20;
+  return !(axis === "x" ? inKartSquare(t, cross) : inKartSquare(cross, t));
 }

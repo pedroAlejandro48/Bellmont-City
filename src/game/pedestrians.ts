@@ -3,7 +3,7 @@
 // Each walks the sidewalk loop around a block, corner to corner, now and then crossing to the next block. Across
 // an avenue they only use a signalled intersection's zebra crossing, starting when the traffic they cross has
 // just got a red light; small streets they cross wherever they reach the corner.
-import { BENCH_SEATS, GAME_MINUTE, HALF, PARK_CORNERS, SIGNAL, blockCenter, blockIndex, isAvenue, isSignalled, rng, signalState, streetCenter } from "./config";
+import { BENCH_SEATS, GAME_MINUTE, HALF, isKartBlock, PARK_CORNERS, SIGNAL, blockCenter, blockIndex, isAvenue, isSignalled, rng, signalState, streetCenter } from "./config";
 
 /** How far from a block's middle its sidewalk loop runs (between the building fronts and the kerb). */
 export const WALK_RING = 18.4;
@@ -46,6 +46,8 @@ export function nextLeg(i: number, j: number, corner: number, from: number, rand
     const side = (axis === "x" ? sx : sz) as 1 | -1;
     const ni = axis === "x" ? i + side : i, nj = axis === "z" ? j + side : j;
     if (Math.abs(ni) > HALF || Math.abs(nj) > HALF) continue;
+    // (The Go Karts Club's blocks have no sidewalk loops: its fence runs across them.)
+    if (isKartBlock(ni, nj)) continue;
     const road = streetBetween(axis === "x" ? i : j, side);
     const otherRoad = streetBetween(axis === "x" ? j : i, (axis === "x" ? sz : sx) as 1 | -1);
     const avenue = isAvenue(road);
@@ -85,10 +87,11 @@ export function spawnBlock(fi: number, fj: number, random: () => number): [numbe
   for (let attempt = 0; attempt < 40; attempt++) {
     const i = Math.max(-HALF, Math.min(HALF, fi + Math.floor(random() * 7) - 3));
     const j = Math.max(-HALF, Math.min(HALF, fj + Math.floor(random() * 7) - 3));
+    if (isKartBlock(i, j)) continue;
     const busy = Math.abs(i) <= 1 || Math.abs(j) <= 1;
     if (busy || random() < 0.2) return [i, j];
   }
-  return [fi, fj];
+  return isKartBlock(fi, fj) ? [fi + 2, fj] : [fi, fj];
 }
 
 /** A spot on block (i, j)'s sidewalk loop, on the leg toward `to`. */

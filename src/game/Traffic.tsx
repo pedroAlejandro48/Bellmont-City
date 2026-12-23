@@ -30,7 +30,7 @@ function makeBeam() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-import { allowedTurns, intersectionAhead, makeTrafficTurn, pointAlongTurn, progressOnTurn, turnDir, turnLeavesCity, mayTurnAt, type TrafficTurn, type TurnSide } from "./trafficRoutes";
+import { allowedTurns, roadGoesOn, intersectionAhead, makeTrafficTurn, pointAlongTurn, progressOnTurn, turnDir, turnLeavesCity, mayTurnAt, type TrafficTurn, type TurnSide } from "./trafficRoutes";
 
 import { makeText } from "./textures";
 import { bedOf, keepBed } from "./vehicles/beds";
@@ -768,17 +768,24 @@ export function Traffic({ state }: { state: GameState }) {
         // Decide early enough to give way properly before the intersection.
         if (distance < 32 && distance > -2 && mayTurnAt(v.nextIntersection, v.lane)) {
           const random = rng(state.worldSeed ^ v.id * 827 ^ Math.round(v.nextIntersection) ^ (v.axis === "x" ? 33 : 71));
-          const edge = Math.abs(v.nextIntersection) >= WORLD_HALF - 1;
-          const exit = exitRoad(v);
+          // (A street that ends here — the Go Karts Club took it — is a dead end like the city's edge.)
+          const roadC = v.lane - (v.axis === "x" ? v.dir : -v.dir) * (roadLaneOffsets(v.central)[v.slot] ?? ROAD_LANE_WIDTH / 2);
+          const ends = !roadGoesOn(v.axis, v.dir, v.nextIntersection, roadC);
+          const edge = Math.abs(v.nextIntersection) >= WORLD_HALF - 1 || ends;
+          const exit = exitRoad(v) && !ends;
           if ((!exit && edge) || random() < 0.34) {
             // Only turns the vehicle's lane allows; at the city's edge, a street ends, so turn back inward
             // along the ring road (a street's single lane may turn either way).
             const roadCenter = v.lane - (v.axis === "x" ? v.dir : -v.dir) * (roadLaneOffsets(v.central)[v.slot] ?? ROAD_LANE_WIDTH / 2);
             // Never a left turn at traffic lights.
             const signalled = isSignalled(...(v.axis === "x" ? [v.nextIntersection, roadCenter] : [roadCenter, v.nextIntersection]) as [number, number]);
-            const options = allowedTurns(v.central, v.slot).filter((side) => !turnLeavesCity(v, roadCenter, v.nextIntersection, side) && !(signalled && side === "left"));
+            const nextAxis = v.axis === "x" ? "z" : "x";
+            const options = allowedTurns(v.central, v.slot).filter((side) => !turnLeavesCity(v, roadCenter, v.nextIntersection, side) && !(signalled && side === "left") && roadGoesOn(nextAxis, turnDir(v, side), roadCenter, v.nextIntersection));
+            const openSides = (["left", "right"] as const).filter((side) => roadGoesOn(nextAxis, turnDir(v, side), roadCenter, v.nextIntersection));
             const pick = random();
-            const side: TurnSide = edge && !exit
+            const side: TurnSide = ends
+              ? (options[Math.floor(pick * options.length)] ?? openSides[0] ?? "right")
+              : edge && !exit
               ? (v.central ? options[0] ?? "right" : turnDir(v, "right") === (v.lane > 0 ? -1 : 1) ? "right" : "left")
               : options[Math.floor(pick * options.length)] ?? "right";
             if (options.includes(side) || (edge && !exit)) v.turn = makeTrafficTurn(v, v.nextIntersection, side, v.kind, vehicleSize(v)[0]);

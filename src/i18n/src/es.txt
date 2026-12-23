@@ -1644,3 +1644,96 @@
 1638|{0} respondió
 1639|Sobre tu solicitud en {0}.
 1640|Ya no responde.
+1641|El código de invitación de un compañero te da un 25% de descuento en tu primera semana. Cada código sirve una vez.
+1642|Una plaza de aparcamiento para tu propio kart
+1643|Añadir una semana
+1644|Carrera de la tarde
+1645|Entra antes de la salida
+1646|Hazte socio
+1647|Reservar una carrera
+1648|Reserva en la taquilla
+1649|Reservado ✓
+1650|Frena tarde, sal rápido
+1651|Comprar un kart
+1652|¿Puedes ganar al campeón?
+1653|Código aplicado: 25% de descuento en tu primera semana
+1654|Código copiado
+1655|Vístete para la carrera antes de venir.
+1656|Primero lleva tu kart a la zona de pintura bajo el toldo.
+1657|Carrera de la noche
+1658|Primera semana
+1659|Club de Karts
+1660|Membresía del Club de Karts
+1661|Entrada del Club de Karts
+1662|Club de Karts · Taller de pintura
+1663|Club de Karts · Taquilla
+1664|Circuito de karts · carreras a las 10 AM, 3 PM y 8 PM
+1665|Casco puesto · cinturón apretado
+1666|Código de invitación
+1667|Los códigos de invitación solo valen para tu primera semana de socio.
+1668|Empezó sin ti.
+1669|Ahora está en el fondo del río: no hay forma de recuperarlo.
+1670|Pintura del kart
+1671|Taller de pintura de karts
+1672|Haz tuyo tu kart
+1673|Los socios miran gratis. Sube a la grada.
+1674|Carrera de la mañana
+1675|Sin abrigos
+1676|Sin tacones ni botas de tacón
+1677|Esta vez no hay premio. ¡Suerte en la próxima!
+1678|Sin empujar · sin bloquear
+1679|No vas vestido para conducir un kart
+1680|No estás en esta carrera
+1681|Una semana
+1682|Exterior · vértice · exterior
+1683|Elige un color y un número y toca Listo para pintar tu kart. Tu casco irá a juego en las carreras.
+1684|Carrera terminada
+1685|Corre en cualquiera de las tres carreras diarias
+1686|Resultados de la carrera
+1687|Los pilotos que incumplan las normas
+1688|no entran en su carrera.
+1689|Solo pantalón corto o largo
+1690|sin faldas ni vestidos
+1691|Solo pantalón corto o largo: sin faldas ni vestidos
+1692|Toca para verlo en el mapa
+1693|Ese código no es válido o ya se ha usado.
+1694|El aparcamiento de karts está lleno
+1695|Tres vueltas, nueve karts. Estate dentro del club antes de la salida: a la hora te sientan en tu kart. Si llegas tarde o estás fuera, empieza sin ti.
+1696|Tres carreras cada día
+1697|Entrada para hoy
+1698|Ver una carrera
+1699|Mira desde la grada gratis
+1700|Mira, únete, corre
+1701|Qué ponerte para correr
+1702|Aún no tienes kart. Los socios pueden comprar uno en la taquilla.
+1703|Has ganado
+1704|Has quedado
+1705|Tienes la entrada de hoy. ¡Disfruta de las carreras!
+1706|Te perdiste tu carrera
+1707|No estabas en el Club de Karts cuando empezó tu carrera, así que empezó sin ti.
+1708|Tu coche se hundió
+1709|Tu kart está en el aparcamiento de karts
+1710|Tu propio kart
+1711|Tu propio kart, guardado en el aparcamiento del club. Condúcelo en la pista o por la ciudad, y corre con él.
+1712|¡Enhorabuena!
+1713|Los cascos y cinturones se dan en la salida.
+1714|Número
+1715|3 vueltas · 9 karts · 3 filas de 3
+1716|CÓDIGO DE VESTIMENTA
+1717|NUESTRO MEJOR PILOTO
+1718|DÍA DE CARRERA
+1719|Vuelta {0} / {1}
+1720|Socio hasta el final del día {0}
+1721|Abierto {0} – {1}
+1722|Premios: ${0} · ${1} · ${2}
+1723|Plaza {0}, en el Club de Karts. Sin llave: acércate y pulsa E.
+1724|Carrera de karts ({0})
+1725|Carrera de karts: {0} puesto
+1726|Carreras todos los días a las {0}. Premios: $80, $60 y $40 para el podio.
+1727|No puedes conducir un kart con {0}. Hace falta pantalón corto o largo, sin tacones ni abrigos.
+1728|No te dejaron entrar en la carrera: llevas {0}. Hace falta pantalón corto o largo, sin tacones ni abrigos.
+1729|Tu kart (#{0}) está en el aparcamiento de karts, plaza {1}. Píntalo en el taller de pintura.
+1730|calzado de tacón
+1731|falda
+1732|vestido
+1733|abrigo

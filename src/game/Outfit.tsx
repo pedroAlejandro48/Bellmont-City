@@ -1,6 +1,7 @@
 // Puts the worn clothes (clothes3d) on a body: the character rig, and the same outfit on its ragdoll's parts. Rebuilt
 // only when what's worn changes; skirts, dresses and long coats are refitted round the legs every frame.
 // Long hair swings with the head (hair3d hairSway).
+import { withHelmet } from "./helmet";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
@@ -120,9 +121,9 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
 
 /** An NPC's or worker's clothes: their own combination (by gender and id), in full detail whenever they're near the
  * camera and as a lighter copy of the same drawings far off (switching with a little slack so it doesn't flicker). */
-export function NpcOutfit({ rig, color, id, ragdoll, uniform }: { rig: BodyRig; color: string; id: number; ragdoll?: () => readonly (THREE.Object3D | null)[]; uniform?: RestaurantKind }) {
+export function NpcOutfit({ rig, color, id, ragdoll, uniform, helmet }: { rig: BodyRig; color: string; id: number; ragdoll?: () => readonly (THREE.Object3D | null)[]; uniform?: RestaurantKind; /** A racer's helmet (and seatbelt): its colour index. */ helmet?: number }) {
   // (A restaurant worker's uniform rides in the worn list, so Outfit puts it on and the hair sits under its hat.)
-  const worn = withUniform(npcOutfit(genderOfColor(color), id), uniform);
+  const worn = withHelmet(withUniform(npcOutfit(genderOfColor(color), id), uniform), helmet);
   const camera = useThree((t) => t.camera), far = useRef(true), at = useRef(new THREE.Vector3());
   const low = () => {
     const r = rig.root.current;

@@ -243,6 +243,7 @@ export function roadLane(axis: "x" | "z", dir: 1 | -1, center: number, slot = 0)
 }
 export function isTrafficRoad(x: number, z: number, seed: number) {
   if (Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF + 6) return isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2);
+  if (inKartSquare(x, z)) return false;
   const onStreet = (v: number) => { const c = nearestStreet(v); return Math.abs(v - c) <= streetHalfWidth(c); };
   return onStreet(x) || onStreet(z) || Math.abs(Math.abs(x) - WORLD_HALF) <= 6 || Math.abs(Math.abs(z) - WORLD_HALF) <= 6;
 }
@@ -454,6 +455,14 @@ export const DEALER: DealerLot = (() => {
   };
 })();
 addCurbRamp(DEALER.ramp);
+/**
+ * The Go Karts Club (karting.ts holds its layout): four blocks in the northwest and the streets between them, one
+ * square at sidewalk height from kerb to kerb. No traffic, no buildings, no NPCs' sidewalk loops in it.
+ */
+export const KART_BLOCKS: [number, number][] = [[-5, -5], [-4, -5], [-5, -4], [-4, -4]];
+export const isKartBlock = (i: number, j: number) => (i === -5 || i === -4) && (j === -5 || j === -4);
+export const KART_SQUARE = { cx: (blockCenter(-5) + blockCenter(-4)) / 2, cz: (blockCenter(-5) + blockCenter(-4)) / 2, half: BLOCK + STREET / 2 } as const;
+export const inKartSquare = (x: number, z: number, pad = 0) => Math.abs(x - KART_SQUARE.cx) < KART_SQUARE.half + pad && Math.abs(z - KART_SQUARE.cz) < KART_SQUARE.half + pad;
 /** An apartment building is 15 floors: the 5 m lobby, then fourteen 3 m floors. */
 export const APT_HEIGHT = BUILDING_ENTRANCE.floorHeight + 14 * 3;
 /** Blocks that are never parks (they hold places people go into, now or soon). */
@@ -512,7 +521,7 @@ export function restaurantSpots(seed: number) {
 export type Prop = { x: number; z: number; rot: number; s: number; sidewalk?: boolean; /** Ground height (lamps on the country roads). */ y?: number };
 export type City = {
   /** Block centres and sizes (w across x, d across z). */
-  blocks: { x: number; z: number; w: number; d: number; park: boolean }[];
+  blocks: { x: number; z: number; w: number; d: number; park: boolean; /** One of the Go Karts Club's four (drawn as the club). */ club?: boolean }[];
   buildings: Building[];
   trees: Prop[];
   lamps: Prop[];
@@ -536,6 +545,7 @@ export function cityRoadDashes(x: number, z: number) {
         const cross = nearestStreet(p);
         const signalled = axis === "x" ? isSignalled(cross, street) : isSignalled(street, cross);
         if (Math.abs(p - cross) < streetHalfWidth(cross) + (signalled ? CROSSWALK.gap + CROSSWALK.width + 0.8 : 1)) continue;
+        if (axis === "x" ? inKartSquare(p, street, 1) : inKartSquare(street, p, 1)) continue;
         const main = isAvenue(street);
         if (main) for (const offset of [-DOUBLE_LINE_GAP / 2, DOUBLE_LINE_GAP / 2]) dashes.push({ x: axis === "x" ? p : street + offset, z: axis === "x" ? street + offset : p, rot: axis === "x" ? 0 : Math.PI / 2, solid: true });
         else dashes.push({ x: axis === "x" ? p : street, z: axis === "x" ? street : p, rot: axis === "x" ? 0 : Math.PI / 2 });
@@ -561,11 +571,13 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
       const center = i === 0 && j === 0;
       // The blocks holding the restaurants are never parks.
       const green = r() < GREEN_BLOCK_CHANCE;
-      const park = center || (green && !restaurant && !BUILT_BLOCKS.has(`${i},${j}`));
-      city.blocks.push({ x: cx, z: cz, w: bw, d: bd, park });
+      const club = isKartBlock(i, j);
+      const park = !club && (center || (green && !restaurant && !BUILT_BLOCKS.has(`${i},${j}`)));
+      city.blocks.push({ x: cx, z: cz, w: bw, d: bd, park, ...(club ? { club } : {}) });
       const dist = Math.hypot(i, j);
       const first = city.buildings.length;
-      if (!park) {
+      if (club) { /* (the Go Karts Club: no buildings) */ }
+      else if (!park) {
         for (const sx of buildingColumns(bw))
           for (const sz of buildingColumns(bd)) {
             const w = 11 + r() * 3.5;
@@ -628,6 +640,8 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
       // Props sit the same distance in from each kerb, however wide the block.
       const inset = (size: number, fromEdge: number) => size / 2 - (BLOCK / 2 - fromEdge);
       for (const [ex, ez, rot] of edges) {
+        // (The club's blocks have sidewalks only on its outside: the streets between them are the club's ground.)
+        if (club && (ex !== 0 ? isKartBlock(i + ex, j) : isKartBlock(i, j + ez))) continue;
         const along = ex !== 0 ? bd : bw;
         for (const k of [-1, 1].map((sign) => sign * Math.min(15, along / 2 - 5))) {
           const px = ex !== 0 ? cx + ex * inset(bw, 19.2) : cx + k;

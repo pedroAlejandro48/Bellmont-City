@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, Bike, Building2, Car, ChevronDown, ChevronUp, Cross, Dumbbell, House, LocateFixed, MapPin, Minus, Music, Navigation, Plus, Scissors, Shield, Shirt, ShoppingCart, SquareParking, Trees, Utensils, Waves, X, type LucideIcon } from "lucide-react";
+import { Banknote, Bike, Building2, Car, ChevronDown, ChevronUp, Cross, Dumbbell, Flag, House, LocateFixed, MapPin, Minus, Music, Navigation, Plus, Scissors, Shield, Shirt, ShoppingCart, SquareParking, Trees, Utensils, Waves, X, type LucideIcon } from "lucide-react";
 import { BLOCK, BRIDGE_X, PITCH, HALF, LOT, PARKING_LOTS, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_W, WORLD_HALF, clockHour, streetCenter, timeInfo, wildernessCenter } from "@/game/config";
 import { addressOf, homePlace, mapWorld, streetName, type Place, type PlaceIcon } from "@/game/mapPlaces";
 import { inVehicle, routeTo } from "@/game/route";
+import { KART_CLUB, TRACK, TRACK_W } from "@/game/karting";
 import { SNOW_LINE, SNOW_START, landHeight, riverX, setTerrainSeed } from "@/game/terrain";
 import type { GameState } from "@/game/state";
 
-const ICONS: Record<PlaceIcon, LucideIcon> = { food: Utensils, cart: ShoppingCart, shirt: Shirt, bike: Bike, gym: Dumbbell, hospital: Cross, police: Shield, salon: Scissors, car: Car, building: Building2, parking: SquareParking, atm: Banknote, music: Music, park: Trees, bridge: Waves, home: House, pin: MapPin };
+const ICONS: Record<PlaceIcon, LucideIcon> = { food: Utensils, cart: ShoppingCart, shirt: Shirt, bike: Bike, gym: Dumbbell, hospital: Cross, police: Shield, salon: Scissors, car: Car, building: Building2, parking: SquareParking, atm: Banknote, music: Music, park: Trees, bridge: Waves, home: House, pin: MapPin, kart: Flag };
 const ICON_KEYS = Object.keys(ICONS) as PlaceIcon[];
 const distText = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 /** Most zoomed in: pixels (CSS) per metre. */
@@ -157,6 +158,15 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
         if (b.x + b.w / 2 < x0 || b.x - b.w / 2 > x1 || b.z + b.d / 2 < z0 || b.z - b.d / 2 > z1) continue;
         g.fillStyle = "#737a85"; g.fillRect(X(b.x - b.w / 2), Y(b.z - b.d / 2), b.w * s, b.d * s);
         g.fillStyle = b.park ? "#3f8f4a" : "#50555e"; g.fillRect(X(b.x - b.w / 2 + 3), Y(b.z - b.d / 2 + 3), (b.w - 6) * s, (b.d - 6) * s);
+      }
+      // The Go Karts Club: its grounds over the blocks and streets it took, and the track.
+      {
+        const c = KART_CLUB;
+        g.fillStyle = "#737a85"; g.fillRect(X(c.cx - c.half), Y(c.cz - c.half), 2 * c.half * s, 2 * c.half * s);
+        g.fillStyle = "#3f7d45"; g.fillRect(X(c.cx - c.fence), Y(c.cz - c.fence), 2 * c.fence * s, 2 * c.fence * s);
+        g.strokeStyle = "#2b2e34"; g.lineWidth = Math.max(1.5, TRACK_W * s); g.lineJoin = "round"; g.beginPath();
+        TRACK.forEach((p, i) => (i ? g.lineTo(X(p.u + c.cx), Y(p.v + c.cz)) : g.moveTo(X(p.u + c.cx), Y(p.v + c.cz))));
+        g.closePath(); g.stroke();
       }
       if (s > 0.25) for (const b of world.city.buildings) {
         if (b.x + b.w / 2 < x0 || b.x - b.w / 2 > x1 || b.z + b.d / 2 < z0 || b.z - b.d / 2 > z1) continue;
@@ -347,6 +357,13 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
   /** Where you are, close up: about two blocks across the map's height. */
   const locate = () => { const { H } = size(); flyTo({ cx: state.pos.x, cz: state.pos.z, s: Math.min(MAX_S, H / (2 * PITCH)) }, 700); };
   const focus = (p: Place) => { selRef.current = p; setSel(p); const v = view.current; v.cx = p.x; v.cz = p.z; v.s = Math.max(v.s, 1.6); setListOpen(false); draw.current(); };
+  // (Opened from a location sent in a chat: that place, picked.)
+  useEffect(() => {
+    const id = state.mapFocus; if (!id) return;
+    state.mapFocus = null;
+    const p = places.find((q) => q.id === id);
+    if (p) requestAnimationFrame(() => focus(p));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const navigate = (p: Place) => { state.waypoint = { x: p.x, z: p.z, label: p.name }; state.phoneFull = false; onPick(); };
   const here = state.pos, dist = (p: Place) => Math.hypot(p.x - here.x, p.z - here.z);
   // "Find a place": the groups (A–Z), each with its places nearest first.

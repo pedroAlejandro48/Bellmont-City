@@ -1591,3 +1591,96 @@
 1638|{0} a répondu
 1639|À propos de votre candidature chez {0}.
 1640|Cette personne ne répond plus.
+1641|Le code d'invitation d'un collègue offre 25 % sur ta première semaine. Chaque code ne sert qu'une fois.
+1642|Une place de parking pour ton propre kart
+1643|Ajouter une semaine
+1644|Course de l'après-midi
+1645|Sois à l'intérieur avant le départ
+1646|Devenir membre
+1647|Réserver une course
+1648|Réserve au guichet
+1649|Réservé ✓
+1650|Freine tard, ressors vite
+1651|Acheter un kart
+1652|Peux-tu battre le champion ?
+1653|Code appliqué : 25 % sur ta première semaine
+1654|Code copié
+1655|Habille-toi pour la course avant de venir.
+1656|Gare d'abord ton kart dans la baie de peinture sous l'auvent.
+1657|Course du soir
+1658|Première semaine
+1659|Club de karting
+1660|Abonnement au club de karting
+1661|Billet du club de karting
+1662|Club de karting · Atelier peinture
+1663|Club de karting · Billets
+1664|Piste de karting · courses à 10 h, 15 h et 20 h
+1665|Casque mis · ceinture serrée
+1666|Code d'invitation
+1667|Les codes d'invitation ne valent que pour ta première semaine d'abonnement.
+1668|Elle a commencé sans toi.
+1669|Il est au fond de la rivière — impossible de le récupérer.
+1670|Peinture du kart
+1671|Atelier peinture karting
+1672|Personnalise ton kart
+1673|Les membres regardent gratuitement. Monte dans la tribune.
+1674|Course du matin
+1675|Pas de manteaux
+1676|Pas de talons ni de bottes à talons
+1677|Pas de prix cette fois. Plus de chance la prochaine fois !
+1678|Pas de poussette · pas de blocage
+1679|Pas habillé pour conduire un kart
+1680|Pas dans cette course
+1681|Une semaine
+1682|Extérieur · corde · extérieur
+1683|Choisis une couleur et un numéro, puis touche Terminé pour peindre ton kart. Ton casque sera assorti en course.
+1684|Course terminée
+1685|Cours dans l'une des trois courses du jour
+1686|Résultats de la course
+1687|Les pilotes qui enfreignent le code
+1688|ne prennent pas le départ.
+1689|Short ou pantalon uniquement
+1690|pas de jupes ni de robes
+1691|Short ou pantalon uniquement : pas de jupes ni de robes
+1692|Touche pour le voir sur la carte
+1693|Ce code n'est pas valide ou a déjà servi.
+1694|Le parking des karts est plein
+1695|Trois tours, neuf karts. Sois dans le club avant le départ : on t'installe dans ton kart à l'heure. En retard ou dehors, la course part sans toi.
+1696|Trois courses par jour
+1697|Billet du jour
+1698|Regarder une course
+1699|Regarde depuis la tribune gratuitement
+1700|Regarde, inscris-toi, cours
+1701|Que porter pour courir
+1702|Tu n'as pas encore de kart. Les membres peuvent en acheter un au guichet.
+1703|Tu as gagné
+1704|Tu as terminé
+1705|Tu as ton billet du jour. Profite des courses !
+1706|Tu as raté ta course
+1707|Tu n'étais pas au club de karting au départ de ta course, elle est donc partie sans toi.
+1708|Ta voiture a coulé
+1709|Ton kart est au parking des karts
+1710|Ton propre kart
+1711|Ton propre kart, garé au parking du club. Conduis-le sur la piste ou en ville, et cours avec.
+1712|Félicitations !
+1713|Casques et ceintures sont fournis au départ.
+1714|Numéro
+1715|3 tours · 9 karts · 3 rangées de 3
+1716|CODE VESTIMENTAIRE
+1717|NOTRE MEILLEUR PILOTE
+1718|JOUR DE COURSE
+1719|Tour {0} / {1}
+1720|Membre jusqu'à la fin du jour {0}
+1721|Ouvert {0} – {1}
+1722|Prix : ${0} · ${1} · ${2}
+1723|Place {0}, au club de karting. Pas de clé : approche-toi et appuie sur E.
+1724|Course de karting ({0})
+1725|Course de karting : {0} place
+1726|Courses tous les jours à {0}. Prix : 80 $, 60 $ et 40 $ pour le podium.
+1727|Tu ne peux pas conduire un kart avec {0}. Il faut un short ou un pantalon, sans talons ni manteau.
+1728|Tu n'as pas pu prendre le départ : tu portes {0}. Il faut un short ou un pantalon, sans talons ni manteau.
+1729|Ton kart (#{0}) est au parking des karts, place {1}. Peins-le à l'atelier peinture.
+1730|des chaussures à talons
+1731|une jupe
+1732|une robe
+1733|un manteau
