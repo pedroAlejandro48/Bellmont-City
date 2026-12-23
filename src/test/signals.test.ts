@@ -5,11 +5,11 @@ import { allowedTurns } from "@/game/trafficRoutes";
 import { mayCross, nextLeg, cornerPoint, redRemaining, steer, npcGender } from "@/game/pedestrians";
 
 describe("traffic lights", () => {
-  it("runs green 14, yellow 6, red 20 in-game minutes, the two roads opposite", () => {
+  it("runs green 7, yellow 3, red 10 in-game minutes, the two roads opposite", () => {
     const at = (min: number) => min * GAME_MINUTE + 0.01;
-    expect([signalState("x", at(0)), signalState("x", at(13.9)), signalState("x", at(14.1)), signalState("x", at(19.9)), signalState("x", at(20.1)), signalState("x", at(39.9))]).toEqual(["green", "green", "yellow", "yellow", "red", "red"]);
+    expect([signalState("x", at(0)), signalState("x", at(6.9)), signalState("x", at(7.1)), signalState("x", at(9.9)), signalState("x", at(10.1)), signalState("x", at(19.9))]).toEqual(["green", "green", "yellow", "yellow", "red", "red"]);
     // Whenever one road is green or yellow, the other is red; and the reverse.
-    for (let m = 0; m < 80; m += 0.25) {
+    for (let m = 0; m < 40; m += 0.25) {
       const x = signalState("x", at(m)), z = signalState("z", at(m));
       expect(x === "red" || z === "red").toBe(true);
       expect(x === "red" && z === "red").toBe(false);
@@ -31,7 +31,7 @@ describe("traffic lights", () => {
   });
   it("stops at the line on yellow and red, but carries on once the front is on the crossing", () => {
     const road = MAIN_ROAD_CENTER, cross = streetCenter(3), line = cross - stopLineFrom(cross);
-    const yellow = 16 * GAME_MINUTE, green = 1, length = 4.4;
+    const yellow = 8 * GAME_MINUTE, green = 1, length = 4.4;
     expect(signalStopDistance("x", 1, line - 20 - length / 2, road, length, green)).toBeNull();
     expect(signalStopDistance("x", 1, line - 20 - length / 2, road, length, yellow)).toBeCloseTo(20);
     expect(signalStopDistance("x", 1, line + 1 - length / 2, road, length, yellow)).toBeNull();
@@ -51,9 +51,9 @@ describe("pedestrians", () => {
     expect(leg.kind).toBe("cross");
     if (leg.kind !== "cross") return;
     expect(leg.avenue).toBe(true);
-    const redAt = (min: number) => (leg.roadAxis === "x" ? 20.1 : 0.1) * GAME_MINUTE + min * GAME_MINUTE;
+    const redAt = (min: number) => (leg.roadAxis === "x" ? 10.05 : 0.05) * GAME_MINUTE + min * GAME_MINUTE;
     expect(mayCross(leg, redAt(0))).toBe(true);
-    expect(mayCross(leg, redAt(19))).toBe(false);
+    expect(mayCross(leg, redAt(9.5))).toBe(false);
     expect(redRemaining(leg.roadAxis, redAt(0))).toBeGreaterThan(14);
   });
   it("never crosses an avenue between lights", () => {
