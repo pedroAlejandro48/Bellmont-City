@@ -90,7 +90,7 @@ function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) 
     {!member && firstWeek && <div className="kart-code">
       <label htmlFor="kart-code">Invitation code</label>
       <div>
-        <input id="kart-code" value={code} maxLength={4} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="ABCD"
+        <input id="kart-code" value={code} maxLength={4} autoCapitalize="characters" autoComplete="off" spellCheck={false}
           onChange={(e) => { setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")); setNote(null); }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") tryCode(); }} />
         <button type="button" className="phone-btn" disabled={code.length !== 4} onClick={tryCode}>Apply</button>
       </div>
