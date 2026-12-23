@@ -196,7 +196,8 @@ export class LiftSystem {
   }
 
   private stepPeople(dt: number, now: number, peers: LiftPeer[]) {
-    const shown = new Set(peers.map((p) => p.b).filter((b): b is string => !!b && this.byKey.has(b)));
+    // Only players use the elevators: residents never show in a building (they're home or out at once).
+    const shown = new Set<string>(); void peers;
     // Arrivals and departures: shown where a player is (or near); otherwise straight home / straight out.
     // (One through the street door at a time: whoever comes while someone's still coming in waits outside a moment.)
     const later: typeof this.queueIn = [];

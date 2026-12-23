@@ -177,7 +177,7 @@ export function CameraRig({ state }: { state: GameState }) {
     const captured = uiCaptured(state);
     if (captured && document.pointerLockElement === gl.domElement) document.exitPointerLock();
     gl.domElement.style.cursor = state.firstPerson && !captured ? "none" : "";
-    // Field of view: wider in first person — 90° (110° across on a wide screen, so a computer gains as much as an
+    // Field of view: wider on upright screens (third person up to 76° on a phone; first person 100°, seated 110°) and in first person — 90° (110° across on a wide screen, so a computer gains as much as an
     // upright phone); eased between the two.
     const cam = camera as THREE.PerspectiveCamera;
     if (cam.isPerspectiveCamera) {
@@ -185,7 +185,7 @@ export function CameraRig({ state }: { state: GameState }) {
       // view; on an upright screen just a little wider than on foot, 102° up and down.)
       const inCarSeat = state.inAuto !== null && state.cars[state.inAuto]?.seat != null;
       const across = (h: number) => 2 * Math.atan(Math.tan((h * Math.PI) / 360) / cam.aspect) * 180 / Math.PI;
-      const want = state.firstPerson ? (inCarSeat ? (cam.aspect <= 1 ? 102 : Math.max(70, Math.min(150, across(120)))) : cam.aspect <= 1 ? 90 : Math.max(60, Math.min(90, across(110)))) : 60;
+      const want = state.firstPerson ? (inCarSeat ? (cam.aspect <= 1 ? 110 : Math.max(70, Math.min(150, across(120)))) : cam.aspect <= 1 ? 100 : Math.max(60, Math.min(90, across(110)))) : 60 + 16 * Math.max(0, Math.min(1, (1 - cam.aspect) / 0.5));
       if (Math.abs(cam.fov - want) > 0.05) { cam.fov += (want - cam.fov) * (1 - Math.exp(-8 * dt)); if (Math.abs(cam.fov - want) < 0.1) cam.fov = want; cam.updateProjectionMatrix(); }
     }
     // Dead outdoors: the camera turns to the body where it lies (the ragdoll), from up and to one side where nothing
