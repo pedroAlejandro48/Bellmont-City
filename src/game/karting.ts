@@ -137,10 +137,16 @@ export function nearestOnTrack(u: number, v: number, hint = -1, win = 60, y?: nu
 
 // ─── The ground: the bridge and its ramps ─────────────────────────────────────────────────────────────────────────
 const RAMPED = TRACK.filter((p) => p.h > 0.005);
+/** Where the bridge and its ramps are (club frame), with room for the deck's width: a quick test before the search.
+ * (Worked out from the ramps themselves — a fixed box once cut off the foot of a ramp, leaving a hole.) */
+const RAMP_BOX = (() => {
+  const pad = BARRIER.off + BARRIER.t / 2 + 1;
+  return { u0: Math.min(...RAMPED.map((p) => p.u)) - pad, u1: Math.max(...RAMPED.map((p) => p.u)) + pad, v0: Math.min(...RAMPED.map((p) => p.v)) - pad, v1: Math.max(...RAMPED.map((p) => p.v)) + pad };
+})();
 /** The bridge's deck (or ramp) height above the club's ground under club (u, v), or null off it. On the open span
  * (over D2) it only counts as ground for someone above it (`y`, height above the club's ground). */
 export function bridgeHeight(u: number, v: number, y?: number): number | null {
-  if (u < -12 || u > 30 || v < -36 || v > 18) return null;
+  if (u < RAMP_BOX.u0 || u > RAMP_BOX.u1 || v < RAMP_BOX.v0 || v > RAMP_BOX.v1) return null;
   let best: TrackPoint | null = null, bd = Infinity;
   for (const p of RAMPED) { const d = (p.u - u) ** 2 + (p.v - v) ** 2; if (d < bd) { bd = d; best = p; } }
   if (!best || bd > (TRACK_W / 2 + BARRIER.off - TRACK_W / 2 + BARRIER.t / 2) ** 2) return null;
