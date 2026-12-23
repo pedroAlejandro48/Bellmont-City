@@ -330,6 +330,10 @@ export function clubSolids(): ClubBox[] {
   // The paint bay's canopy posts, the light poles, the entrance's posts.
   for (const u of [PAINT_BAY.u0, PAINT_BAY.u1]) for (const v of [PAINT_BAY.v0, PAINT_BAY.v1]) out.push(box(u - 0.1, u + 0.1, v - 0.1, v + 0.1, 3.4, "canopy"));
   for (const l of LIGHT_POLES) out.push(box(l.u - 0.18, l.u + 0.18, l.v - 0.18, l.v + 0.18, l.h, "pole"));
+  // The kart parking's sign: its two posts and the board between them (walked under).
+  const pu = PARKING.u0 + PARKING.count * PARKING.bayW / 2, pv = PARKING.v0 - 2.2;
+  for (const dx of [-1.4, 1.4]) out.push(box(pu + dx - 0.07, pu + dx + 0.07, pv - 0.07, pv + 0.07, 2.8, "pole"));
+  out.push(box(pu - 1.5, pu + 1.5, pv - 0.05, pv + 0.06, 2.8, "sign", 2.2));
   for (const s of [-1, 1]) out.push(box(s * (KART_CLUB.gate + 0.4) - 0.3, s * (KART_CLUB.gate + 0.4) + 0.3, ENTRANCE.v - 0.3, ENTRANCE.v + 0.3, ENTRANCE.postH, "post"));
   // The perimeter fence (with the entrance gap on the south side).
   const F = KART_CLUB.fence, t = 0.08, g = KART_CLUB.gate;
