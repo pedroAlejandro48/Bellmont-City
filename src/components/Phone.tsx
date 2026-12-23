@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { watchLast, type ChatMessage } from "@/platform/chat";
+import { cachedLasts, prefetchChat, watchLast, type ChatMessage } from "@/platform/chat";
 import { tr } from "@/i18n";
 import { ArrowLeft, Banknote, Briefcase, CalendarDays, Check, ListChecks, Map as MapIcon, Maximize2, MessageCircle, Minimize2, ReceiptText, X } from "lucide-react";
 import { MapApp } from "@/components/MapApp";
@@ -162,11 +162,13 @@ function MailView({ mail, onBack }: { mail: Mail; onBack: () => void }) {
 function Messages({ state, account, redraw, mailRows }: { state: GameState; account: Account; redraw: () => void; mailRows: React.ReactNode[] }) {
   const data = useFriends(account);
   // Each friend's latest message: the row's one-line preview, and the friends ordered by it (latest first).
-  const [last, setLast] = useState<Record<string, ChatMessage | null>>({});
+  const [last, setLast] = useState<Record<string, ChatMessage | null>>(() => cachedLasts(account));
   const uids = data.friends.map((f) => f.uid).join(",");
   useEffect(() => {
     const stops = data.friends.map((f) => watchLast(account, f.uid, (m) => setLast((o) => ({ ...o, [f.uid]: m }))));
-    return () => stops.forEach((st) => st());
+    // (Every chat is loaded onto the device in the background, so opening one shows its messages at once.)
+    const pre = data.friends.map((f, i) => { let st: (() => void) | null = null; const t = window.setTimeout(() => { st = prefetchChat(account, f.uid); }, 300 + i * 150); return () => { window.clearTimeout(t); st?.(); }; });
+    return () => { stops.forEach((st) => st()); pre.forEach((p) => p()); };
   }, [account, uids]);
   const friends = [...data.friends].sort((a, b) => (last[b.uid]?.at ?? 0) - (last[a.uid]?.at ?? 0));
   const wasFull = useRef(false);

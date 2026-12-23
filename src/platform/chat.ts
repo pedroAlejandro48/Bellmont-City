@@ -20,16 +20,91 @@ export const chatId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a
 const messages = (me: string, friend: string) => collection(firestore, "chats", chatId(me, friend), "messages");
 const read = (id: string, v: Record<string, unknown>): ChatMessage => ({ id, from: String(v["from"] ?? ""), to: String(v["to"] ?? ""), text: String(v["text"] ?? ""), at: Number(v["at"] ?? 0), fwd: v["fwd"] === true });
 
-/** Follows the chat with `friend` (oldest first); a message sent here shows at once, before the server has it. */
+// Chats kept on this device (localStorage, per account and pair): a chat opens with its messages already there and
+// the Messages list shows each friend's latest line at once; the server's copy replaces them as it arrives.
+const KEEP = 150, KEEP_CHARS = 120000;
+const chatKey = (me: string, friend: string) => `bellmont-chat:${me}:${chatId(me, friend)}`;
+const lastKey = (me: string) => `bellmont-chatlast:${me}`;
+const mem = new Map<string, ChatMessage[]>();
+function isMsg(v: unknown): v is ChatMessage {
+  const m = v as ChatMessage;
+  return !!m && typeof m.id === "string" && typeof m.text === "string" && typeof m.at === "number" && typeof m.from === "string";
+}
+/** The chat with `friend` as last seen on this device (oldest first). */
+export function cachedChat(me: Account, friend: string): ChatMessage[] {
+  const k = chatKey(me.id, friend);
+  const had = mem.get(k);
+  if (had) return had;
+  try {
+    const v = JSON.parse(localStorage.getItem(k) ?? "[]");
+    const list = Array.isArray(v) ? v.filter(isMsg) : [];
+    mem.set(k, list);
+    return list;
+  } catch { return []; }
+}
+function keepChat(me: Account, friend: string, msgs: ChatMessage[]) {
+  const k = chatKey(me.id, friend);
+  let list = msgs.slice(-KEEP), chars = 0;
+  for (let i = list.length - 1; i >= 0; i--) { chars += list[i]!.text.length; if (chars > KEEP_CHARS) { list = list.slice(i + 1); break; } }
+  mem.set(k, list);
+  try { localStorage.setItem(k, JSON.stringify(list)); } catch { /* full: kept in memory only */ }
+  keepLast(me, friend, msgs.length ? msgs[msgs.length - 1]! : null);
+}
+let lastMem: { me: string; v: Record<string, ChatMessage | null> } | null = null;
+/** Each friend's latest message as last seen on this device. */
+export function cachedLasts(me: Account): Record<string, ChatMessage | null> {
+  if (lastMem?.me === me.id) return lastMem.v;
+  let v: Record<string, ChatMessage | null> = {};
+  try { const o = JSON.parse(localStorage.getItem(lastKey(me.id)) ?? "{}"); if (o && typeof o === "object") for (const [f, m] of Object.entries(o)) v[f] = isMsg(m) ? { ...m, text: m.text } : null; } catch { v = {}; }
+  lastMem = { me: me.id, v };
+  return v;
+}
+function keepLast(me: Account, friend: string, m: ChatMessage | null) {
+  const v = { ...cachedLasts(me), [friend]: m ? { ...m, text: m.text.slice(0, 300) } : null };
+  lastMem = { me: me.id, v };
+  try { localStorage.setItem(lastKey(me.id), JSON.stringify(v)); } catch { /* ignore */ }
+}
+
+/** Follows the chat with `friend` (oldest first), starting from the copy on this device; a message sent here shows
+ * at once, before the server has it. (Answers from Firestore's own device cache may hold only some of the messages —
+ * e.g. just the latest, from a list preview — so they're added to the kept copy; the server's answer replaces it.) */
 export function watchChat(me: Account, friend: string, on: (msgs: ChatMessage[]) => void) {
   const q = query(messages(me.id, friend), orderBy("at"), limitToLast(SHOWN));
-  return onSnapshot(q, (s) => on(s.docs.map((d) => read(d.id, d.data()))), () => on([]));
+  return onSnapshot(q, { includeMetadataChanges: false }, (s) => {
+    const got = s.docs.map((d) => read(d.id, d.data()));
+    if (s.metadata.fromCache) {
+      const byId = new Map(cachedChat(me, friend).map((m) => [m.id, m]));
+      for (const m of got) byId.set(m.id, m);
+      on([...byId.values()].sort((a, b) => a.at - b.at).slice(-SHOWN));
+      return;
+    }
+    keepChat(me, friend, got);
+    on(got);
+  }, () => on(cachedChat(me, friend)));
 }
 
 /** Follows the latest message with `friend` (null when there's none yet): a chat row's one-line preview. */
 export function watchLast(me: Account, friend: string, on: (m: ChatMessage | null) => void) {
   const q = query(messages(me.id, friend), orderBy("at"), limitToLast(1));
-  return onSnapshot(q, (s) => { const d = s.docs[0]; on(d ? read(d.id, d.data()) : null); }, () => on(null));
+  return onSnapshot(q, (s) => {
+    const d = s.docs[0];
+    const m = d ? read(d.id, d.data()) : null;
+    if (s.metadata.fromCache && !m) return; // (nothing in Firestore's device cache yet: keep this device's copy)
+    if (!s.metadata.fromCache) keepLast(me, friend, m);
+    on(m);
+  }, () => {});
+}
+
+/** Loads the chat with `friend` into this device's copy (once, in the background), so opening it shows everything. */
+export function prefetchChat(me: Account, friend: string) {
+  let stop: (() => void) | null = null, done = false;
+  stop = onSnapshot(query(messages(me.id, friend), orderBy("at"), limitToLast(SHOWN)), (s) => {
+    if (s.metadata.fromCache || done) return;
+    done = true;
+    keepChat(me, friend, s.docs.map((d) => read(d.id, d.data())));
+    window.setTimeout(() => stop?.(), 0);
+  }, () => {});
+  return () => { if (!done) stop?.(); };
 }
 
 /** Sends `text` to `friend` (`fwd`: forwarded from another chat) and lets them know. */
