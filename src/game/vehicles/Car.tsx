@@ -581,7 +581,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       let wall: ReturnType<typeof world.intersectionWithShape> = null;
       for (const sh of wallShapes) {
         wall = world.intersectionWithShape({ x: nx, y: g, z: nz }, tmp.q, sh, undefined, undefined, undefined, bodyRef.current ?? undefined,
-          (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && !(spec.kart && o === "barrier") && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); });
+          (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && o !== "barrier" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); });
         if (wall) break;
       }
       if (import.meta.env['VITE_TRAFFIC_AUDIT'] && (solid || wall || hitPerson || hitVeh || hitCar >= 0)) (window as unknown as { __carBlock: unknown }).__carBlock = { solid, hitVeh: hitVeh?.index, hitCar, wall: wall ? { t: wall.parent()?.userData } : null, hitPerson, at: [nx, nz, g] };
@@ -617,7 +617,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       let blocked = state.vehicles.some((v) => hits(v.box)) || state.carBoxes.some((b, i) => i !== index && hits(b));
       for (const sh of blocked ? [] : wallShapes) {
         if (world.intersectionWithShape({ x: kx, y: run.pos.y, z: kz }, tmp.q, sh, undefined, undefined, undefined, bodyRef.current ?? undefined,
-          (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && !(spec.kart && o === "barrier") && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); })) { blocked = true; break; }
+          (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && o !== "barrier" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); })) { blocked = true; break; }
       }
       if (blocked) { k.vx = 0; k.vz = 0; k.spin *= 0.3; } else { run.pos.x = kx; run.pos.z = kz; run.yaw = ky; }
       // (Sideways the tyres scrub hard; the spin dies away.)
@@ -625,10 +625,10 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       k.vx *= cut; k.vz *= cut; k.spin *= Math.exp(-2.5 * dt);
       if (sp < 0.05 && Math.abs(k.spin) < 0.02) delete run.kick;
     }
-    // A kart against the track's barriers slides along them (they're left out of its wall test): moved just clear,
+    // A kart, car or truck against the track's barriers slides along them (they're left out of its wall test): moved just clear,
     // the part of its motion into the barrier taken away (a little speed scrubbed), and turned toward the way it now
     // goes — so it never sticks, whatever the angle it hit at.
-    if (spec.kart && inKartClub(run.pos.x, run.pos.z)) for (let pass = 0; pass < 2; pass++) {
+    if (inKartClub(run.pos.x, run.pos.z)) for (let pass = 0; pass < 2; pass++) {
       const [u, v] = toClub(run.pos.x, run.pos.z);
       // (While a race is on, a kart that isn't racing is kept off the whole track.)
       const closed = state.kartRace?.car !== index && trackClosed(state);

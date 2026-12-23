@@ -16,6 +16,8 @@ export type CarSpec = {
   id: string; name: string; cls: string; color: string; price: number; mph: number; z60: number; hp: number; acc: number;
   L: number; W: number; wb: number; r: number; sill: number; nose: number; hood: number; belt: number; roof: number; deck: number; tail: number;
   wsB: number; rf: number; rr: number; rgB: number; df: number; dm: number; dr: number;
+  /** No usable boot (sports cars: the lid is fixed). */
+  noBoot?: number;
   rails?: 1; cb?: number; chrome?: 1; scoop?: 1; lightbar?: 1; sh?: number; lip?: 1; wing?: 1;
   /** Full speed off the paved roads (pickups); climbs steeper slopes (the off-road pickup); can drift (sports cars);
    * its own braking (m/s²) instead of CAR_BRAKE. */
@@ -37,8 +39,8 @@ export const CAR_SPECS: CarSpec[] = [
   { id: "summit", name: "Summit XL", cls: "Full-size SUV", color: "#1d2126", price: 54900, mph: 115, z60: 6.6, hp: 355, acc: 6.5, L: 5.2, W: 2.0, wb: 3.0, r: 0.41, sill: 0.46, nose: 0.98, hood: 1.12, belt: 1.2, roof: 1.88, deck: 1.2, tail: 1.05, wsB: 1.3, rf: 0.7, rr: -2.45, rgB: -2.58, df: 1.0, dm: 0, dr: -1.0, rails: 1 },
   { id: "regent", name: "Regent", cls: "Luxury sedan", color: "#5a1a24", price: 68500, mph: 155, z60: 5.2, hp: 375, acc: 7.5, L: 5.15, W: 1.92, wb: 3.1, r: 0.37, sill: 0.28, nose: 0.72, hood: 0.94, belt: 1.0, roof: 1.47, deck: 0.99, tail: 0.82, wsB: 1.2, rf: 0.45, rr: -1.05, rgB: -1.75, df: 1.1, dm: 0.05, dr: -1.08, chrome: 1 },
   { id: "dune", name: "Dune Runner", cls: "Off-road pickup", color: "#c9a76c", price: 79900, mph: 107, z60: 5.5, hp: 450, acc: 7, L: 5.6, W: 2.15, wb: 3.5, r: 0.47, sill: 0.58, nose: 1.1, hood: 1.2, belt: 1.28, roof: 1.98, deck: 1.25, tail: 1.1, wsB: 1.35, rf: 0.85, rr: -0.7, rgB: -0.8, df: 1.2, dm: 0.25, dr: -0.7, cb: -0.84, scoop: 1, lightbar: 1, offroad: 1, climb: 1 },
-  { id: "vento", name: "Vento GT", cls: "Sports sedan", color: "#f2b705", price: 96000, mph: 174, z60: 3.9, hp: 460, acc: 8.5, L: 5.0, W: 1.98, wb: 3.0, r: 0.36, sill: 0.22, nose: 0.6, hood: 0.82, belt: 0.92, roof: 1.42, deck: 0.92, tail: 0.8, wsB: 1.2, rf: 0.3, rr: -0.8, rgB: -2.0, df: 1.05, dm: -0.02, dr: -1.08, sh: 0.2, lip: 1, drift: 1 },
-  { id: "apex", name: "Apex SR", cls: "Super sedan", color: "#1f5fff", price: 189000, mph: 205, z60: 2.6, hp: 760, acc: 10, L: 5.05, W: 2.04, wb: 3.0, r: 0.37, sill: 0.18, nose: 0.52, hood: 0.74, belt: 0.86, roof: 1.38, deck: 0.88, tail: 0.76, wsB: 1.25, rf: 0.32, rr: -0.75, rgB: -2.08, df: 1.08, dm: -0.02, dr: -1.08, sh: 0.16, wing: 1, lip: 1, drift: 1 },
+  { id: "vento", name: "Vento GT", cls: "Sports sedan", color: "#f2b705", price: 96000, mph: 174, z60: 3.9, hp: 460, acc: 8.5, L: 5.0, W: 1.98, wb: 3.0, r: 0.36, sill: 0.22, nose: 0.6, hood: 0.82, belt: 0.92, roof: 1.42, deck: 0.92, tail: 0.8, wsB: 1.2, rf: 0.3, rr: -0.8, rgB: -2.0, df: 1.05, dm: -0.02, dr: -1.08, sh: 0.2, lip: 1, drift: 1, noBoot: 1 },
+  { id: "apex", name: "Apex SR", cls: "Super sedan", color: "#1f5fff", price: 189000, mph: 205, z60: 2.6, hp: 760, acc: 10, L: 5.05, W: 2.04, wb: 3.0, r: 0.37, sill: 0.18, nose: 0.52, hood: 0.74, belt: 0.86, roof: 1.38, deck: 0.88, tail: 0.76, wsB: 1.25, rf: 0.32, rr: -0.75, rgB: -2.08, df: 1.08, dm: -0.02, dr: -1.08, sh: 0.16, wing: 1, lip: 1, drift: 1, noBoot: 1 },
   { id: "buggy", name: "Sandviper", cls: "Dune buggy", color: "#e2652a", price: 34900, mph: 120, z60: 4.5, hp: 260, acc: 8, L: 3.45, W: 1.9, wb: 2.3, r: 0.38, sill: 0.42, nose: 0.75, hood: 0.85, belt: 0.95, roof: 1.74, deck: 0.9, tail: 0.85, wsB: 0.9, rf: 0.4, rr: -1.0, rgB: -1.35, df: 0.9, dm: 0, dr: -0.9, lightbar: 1, offroad: 1, climb: 1, grip: 1, drift: 1, buggy: 1 },
 ];
 export const carSpec = (id: string) => (isKartModel(id) ? kartSpec(id) : CAR_SPECS.find((c) => c.id === id) ?? CAR_SPECS[0]!);
