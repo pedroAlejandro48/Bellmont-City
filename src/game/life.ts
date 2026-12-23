@@ -9,6 +9,9 @@ import { BIKE_SPECS } from "./vehicles/bikeSpecs";
 import { CAR_SPECS } from "./vehicles/carModel";
 import { newInventory, readInventory, addItem, isItemKind, type Inventory, type ItemKind } from "./inventory";
 import { FREE_DAYS, type ApartmentHome } from "./apartments";
+import { KART_PRICES } from "./karting";
+/** A Go Karts Club membership week (kartRace.ts MEMBER_DAYS). */
+const KART_WEEK = 7;
 
 // Life in the city (pure, testable): money in the bank, loans and credit, taxes and bills, experience and
 // levels, skills, daily goals and the first-day guide, jobs' pay, and a home. The game state keeps one `Life`;
@@ -213,12 +216,13 @@ const GIFTS = [{ label: "Gift from Bellmont City", amount: 1000 }];
  * `booked` (race ids, with the calendar event each made), the races you've run, won, been on the podium in, what
  * you've won ($), and `board` (the regulars' wins since you came, for the best racer's poster).
  */
-export type KartLife = { member: number; ticket: number; own: { color: number; num: number; bay: number } | null; booked: { id: string; ev: string; paid?: number }[]; races: number; wins: number; podiums: number; prize: number; board: Record<string, number> };
-export const newKartLife = (): KartLife => ({ member: 0, ticket: 0, own: null, booked: [], races: 0, wins: 0, podiums: 0, prize: 0, board: {} });
+export type KartLife = { member: number; /** The membership renews by itself from the bank each week (until cancelled). */ renew: boolean; ticket: number; own: { color: number; num: number; bay: number } | null; booked: { id: string; ev: string; paid?: number }[]; races: number; wins: number; podiums: number; prize: number; board: Record<string, number> };
+export const newKartLife = (): KartLife => ({ member: 0, renew: false, ticket: 0, own: null, booked: [], races: 0, wins: 0, podiums: 0, prize: 0, board: {} });
 export function readKartLife(v: unknown): KartLife {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, k = newKartLife();
   const n = (x: unknown, lo: number, hi: number) => (typeof x === "number" && Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : 0);
   k.member = n(o["member"], 0, 1e6); k.ticket = n(o["ticket"], 0, 1e6); k.races = n(o["races"], 0, 1e6); k.wins = n(o["wins"], 0, 1e6); k.podiums = n(o["podiums"], 0, 1e6); k.prize = n(o["prize"], 0, 1e8);
+  k.renew = k.member > 0 && o["renew"] !== false;
   const own = o["own"] as Record<string, unknown> | null;
   if (own && typeof own === "object") k.own = { color: n(own["color"], 0, 11), num: n(own["num"], 0, 99), bay: n(own["bay"], 0, 9) };
   if (Array.isArray(o["booked"])) k.booked = (o["booked"] as unknown[]).filter((b): b is { id: string; ev: string } => !!b && typeof (b as { id?: unknown }).id === "string" && /^\d+:[0-2]$/.test((b as { id: string }).id)).map((b) => { const paid = (b as { paid?: unknown }).paid; return { id: b.id, ev: typeof b.ev === "string" ? b.ev : "", ...(typeof paid === "number" && paid > 0 ? { paid } : {}) }; }).slice(0, 30);
@@ -398,6 +402,15 @@ export function dailyBills(life: Life, day: number) {
       // (The gym isn't put on the loan: without the money the membership just ends.)
       if (life.bank >= GYM_PRICE) { life.bank = round(life.bank - GYM_PRICE); lines.push({ day: d, label: "Gym membership (month)", amount: -GYM_PRICE }); life.gymDue += BILL_DAYS; }
       else { life.gymDue = null; lines.push({ day: d, label: "Gym membership ended (unpaid)", amount: 0 }); }
+    }
+    // The Go Karts Club's membership renews itself each week from the bank, like the rent; without the money it ends.
+    const kart = life.kart;
+    // (A membership that ran out before — an older save — doesn't come back by itself.)
+    if (kart && kart.renew && d > kart.member + 1) kart.renew = false;
+    if (kart && kart.renew && kart.member > 0 && d > kart.member) {
+      const fee = KART_PRICES.membership;
+      if (life.bank >= fee) { life.bank = round(life.bank - fee); lines.push({ day: d, label: "Go Karts Club membership (week)", amount: -fee }); kart.member += KART_WEEK; }
+      else { kart.renew = false; lines.push({ day: d, label: "Go Karts Club membership ended (unpaid)", amount: 0 }); }
     }
     // The rent, every 30 days (the first week was free) — from the bank only: if it can't be paid, you're
     // evicted, and everything in the apartment (the fridge's food, the kitchen, the closet) is lost.

@@ -1702,3 +1702,15 @@
 1749|Escolha uma cor, qualquer uma.
 1750|Kart
 1751|Renovar
+1752|Reservada · esteja no Go Karts Club antes de começar
+1753|Reserve na bilheteria do Go Karts Club
+1754|Corrida de kart · {0}
+1755|Renovação da assinatura do Go Karts Club
+1756|Assinatura do Go Karts Club (semana)
+1757|Assinatura do Go Karts Club encerrada (não paga)
+1758|Renova sozinha no dia {0}: {1} do seu banco toda semana, como o aluguel.
+1759|Cancelar assinatura
+1760|Cancelada: sua assinatura termina depois do dia {0}.
+1761|Continuar renovando
+1762|Ela renova sozinha toda semana pelo seu banco, como o aluguel, até você cancelar.
+1763|Três voltas, nove karts. Esteja dentro do clube antes de começar.
