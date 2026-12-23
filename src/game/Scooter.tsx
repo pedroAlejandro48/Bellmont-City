@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { barrierSlide, inKartClub, toClub, KART_CLUB } from "./karting";
+import { trackClosed } from "./kartState";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { footBox } from "./aim";
@@ -410,10 +412,30 @@ export function Scooter({ state }: { state: GameState }) {
       const [vx, vz] = headingVelocity(bike.yaw, bike.speed);
       const next = bike.pos.clone().add(new THREE.Vector3(vx * dt, 0, vz * dt));
       const blocked = world.intersectionWithShape({ x: next.x, y: next.y + 0.55, z: next.z }, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bike.yaw), new rapier.Cuboid(0.26, 0.35, 0.8), undefined, undefined, undefined, bodyRef.current ?? undefined,
-        (collider) => { const owner = collider.parent(); return owner?.userData !== "ragdoll" && owner?.userData !== "ground" && owner?.userData !== "vehicle" && owner?.userData !== "scooter" && (collider.shape.type !== rapier.ShapeType.Cuboid || collider.halfExtents().y > 0.2 && collider.halfExtents().y < 100); });
+        (collider) => { const owner = collider.parent(); return owner?.userData !== "ragdoll" && owner?.userData !== "ground" && owner?.userData !== "barrier" && owner?.userData !== "vehicle" && owner?.userData !== "scooter" && (collider.shape.type !== rapier.ShapeType.Cuboid || collider.halfExtents().y > 0.2 && collider.halfExtents().y < 100); });
       if (blocked && fast && bike.riding) crash();
       else if (blocked) bike.speed = 0;
       else bike.pos.copy(next);
+      // The go-kart track's barriers: the bike slides along them like a kart (moved clear, the motion into the
+      // barrier taken away, turned the way it now goes) — never stuck against one.
+      if (inKartClub(bike.pos.x, bike.pos.z)) for (let pass = 0; pass < 2; pass++) {
+        const [u, v] = toClub(bike.pos.x, bike.pos.z);
+        const b = barrierSlide(u, v, bike.pos.y - KART_CLUB.base, bike.yaw, 0.7, 2.1, trackClosed(state));
+        if (!b) break;
+        bike.pos.x += b.du; bike.pos.z += b.dv;
+        let bvx = Math.sin(bike.yaw) * bike.speed, bvz = Math.cos(bike.yaw) * bike.speed;
+        const vn = bvx * b.nu + bvz * b.nv, sp = Math.hypot(bvx, bvz);
+        if (vn < 0 && sp > 1e-3) {
+          bvx -= b.nu * vn * 1.1; bvz -= b.nv * vn * 1.1;
+          const s2 = Math.hypot(bvx, bvz) * (1 - 0.35 * Math.min(1, -vn / sp));
+          if (s2 > 0.3) {
+            const back = bike.speed < 0, want = Math.atan2(back ? -bvx : bvx, back ? -bvz : bvz);
+            let d = want - bike.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+            bike.yaw += d * Math.min(1, 9 * dt);
+          }
+          bike.speed = (bike.speed < 0 ? -1 : 1) * s2;
+        }
+      }
       settleBike(bike, state.life.bike, dt, true);
       if (bike.riding) { state.pos.copy(bike.pos); state.rotY = bike.yaw; }
     }
