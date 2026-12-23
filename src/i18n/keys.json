@@ -1628,5 +1628,15 @@
   "Take a basket",
   "The cashier scans baskets: take one by the door.",
   "4 hours · {0}",
-  "You"
+  "You",
+  "Manager · {0}",
+  "Trust",
+  "Trust {0}%",
+  "typing…",
+  "{0} sent you a message",
+  "You were fired",
+  "{0} let you go from {1}.",
+  "Open Messages on your phone.",
+  "{0} answered",
+  "About your application at {0}."
 ]

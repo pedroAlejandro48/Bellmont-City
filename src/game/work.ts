@@ -29,9 +29,16 @@ export const PATTERN_NAME: Record<Pattern, string> = { odd: "Odd days", even: "E
 
 /** A job applied for at a desk: the schedule chosen, when (elapsed) it was sent, the day the schedule counts from,
  *  hired (the manager's message arrived) and read (the shifts then show in the calendar). */
-export type WorkJob = { place: WorkPlace; pattern: Pattern; hours: 2 | 4; start: number; applied: number; anchor: number; hired: boolean; read: boolean; first?: number };
-/** A message in the phone's Messages app from a hiring manager. */
-export type Mail = { id: string; place: WorkPlace; at: number; text: string; read: boolean };
+export type WorkJob = {
+  place: WorkPlace; pattern: Pattern; hours: 2 | 4; start: number; applied: number; anchor: number; hired: boolean; read: boolean; first?: number;
+  /** The shift (its `from`) you clocked in for; the shift being late was last looked at and how far (1 asked, 2 warned
+   *  or fired) — workTalk.ts. */
+  inFor?: number; lateFor?: number; lateStage?: number;
+  /** Sent while that place still won't have you back (fired less than 10 days ago): the answer will be no. */
+  banned?: boolean;
+};
+/** A message in the phone's Messages app from a hiring manager (the hire, or about being late: workTalk.ts). */
+export type Mail = { id: string; place: WorkPlace; at: number; text: string; read: boolean; kind?: "hire" | "ask" | "warn" | "fire" | "reject" | "rehire" };
 /** Your own calendar event: on `day`, from `start` (hours, 0..24) to `end` if given. */
 export type CalEvent = { id: string; day: number; start: number; end?: number; title: string };
 
@@ -113,12 +120,13 @@ export function readWork(v: unknown): WorkJob[] {
   const num = (n: unknown) => typeof n === "number" && Number.isFinite(n);
   return (v as WorkJob[]).map((j) => (j && ((j.pattern as string) === "daily" || (j.pattern as string) === "twoOne") ? { ...j, pattern: "odd" as Pattern } : j))
     .filter((j) => j && WORK_PLACES.includes(j.place) && PATTERNS.includes(j.pattern) && [1, 2, 4].includes(j.hours as number) && num(j.start) && num(j.applied) && num(j.anchor))
-    .map((j) => ({ place: j.place, pattern: j.pattern, hours: (j.hours === 4 ? 4 : 2) as 2 | 4, start: j.start, applied: j.applied, anchor: j.anchor, hired: !!j.hired, read: !!j.read, ...(num(j.first) ? { first: j.first } : {}) }));
+    .map((j) => ({ place: j.place, pattern: j.pattern, hours: (j.hours === 4 ? 4 : 2) as 2 | 4, start: j.start, applied: j.applied, anchor: j.anchor, hired: !!j.hired, read: !!j.read, ...(num(j.first) ? { first: j.first } : {}),
+      ...(num(j.inFor) ? { inFor: j.inFor } : {}), ...(num(j.lateFor) ? { lateFor: j.lateFor, lateStage: num(j.lateStage) ? j.lateStage : 0 } : {}), ...(j.banned ? { banned: true } : {}) }));
 }
 export function readMail(v: unknown): Mail[] {
   if (!Array.isArray(v)) return [];
-  return (v as Mail[]).filter((m) => m && typeof m.id === "string" && WORK_PLACES.includes(m.place) && typeof m.text === "string" && typeof m.at === "number").slice(-50)
-    .map((m) => ({ id: m.id, place: m.place, at: m.at, text: m.text.slice(0, 1200), read: !!m.read }));
+  return (v as Mail[]).filter((m) => m && typeof m.id === "string" && WORK_PLACES.includes(m.place) && typeof m.text === "string" && typeof m.at === "number").slice(-120)
+    .map((m) => ({ id: m.id, place: m.place, at: m.at, text: m.text.slice(0, 1200), read: !!m.read, ...(typeof m.kind === "string" ? { kind: m.kind } : {}) }));
 }
 export function readEvents(v: unknown): CalEvent[] {
   if (!Array.isArray(v)) return [];
@@ -128,12 +136,13 @@ export function readEvents(v: unknown): CalEvent[] {
 }
 
 /** Jobs whose hire time has come (24 in-game hours after applying): hired, with the manager's message. */
-export function settleWork(jobs: WorkJob[], mail: Mail[], now: number, r: () => number = Math.random): WorkJob[] {
+export function settleWork(jobs: WorkJob[], mail: Mail[], now: number, r: () => number = Math.random, text: (j: WorkJob) => string | null = () => null): WorkJob[] {
   const got: WorkJob[] = [];
   for (const j of jobs) {
-    if (j.hired || now < j.applied + CYCLE) continue;
+    if (j.hired || j.banned || now < j.applied + CYCLE) continue;
     j.hired = true; j.first = firstDay(j, now);
-    mail.push({ id: `hire-${j.place}-${Math.round(j.applied)}`, place: j.place, at: now, text: hireMessage(j, r), read: false });
+    const again = text(j);
+    mail.push({ id: `hire-${j.place}-${Math.round(j.applied)}`, place: j.place, at: now, text: again ?? hireMessage(j, r), read: false, kind: again ? "rehire" : "hire" });
     got.push(j);
   }
   return got;

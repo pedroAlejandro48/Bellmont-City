@@ -3,6 +3,7 @@ import { Briefcase, X } from "lucide-react";
 import { clockHour, timeInfo } from "@/game/config";
 import { HOUR_S, PATTERNS, PATTERN_NAME, WORKPLACE, freeStarts, managerName, nextShifts, shiftNow, type Pattern, type WorkPlace } from "@/game/work";
 import { toast, type GameState } from "@/game/state";
+import { bannedAt } from "@/game/workTalk";
 
 const useTick = (ms: number) => { const [, set] = useState(0); useEffect(() => { const id = window.setInterval(() => set((n) => n + 1), ms); return () => window.clearInterval(id); }, [ms]); };
 
@@ -37,7 +38,7 @@ function ApplyPanel({ state, place }: { state: GameState; place: WorkPlace }) {
   useEffect(() => { const id = window.setInterval(() => { if (state.workApply && state.workDesk !== state.workApply) close(); }, 300); return () => window.clearInterval(id); });
   const apply = () => {
     if (chosen === null) return;
-    state.life.work.push({ place, pattern, hours, start: chosen, applied: state.elapsed, anchor, hired: false, read: false });
+    state.life.work.push({ place, pattern, hours, start: chosen, applied: state.elapsed, anchor, hired: false, read: false, ...(bannedAt(state.life, place, day) ? { banned: true } : {}) });
     toast(state, "Application sent", "info", `${managerName(place)} from ${w.name} will message you soon.`);
     close();
   };

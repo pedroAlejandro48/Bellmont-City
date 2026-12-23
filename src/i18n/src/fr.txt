@@ -1580,3 +1580,13 @@
 1627|Le caissier scanne les paniers : prenez-en un près de la porte.
 1628|4 heures · {0}
 1629|Vous
+1630|Responsable · {0}
+1631|Confiance
+1632|Confiance {0} %
+1633|en train d'écrire…
+1634|{0} vous a envoyé un message
+1635|Vous avez été renvoyé
+1636|{0} vous a renvoyé de {1}.
+1637|Ouvrez Messages sur votre téléphone.
+1638|{0} a répondu
+1639|À propos de votre candidature chez {0}.

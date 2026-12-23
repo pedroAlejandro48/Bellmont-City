@@ -2,7 +2,8 @@
 // experience and skill, with a message on screen for each.
 import { CYCLE, timeInfo } from "./config";
 import { JOBS, dailyBills, settleApplications, gainSkill, gainXp, payslip, record, type JobId } from "./life";
-import { WORKPLACE, managerName, settleWork } from "./work";
+import { HOUR_S, WORKPLACE, managerName, settleWork } from "./work";
+import { chatOf, coworkerName, recOf, rehireText, rejectMail, stepWorkTalk } from "./workTalk";
 import { reachedGoals, todaysGoals, type GoalEvent } from "./goals";
 import { toast, type GameState } from "./state";
 
@@ -58,7 +59,22 @@ export function stepLife(state: GameState, dt: number, moved: { walked: number; 
   // Job applications: accepted one game day (24 in-game hours) after applying, with a notice.
   for (const id of settleApplications(life, Date.now(), APPLY_WAIT_MS)) toast(state, "Application accepted!", "money", `You got the job: ${JOBS[id].name}. Start it from the phone's Jobs app.`);
   // Desk jobs: a game day (24 in-game hours) after applying, the hiring manager's message arrives.
-  for (const j of settleWork(life.work, life.mail, state.elapsed)) toast(state, "You got the job!", "money", `${managerName(j.place)} from ${WORKPLACE[j.place].name} sent you a message.`);
+  // (Applied while that place still won't have you back: a no, two in-game hours later.)
+  for (const j of [...life.work]) if (j.banned && state.elapsed >= j.applied + 2 * HOUR_S) {
+    life.work.splice(life.work.indexOf(j), 1);
+    life.mail.push(rejectMail(life, j, state.elapsed));
+    toast(state, `${managerName(j.place)} answered`, "warn", `About your application at ${WORKPLACE[j.place].name}.`);
+  }
+  for (const j of settleWork(life.work, life.mail, state.elapsed, Math.random, (j) => ((life.workRec[j.place]?.fired ?? 0) > 0 ? rehireText(life, j) : null))) {
+    recOf(life, j.place).strikes = 0;
+    toast(state, "You got the job!", "money", `${managerName(j.place)} from ${WORKPLACE[j.place].name} sent you a message.`);
+  }
+  // Late for a shift: the manager's messages (asking, warning, firing), and the coworkers' check-ins and replies.
+  for (const e of stepWorkTalk(life, state.elapsed, Date.now())) {
+    if (e.kind === "reply") { if (state.phone.open && state.phoneChat === `co:${e.place}`) chatOf(life, e.place).unread = 0; continue; }
+    const who = e.kind === "check" ? coworkerName(e.place) : managerName(e.place);
+    toast(state, e.kind === "fire" ? "You were fired" : `${who} sent you a message`, e.kind === "warn" || e.kind === "fire" ? "warn" : "info", e.kind === "fire" ? `${managerName(e.place)} let you go from ${WORKPLACE[e.place].name}.` : "Open Messages on your phone.");
+  }
   // A new game day (or a save from before goals): the next goals not yet done become today's.
   if (day !== life.questDay || !life.goalsToday.length) { life.goalsToday = todaysGoals(life.goalsDone); life.questDay = day; }
   // Driving skill: only time behind the wheel of a car, moving (a point every 10 s; level 1 after ~4 minutes).

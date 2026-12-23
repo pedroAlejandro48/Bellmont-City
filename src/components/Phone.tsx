@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { cachedLasts, prefetchChat, watchLast, type ChatMessage } from "@/platform/chat";
 import { tr } from "@/i18n";
-import { ArrowLeft, Banknote, Briefcase, CalendarDays, Check, ListChecks, Map as MapIcon, Maximize2, MessageCircle, Minimize2, ReceiptText, X } from "lucide-react";
+import { ArrowLeft, Banknote, Briefcase, CalendarDays, Check, ChevronLeft, ListChecks, Map as MapIcon, Maximize2, MessageCircle, Minimize2, ReceiptText, Send, X } from "lucide-react";
 import { MapApp } from "@/components/MapApp";
 import { CalendarApp } from "@/components/CalendarApp";
-import { PATTERN_NAME, WORKPLACE, managerName, nextShifts, shiftTime, type Mail } from "@/game/work";
+import { PATTERN_NAME, WORKPLACE, WORK_PLACES, managerName, nextShifts, shiftTime, type WorkPlace } from "@/game/work";
+import { chatOf, coworkerName, sendToCoworker } from "@/game/workTalk";
 import { Chat } from "@/components/Chat";
 import { ChatBadge, ChatPopup, phoneScreen, useFriends } from "@/components/Friends";
 import { acceptRequest, discardRequest } from "@/platform/friends";
@@ -67,7 +68,7 @@ export function Phone({ state }: { state: GameState }) {
   const app = APPS.find((a) => a.id === ph.app);
   const scale = usePhoneScale();
   const asks = state.roomMoney ? state.roomMoney.list.filter((t) => t.kind === "request" && t.to === state.roomMoney!.uid && t.status === "pending").length : 0;
-  const unread = state.life.mail.filter((m) => !m.read).length;
+  const unread = state.life.mail.filter((m) => !m.read).length + Object.values(state.life.cowork).reduce((n, c) => n + (c?.unread ?? 0), 0);
   const full = state.phoneFull, chatting = ph.app === "messages" && !!state.phoneChat;
   // Full screen keeps the phone's proportions inside: everything grows with it (the screen's width or height over
   // the phone's own 360 × 640, whichever is reached first; never smaller than the phone was).
@@ -127,36 +128,105 @@ function useVisibleHeight() {
  * out of it and it goes back to the size it was.
  */
 function MessagesApp({ state, redraw }: { state: GameState; redraw: () => void }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const mail = [...state.life.mail].sort((a, b) => b.at - a.at), letter = open ? mail.find((m) => m.id === open) : null;
-  if (letter) return <MailView mail={letter} onBack={() => setOpen(null)} />;
-  // The hiring managers' messages are chats in the same list as the friends' (on top: they're the game's own).
-  const mailRows = mail.map((m) => <li key={`m${m.id}`} className={`friends-row tap ${m.read ? "" : "unread"}`} onClick={() => { readMail(state, m); setOpen(m.id); redraw(); }}>
-    <ManagerPic m={m} />
-    <span><b data-no-translate>{managerName(m.place)}</b><small className="one-line">{m.text.replace(/\s+/g, " ")}</small></span>
-    {!m.read && <i className="mail-dot" />}
-  </li>);
+  const [open, setOpen] = useState<WorkPlace | null>(null);
+  const life = state.life;
+  // A coworker's chat (state.phoneChat "co:<place>"): full screen like a friend's chat.
+  const co = state.phoneChat?.startsWith("co:") ? state.phoneChat.slice(3) as WorkPlace : null;
+  const back = () => { state.phoneChat = null; state.phoneFull = coWasFull; redraw(); };
+  if (co && life.cowork[co]) return phoneScreen() ? <ChatPopup lift={10}><CoworkerChat state={state} place={co} onBack={back} /></ChatPopup> : <CoworkerChat state={state} place={co} onBack={back} />;
+  if (open) return <MailThread state={state} place={open} onBack={() => setOpen(null)} />;
+  // The game's own chats (hiring managers, one thread each, and coworkers), latest first, above the friends.
+  const rows: { at: number; el: React.ReactNode }[] = [];
+  for (const p of WORK_PLACES) {
+    const mails = life.mail.filter((m) => m.place === p);
+    if (mails.length) {
+      const last = mails.reduce((a, b) => (b.at > a.at ? b : a)), unread = mails.some((m) => !m.read);
+      rows.push({ at: last.at, el: <li key={`m${p}`} className={`friends-row tap ${unread ? "unread" : ""}`} onClick={() => { readMail(state, p); setOpen(p); redraw(); }}>
+        <InitialsPic name={managerName(p)} />
+        <span><b data-no-translate>{managerName(p)}</b><small className="one-line" data-no-translate>{last.text.replace(/\s+/g, " ")}</small></span>
+        {unread && <i className="mail-dot" />}
+      </li> });
+    }
+    const c = life.cowork[p];
+    if (c?.msgs.length) {
+      const last = c.msgs[c.msgs.length - 1]!;
+      rows.push({ at: last.at, el: <li key={`c${p}`} className={`friends-row tap ${c.unread ? "unread" : ""}`} onClick={() => { coWasFull = state.phoneFull; c.unread = 0; state.phoneChat = `co:${p}`; state.phoneFull = true; redraw(); }}>
+        <InitialsPic name={coworkerName(p)} />
+        <span><b data-no-translate>{coworkerName(p)}</b><small className="one-line" data-no-translate>{last.me ? `${tr("You")}: ` : ""}{last.text.replace(/\s+/g, " ")}</small></span>
+        {c.unread > 0 && <span className="chat-count">{c.unread > 99 ? "99+" : c.unread}</span>}
+      </li> });
+    }
+  }
+  const mailRows = rows.sort((a, b) => b.at - a.at).map((r) => r.el);
   if (state.account) return <Messages state={state} account={state.account} redraw={redraw} mailRows={mailRows} />;
-  return mail.length ? <ul className="friends-list phone-friends mail-list">{mailRows}</ul> : <p className="phone-note">Sign in to message your friends.</p>;
+  return mailRows.length ? <ul className="friends-list phone-friends mail-list">{mailRows}</ul> : <p className="phone-note">Sign in to message your friends.</p>;
 }
-/** Opening a hiring manager's message: it's read, and that job's coming shifts go in the calendar. */
-function readMail(state: GameState, m: Mail) {
-  m.read = true;
-  for (const j of state.life.work) if (j.place === m.place && j.hired) j.read = true;
+let coWasFull = false;
+/** Opening a hiring manager's thread: all of it is read, and that job's coming shifts go in the calendar. */
+function readMail(state: GameState, place: WorkPlace) {
+  for (const m of state.life.mail) if (m.place === place) m.read = true;
+  for (const j of state.life.work) if (j.place === place && j.hired) j.read = true;
 }
-function ManagerPic({ m }: { m: Mail }) {
-  const w = WORKPLACE[m.place], name = `${w.manager.first} ${w.manager.last}`;
-  // A colour of its own per manager (the same every time), initials in a circle like the friends' letters.
-  const hue = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
-  return <span className="mail-pic" style={{ background: `hsl(${hue} 55% 42%)` }} data-no-translate>{w.manager.first[0]}{w.manager.last[0]}</span>;
+function InitialsPic({ name }: { name: string }) {
+  // A colour of its own per person (the same every time), initials in a circle like the friends' letters.
+  const hue = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7), [a, b] = name.split(" ");
+  return <span className="mail-pic" style={{ background: `hsl(${hue} 55% 42%)` }} data-no-translate>{a?.[0]}{b?.[0]}</span>;
 }
-function MailView({ mail, onBack }: { mail: Mail; onBack: () => void }) {
-  const { day, hours } = timeInfo(mail.at);
+/** A hiring manager's messages, oldest first (no replies: it's their work number). */
+function MailThread({ state, place, onBack }: { state: GameState; place: WorkPlace; onBack: () => void }) {
+  const mails = state.life.mail.filter((m) => m.place === place).sort((a, b) => a.at - b.at);
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [mails.length]);
   return <div className="mail-view">
     <button type="button" className="mail-back" aria-label="Back" onClick={onBack}><ArrowLeft size={16} /></button>
-    <div className="mail-from"><ManagerPic m={mail} /><span><b data-no-translate>{managerName(mail.place)}</b><small>{`Hiring manager · ${WORKPLACE[mail.place].name}`}</small></span></div>
-    <small className="mail-when">{`Day ${day} · ${formatClock(hours)}`}</small>
-    <p className="mail-text">{mail.text}</p>
+    <div className="mail-from"><InitialsPic name={managerName(place)} /><span><b data-no-translate>{managerName(place)}</b><small>{`Manager · ${WORKPLACE[place].name}`}</small></span></div>
+    <div className="mail-thread" ref={log}>
+      {mails.map((m) => { const { day, hours } = timeInfo(m.at); return <div key={m.id} className="mail-item">
+        <small className="mail-when">{`Day ${day} · ${formatClock(hours)}`}</small>
+        <p className="mail-text" data-no-translate>{m.text}</p>
+      </div>; })}
+    </div>
+  </div>;
+}
+/**
+ * A coworker's chat: their messages and yours, a text box, and the trust bar under their name. Your message is read
+ * at once (trust moves); their answer comes a few seconds later, "typing…" meanwhile.
+ */
+function CoworkerChat({ state, place, onBack }: { state: GameState; place: WorkPlace; onBack: () => void }) {
+  const c = chatOf(state.life, place);
+  c.unread = 0;
+  const [text, setText] = useState("");
+  const log = useRef<HTMLDivElement>(null);
+  const typing = c.waiting.length > 0 && c.mean < 2 && Date.now() > c.replyAt - 1600;
+  useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [c.msgs.length, typing]);
+  const ok = text.trim().length > 0;
+  const send = (e?: React.FormEvent) => { e?.preventDefault(); if (!ok) return; sendToCoworker(c, text, state.elapsed, Date.now()); setText(""); };
+  const key = (e: React.KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); send(); } };
+  let lastDay = -1;
+  return <div className="chat co-chat">
+    <div className="chat-head">
+      <button type="button" className="chat-back" aria-label="Back" onClick={onBack}><ChevronLeft size={22} strokeWidth={2.6} /></button>
+      <InitialsPic name={coworkerName(place)} />
+      <span className="co-who">
+        <b data-no-translate>{coworkerName(place)}</b>
+        <span className="co-trust" aria-label={`Trust ${c.trust}%`}><small>Trust</small><i><em style={{ width: `${c.trust}%` }} /></i><small data-no-translate>{`${c.trust}%`}</small></span>
+      </span>
+    </div>
+    <div className="chat-log" ref={log}>
+      {c.msgs.map((m, i) => { const { day, hours } = timeInfo(m.at), sep = day !== lastDay; lastDay = day; return <Fragment key={i}>
+        {sep && <p className="chat-date">{`Day ${day}`}</p>}
+        <div className={`chat-bubble ${m.me ? "mine" : "theirs"}`}>
+          <span data-no-translate>{m.text}</span>
+          <span className="chat-time-room" aria-hidden data-no-translate>{formatClock(hours)}</span>
+          <span className="chat-time" data-no-translate>{formatClock(hours)}</span>
+        </div>
+      </Fragment>; })}
+      {typing && <div className="chat-bubble theirs co-typing"><span>typing…</span></div>}
+    </div>
+    <form className="chat-send" onSubmit={send}>
+      <textarea rows={1} aria-label="Message" placeholder="Message" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={key} />
+      <button type="submit" aria-label="Send" disabled={!ok} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}><Send size={19} strokeWidth={2.3} /></button>
+    </form>
   </div>;
 }
 function Messages({ state, account, redraw, mailRows }: { state: GameState; account: Account; redraw: () => void; mailRows: React.ReactNode[] }) {

@@ -1438,3 +1438,15 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .chat-count { flex: none; min-width: 1.2rem; height: 1.2rem; padding: 0 0.3rem; border-radius: 999px; background: #ffb547; color: #1a1205; font-size: 0.7rem; font-weight: 800; line-height: 1.2rem; text-align: center; }
 /* A phone on its side: no button to make the in-game phone fill the screen. */
 @media (orientation: landscape) and (max-height: 560px) { .phone-full-btn { display: none; } }
+
+/* Hiring managers' threads and coworkers' chats (Phone.tsx MailThread / CoworkerChat). */
+.mail-thread { display: flex; flex-direction: column; gap: 0.6rem; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0.4rem; }
+.mail-item { display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; }
+.mail-view { height: 100%; min-height: 0; }
+.co-chat .chat-head .mail-pic { width: 2rem; height: 2rem; font-size: 0.75rem; }
+.co-who { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 0.15rem; }
+.co-trust { display: flex; align-items: center; gap: 0.4rem; font-size: 0.68rem; opacity: 0.85; }
+.co-trust i { flex: 1; max-width: 9rem; height: 0.4rem; border-radius: 999px; background: rgba(255,255,255,0.14); overflow: hidden; }
+.co-trust em { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ffb547, #5fd17a); transition: width 0.6s ease; }
+.co-typing span { font-style: italic; opacity: 0.75; }
+.friends-row > span.chat-count { flex: none; display: block; width: auto; }

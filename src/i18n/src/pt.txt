@@ -1580,3 +1580,13 @@
 1627|O caixa passa cestas: pegue uma na porta.
 1628|4 horas · {0}
 1629|Você
+1630|Gerente · {0}
+1631|Confiança
+1632|Confiança {0}%
+1633|digitando…
+1634|{0} te enviou uma mensagem
+1635|Você foi demitido
+1636|{0} te demitiu do {1}.
+1637|Abra as Mensagens no seu celular.
+1638|{0} respondeu
+1639|Sobre sua candidatura no {0}.
