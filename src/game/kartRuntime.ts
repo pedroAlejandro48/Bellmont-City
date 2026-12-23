@@ -197,11 +197,11 @@ function leaveRace(state: GameState, run: KartRaceRun) {
  */
 /** The race this game last cleared the grounds for. */
 let clearedFor: string | null = null;
-/** The street's kerb-side spots outside the entrance (south of the club), nearest the gate first, alternating sides:
- *  facing west (the way traffic in that lane goes), 6.5 m apart. */
+/** Spots on the sidewalk outside the entrance (the strip between the fence and the kerb, south of the club), nearest
+ *  the gate first, alternating sides: lengthwise along it, 6.5 m apart — off the road, so traffic isn't held up. */
 function streetSpot(k: number): [number, number, number] {
   const side = k % 2 === 0 ? -1 : 1, n = Math.floor(k / 2);
-  return [KART_CLUB.cx + side * (KART_CLUB.gate + 4.5 + n * 6.5), KART_CLUB.cz + KART_CLUB.half + 2.3, -Math.PI / 2];
+  return [KART_CLUB.cx + side * (KART_CLUB.gate + 4.5 + n * 6.5), KART_CLUB.cz + (KART_CLUB.fence + KART_CLUB.half) / 2, -Math.PI / 2];
 }
 /** When a race starts, every vehicle of yours that isn't a kart and is on the grounds (inside the fence) is taken out
  *  to the street by the entrance and parked along the kerb — with whoever is in it still in it. */
@@ -210,9 +210,9 @@ function clearGrounds(state: GameState) {
   state.life.cars.forEach((c, i) => {
     if (isKartModel(c.model) || !insideKartFence(c.x, c.z)) return;
     const [x, z, yaw] = streetSpot(k++), r = state.cars[i];
-    c.x = x; c.z = z; c.y = 0; c.yaw = yaw; c.park = true;
+    c.x = x; c.z = z; c.y = KART_CLUB.base; c.yaw = yaw; c.park = true;
     if (r) {
-      r.pos.set(x, 0, z); r.yaw = yaw; r.susp.h = 0; r.speed = 0; r.gear = 0; r.park = true;
+      r.pos.set(x, KART_CLUB.base, z); r.yaw = yaw; r.susp.h = KART_CLUB.base; r.speed = 0; r.gear = 0; r.park = true;
       delete r.drift; delete r.kick;
       if (r.act && r.act.kind !== "in" && r.act.kind !== "out") r.act = null;
     }
@@ -220,13 +220,13 @@ function clearGrounds(state: GameState) {
   const b = state.scooter;
   if (b.id && !b.action && insideKartFence(b.pos.x, b.pos.z)) {
     const [x, z, yaw] = streetSpot(k++);
-    b.pos.set(x, 0, z); b.yaw = yaw; b.speed = 0; b.pushVelocity.set(0, 0, 0); b.throwRemaining = 0;
-    if (b.riding) { state.pos.set(x, 0, z); state.rotY = yaw; }
+    b.pos.set(x, KART_CLUB.base, z); b.yaw = yaw; b.speed = 0; b.pushVelocity.set(0, 0, 0); b.throwRemaining = 0;
+    if (b.riding) { state.pos.set(x, KART_CLUB.base, z); state.rotY = yaw; }
   }
   for (const p of state.life.bikes) {
     if (!insideKartFence(p.x, p.z)) continue;
     const [x, z, yaw] = streetSpot(k++);
-    p.x = x; p.y = 0; p.z = z; p.yaw = yaw; p.fallen = false;
+    p.x = x; p.y = KART_CLUB.base; p.z = z; p.yaw = yaw; p.fallen = false;
   }
 }
 export function stepKartRace(state: GameState, dt: number, players: Racer[] = [], host = true) {
