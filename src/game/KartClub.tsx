@@ -442,14 +442,16 @@ export function KartClubPhysics({ near }: { near: boolean }) {
   const ramps = useMemo(() => {
     const out: { x: number; y: number; z: number; hx: number; hy: number; hz: number; q: THREE.Quaternion }[] = [];
     const raisedPts = TRACK.filter((p) => p.h > 0.004);
-    for (let i = 0; i + 4 < raisedPts.length; i += 4) {
-      const a = raisedPts[i]!, b = raisedPts[i + 4]!;
+    // (A piece a metre long, so on the curved ramps the straight pieces leave no gaps at the outer edge; the last
+    // one reaches the ramp's end.)
+    for (let i = 0; i + 1 < raisedPts.length; i += 2) {
+      const a = raisedPts[i]!, b = raisedPts[Math.min(i + 2, raisedPts.length - 1)]!;
       if (Math.abs(b.s - a.s) > 3) continue;
       const span = Math.abs((a.s + b.s) / 2 - CROSS_S[0]) < BRIDGE.span;
       const len = Math.hypot(b.u - a.u, b.v - a.v), pitch = Math.atan2(b.h - a.h, len), yaw = Math.atan2(-(b.v - a.v), b.u - a.u);
       const top = (a.h + b.h) / 2, th = span ? BRIDGE.deck : top + 0.2;
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, pitch, "YXZ"));
-      out.push({ x: (a.u + b.u) / 2 + C.cx, y: B + top - th / 2, z: (a.v + b.v) / 2 + C.cz, hx: len / 2 + 0.15, hy: th / 2, hz: DECK_HALF, q });
+      out.push({ x: (a.u + b.u) / 2 + C.cx, y: B + top - th / 2, z: (a.v + b.v) / 2 + C.cz, hx: len / 2 + 0.2, hy: th / 2, hz: DECK_HALF, q });
     }
     return out;
   }, []);
