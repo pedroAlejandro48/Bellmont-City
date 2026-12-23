@@ -13,6 +13,7 @@ import { DRESS_RULES, dressMessage } from "@/game/kartRules";
 import { MEMBER_DAYS, SLOTS, upcomingRaces } from "@/game/kartRace";
 import { bookedByOthers, buyKart, joinClub, kartInPaintBay, paintKart, toggleBooking } from "@/game/kartRuntime";
 import { pay } from "@/components/ShopPanel";
+import { financePlan } from "@/game/vehicles/carModel";
 
 const day = (s: GameState) => timeInfo(s.elapsed).day;
 /** The invite-code discount on a membership's first week. */
@@ -60,7 +61,7 @@ function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) 
     if (!pay(state, KART_PRICES.ticket, "Go Karts Club ticket")) return;
     k.ticket = d; refresh();
   };
-  const races = upcomingRaces(state.elapsed, 3);
+  const races = upcomingRaces(state.elapsed, 3), plan = financePlan(KART_PRICES.kart);
   return <>
     <p className="phone-label">Watch a race</p>
     {member ? <p className="phone-note">Members watch for free. Go on up to the grandstand.</p>
@@ -82,7 +83,6 @@ function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) 
           onChange={(e) => { setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")); setNote(null); }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") tryCode(); }} />
         <button type="button" className="phone-btn" disabled={code.length !== 4} onClick={tryCode}>Apply</button>
       </div>
-      <small>A coworker's invite code takes 25% off your first week. Each code works once.</small>
       {applied && <small className="kart-ok"><Check size={13} /> <span>Code applied: 25% off your first week</span></small>}
       {note && <small className="kart-bad">{note}</small>}
     </div>}
@@ -99,22 +99,28 @@ function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) 
         : <>
           <p className="phone-note">Your own kart, kept in the club's parking. Drive it on the track or out into the city, and race in it.</p>
           <button type="button" className="phone-btn" onClick={() => { if (buyKart(state)) refresh(); }}><span>Buy a kart</span> · <span data-no-translate>{money(KART_PRICES.kart)}</span></button>
+          <button type="button" className="phone-btn" onClick={() => { if (buyKart(state, true)) refresh(); }}><span>Finance it</span> · <span data-no-translate>{`${money(plan.each)} × ${plan.n}`}</span></button>
+          <p className="phone-note">{`Financed like the dealership's cars: ${money(plan.each)} today, then ${money(plan.each)} every 30 days from your bank (${plan.n} payments in all). It shows in the Bills app.`}</p>
         </>}
-
-      <p className="phone-label">Book a race</p>
-      <p className="phone-note">Three laps, nine karts. Be inside the club before it starts: you're put in your kart at the start time. Late, or outside the club, and it starts without you.</p>
-      <div className="kart-races">
-        {races.map((r) => {
-          const booked = k.booked.some((b) => b.id === r.id), others = bookedByOthers(state, r.id), left = SLOTS - others - (booked ? 1 : 0);
-          const full = !booked && left <= 0;
-          return <div key={r.id} className={`kart-race ${booked ? "on" : ""}`}>
-            <span><b>{`Day ${r.day}`}</b> <span>{`${RACE_NAMES[r.slot]} race · ${formatClock(r.hour)}`}</span></span>
-            <small>{full ? "Full" : `${left} of ${SLOTS} spots left`}</small>
-            <button type="button" className="phone-btn" disabled={full} onClick={() => { toggleBooking(state, r.id, r.day, r.hour); refresh(); }}>{booked ? "Booked ✓" : "Book"}</button>
-          </div>;
-        })}
-      </div>
     </>}
+
+    <p className="phone-label">Book a race</p>
+    <p className="phone-note">Three laps, nine karts. Be inside the club before it starts: you're put in your kart at the start time. Late, or outside the club, and it starts without you.</p>
+    {member ? <p className="phone-note"><Check size={14} /> Members book races for free.</p>
+      : <p className="phone-note">{`Not a member? Book just one race for ${money(KART_PRICES.race)} (given back if you cancel it).`}</p>}
+    <div className="kart-races">
+      {races.map((r) => {
+        const b = k.booked.find((x) => x.id === r.id), booked = !!b, others = bookedByOthers(state, r.id), left = SLOTS - others - (booked ? 1 : 0);
+        const full = !booked && left <= 0;
+        return <div key={r.id} className={`kart-race ${booked ? "on" : ""}`}>
+          <span><b>{`Day ${r.day}`}</b> <span>{`${RACE_NAMES[r.slot]} race · ${formatClock(r.hour)}`}</span></span>
+          <small>{full ? "Full" : `${left} of ${SLOTS} spots left`}</small>
+          <button type="button" className="phone-btn" disabled={full} onClick={() => { toggleBooking(state, r.id, r.day, r.hour, !booked && !member); refresh(); }}>
+            {booked ? "Booked ✓" : member ? "Book" : <><span>Book</span> · <span data-no-translate>{money(KART_PRICES.race)}</span></>}
+          </button>
+        </div>;
+      })}
+    </div>
 
     <p className="phone-label">What to wear to race</p>
     <ul className="kart-perks rules">{DRESS_RULES.map((t) => <li key={t}>{t}</li>)}</ul>

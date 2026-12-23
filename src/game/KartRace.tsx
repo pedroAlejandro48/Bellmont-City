@@ -5,9 +5,10 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { GameState } from "./state";
-import { CABINS, CLUB_KARTS, KART_CLUB, PLATFORM, fromClub, parkingBay, pointAt } from "./karting";
+import { CABINS, CABIN_WALL, CLUB_KARTS, KART_CLUB, PLATFORM, fromClub, parkingBay, pointAt } from "./karting";
 import { timeInfo } from "./config";
 import { shiftAt } from "./staffShift";
+import { DESK_DELAY, kartGreeting } from "./deskGreet";
 import { walkPose } from "./vehicles/motoRider";
 import { standing } from "./vehicles/bikeMount";
 import { kartPlace, type RaceKart } from "./kartRace";
@@ -30,12 +31,20 @@ export function KartRace({ state }: { state: GameState }) {
   const shownPanel = useRef<string | null>(null);
   const [racers, setRacers] = useState<string>("");
   useFrame((_, raw) => {
-    const dt = Math.min(raw, 0.05);
-    stepKartRace(state, dt);
-    // The cabins: standing at a window opens its panel once, until you step away.
-    const at = atCabin(state);
-    if (at && shownPanel.current !== at && state.inAuto === null && kartClubOpen(state)) { state.kartPanel = at; shownPanel.current = at; }
-    if (!at) { shownPanel.current = null; if (state.kartPanel) state.kartPanel = null; }
+    // (In steps of at most 1/20 s, so on a slow device the race keeps real time instead of slowing down.)
+    const total = Math.min(raw, 0.25), steps = Math.max(1, Math.ceil(total / 0.05));
+    for (let i = 0; i < steps; i++) stepKartRace(state, total / steps);
+    // The cabins: stepping up to a window, its worker says hello (a speech bubble over them) and the panel comes up
+    // DESK_DELAY s later, once, until you step away.
+    const at = atCabin(state), now = performance.now() / 1000;
+    if (at && shownPanel.current !== at && state.inAuto === null && kartClubOpen(state)) {
+      shownPanel.current = at;
+      const c = CABINS[at], [x, z] = fromClub(c.staff.u, c.staff.v);
+      state.deskGreet = { key: `kart:${at}`, venue: "dealer", lines: kartGreeting(at, timeInfo(state.elapsed).hours), at: now, x, y: KART_CLUB.base + 2.28, z, opened: false };
+    }
+    const g = state.deskGreet;
+    if (g?.key.startsWith("kart:") && !g.opened && now - g.at >= DESK_DELAY) { g.opened = true; if (at && g.key === `kart:${at}`) state.kartPanel = at; }
+    if (!at) { shownPanel.current = null; if (state.kartPanel) state.kartPanel = null; if (g?.key.startsWith("kart:")) state.deskGreet = null; }
     // Your kart is kept in the parking (a save whose kart went missing gets it back in its bay).
     const own = state.life.kart.own;
     if (own && !state.life.cars.some((c) => c.model.startsWith("kart") && !c.race && !c.from)) {
@@ -157,6 +166,23 @@ const V3 = (p: P2) => new THREE.Vector3(p[0], 0, p[1]);
 const WALK = 1.25;
 const gameMinute = () => 2400 / 24 / 60;
 
+/** A cabin's back door: a leaf hinged on its south jamb, swinging in while its worker is within a couple of steps of
+ * it (going in or out), shut otherwise. */
+function CabinDoor({ kind, at }: { kind: keyof typeof CABINS; at: { u: number; v: number } }) {
+  const c = CABINS[kind], leaf = useRef<THREE.Group>(null), open = useRef(0);
+  useFrame((_, dt) => {
+    const want = Math.hypot(at.u - c.door.u, at.v - c.door.v) < 1.7 ? 1 : 0;
+    open.current += (want - open.current) * Math.min(1, dt * 4);
+    if (leaf.current) leaf.current.rotation.y = -open.current * 1.45;
+  });
+  return <group position={[c.door.u - CABIN_WALL / 2, 0, c.door.v - 0.475]}>
+    <group ref={leaf}>
+      <mesh position={[0, 1.05, 0.475]} castShadow><boxGeometry args={[0.05, 2.08, 0.93]} /><meshStandardMaterial color="#5b4636" roughness={0.7} /></mesh>
+      <mesh position={[0.05, 1.02, 0.82]}><boxGeometry args={[0.05, 0.04, 0.14]} /><meshStandardMaterial color="#c9c9c9" metalness={0.8} roughness={0.3} /></mesh>
+    </group>
+  </group>;
+}
+
 /** Someone at the club: posed in the club's frame each frame by `pose` (null: not there). */
 function ClubPerson({ state, id, color, pose }: { state: GameState; id: number; color: string; pose: (s: GameState) => import("./vehicles/rigIK").Pose | null }) {
   const holder = useRef<THREE.Group>(null), rig = useBodyRig();
@@ -182,20 +208,24 @@ function ClubPerson({ state, id, color, pose }: { state: GameState; id: number; 
 export function ClubPeople({ state }: { state: GameState }) {
   const staff = useMemo(() => (["tickets", "paint"] as const).map((kind, i) => {
     const c = CABINS[kind];
-    const path: P2[] = [ENTRANCE_OUT, ENTRANCE_IN, [c.door.u, ENTRANCE_IN[1]], [c.door.u, c.door.v + 0.8], [c.door.u, c.door.v - 0.6], [c.staff.u, c.staff.v]];
-    const len = segLen(path).reduce((a, b) => a + b, 0);
+    // (Round the back of the cabin to its back door, in, and over to the window.)
+    const path: P2[] = [ENTRANCE_OUT, ENTRANCE_IN, [c.door.u + 1.0, ENTRANCE_IN[1]], [c.door.u + 1.0, c.door.v], [c.door.u - 0.8, c.door.v], [c.staff.u + 0.5, c.door.v - 0.4], [c.staff.u, c.staff.v]];
+    const len = segLen(path).reduce((a, b) => a + b, 0), at: { u: number; v: number; here: boolean } = { u: c.staff.u, v: c.staff.v, here: false };
     const pose = (s: GameState) => {
       const sh = shiftAt({ opens: KART_CLUB.opens, closes: KART_CLUB.closes }, timeInfo(s.elapsed).hours, gameMinute());
+      at.here = sh.phase !== "off"; at.u = c.staff.u; at.v = c.staff.v;
       if (sh.phase === "off") return null;
       if (sh.phase === "working") return standing(c.staff.u, c.staff.v, Math.PI);
       // (Arriving: from the street to the window; leaving: the same backward. A worker every 1.4 s.)
       let d = Math.max(0, sh.t - i * 1.4) * WALK;
-      if (d >= len) return sh.phase === "arriving" ? standing(c.staff.u, c.staff.v, Math.PI) : null;
+      if (d >= len) { at.here = sh.phase === "arriving"; return at.here ? standing(c.staff.u, c.staff.v, Math.PI) : null; }
       const pts = sh.phase === "arriving" ? path : [...path].reverse();
       const sg = along(pts, d);
+      const k = Math.min(1, sg.d / Math.max(1e-3, Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1])));
+      at.u = sg.a[0] + (sg.b[0] - sg.a[0]) * k; at.v = sg.a[1] + (sg.b[1] - sg.a[1]) * k;
       return walkPose(V3(sg.a), V3(sg.b), sg.d);
     };
-    return { id: 31000 + i, color: bodyColor(i ? "female" : "male"), pose };
+    return { id: 31000 + i, color: bodyColor(i ? "female" : "male"), pose, at, kind };
   }), []);
   const visitors = useMemo(() => Array.from({ length: 7 }, (_, i) => {
     const total = segLen([...LOOP, LOOP[0]!]).reduce((a, b) => a + b, 0), inPath: P2[] = [ENTRANCE_OUT, ENTRANCE_IN, LOOP[0]!];
@@ -214,5 +244,6 @@ export function ClubPeople({ state }: { state: GameState }) {
   }), []);
   return <group position={[KART_CLUB.cx, KART_CLUB.base, KART_CLUB.cz]}>
     {[...staff, ...visitors].map((p) => <ClubPerson key={p.id} state={state} id={p.id} color={p.color} pose={p.pose} />)}
+    {staff.map((p) => <CabinDoor key={p.kind} kind={p.kind} at={p.at} />)}
   </group>;
 }

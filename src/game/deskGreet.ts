@@ -33,5 +33,15 @@ export function deskGreeting(kind: VenueKind, hours: number, r: () => number = M
   else out.push(pick(ASK, r));
   return out;
 }
+/** The Go Karts Club's cabins: the ticket office and the paint shop. */
+const KART_WELCOME = ["Welcome to the Go Karts Club!", "Hey, welcome to the Go Karts Club!"];
+const KART_TOUCH = {
+  tickets: ["Here to watch, or here to race?", "Want to book a race?", "Looking to join the club?"],
+  paint: ["Want a new look for your kart?", "Pick a colour, any colour."],
+};
+export function kartGreeting(kind: "tickets" | "paint", hours: number, r: () => number = Math.random): string[] {
+  const part = hours >= 5 && hours < 12 ? "morning" : hours >= 12 && hours < 17 ? "afternoon" : hours >= 17 && hours < 22 ? "evening" : "";
+  return [part && r() < 0.5 ? TIME[part]! : pick(HELLO, r), pick(KART_WELCOME, r), pick(KART_TOUCH[kind], r)];
+}
 /** Every line that can be said (for the translations). */
-export const DESK_LINES = [...HELLO, ...Object.values(TIME), ...WELCOME, ...Object.values(TOUCH).flat().filter(Boolean), ...ASK];
+export const DESK_LINES = [...HELLO, ...Object.values(TIME), ...WELCOME, ...Object.values(TOUCH).flat().filter(Boolean), ...ASK, ...KART_WELCOME, ...Object.values(KART_TOUCH).flat()];

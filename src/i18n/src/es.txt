@@ -1737,3 +1737,21 @@
 1731|falda
 1732|vestido
 1733|abrigo
+1734|Financiarlo
+1735|Financiado como los coches del concesionario: {0} hoy, luego {1} cada 30 días de tu banco ({2} pagos en total). Aparece en la app de Facturas.
+1736|Los miembros reservan carreras gratis.
+1737|¿No eres miembro? Reserva solo una carrera por {0} (se devuelve si la cancelas).
+1738|Reservar
+1739|Carrera de karts cancelada (reembolso)
+1740|Kart: primer pago
+1741|Carrera de karts
+1742|Kart
+1743|¡Bienvenido al Go Karts Club!
+1744|¡Hola, bienvenido al Go Karts Club!
+1745|¿Vienes a mirar o a correr?
+1746|¿Quieres reservar una carrera?
+1747|¿Quieres hacerte socio del club?
+1748|¿Quieres un nuevo look para tu kart?
+1749|Elige un color, el que quieras.
+1750|Kart
+1751|Renovar

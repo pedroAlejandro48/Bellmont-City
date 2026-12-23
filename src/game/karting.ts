@@ -159,6 +159,25 @@ export function clubGround(x: number, z: number, y?: number): number | null {
   return KART_CLUB.base + (h ?? 0);
 }
 
+/** Keeps someone on foot (radius r, feet y above the club's ground) off the track: if they're on its surface between
+ * its barriers (at their level — the bridge's deck from above, the road under it from below), the way and distance
+ * (club frame) to the nearer edge, just past its barrier; else null. Nobody walks, or jumps, onto the track. */
+export function offTrack(u: number, v: number, y: number, r: number): [number, number] | null {
+  let best: TrackPoint | null = null, bd = Infinity;
+  for (let i = 0; i < TRACK.length; i += 2) {
+    const p = TRACK[i]!;
+    if (y < p.h - 0.9 || y > p.h + 2.2) continue;
+    const d = (p.u - u) ** 2 + (p.v - v) ** 2;
+    if (d < bd) { bd = d; best = p; }
+  }
+  const lim = BARRIER.off + BARRIER.t / 2 + r;
+  if (!best || bd > (lim + 1.2) ** 2) return null;
+  const lat = (u - best.u) * -best.tv + (v - best.v) * best.tu;
+  if (Math.abs(lat) >= lim) return null;
+  const want = (lat >= 0 ? 1 : -1) * lim - lat;
+  return [-best.tv * want, best.tu * want];
+}
+
 // ─── What stands on the grounds ───────────────────────────────────────────────────────────────────────────────
 export type Rect = { u0: number; u1: number; v0: number; v1: number };
 /** A solid upright box (club frame): its middle, half sizes along u and v, turned `yaw` (about the up axis, from u
@@ -187,33 +206,48 @@ function barriers(): ClubBox[] {
 }
 export const BARRIERS = barriers();
 
-/** The grandstand behind the main straight: 10 seats a row, 5 rows rising toward the back, stairs on its west side. */
-export const STAND = { u0: -11.4, u1: -4.8, v0: 20.3, rows: 5, seats: 10, rowD: 0.85, rowH: 0.42, seatW: 0.66, stairW: 1.25 } as const;
+/** The grandstand behind the main straight: 10 seats a row, 5 rows rising toward the back (each row deep enough to
+ * walk along in front of its seats), and stairs on its west side whose steps are the apartment stairs' size (TREAD
+ * deep, STAND_RISER high: five a row, the last of each row level with it). */
+export const STAND = { u0: -11.4, u1: -4.8, v0: 21.4, rows: 5, seats: 10, rowD: 1.4, rowH: 0.6, seatW: 0.66, stairW: 1.25 } as const;
+export const STAND_TREAD = 0.28, STAND_STEPS = Math.round(STAND.rowD / STAND_TREAD), STAND_RISER = STAND.rowH / STAND_STEPS;
+/** A seat: its middle (club frame), the row's floor under it (y), the spot in front to sit down from (av). Seats face
+ * the track (−v). */
+export const SEAT_AT = 1.05, SEAT_FRONT = 0.84;
 export const standSeats = () => {
-  const out: { u: number; v: number; y: number; row: number; seat: number }[] = [];
-  for (let r = 0; r < STAND.rows; r++) for (let k = 0; k < STAND.seats; k++)
-    out.push({ u: STAND.u0 + (k + 0.5) * STAND.seatW, v: STAND.v0 + r * STAND.rowD + STAND.rowD * 0.55, y: (r + 1) * STAND.rowH, row: r, seat: k });
+  const out: { u: number; v: number; y: number; av: number; row: number; seat: number }[] = [];
+  for (let r = 0; r < STAND.rows; r++) for (let k = 0; k < STAND.seats; k++) {
+    const v0 = STAND.v0 + r * STAND.rowD;
+    out.push({ u: STAND.u0 + (k + 0.5) * STAND.seatW, v: v0 + SEAT_AT, y: (r + 1) * STAND.rowH, av: v0 + 0.42, row: r, seat: k });
+  }
   return out;
 };
+/** The stairs' step under v (0 before them, STAND.rows × STAND_STEPS at the top): its height. `ramp`: the slope through
+ * the treads' middles instead (where a climbing body is carried). */
+export function standStep(v: number, ramp = false) {
+  const n = STAND.rows * STAND_STEPS, along = v - STAND.v0;
+  if (ramp) return Math.max(0, Math.min(n, (along + STAND_TREAD / 2) / STAND_TREAD)) * STAND_RISER;
+  if (along < 0) return 0;
+  return Math.min(n, Math.floor(along / STAND_TREAD) + 1) * STAND_RISER;
+}
+/** On the grandstand's stairs (club frame). */
+export const onStandStairs = (u: number, v: number) => u >= STAND.u0 - STAND.stairW && u < STAND.u0 && v >= STAND.v0 - 0.3 && v <= STAND.v0 + STAND.rows * STAND.rowD;
 /** The top of the grandstand's step under club (u, v) (people walk up its stairs and along its rows), or null. */
 export function standHeight(u: number, v: number): number | null {
   const sx0 = STAND.u0 - STAND.stairW;
   if (u < sx0 || u > STAND.u1 || v < STAND.v0 || v > STAND.v0 + STAND.rows * STAND.rowD) return null;
-  const r = Math.floor((v - STAND.v0) / STAND.rowD);
-  if (u < STAND.u0) {
-    // The stairs: two steps a row.
-    const half = Math.floor((v - STAND.v0) / (STAND.rowD / 2));
-    return Math.min(STAND.rows * STAND.rowH, (half + 1) * STAND.rowH / 2);
-  }
-  return (r + 1) * STAND.rowH;
+  if (u < STAND.u0) return standStep(v);
+  return (Math.min(STAND.rows - 1, Math.floor((v - STAND.v0) / STAND.rowD)) + 1) * STAND.rowH;
 }
 /** The starter's platform beside the start line, outside the track (a ladder up its south side). */
 export const PLATFORM = { u: -15.4, v: 21.2, half: 0.8, h: 2.6 } as const;
-/** The cabins: the ticket office by the entrance, the paint shop by its bay. Each has a service window facing west
- * (the spot to stand at), a door on its south side the worker uses. */
+/** The cabins: the ticket office by the entrance, the paint shop by its bay. Each is a small room (four walls, a roof)
+ * with a service window facing west and a counter under it outside (the spot to stand at), and a back door on its east
+ * side the worker comes and goes by. CABIN_WALL thick walls; the window's opening. */
+export const CABIN_WALL = 0.14, CABIN_WIN = { half: 1.2, y0: 1.05, y1: 2.15 } as const, COUNTER = { d: 0.42, half: 1.3, h: 1.05 } as const;
 export const CABINS = {
-  tickets: { u0: 4.6, u1: 9.6, v0: 29.8, v1: 35.2, h: 3.0, service: { u: 3.6, v: 32.5 }, door: { u: 8.2, v: 35.2 }, staff: { u: 5.6, v: 32.5 } },
-  paint: { u0: 33.2, u1: 38.6, v0: 29.8, v1: 35.2, h: 3.0, service: { u: 32.2, v: 32.5 }, door: { u: 37.2, v: 35.2 }, staff: { u: 34.2, v: 32.5 } },
+  tickets: { u0: 4.6, u1: 9.6, v0: 29.8, v1: 35.2, h: 3.0, service: { u: 3.6, v: 32.5 }, door: { u: 9.6, v: 34.1 }, staff: { u: 5.45, v: 32.5 } },
+  paint: { u0: 33.2, u1: 38.6, v0: 29.8, v1: 35.2, h: 3.0, service: { u: 32.2, v: 32.5 }, door: { u: 38.6, v: 34.1 }, staff: { u: 34.05, v: 32.5 } },
 } as const;
 export type CabinKind = keyof typeof CABINS;
 /** The paint bay (under a canopy): a kart standing in it can be painted. */
@@ -238,14 +272,28 @@ export const kartRamp = (): CurbRamp => {
 export function clubSolids(): ClubBox[] {
   const box = (u0: number, u1: number, v0: number, v1: number, y1: number, kind: string, y0 = 0): ClubBox => ({ u: (u0 + u1) / 2, v: (v0 + v1) / 2, hu: (u1 - u0) / 2, hv: (v1 - v0) / 2, yaw: 0, y0, y1, kind });
   const out: ClubBox[] = [...BARRIERS];
-  for (const c of Object.values(CABINS)) out.push(box(c.u0, c.u1, c.v0, c.v1, c.h, "cabin"));
-  // The grandstand: its back wall, its east side; the front rail is low (people step up the stairs).
-  const sv1 = STAND.v0 + STAND.rows * STAND.rowD;
-  out.push(box(STAND.u0 - STAND.stairW, STAND.u1, sv1, sv1 + 0.25, STAND.rows * STAND.rowH + 1.1, "stand"));
-  out.push(box(STAND.u1, STAND.u1 + 0.2, STAND.v0, sv1, STAND.rows * STAND.rowH + 1.0, "stand"));
+  // The cabins (their whole footprint: nobody climbs in through the window) and the counter under each window.
+  for (const c of Object.values(CABINS)) {
+    out.push(box(c.u0, c.u1, c.v0, c.v1, c.h, "cabin"));
+    const m = (c.v0 + c.v1) / 2;
+    out.push(box(c.u0 - COUNTER.d, c.u0, m - COUNTER.half, m + COUNTER.half, COUNTER.h, "counter"));
+  }
+  // The grandstand: its back wall, its east side, the stairs' west wall; each row's front (only someone level with a
+  // row walks onto it — from the stairs' step at its height) and each row's seats (walked past in front of them).
+  const sv1 = STAND.v0 + STAND.rows * STAND.rowD, top = STAND.rows * STAND.rowH;
+  out.push(box(STAND.u0 - STAND.stairW, STAND.u1, sv1, sv1 + 0.25, top + 1.1, "stand"));
+  out.push(box(STAND.u1, STAND.u1 + 0.2, STAND.v0, sv1, top + 1.0, "stand"));
+  out.push(box(STAND.u0 - STAND.stairW - 0.12, STAND.u0 - STAND.stairW, STAND.v0, sv1, top + 1.0, "stand"));
+  for (let r = 0; r < STAND.rows; r++) {
+    const v0 = STAND.v0 + r * STAND.rowD, y = (r + 1) * STAND.rowH;
+    out.push(box(STAND.u0, STAND.u1, v0, v0 + STAND.rowD, y, "standrow"));
+    out.push(box(STAND.u0 + 0.05, STAND.u1 - 0.05, v0 + SEAT_FRONT, v0 + STAND.rowD, y + 0.95, "seats", y));
+  }
   // (Its front, along the track: the catch fence.)
   out.push(box(-22.5, -4, 19.45, 19.7, 2.6, "fence"));
-  for (const du of [-1, 1]) for (const dv of [-1, 1]) out.push(box(PLATFORM.u + du * PLATFORM.half - 0.08, PLATFORM.u + du * PLATFORM.half + 0.08, PLATFORM.v + dv * PLATFORM.half - 0.08, PLATFORM.v + dv * PLATFORM.half + 0.08, PLATFORM.h, "platform"));
+  // The starter's platform (its whole footprint, up to its railing) and the ladder up its south side.
+  out.push(box(PLATFORM.u - PLATFORM.half, PLATFORM.u + PLATFORM.half, PLATFORM.v - PLATFORM.half, PLATFORM.v + PLATFORM.half, PLATFORM.h + 1.1, "platform"));
+  out.push(box(PLATFORM.u - 0.34, PLATFORM.u + 0.34, PLATFORM.v + PLATFORM.half, PLATFORM.v + PLATFORM.half + 0.16, PLATFORM.h + 1.0, "ladder"));
   // The paint bay's canopy posts, the light poles, the entrance's posts.
   for (const u of [PAINT_BAY.u0, PAINT_BAY.u1]) for (const v of [PAINT_BAY.v0, PAINT_BAY.v1]) out.push(box(u - 0.1, u + 0.1, v - 0.1, v + 0.1, 3.4, "canopy"));
   for (const l of LIGHT_POLES) out.push(box(l.u - 0.18, l.u + 0.18, l.v - 0.18, l.v + 0.18, l.h, "pole"));
@@ -266,8 +314,9 @@ export const clubSolidsWorld = () => CLUB_SOLIDS.map((b) => ({ x: b.u + KART_CLU
 export const RACE_HOURS = [10, 15, 20] as const;
 export const RACE_NAMES = ["Morning race", "Afternoon race", "Evening race"] as const;
 export const kartOpen = (hours: number) => hours >= KART_CLUB.opens && hours < KART_CLUB.closes;
-/** Prices (dollars): a ticket to watch, a week's membership, a kart of your own, repainting it. */
-export const KART_PRICES = { ticket: 3, membership: 25, kart: 1500, paint: 12 } as const;
+/** Prices (dollars): a ticket to watch, a week's membership, a kart of your own, repainting it, one race without a
+ * membership. */
+export const KART_PRICES = { ticket: 3, membership: 25, kart: 3000, paint: 12, race: 15 } as const;
 export const PRIZES = [80, 60, 40] as const;
 /** The grid: 3 rows of 3 behind the start line, slot 0 on pole (front row, left), slot 8 last (back row, right). */
 export const GRID_ROW = 3.6, GRID_COL = 2.7;

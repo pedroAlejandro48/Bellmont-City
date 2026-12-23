@@ -213,7 +213,7 @@ const GIFTS = [{ label: "Gift from Bellmont City", amount: 1000 }];
  * `booked` (race ids, with the calendar event each made), the races you've run, won, been on the podium in, what
  * you've won ($), and `board` (the regulars' wins since you came, for the best racer's poster).
  */
-export type KartLife = { member: number; ticket: number; own: { color: number; num: number; bay: number } | null; booked: { id: string; ev: string }[]; races: number; wins: number; podiums: number; prize: number; board: Record<string, number> };
+export type KartLife = { member: number; ticket: number; own: { color: number; num: number; bay: number } | null; booked: { id: string; ev: string; paid?: number }[]; races: number; wins: number; podiums: number; prize: number; board: Record<string, number> };
 export const newKartLife = (): KartLife => ({ member: 0, ticket: 0, own: null, booked: [], races: 0, wins: 0, podiums: 0, prize: 0, board: {} });
 export function readKartLife(v: unknown): KartLife {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, k = newKartLife();
@@ -221,7 +221,7 @@ export function readKartLife(v: unknown): KartLife {
   k.member = n(o["member"], 0, 1e6); k.ticket = n(o["ticket"], 0, 1e6); k.races = n(o["races"], 0, 1e6); k.wins = n(o["wins"], 0, 1e6); k.podiums = n(o["podiums"], 0, 1e6); k.prize = n(o["prize"], 0, 1e8);
   const own = o["own"] as Record<string, unknown> | null;
   if (own && typeof own === "object") k.own = { color: n(own["color"], 0, 11), num: n(own["num"], 0, 99), bay: n(own["bay"], 0, 9) };
-  if (Array.isArray(o["booked"])) k.booked = (o["booked"] as unknown[]).filter((b): b is { id: string; ev: string } => !!b && typeof (b as { id?: unknown }).id === "string" && /^\d+:[0-2]$/.test((b as { id: string }).id)).map((b) => ({ id: b.id, ev: typeof b.ev === "string" ? b.ev : "" })).slice(0, 30);
+  if (Array.isArray(o["booked"])) k.booked = (o["booked"] as unknown[]).filter((b): b is { id: string; ev: string } => !!b && typeof (b as { id?: unknown }).id === "string" && /^\d+:[0-2]$/.test((b as { id: string }).id)).map((b) => { const paid = (b as { paid?: unknown }).paid; return { id: b.id, ev: typeof b.ev === "string" ? b.ev : "", ...(typeof paid === "number" && paid > 0 ? { paid } : {}) }; }).slice(0, 30);
   if (o["board"] && typeof o["board"] === "object") for (const [name, w] of Object.entries(o["board"] as Record<string, unknown>)) if (typeof w === "number" && name.length < 40) k.board[name] = n(w, 0, 1e6);
   return k;
 }

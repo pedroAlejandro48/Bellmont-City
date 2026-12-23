@@ -7,6 +7,7 @@
 // Players start at the back; NPCs fill the rest from the most skilled down, slower karts ahead of faster ones.
 
 import { atClock, dayOf, HOUR_S } from "./work";
+import { KART_SPEC } from "./vehicles/kartBuild";
 import { CYCLE, rng } from "./config";
 import { GRID_ROW, LAPS, RACE_HOURS, START_S, TRACK, TRACK_LENGTH, TRACK_W, ahead, gridSpot, pointAt, type TrackPoint } from "./karting";
 
@@ -49,10 +50,11 @@ export const RACERS: { name: string; skill: number; wins: number }[] = [
   { name: "Sam Rivers", skill: 0.58, wins: 2 }, { name: "Ivy Duarte", skill: 0.54, wins: 1 }, { name: "Ben Hollis", skill: 0.5, wins: 1 },
   { name: "Clara Moss", skill: 0.46, wins: 0 }, { name: "Jonah Pike", skill: 0.42, wins: 0 }, { name: "Rosa Lindqvist", skill: 0.38, wins: 0 },
 ];
-/** The NPCs in a race: n of them, the most skilled first (a few regulars sit some races out, seeded by the race). */
+/** The NPCs in a race: n of the regulars picked by the race (seeded, so a race has quick and slow drivers alike),
+ * the most skilled first. */
 export function racersFor(id: string, n: number) {
-  const r = rng([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)), pool = RACERS.map((x, i) => ({ ...x, i, out: r() < 0.25 }));
-  return pool.filter((x) => !x.out).concat(pool.filter((x) => x.out)).slice(0, n).sort((a, b) => b.skill - a.skill);
+  const r = rng([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)), pool = RACERS.map((x, i) => ({ ...x, i, key: r() }));
+  return pool.sort((a, b) => a.key - b.key).slice(0, n).sort((a, b) => b.skill - a.skill).map(({ key: _k, ...x }) => x);
 }
 /** Kart colours and numbers for NPC i in a race (stable per racer). */
 export const npcKart = (i: number) => ({ color: (i * 5 + 1) % 12, num: 10 + ((i * 37) % 89) });
@@ -76,13 +78,16 @@ const lineK = (() => {
     return ang / (3 * STEP * 2) * 2;
   }), 2, 2);
 })();
-const G = 9.81, TOP = 90 * 0.44704;
-/** How fast a kart of this skill can go round the line at each point (grip μ by skill), braking in time. */
+const TOP = 90 * 0.44704;
+/** A driver of this skill (0..1) in a club kart: its top speed (up to the kart's 90 mph), pull from a standstill (the
+ * kart's own, as a player's: 0–60 in KART z60 s), braking, how hard it corners (sideways pull, m/s²), and the speed it
+ * can take at each point of the racing line, braking in time for the next bend. */
 export function speedProfile(skill: number) {
-  const mu = 1.05 + 0.45 * skill, top = TOP * (0.8 + 0.2 * skill), brake = 9 + 5 * skill;
-  const v = lineK.map((k) => Math.min(top, Math.sqrt(mu * G / Math.max(1e-4, Math.abs(k)))));
-  for (let pass = 0; pass < 2; pass++) for (let i = N * 2; i >= 0; i--) { const a = i % N, b = (i + 1) % N; v[a] = Math.min(v[a]!, Math.sqrt(v[b]! ** 2 + 2 * brake * STEP)); }
-  return { v, top, pull: 5 + 3 * skill };
+  const top = TOP * (0.84 + 0.16 * skill), pull = (60 * 0.44704) / KART_SPEC.z60 * 1.15 * (0.86 + 0.14 * skill);
+  const grip = 13 + 16 * skill, brake = 14 + 11 * skill;
+  const v = lineK.map((k) => Math.min(top, Math.sqrt(grip / Math.max(1e-4, Math.abs(k)))));
+  for (let pass = 0; pass < 2; pass++) for (let i = N * 2; i >= 0; i--) { const a = i % N, b = (i + 1) % N; v[a] = Math.min(v[a]!, Math.sqrt(v[b]! ** 2 + 2 * brake * 0.9 * STEP)); }
+  return { v, top, pull, brake, grip };
 }
 const profiles = new Map<number, ReturnType<typeof speedProfile>>();
 const profile = (skill: number) => { const k = Math.round(skill * 100) / 100; let p = profiles.get(k); if (!p) { p = speedProfile(k); profiles.set(k, p); } return p; };
@@ -98,6 +103,8 @@ export type RaceKart = {
   dist: number; finished: number | null; grid: number;
   /** Knocked: a sideways slide and spin to scrub away. */
   kick: number;
+  /** Where across the track an NPC is heading (its chosen lane). */
+  tgt?: number;
 };
 export function gridKarts(id: string, players: { key: string; name: string; color: number; num: number }[]) {
   const np = Math.min(SLOTS, players.length), npcs = racersFor(id, SLOTS - np);
@@ -116,44 +123,75 @@ export function kartPlace(k: RaceKart) {
   const p = pointAt(k.s), yaw = Math.atan2(-p.tv, p.tu) - Math.atan2(k.vl, Math.max(1, k.v)) + k.kick * 0.3;
   return { u: p.u - p.tv * k.lat, v: p.v + p.tu * k.lat, h: p.h, yaw };
 }
+/** Signed distance along the track from a to b (−L/2..L/2). */
+const along = (a: number, b: number) => { let d = ahead(a, b); if (d > TRACK_LENGTH / 2) d -= TRACK_LENGTH; return d; };
+/** A kart's length and width as the drivers judge gaps (a little over the real ones). */
+const KL = 2.3, KW = 1.55;
 /**
- * Moves the NPC karts `dt` s of a race that's `go` s past the start (≤ 0: still on the grid). Each follows the
- * racing line at its skill's speeds, brakes for slower karts close ahead and pulls out to pass them on whichever side
- * has room (the players' karts included), and never drives through another: close karts are pushed apart and the one
- * behind loses its speed into the one in front.
+ * Moves the NPC karts `dt` s of a race that's `go` s past the start (≤ 0: still on the grid). Each drives like a
+ * player: on the gas it speeds up at the kart's pull (less near the top), on the brake it slows at its braking, never
+ * more. Where it wants to be across the track is chosen every step from lanes a little apart: the racing line costs
+ * nothing, straying from it costs more the further; a kart ahead in a lane costs that lane more the closer it is and
+ * the faster we're closing on it (so a faster kart pulls out to pass on the side with room, the one the next bend
+ * favours), and a lane on the far side of a kart alongside is out of reach (never drives through it). The speed it
+ * wants is the line's (braking for the bends in time), and never more than lets it stop behind the kart in its lane.
  */
 export function stepRace(karts: RaceKart[], go: number, dt: number, now: number) {
-  const W = TRACK_W / 2 - 0.75;
+  const W = TRACK_W / 2 - 0.8;
   for (const k of karts) {
     if (!k.npc) continue;
     if (go <= 0) { k.v = 0; continue; }
     const pr = profile(k.skill), i = idx(k.s);
-    let want = k.finished !== null ? Math.min(8, pr.v[i]!) : pr.v[i]!, target = LINE[i]!;
-    // The start: a small reaction delay by skill.
-    if (go < 0.15 + (1 - k.skill) * 0.5) want = 0;
-    // Traffic ahead.
-    let side = 0;
-    for (const o of karts) {
-      if (o === k) continue;
-      const gap = ahead(k.s, o.s);
-      if (gap > 14 || gap < 0.2) continue;
-      const dl = o.lat - k.lat;
-      if (Math.abs(dl) < 1.7) {
-        if (o.v < k.v + 0.5 || gap < 3) {
-          // Slower or close ahead: pass on the side with more room, else follow.
-          const room = (sd: number) => (sd > 0 ? W - o.lat : o.lat + W);
-          side = room(1) > room(-1) ? 1 : -1;
-          if (room(side) < 1.9) { side = 0; want = Math.min(want, o.v - (gap < 4 ? 1.5 : 0)); }
+    // The start: a reaction by skill.
+    if (go < 0.12 + (1 - k.skill) * 0.45) { k.v = 0; continue; }
+    const look = idx(k.s + 2 + 0.3 * k.v), seed = (k.grid * 1.7 + k.skill * 13) % 6.28;
+    // (Less skilled drivers wander a little off the line.)
+    const line = Math.max(-W, Math.min(W, LINE[look]! + (1 - k.skill) * 0.55 * Math.sin(go * 0.37 + seed)));
+    const bend = Math.sign(kS[look] ?? 0);
+    // Lanes.
+    let best = k.tgt ?? k.lat, bestC = Infinity;
+    for (let c = -W; c <= W + 1e-6; c += 0.35) {
+      let cost = 0.32 * Math.abs(c - line) + 0.12 * Math.abs(c - (k.tgt ?? k.lat)) - 0.04 * bend * c;
+      for (const o of karts) {
+        if (o === k) continue;
+        const g = along(k.s, o.s);
+        if (g > -KL && g < KL) {
+          // Alongside: its lane, and anything past it, is out of reach.
+          if (Math.abs(c - o.lat) < KW) cost += 40;
+          else if ((o.lat - k.lat) * (c - o.lat) > 0 && Math.abs(o.lat - k.lat) < KW + 0.4) cost += 40;
+        } else if (g >= KL && g < 30) {
+          const closing = k.v - o.v, near = Math.max(0, KW + 0.25 - Math.abs(c - o.lat));
+          if (near > 0 && (closing > -1 || g < 6)) cost += near * (2 + Math.max(0, closing) * 0.8) * (10 / Math.max(2, g));
         }
       }
+      if (cost < bestC) { bestC = cost; best = c; }
     }
-    if (side) target = Math.max(-W, Math.min(W, karts.reduce((t, o) => (o !== k && ahead(k.s, o.s) < 14 && ahead(k.s, o.s) > 0.2 && Math.abs(o.lat - k.lat) < 1.9 ? o.lat + side * 1.9 : t), target)));
-    // Speed: pull toward what it wants (less pull near the top), brake hard if over.
-    const acc = want > k.v ? pr.pull * (1 - k.v / (pr.top * 1.02)) : -Math.min(14, (k.v - want) * 4);
-    k.v = Math.max(0, k.v + acc * dt);
-    // Steering across: toward the target, no faster than the speed allows.
-    const maxVl = 1.2 + 0.12 * k.v, dLat = target - k.lat;
-    k.vl += (Math.max(-maxVl, Math.min(maxVl, dLat * 2.2)) - k.vl) * Math.min(1, dt * 5);
+    k.tgt = (k.tgt ?? k.lat) + (best - (k.tgt ?? k.lat)) * Math.min(1, dt * 6);
+    // Speed: the line's (a little less off it in a bend), and never more than stops it behind the kart in its lane.
+    let want = k.finished !== null ? Math.min(9, pr.v[i]!) : pr.v[i]! * (1 - Math.min(0.18, Math.abs(k.lat - LINE[i]!) * Math.abs(kS[i]!) * 0.6));
+    for (const o of karts) {
+      if (o === k) continue;
+      const g = along(k.s, o.s);
+      if (g <= 0 || g > 25) continue;
+      const inLane = Math.abs(o.lat - k.lat) < KW || Math.abs(o.lat - k.tgt) < KW && g > KL;
+      if (!inLane) continue;
+      const room = g - KL - 0.4;
+      want = Math.min(want, room <= 0 ? Math.max(0, o.v - 1) : Math.sqrt(Math.max(0, o.v) ** 2 + 2 * pr.brake * 0.8 * room));
+    }
+    // Pedals, like a player's: gas (the kart's pull, less near the top), brake (its braking), or lift and coast.
+    if (k.v < want - 0.15) k.v = Math.min(want, k.v + pr.pull * Math.max(0.05, 1 - (k.v / pr.top) ** 2) * dt);
+    else if (k.v > want + 0.15) k.v = Math.max(want, k.v - pr.brake * dt);
+    else k.v = Math.max(0, k.v - 0.9 * dt);
+    // Across the track: steered toward the lane chosen, no quicker than its grip allows at this speed — and never
+    // into a kart alongside.
+    const maxVl = Math.min(4.5, 1.2 + 0.16 * k.v);
+    let wantVl = Math.max(-maxVl, Math.min(maxVl, (k.tgt - k.lat) * 2.6));
+    for (const o of karts) {
+      if (o === k) continue;
+      const g = along(k.s, o.s), dl = o.lat - k.lat;
+      if (Math.abs(g) < KL && Math.abs(dl) < KW + 0.15 && Math.sign(wantVl) === Math.sign(dl)) wantVl = 0;
+    }
+    k.vl += Math.max(-pr.grip * 0.5 * dt, Math.min(pr.grip * 0.5 * dt, wantVl - k.vl));
     k.lat = Math.max(-W, Math.min(W, k.lat + k.vl * dt));
     k.kick *= Math.exp(-3 * dt);
     advance(k, k.v * dt, now);

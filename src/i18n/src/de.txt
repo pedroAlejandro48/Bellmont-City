@@ -1684,3 +1684,21 @@
 1731|einem Rock
 1732|einem Kleid
 1733|einem Mantel
+1734|Finanzieren
+1735|Finanziert wie die Autos beim Händler: heute {0}, dann alle 30 Tage {1} von deiner Bank ({2} Zahlungen insgesamt). Erscheint in der Rechnungen-App.
+1736|Mitglieder buchen Rennen kostenlos.
+1737|Kein Mitglied? Buche nur ein Rennen für {0} (Erstattung bei Stornierung).
+1738|Buchen
+1739|Kartrennen storniert (Erstattung)
+1740|Kart: erste Zahlung
+1741|Kartrennen
+1742|Kart
+1743|Willkommen im Go Karts Club!
+1744|Hey, willkommen im Go Karts Club!
+1745|Zum Zuschauen oder zum Fahren hier?
+1746|Möchtest du ein Rennen buchen?
+1747|Möchtest du dem Club beitreten?
+1748|Ein neuer Look für dein Kart?
+1749|Such dir eine Farbe aus, egal welche.
+1750|Kart
+1751|Verlängern

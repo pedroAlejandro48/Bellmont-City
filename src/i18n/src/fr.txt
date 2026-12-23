@@ -1684,3 +1684,21 @@
 1731|une jupe
 1732|une robe
 1733|un manteau
+1734|Le financer
+1735|Financé comme les voitures du concessionnaire : {0} aujourd'hui, puis {1} tous les 30 jours depuis ta banque ({2} paiements au total). Visible dans l'appli Factures.
+1736|Les membres réservent les courses gratuitement.
+1737|Pas membre ? Réserve une seule course pour {0} (remboursée si tu l'annules).
+1738|Réserver
+1739|Course de karting annulée (remboursement)
+1740|Kart : premier paiement
+1741|Course de karting
+1742|Kart
+1743|Bienvenue au Go Karts Club !
+1744|Salut, bienvenue au Go Karts Club !
+1745|Tu viens regarder ou courir ?
+1746|Tu veux réserver une course ?
+1747|Tu veux rejoindre le club ?
+1748|Un nouveau look pour ton kart ?
+1749|Choisis une couleur, n'importe laquelle.
+1750|Kart
+1751|Renouveler

@@ -736,3 +736,33 @@ Done on our side: CI builds Bellmont-City.aab (release "latest"), targetSdk 36, 
 - Coworker chats: their messages all end in a question — 3–4 yes/no "likes" questions (race, cook, club, bake) with open follow-ups after a yes (karted/laps, dish/contest) and small talk; options are a nice yes, a nice no (open questions: two answers), a dry one (no trust change) and a mean one (−trust; the second mean → c.ghost: "typing…" twice then silence forever). At 100% trust the invite is to the go-kart club (likes.cars) — with a copyable code message and a location card that opens the Map on the club (state.mapFocus) — or the cooking contest (placeholder). Written variations, no AI service. New messages, replies and typing dots animate in.
 - Long coats: the tail over the hips is an outward envelope from its top edge (fitSkirt, coat only), so it widens straight down with no step at the hips.
 - Long coats, round 2 (supersedes the envelope note above): the tail starts COAT_TUCK (0.2 m) up inside the coat's body, 8 mm narrower, and comes out through it at a shallow angle as it widens over the hips and legs; the straight-line envelope runs last in fitSkirt (after the leg pushes and smoothing, which used to rebuild the step at the sides), so there's no ledge at the front, sides or back.
+- Go Karts Club, round 2:
+  - **Fence:** steel poles FENCE_GAP (0.13 m) apart, joined by a top rail and a rail near the ground (no chain-link).
+  - **Entrance sign:** SIGN_W wide, fitting between the posts' inner faces. "GO KARTS" over "CLUB", each sized to fit with fitFont. No EST line.
+  - **Cabin signs:** fitFont shrinks the text until it fits.
+  - **Cabins are rooms** (KartClub cabinWalls):
+    - Four CABIN_WALL walls, a floor, a ceiling lamp and a roof. The service window is open in the west wall (CABIN_WIN), with the worker's desk and register inside under it.
+    - The back door is in the east wall (CABINS.door). Its leaf is CabinDoor in KartRace.tsx and swings in while the worker is within 1.7 m of it.
+    - The worker walks round the cabin's back, in through the door, and over to the window.
+    - Solid boxes: the whole footprint, plus the counter outside (COUNTER).
+  - **Cabin greeting:** stepping up to a window, the worker greets you (kartGreeting in deskGreet.ts, through state.deskGreet with key `kart:<cabin>`; LifeWorld's stepDeskGreet leaves those alone). The panel opens DESK_DELAY later.
+  - **Starter's platform:** its whole footprint and its ladder are solid.
+  - **Track blocking:** karting.ts offTrack keeps anyone on foot off the track, between its barriers, at their own level (the deck from above, the road under the bridge from below). This includes jumping, and is applied in Player after the club's solids.
+  - **Grandstand** (STAND):
+    - Rows are rowD 1.4 deep and rowH 0.6 up. Seats sit at the back of each row (SEAT_AT); the row front and the seats are solid ("standrow" / "seats" boxes), so you walk in front of them.
+    - The stairs are STAND_STEPS (5) steps a row, STAND_TREAD 0.28 deep and STAND_RISER 0.12 high. The last step of each row is level with that row, which is where you step onto it.
+    - KartStand.tsx (priority −0.84):
+      - Walks the stairs with stairs.ts's stepping on a one-flight StairPlan in the stairs' frame: the body is carried up the slope while the feet step tread to tread.
+      - Lets every seat be sat on with E (from the spot in front of it, like VenueSeats; state.venueSeat key "kart"). E, Space or walking stands up again.
+  - **Prices:**
+    - A single race is $15 for non-members (KART_PRICES.race). It is stored on the booking as `paid` and refunded to the bank if the race is cancelled.
+    - The kart costs $3,000, cash or financed like the dealership (financePlan: 6 × $500, the first today, then every 30 days). The loan sits on the kart's OwnedCar, so dailyBills, the Bills app and the Calendar handle it.
+    - The kart's z60 is 3.0.
+    - The cabin panel no longer has the invite-code explanation line.
+  - **NPC karts** (kartRace.ts stepRace):
+    - They drive like players: gas at the kart's pull (tapering near the top), braking at their own rate. Speed comes from a line profile with skill-based grip (13–29 m/s²), top speed (84–100% of 90 mph) and braking.
+    - Each step they pick a lane: the racing line costs nothing, and a kart ahead in a lane costs more the closer it is and the faster they are closing on it. A lane past a kart alongside is out of reach, and they never steer into one.
+    - Their speed is capped so they can always stop behind the kart in their lane.
+    - racersFor picks a varied field per race.
+    - KartRace steps the race in pieces of at most 0.05 s, so a slow device keeps real time. Before, frames were capped at 0.05 s, so the karts ran in slow motion on phones.
+  - **Starter's platform fence:** a little railed fence round its top (KartClub PLATFORM_FENCE): steel posts about 0.4 m apart, yellow top and middle rails and a kick board, on all four sides, open over the ladder.

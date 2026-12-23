@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { timeInfo } from "./config";
 import { toast, type GameState } from "./state";
 import { addEvent } from "./calendar";
-import { gainXp, record } from "./life";
+import { BILL_DAYS, gainXp, record } from "./life";
+import { financePlan } from "./vehicles/carModel";
 import { CABINS, KART_CLUB, KART_PRICES, PAINT_BAY, PARKING, PRIZES, RACE_NAMES, fromClub, freeBays, gridSpot, parkingBay, pointAt, toClub, insideKartFence, TRACK_LENGTH, LAPS } from "./karting";
 import { COUNT, GRID, MAX, MEMBER_DAYS, RESULTS, followKart, gridKarts, kartPlace, order, raceAt, raceNow, stepRace, type RaceKart } from "./kartRace";
 import { kartModel, isKartModel, kartLook } from "./vehicles/kartBuild";
@@ -25,18 +26,21 @@ export function joinClub(state: GameState, code: string | null) {
   k.member = Math.max(k.member, d - 1) + MEMBER_DAYS;
   if (code) state.life.kartCodes = (state.life.kartCodes ?? []).filter((c) => c !== code);
 }
-/** Buys your own kart: parked in a free bay of the kart parking (the notification says so). */
-export function buyKart(state: GameState) {
+/** Buys your own kart: parked in a free bay of the kart parking (the notification says so). Paid in full, or financed
+ * like the dealership's cars (`finance`: financePlan — the first payment now, the rest every 30 days from the bank,
+ * listed in the Bills app as a car payment). */
+export function buyKart(state: GameState, finance = false) {
   const k = state.life.kart;
   if (k.own) return false;
   const taken = state.life.cars.flatMap((c) => (isKartModel(c.model) ? [bayAt(c.x, c.z)] : [])).filter((b) => b >= 0);
   const bay = freeBays(taken)[0];
   if (bay === undefined) { toast(state, "The kart parking is full", "warn"); return false; }
-  if (!payNow(state, KART_PRICES.kart, "Kart")) return false;
+  const plan = financePlan(KART_PRICES.kart);
+  if (!payNow(state, finance ? plan.each : KART_PRICES.kart, finance ? "Kart: first payment" : "Kart")) return false;
   const num = 10 + Math.floor(Math.random() * 89);
   k.own = { color: 0, num, bay };
   const p = parkingBay(bay), [x, z] = fromClub(p.u, p.v);
-  state.life.cars.push({ model: kartModel(0, num), x, y: KART_CLUB.base, z, yaw: Math.PI, locked: false, park: true });
+  state.life.cars.push({ model: kartModel(0, num), x, y: KART_CLUB.base, z, yaw: Math.PI, locked: false, park: true, ...(finance && plan.n > 1 ? { loan: { each: plan.each, left: plan.n - 1, due: day(state) + BILL_DAYS, name: "Go-kart" } } : {}) });
   toast(state, "Your kart is in the kart parking", "info", `Bay ${bay + 1}, at the Go Karts Club. No key needed: walk up to it and press E.`);
   return true;
 }
@@ -74,18 +78,22 @@ export function paintKart(state: GameState, color: number, num: number) {
 // ─── Booking ────────────────────────────────────────────────────────────────────────────────────────────────────
 /** How many other players in the room have booked race `id` (their presence `kbook`). */
 export const bookedByOthers = (state: GameState, id: string) => [...state.kartPeers.values()].filter((p) => p.booked.includes(id)).length;
-/** Books (or cancels) a race; a booked race goes in the Calendar app. */
-export function toggleBooking(state: GameState, id: string, d: number, hour: number) {
+/** Books (or cancels) a race; a booked race goes in the Calendar app. Members book for free; anyone else pays
+ * KART_PRICES.race for that one race (`pay`), given back to the bank if they cancel it. */
+export function toggleBooking(state: GameState, id: string, d: number, hour: number, pay = false) {
   const k = state.life.kart, i = k.booked.findIndex((b) => b.id === id);
   if (i >= 0) {
-    const ev = k.booked[i]!.ev;
+    const ev = k.booked[i]!.ev, paid = k.booked[i]!.paid ?? 0;
     state.life.events = state.life.events.filter((e) => e.id !== ev);
     k.booked.splice(i, 1);
-    return;
+    if (paid > 0) { state.life.bank += paid; record(state.life, day(state), "Go-kart race cancelled (refund)", paid); }
+    return true;
   }
+  if (pay && !payNow(state, KART_PRICES.race, "Go-kart race")) return false;
   const slot = Number(id.split(":")[1]);
   addEvent(state.life, { day: d, start: hour, end: hour + 0.25, title: `Go-kart race (${RACE_NAMES[slot] ?? "race"})` });
-  k.booked.push({ id, ev: state.life.events[state.life.events.length - 1]!.id });
+  k.booked.push({ id, ev: state.life.events[state.life.events.length - 1]!.id, ...(pay ? { paid: KART_PRICES.race } : {}) });
+  return true;
 }
 
 // ─── Running a race here ────────────────────────────────────────────────────────────────────────────────────────
