@@ -1,7 +1,7 @@
 import { withHair } from "./hair";
 import { withHelmet } from "./helmet";
 import { strappedIn } from "./kartState";
-import { KART_CLUB, clubSolidsWorld, inKartClub, offTrack } from "./karting";
+import { KART_CLUB, clubSolidsWorld, inKartClub, offTrack, onStandStairs, STAND_STEP_UP } from "./karting";
 const CLUB_WORLD = clubSolidsWorld();
 import { fallHurt } from "./roofFall";
 import { APT_FLOORS } from "./apartments";
@@ -656,7 +656,9 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         const ex = d > 1e-6 ? x + dx / d * RADIUS : x, ez = d > 1e-6 ? z + dz / d * RADIUS : z;
         // (Out on the land a hillside isn't a step: anything up to UPHILL_MAX grade over the distance is walkable,
         // steeper stops you. Measuring a slope as a step used to stop and slide you every few frames on a mountain.)
-        const allow = s.grounded && Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF ? Math.max(rise, UPHILL_MAX * (d + RADIUS)) : rise;
+        const allow = s.grounded && Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF ? Math.max(rise, UPHILL_MAX * (d + RADIUS))
+          // (The kart club grandstand's big steps are walked straight up.)
+          : s.grounded && onStandStairs(ex - KART_CLUB.cx, ez - KART_CLUB.cz) ? Math.max(rise, STAND_STEP_UP) : rise;
         return d > 1e-6 && groundAt(state, ex, ez) - base > allow;
       };
       if (tooHigh(p.x, p.z)) {

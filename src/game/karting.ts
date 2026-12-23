@@ -207,10 +207,12 @@ function barriers(): ClubBox[] {
 export const BARRIERS = barriers();
 
 /** The grandstand behind the main straight: 10 seats a row, 5 rows rising toward the back (each row deep enough to
- * walk along in front of its seats), and stairs on its west side whose steps are the apartment stairs' size (TREAD
- * deep, STAND_RISER high: five a row, the last of each row level with it). */
+ * walk along in front of its seats), and big steps on its west side (two a row, each half a row high: walked straight
+ * up, STAND_STEP_UP, no stair climbing). */
 export const STAND = { u0: -11.4, u1: -4.8, v0: 21.4, rows: 5, seats: 10, rowD: 1.4, rowH: 0.6, seatW: 0.66, stairW: 1.25 } as const;
-export const STAND_TREAD = 0.28, STAND_STEPS = Math.round(STAND.rowD / STAND_TREAD), STAND_RISER = STAND.rowH / STAND_STEPS;
+export const STAND_STEPS = 2, STAND_TREAD = STAND.rowD / STAND_STEPS, STAND_RISER = STAND.rowH / STAND_STEPS;
+/** How high a walker steps up on the grandstand's big steps (each half a row: 0.3 m) — more than a kerb. */
+export const STAND_STEP_UP = STAND_RISER + 0.04;
 /** A seat: its middle (club frame), the row's floor under it (y), the spot in front to sit down from (av). Seats face
  * the track (−v). */
 export const SEAT_AT = 1.05, SEAT_FRONT = 0.84;

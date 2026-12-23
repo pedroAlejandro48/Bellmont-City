@@ -714,7 +714,8 @@ function CarView({ state, index }: { state: GameState; index: number }) {
 
   const door = (i: number) => () => {
     const run = state.cars[index]; if (!run || !run.view) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
-    const d = built.doors[i]!, spec = built.spec, mid = (d.front + d.back) / 2;
+    const d = built.doors[i]; if (!d) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
+    const spec = built.spec, mid = (d.front + d.back) / 2;
     const w = carToWorld(run, mid, spec.belt - 0.25, d.side * (spec.W / 2 + 0.02));
     const at = doorAt(state, run);
     const show = state.inAuto === null && waterAt(run.pos.x, run.pos.z) <= spec.roof - 0.1 && !run.locked && !busy(state) && at?.seat === i;
@@ -732,6 +733,14 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     <spotLight ref={beam} target={beamTarget} color="#fff0cd" intensity={0} distance={HEADLIGHT_REACH} angle={0.42} penumbra={0.55} decay={1} />
     {[0, 1, 2, 3].map((i) => <InteractionPrompt key={i} state={state} sample={door(i)} />)}
     <InteractionPrompt state={state} sample={lock} />
+    {/* (A kart has no doors: its E sign sits over its seat when you can get in.) */}
+    {built.doors.length === 0 && <InteractionPrompt state={state} sample={() => {
+      const run = state.cars[index], seat = built.seats[0];
+      if (!run?.view || !seat) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
+      const w = carToWorld(run, seat.x, seat.hip.y + 0.35, seat.z), at = doorAt(state, run), spec = built.spec;
+      const show = state.inAuto === null && !run.locked && !busy(state) && at?.seat === 0 && waterAt(run.pos.x, run.pos.z) <= spec.roof - 0.1;
+      return { visible: show, x: w.x, y: w.y, z: w.z, time: state.simulationTime, box: aimBox(run.pos.x, run.pos.y, run.pos.z, spec.W, spec.roof, spec.L, run.yaw) };
+    }} />}
     <InteractionPrompt state={state} sample={() => { const run = state.cars[index]; return run?.view ? trunkSign(state, tcar, built, state.inAuto === null && !busy(state)) : { visible: false, x: 0, y: 0, z: 0, time: 0 }; }} />
     <TrunkItems built={built} state={state} hand kinds={tcar.items} />
   </>;
