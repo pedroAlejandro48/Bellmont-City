@@ -4,6 +4,7 @@
 // paint shop: a new colour and number for your kart standing in the paint bay ($12).
 import { useEffect, useState } from "react";
 import { Check, X } from "lucide-react";
+import { Sure } from "./Sure";
 import { timeInfo, formatClock } from "@/game/config";
 import { money } from "@/game/food";
 import type { GameState } from "@/game/state";
@@ -42,13 +43,6 @@ export function KartPanel({ state }: { state: GameState }) {
 /** Whether cash and bank together cover `amount`. */
 const affords = (s: GameState, amount: number) => s.cash + s.life.bank >= amount - 1e-9;
 /** A button that asks first: "Are you sure?" with No / Yes in its place. `cant` (can't afford it): grey, 50%, disabled. */
-function Sure({ children, onYes, cant = false, disabled = false, danger = false }: { children: ReactNode; onYes: () => void; cant?: boolean; disabled?: boolean; danger?: boolean }) {
-  const [sure, setSure] = useState(false);
-  if (sure && !cant && !disabled) return <span className="phone-sure"><span>Are you sure?</span>
-    <button type="button" className="phone-btn ghost" onClick={() => setSure(false)}>No</button>
-    <button type="button" className={`phone-btn ${danger ? "danger" : ""}`} onClick={() => { setSure(false); onYes(); }}>Yes</button></span>;
-  return <button type="button" className={`phone-btn ${cant ? "cant" : ""} ${danger ? "ghost" : ""}`} disabled={cant || disabled} onClick={() => setSure(true)}>{children}</button>;
-}
 
 function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) {
   const k = state.life.kart, d = day(state), member = k.member >= d;

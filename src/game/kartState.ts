@@ -3,7 +3,7 @@
 
 import type { GameState } from "./state";
 import { KART_CLUB, inKartClub, insideKartFence, kartOpen } from "./karting";
-import { bestOf, type RaceKart, type RacePhase } from "./kartRace";
+import { bestOf, raceNow, type RaceKart, type RacePhase } from "./kartRace";
 import type { SolidBox } from "./config";
 import { timeInfo } from "./config";
 
@@ -22,6 +22,9 @@ export type KartRaceRun = {
 /** A race kart others' vehicles meet (Car.tsx): its footprint and velocity. */
 export type RaceKartSolid = { key: string; box: SolidBox; vx: number; vz: number };
 
+/** The track is closed while a race is on (on the grid, the countdown and the race itself): nobody walks onto it
+ * and no kart but the racers' drives onto it until it's over. Otherwise it's open to walk and drive on. */
+export const trackClosed = (s: GameState) => { const r = raceNow(s.elapsed); return !!r && r.phase !== "done"; };
 export const kartRacing = (s: GameState) => !!s.kartRace && s.kartRace.phase !== "done";
 /** In a race yourself (on the grid, counting down or racing, until the results close). */
 export const inKartRace = (s: GameState) => !!s.kartRace?.me && !s.kartRace.closed;

@@ -34,7 +34,8 @@ import { KART_IN, kartInPose, kartOutside } from "./kartMoves";
 import { kartSeated } from "./kart";
 import { isKartModel } from "./kartBuild";
 import { dressMessage } from "../kartRules";
-import { inKartRace, strappedIn } from "../kartState";
+import { inKartRace, strappedIn, trackClosed } from "../kartState";
+import { barrierSlide, inKartClub, toClub, KART_CLUB } from "../karting";
 import { withHelmet } from "../helmet";
 import { walkUp } from "./bikeMount";
 import { headGlowOpacity } from "./lampGlow";
@@ -494,7 +495,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         const a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15;
         const r = driftStep({ pull: a0, top: spec.mph * MPH_TO_MPS, brake: spec.brake ?? CAR_BRAKE, loose: dirt && !spec.buggy }, run.drift, inp, now, dt, dirt);
         // (The front wheels turn only as you steer them — straight when you don't.)
-        run.steer = carSteer(run.steer, inp.steer, run.speed, dt); showWant = inp.steer * SHOW_LOCK * 1.2;
+        run.steer = carSteer(run.steer, inp.steer, run.speed, dt, !!spec.kart); showWant = inp.steer * SHOW_LOCK * 1.2;
         run.speed = run.drift.v * Math.cos(run.drift.beta); run.braking = inp.brake;
         driftYaw = r.yaw;
         if (!r.on) { run.yaw = r.yaw; endDrift(run); }
@@ -502,7 +503,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0, (spec.grip ? 1 : offRoadGrip(run.pos.x, run.pos.z, run.grade ?? 0, state.worldSeed, !!spec.climb)), built.wheels.every((w) => { const q = carToWorld(run, w.x, 0, w.z, tmp.v); return !paved(q.x, q.z, state.worldSeed); }));
         // (Slowed off road only once all four wheels are on the dirt.)
         run.speed = r.v; run.braking = r.braking;
-        run.steer = carSteer(run.steer, inp.steer, run.speed, dt);
+        run.steer = carSteer(run.steer, inp.steer, run.speed, dt, !!spec.kart);
       }
     } else {
       // (Nobody at the wheel: it rolls to a stop, the wheel comes back straight. Not in Park, someone walking into
@@ -521,11 +522,11 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         // (Out of Park on a slope it rolls downhill by itself, its tyres' resistance taken off.)
         run.speed += -GRAVITY * (run.grade ?? 0) * dt; run.speed -= Math.sign(run.speed) * Math.min(Math.abs(run.speed), CAR_ROLL * dt);
       } else run.speed = Math.abs(run.speed) < 0.05 ? 0 : run.speed * Math.exp(-2.5 * dt);
-      run.steer = carSteer(run.steer, 0, run.speed, dt); run.braking = false;
+      run.steer = carSteer(run.steer, 0, run.speed, dt, !!spec.kart); run.braking = false;
     }
     // (The wheels are drawn at the steering shown clearly — in a slide, at what you're asking for — eased.)
     {
-      const want = showWant ?? shownSteer(run.steer, run.speed), cur = run.show ?? want, step = 3.2 * dt;
+      const want = showWant ?? shownSteer(run.steer, run.speed, !!spec.kart), cur = run.show ?? want, step = 3.2 * dt;
       run.show = Math.abs(want - cur) <= step ? want : cur + Math.sign(want - cur) * step;
     }
     if (!driving && run.drift) endDrift(run);
@@ -566,7 +567,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       let wall: ReturnType<typeof world.intersectionWithShape> = null;
       for (const sh of wallShapes) {
         wall = world.intersectionWithShape({ x: nx, y: g, z: nz }, tmp.q, sh, undefined, undefined, undefined, bodyRef.current ?? undefined,
-          (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); });
+          (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && !(spec.kart && o === "barrier") && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); });
         if (wall) break;
       }
       if (import.meta.env['VITE_TRAFFIC_AUDIT'] && (solid || wall || hitPerson || hitVeh || hitCar >= 0)) (window as unknown as { __carBlock: unknown }).__carBlock = { solid, hitVeh: hitVeh?.index, hitCar, wall: wall ? { t: wall.parent()?.userData } : null, hitPerson, at: [nx, nz, g] };
@@ -602,13 +603,39 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       let blocked = state.vehicles.some((v) => hits(v.box)) || state.carBoxes.some((b, i) => i !== index && hits(b));
       for (const sh of blocked ? [] : wallShapes) {
         if (world.intersectionWithShape({ x: kx, y: run.pos.y, z: kz }, tmp.q, sh, undefined, undefined, undefined, bodyRef.current ?? undefined,
-          (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); })) { blocked = true; break; }
+          (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && !(spec.kart && o === "barrier") && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); })) { blocked = true; break; }
       }
       if (blocked) { k.vx = 0; k.vz = 0; k.spin *= 0.3; } else { run.pos.x = kx; run.pos.z = kz; run.yaw = ky; }
       // (Sideways the tyres scrub hard; the spin dies away.)
       const sp = Math.hypot(k.vx, k.vz), cut = Math.max(0, sp - KICK_SCRUB * dt) / (sp || 1);
       k.vx *= cut; k.vz *= cut; k.spin *= Math.exp(-2.5 * dt);
       if (sp < 0.05 && Math.abs(k.spin) < 0.02) delete run.kick;
+    }
+    // A kart against the track's barriers slides along them (they're left out of its wall test): moved just clear,
+    // the part of its motion into the barrier taken away (a little speed scrubbed), and turned toward the way it now
+    // goes — so it never sticks, whatever the angle it hit at.
+    if (spec.kart && inKartClub(run.pos.x, run.pos.z)) for (let pass = 0; pass < 2; pass++) {
+      const [u, v] = toClub(run.pos.x, run.pos.z);
+      // (While a race is on, a kart that isn't racing is kept off the whole track.)
+      const closed = state.kartRace?.car !== index && trackClosed(state);
+      const b = barrierSlide(u, v, run.pos.y - KART_CLUB.base, run.yaw, spec.W, spec.L, closed);
+      if (!b) break;
+      run.pos.x += b.du; run.pos.z += b.dv;
+      const fx = Math.sin(run.yaw), fz = Math.cos(run.yaw);
+      let vx = fx * run.speed + (run.kick?.vx ?? 0), vz = fz * run.speed + (run.kick?.vz ?? 0);
+      const vn = vx * b.nu + vz * b.nv, sp = Math.hypot(vx, vz);
+      if (vn < 0 && sp > 1e-3) {
+        vx -= b.nu * vn * 1.1; vz -= b.nv * vn * 1.1;
+        const keep = 1 - 0.35 * Math.min(1, -vn / sp), s2 = Math.hypot(vx, vz) * keep;
+        if (s2 > 0.3) {
+          // (Facing the way it now slides — or away from it, reversing.)
+          const back = run.speed < 0, want = Math.atan2(back ? -vx : vx, back ? -vz : vz);
+          let d = want - run.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+          run.yaw += d * Math.min(1, 9 * dt);
+        }
+        run.speed = (run.speed < 0 ? -1 : 1) * s2;
+        delete run.kick; delete run.drift;
+      }
     }
     // Traffic (or a car pushed into it) running into this one: it takes the knock.
     if (!state.lent.has(index)) {

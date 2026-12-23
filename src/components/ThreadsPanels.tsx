@@ -2,6 +2,7 @@
 // back), the fitting room's try-on list (tap a piece to put it on or take it off, ✕ to put it back, Leave), and the
 // checkout (the total, Pay); at Fresh Market, what's in your basket or hands, each with ✕.
 import { X } from "lucide-react";
+import { Sure } from "@/components/Sure";
 import { useEffect, useState } from "react";
 import { CART_ITEMS, pieceByN, roomTaken } from "@/game/clothes";
 import { clothSvg } from "@/game/clothIcon";
@@ -63,7 +64,7 @@ export function ThreadsPanels({ state }: { state: GameState }) {
       <ul className="phone-list">{cart?.items.length ? cart.items.map((n, i) => <li key={`${n}-${i}`}><span className="checkout-row"><Pic n={n} size={32} />{pieceByN(n)?.name}</span><span className="checkout-price">{money(pieceByN(n)?.price ?? 0)}<button type="button" aria-label="Put back" onClick={() => ask({ remove: i })}><X size={14} /></button></span></li>)
         : handPay.map(({ side, n }) => <li key={side}><span className="checkout-row"><Pic n={n} size={32} />{pieceByN(n)?.name}</span><span className="checkout-price">{money(pieceByN(n)?.price ?? 0)}<button type="button" aria-label="Put back" onClick={() => ask({ drop: side })}><X size={14} /></button></span></li>)}</ul>
       <div className="phone-stat"><span>Total</span><b>{money(payTotal)}</b></div>
-      <button type="button" className="phone-btn" disabled={!payTotal} onClick={() => ask({ pay: true })}>Pay {money(payTotal)}</button>
+      <Sure disabled={!payTotal} cant={payTotal > state.cash + state.life.bank + 1e-9} onYes={() => ask({ pay: true })}>Pay {money(payTotal)}</Sure>
     </div></div>}
     {groceries.length > 0 && state.shop !== "grocery" && <aside className="shop-list" aria-label="Your basket">
       <header><b>{basket ? "Basket" : "In your hands"}</b><small>{groceries.length}</small></header>

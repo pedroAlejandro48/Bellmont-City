@@ -33,6 +33,7 @@ describe("NPC karts", () => {
       t += dt; stepRace(ks, t, dt, t);
       for (const k of ks) top = Math.max(top, k.v);
       for (let a = 0; a < ks.length; a++) for (let b = a + 1; b < ks.length; b++) {
+        if (ks[a]!.out || ks[b]!.out) continue;
         let d = ks[b]!.s - ks[a]!.s; d = ((d % TRACK_LENGTH) + TRACK_LENGTH * 1.5) % TRACK_LENGTH - TRACK_LENGTH / 2;
         if (Math.abs(d) < 1.9 && Math.abs(ks[b]!.lat - ks[a]!.lat) < 1.35) touch++;
       }
@@ -42,5 +43,7 @@ describe("NPC karts", () => {
     const o = order(ks);
     expect(o.every((k) => k.finished !== null)).toBe(true);
     expect(o[o.length - 1]!.finished! - o[0]!.finished!).toBeGreaterThan(2);
+    // (Once past the line they stop and leave the track.)
+    expect(ks.every((k) => k.out)).toBe(true);
   });
 });

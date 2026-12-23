@@ -8,6 +8,7 @@
 
 import { atClock, dayOf, HOUR_S } from "./work";
 import { KART_SPEC } from "./vehicles/kartBuild";
+import { KART_PULL } from "./vehicles/carDrive";
 import { CYCLE, rng } from "./config";
 import { GRID_ROW, LAPS, RACE_HOURS, START_S, TRACK, TRACK_LENGTH, TRACK_W, ahead, gridSpot, pointAt, type TrackPoint } from "./karting";
 
@@ -79,15 +80,17 @@ const lineK = (() => {
   }), 2, 2);
 })();
 const TOP = KART_SPEC.mph * 0.44704;
-/** A driver of this skill (0..1) in a club kart: its top speed (up to the kart's 45 mph), pull from a standstill (the
- * kart's own, as a player's: 0–60 in KART z60 s), braking, how hard it corners (sideways pull, m/s²), and the speed it
- * can take at each point of the racing line, braking in time for the next bend. */
+/** A driver of this skill (0..1) in a club kart, driving it exactly as a player does: the same top speed (45 mph), the
+ * same pull on the gas (0–60 in KART z60 s, less near the top) and the same brakes (KART_SPEC.brake, full press). What
+ * skill changes is the driving: how hard it dares corner (sideways pull, up to the kart's grip KART_PULL), how late it
+ * brakes for a bend (it plans on part of the brakes' strength and then brakes fully), its start and its line. Returns
+ * the speed it takes at each point of the racing line, braking in time for the next bend. */
 export function speedProfile(skill: number) {
-  const top = TOP * (0.84 + 0.16 * skill), pull = (60 * 0.44704) / KART_SPEC.z60 * 1.15 * (0.86 + 0.14 * skill);
-  const grip = 13 + 16 * skill, brake = 14 + 11 * skill;
+  const top = TOP, pull = (60 * 0.44704) / KART_SPEC.z60 * 1.15, brake = KART_SPEC.brake ?? 30;
+  const grip = Math.min(KART_PULL, 14 + 10 * skill), plan = brake * (0.45 + 0.4 * skill);
   const v = lineK.map((k) => Math.min(top, Math.sqrt(grip / Math.max(1e-4, Math.abs(k)))));
-  for (let pass = 0; pass < 2; pass++) for (let i = N * 2; i >= 0; i--) { const a = i % N, b = (i + 1) % N; v[a] = Math.min(v[a]!, Math.sqrt(v[b]! ** 2 + 2 * brake * 0.9 * STEP)); }
-  return { v, top, pull, brake, grip };
+  for (let pass = 0; pass < 2; pass++) for (let i = N * 2; i >= 0; i--) { const a = i % N, b = (i + 1) % N; v[a] = Math.min(v[a]!, Math.sqrt(v[b]! ** 2 + 2 * plan * STEP)); }
+  return { v, top, pull, brake, grip, plan };
 }
 const profiles = new Map<number, ReturnType<typeof speedProfile>>();
 const profile = (skill: number) => { const k = Math.round(skill * 100) / 100; let p = profiles.get(k); if (!p) { p = speedProfile(k); profiles.set(k, p); } return p; };
@@ -105,7 +108,11 @@ export type RaceKart = {
   kick: number;
   /** Where across the track an NPC is heading (its chosen lane). */
   tgt?: number;
+  /** Off the track: an NPC that's done its laps and stopped, or a player who quit. Not drawn, not solid. */
+  out?: boolean;
 };
+/** NPCs past the line brake at this rate (m/s²) and leave the track once stopped (or this many s after finishing). */
+const STOP_AFTER = 8, GONE_AFTER = 3.5;
 export function gridKarts(id: string, players: { key: string; name: string; color: number; num: number }[]) {
   const np = Math.min(SLOTS, players.length), npcs = racersFor(id, SLOTS - np);
   // Slower NPCs ahead, faster ones behind them, the players at the back.
@@ -139,8 +146,15 @@ const KL = 2.3, KW = 1.55;
 export function stepRace(karts: RaceKart[], go: number, dt: number, now: number) {
   const W = TRACK_W / 2 - 0.8;
   for (const k of karts) {
-    if (!k.npc) continue;
+    if (!k.npc || k.out) continue;
     if (go <= 0) { k.v = 0; continue; }
+    // Done its laps: it brakes to a stop in its lane and then leaves the track (it isn't drawn or solid any more).
+    if (k.finished !== null) {
+      k.v = Math.max(0, k.v - STOP_AFTER * dt); k.vl *= Math.exp(-4 * dt);
+      advance(k, k.v * dt, now);
+      if (k.v === 0 || now - k.finished > GONE_AFTER) { k.out = true; k.v = 0; }
+      continue;
+    }
     const pr = profile(k.skill), i = idx(k.s);
     // The start: a reaction by skill.
     if (go < 0.12 + (1 - k.skill) * 0.45) { k.v = 0; continue; }
@@ -153,7 +167,7 @@ export function stepRace(karts: RaceKart[], go: number, dt: number, now: number)
     for (let c = -W; c <= W + 1e-6; c += 0.35) {
       let cost = 0.32 * Math.abs(c - line) + 0.12 * Math.abs(c - (k.tgt ?? k.lat)) - 0.04 * bend * c;
       for (const o of karts) {
-        if (o === k) continue;
+        if (o === k || o.out) continue;
         const g = along(k.s, o.s);
         if (g > -KL && g < KL) {
           // Alongside: its lane, and anything past it, is out of reach.
@@ -170,13 +184,13 @@ export function stepRace(karts: RaceKart[], go: number, dt: number, now: number)
     // Speed: the line's (a little less off it in a bend), and never more than stops it behind the kart in its lane.
     let want = k.finished !== null ? Math.min(9, pr.v[i]!) : pr.v[i]! * (1 - Math.min(0.18, Math.abs(k.lat - LINE[i]!) * Math.abs(kS[i]!) * 0.6));
     for (const o of karts) {
-      if (o === k) continue;
+      if (o === k || o.out) continue;
       const g = along(k.s, o.s);
       if (g <= 0 || g > 25) continue;
       const inLane = Math.abs(o.lat - k.lat) < KW || Math.abs(o.lat - k.tgt) < KW && g > KL;
       if (!inLane) continue;
       const room = g - KL - 0.4;
-      want = Math.min(want, room <= 0 ? Math.max(0, o.v - 1) : Math.sqrt(Math.max(0, o.v) ** 2 + 2 * pr.brake * 0.8 * room));
+      want = Math.min(want, room <= 0 ? Math.max(0, o.v - 1) : Math.sqrt(Math.max(0, o.v) ** 2 + 2 * pr.plan * room));
     }
     // Pedals, like a player's: gas (the kart's pull, less near the top), brake (its braking), or lift and coast.
     if (k.v < want - 0.15) k.v = Math.min(want, k.v + pr.pull * Math.max(0.05, 1 - (k.v / pr.top) ** 2) * dt);
@@ -187,7 +201,7 @@ export function stepRace(karts: RaceKart[], go: number, dt: number, now: number)
     const maxVl = Math.min(4.5, 1.2 + 0.16 * k.v);
     let wantVl = Math.max(-maxVl, Math.min(maxVl, (k.tgt - k.lat) * 2.6));
     for (const o of karts) {
-      if (o === k) continue;
+      if (o === k || o.out) continue;
       const g = along(k.s, o.s), dl = o.lat - k.lat;
       if (Math.abs(g) < KL && Math.abs(dl) < KW + 0.15 && Math.sign(wantVl) === Math.sign(dl)) wantVl = 0;
     }
@@ -209,6 +223,7 @@ function separate(karts: RaceKart[], now: number) {
   const LEN = 2.05, WID = 1.45;
   for (let a = 0; a < karts.length; a++) for (let b = a + 1; b < karts.length; b++) {
     const A = karts[a]!, B = karts[b]!;
+    if (A.out || B.out) continue;
     let ds = ahead(A.s, B.s); if (ds > TRACK_LENGTH / 2) ds -= TRACK_LENGTH;
     const dl = B.lat - A.lat;
     if (Math.abs(ds) >= LEN || Math.abs(dl) >= WID) continue;

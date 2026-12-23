@@ -1714,3 +1714,4 @@
 1761|Continuer le renouvellement
 1762|Il se renouvelle tout seul chaque semaine depuis ta banque, comme le loyer, jusqu'à ce que tu l'annules.
 1763|Trois tours, neuf karts. Sois dans le club avant le départ.
+1764|Abandonner la course

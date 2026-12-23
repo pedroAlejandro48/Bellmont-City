@@ -91,7 +91,7 @@ const NpcKart = memo(function NpcKart({ state, id, model }: { state: GameState; 
   useFrame((_, raw) => {
     const run = state.kartRace, k = run?.karts.find((x) => x.key === id), o = outer.current;
     if (!o) return;
-    o.visible = !!k && run!.phase !== "done";
+    o.visible = !!k && !k.out && run!.phase !== "done";
     if (!k || !o.visible) return;
     const pl = kartPlace(k), w = trackWorld(pl.u, pl.v, pl.h), p = pointAt(k.s);
     // (Facing along the track, turned by how fast it moves across it.)
