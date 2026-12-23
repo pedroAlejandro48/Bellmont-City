@@ -3,7 +3,7 @@ import { Check, ChevronLeft, Send } from "lucide-react";
 import type { Account } from "@/platform/account";
 import { Avatar } from "@/components/Avatar";
 import { LiveName } from "@/platform/liveNames";
-import { MAX_MESSAGE, OPEN_RENEW_MS, markOpen, markSeen, sendMessage, unsendMessage, watchChat, type ChatMessage } from "@/platform/chat";
+import { MAX_MESSAGE, OPEN_RENEW_MS, markOpen, markSeen, sendMessage, unsendMessage, watchChat, cachedChat, type ChatMessage } from "@/platform/chat";
 import type { Friend } from "@/platform/friends";
 import { notifySeen, setOpenChat } from "@/platform/push";
 import { serverNow } from "@/lib/serverTime";
@@ -38,7 +38,7 @@ const HOLD_MS = 450;
  * your own, Unsend (asks first; deletes it for both of you).
  */
 export function Chat({ account, friend, friends, onBack }: { account: Account; friend: Friend; friends: Friend[]; onBack: () => void }) {
-  const [msgs, setMsgs] = useState<ChatMessage[]>([]);
+  const [msgs, setMsgs] = useState<ChatMessage[]>(() => cachedChat(account, friend.uid));
   const [text, setText] = useState("");
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState<ChatMessage | null>(null);
