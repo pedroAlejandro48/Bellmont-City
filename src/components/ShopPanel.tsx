@@ -2,6 +2,7 @@ import { FOR_SALE, financePlan } from "@/game/vehicles/dealer";
 import { needFreeHands } from "@/game/handsHeld";
 import { DYE_PRICE, HAIR_COLORS, HAIR_STYLES, hairPrice, type Hair } from "@/game/hair";
 import { ItemIcon } from "@/components/ItemIcon";
+import { Sure } from "@/components/Sure";
 import { queueAhead, requestTreatment } from "@/game/Hospital";
 import { gymFree, startWorkout } from "@/game/Gym";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -82,6 +83,7 @@ function Grocery({ state, refresh }: Props) {
 /** At the till with things in the basket: each with its price (✕ puts it back), the total, and Pay. */
 /** Things taken by hand (no basket) and not paid for yet: left hand, then right. */
 const handItems = (state: GameState) => (["left", "right"] as const).flatMap((sd) => { const h = state.storeHands[sd]; return h && !h.paid ? [h.kind] : []; });
+const affords = (s: GameState, amount: number) => s.cash + s.life.bank >= amount - 1e-9;
 function Checkout({ state, refresh }: Props) {
   const basket = state.groceryBasket?.length ? state.groceryBasket : handItems(state), total = basket.reduce((a, k) => a + (GROCERY_PRICE[k] ?? 1), 0);
   return <>
@@ -90,7 +92,7 @@ function Checkout({ state, refresh }: Props) {
       <button type="button" aria-label={`Take the ${itemInfo(k).name} out`} onClick={() => { state.groceryAsk = { remove: i }; window.setTimeout(refresh, 60); }}><X size={14} /></button>
     </div>)}</div>
     <div className="checkout-total"><span>Total</span><b>{money(total)}</b></div>
-    <button type="button" className="phone-btn" onClick={() => { state.groceryAsk = { pay: true }; state.shop = null; refresh(); }}>Pay {money(total)}</button>
+    <Sure cant={!affords(state, total)} onYes={() => { state.groceryAsk = { pay: true }; state.shop = null; refresh(); }}>Pay {money(total)}</Sure>
   </>;
 }
 
@@ -111,7 +113,7 @@ function Swatches({ state, refresh, what }: Props & { what: "outfit" | "paint" }
     <p className="phone-label">{what === "outfit" ? "Outfit colour" : "Bike paint"}</p>
     <div className="swatches">{list.map((c) => <button key={c} type="button" className={`swatch ${chosen === c ? "on" : ""}`} style={{ background: c }} aria-label={`Colour ${c}`}
       onClick={() => setPick(c === current ? null : c)} />)}</div>
-    <button type="button" className="phone-btn" disabled={!pick || pick === current} onClick={done}><span>Done</span> · <span data-no-translate>{money(price)}</span></button>
+    <Sure disabled={!pick || pick === current} cant={!!pick && pick !== current && !affords(state, price)} onYes={done}><span>Done</span> · <span data-no-translate>{money(price)}</span></Sure>
     {current && <button type="button" className="phone-btn ghost" onClick={() => { setPick(null); if (what === "outfit") { if (!needFreeHands(state, "changing your outfit")) return; life.outfit = null; } else life.bikePaint = null; refresh(); }}>Back to the original (free)</button>}
     <p className="phone-note">{what === "outfit" ? "Your colour shows on your character everywhere you play." : "Pick a colour, then tap Done to paint your bike."}</p>
   </>;
@@ -176,7 +178,7 @@ function Salon({ state, refresh }: Props) {
     <p className="phone-label"><span>Colour</span><span data-no-translate> · {money(DYE_PRICE)}</span></p>
     <div className="swatches hair-swatches">{HAIR_COLORS.map((c, i) => <button key={c.hex} type="button" className={`swatch ${chosen?.color === i ? "on" : ""}`} style={{ background: c.hex }} aria-label={c.name}
       onClick={() => tryOn({ style: chosen?.style ?? HAIR_STYLES.find((h) => h.gender === tab)!.id, color: i })} />)}</div>
-    <button type="button" className="phone-btn" disabled={!changed} onClick={done}><span>Done</span> · <span data-no-translate>{money(price)}</span></button>
+    <Sure disabled={!changed} cant={changed && !affords(state, price)} onYes={done}><span>Done</span> · <span data-no-translate>{money(price)}</span></Sure>
     {changed && <button type="button" className="phone-btn ghost" onClick={() => { state.hairPreview = null; refresh(); }}>Keep my hair</button>}
     <p className="phone-note">Tap a style or a colour to try it on. You only pay when you tap Done.</p>
   </>;
@@ -199,10 +201,10 @@ function Gym({ state, refresh }: Props) {
       <div className="phone-job"><div><b>Member</b><p>{`${money(GYM_PRICE)} every 30 days from your bank · ${life.gymDue! - day} days left.`}</p></div>
         <button type="button" className="phone-btn ghost" onClick={() => { life.gymDue = null; refresh(); }}>Cancel</button></div>
     </> : <div className="phone-job"><div><b>Membership</b><p>{`${money(GYM_PRICE)} a month (every 30 days, from your bank after the first). Work out as a member.`}</p></div>
-      <button type="button" className="phone-btn" onClick={() => {
+      <Sure cant={!affords(state, GYM_PRICE)} onYes={() => {
         if (!pay(state, GYM_PRICE, "Gym membership (first month)")) return;
         life.gymDue = day + BILL_DAYS; toast(state, "Welcome to Iron Bell Gym", "info", `${money(GYM_PRICE)} every 30 days from your bank.`); refresh();
-      }}>{`Join · ${money(GYM_PRICE)}`}</button></div>}
+      }}>{`Join · ${money(GYM_PRICE)}`}</Sure></div>}
   </>;
 }
 
@@ -212,21 +214,21 @@ function Hospital({ state, refresh }: Props) {
     <div className="phone-stat"><span>Health</span><b className={state.health < 50 ? "bad" : "good"}>{Math.round(state.health)}%</b></div>
     {waiting
       ? <p className="phone-note">{waiting.start === null ? (queueAhead(state) > 0 ? `You're on the list (${queueAhead(state)} ahead of you). Take a seat: the nurse will come for you.` : "Take a seat: the nurse will come for you.") : "The nurse is coming for you."}</p>
-      : <button type="button" className="phone-btn" disabled={state.health >= 99.5} onClick={() => {
+      : <Sure disabled={state.health >= 99.5} cant={cost > 0 && !affords(state, cost)} onYes={() => {
         if (cost > 0 && !pay(state, cost, "Hospital treatment")) return;
         if (cost === 0) record(life, today(state), "Hospital treatment (insured)", 0);
         requestTreatment(state, state.interior?.key ?? "", cost);
         state.shop = null;
         toast(state, "Take a seat", "info", "A nurse will come for you when it's your turn.");
         refresh();
-      }}>Get treated · {cost ? money(cost) : "free with your plan"}</button>}
+      }}>Get treated · {cost ? money(cost) : "free with your plan"}</Sure>}
     <p className="phone-label">Health plan (B9)</p>
     <div className="phone-job"><div><b>{life.insured ? "You're covered" : "Bellmont Care"}</b><p>{`${money(HEALTH_PLAN)} a month from your bank (the first month when you sign up). Treatment is free while it's on.`}</p></div>
-      <button type="button" className={`phone-btn ${life.insured ? "ghost" : ""}`} onClick={() => {
+      <Sure danger={life.insured} cant={!life.insured && !affords(state, HEALTH_PLAN)} onYes={() => {
         if (life.insured) { life.insured = false; refresh(); return; }
         if (!pay(state, HEALTH_PLAN, "Health plan (first month)")) return;
         life.insured = true; life.insuredDay = today(state); life.healthDue = today(state) + BILL_DAYS; toast(state, "Health plan started", "info", `${money(HEALTH_PLAN)} a month from your bank.`); refresh();
-      }}>{life.insured ? "Cancel" : "Sign up"}</button></div>
+      }}>{life.insured ? "Cancel" : "Sign up"}</Sure></div>
   </>;
 }
 
@@ -246,19 +248,18 @@ function Reception({ state, refresh }: Props) {
       const open = free.includes(f) && !(mineHere && home?.floor === f);
       return <li key={f} className={open ? "" : "taken"}>
         <span>Floor {f}<small>{money(rentFor(f))} / 30 days{mineHere && home?.floor === f ? " · yours" : open ? "" : " · taken"}</small></span>
-        <button type="button" className="phone-btn" disabled={!open || (!!home && !canMoveOut(life))} onClick={() => {
+        <Sure disabled={!open || (!!home && !canMoveOut(life))} onYes={() => {
           if (home && !canMoveOut(life)) { toast(state, "Not during your free week", "warn", "You can move out once you've paid your first rent."); return; }
-          if (home && !mineHere && !window.confirm(`Move out of your apartment on floor ${home.floor} elsewhere?`)) return;
           if (home) moveOut(life, day);
           const r = rentApartment(life, building, f, rentFor(f), day);
           if (r === "full") { toast(state, "No room for the key", "warn", "Make space in your inventory first."); return; }
           toast(state, "Welcome home!", "money", `Floor ${f}. Your key is in your inventory. The first week is free.`);
           refresh();
-        }}>Rent</button>
+        }}>Rent</Sure>
       </li>;
     })}</ul>
     {mineHere && (canMoveOut(life)
-      ? <button type="button" className="phone-btn ghost" onClick={() => { if (window.confirm("Move out and hand back your key?")) { moveOut(life, day); refresh(); } }}>Move out</button>
+      ? <Sure danger onYes={() => { moveOut(life, day); refresh(); }}>Move out</Sure>
       : <p className="phone-note">You can move out once you've paid your first rent (day {home?.nextRent}). If the rent can't be paid from your bank, you'll be evicted and lose everything in the apartment.</p>)}
   </>;
 }
@@ -270,7 +271,7 @@ function Police({ state, refresh }: Props) {
     <p className="phone-label">Unpaid tickets</p>
     {life.fines.length === 0 ? <p className="phone-note">Nothing to pay. Ride under 30 mph and stop at red lights to keep it that way.</p> :
       <ul className="phone-list">{life.fines.map((f, i) => <li key={i}><span>{f.reason}<small>Day {f.day} · due by day {f.day + FINE_DAYS}</small></span><b className="bad">{money(f.amount)}</b></li>)}</ul>}
-    <button type="button" className="phone-btn" disabled={owed <= 0 || life.bank < owed} onClick={() => { payFines(life, day); refresh(); }}>Pay {money(owed)} from the bank</button>
+    <Sure disabled={owed <= 0} cant={owed > 0 && life.bank < owed} onYes={() => { payFines(life, day); refresh(); }}>Pay {money(owed)} from the bank</Sure>
     <p className="phone-note">Tickets not paid within {FINE_DAYS} days go on your loan with 25% extra and on your record, which lowers what the bank will lend.</p>
   </>;
 }
@@ -305,8 +306,8 @@ function Dealership({ state, refresh }: Props) {
       <small className="dealer-count" data-no-translate>{`${i + 1} / ${list.length}`}</small>
     </div>
     <div className="dealer-buy">
-      <button type="button" className={`phone-btn${canCash ? "" : " cant"}`} disabled={!canCash} onClick={() => buy(v.id, false)}><span>Buy</span> · <span data-no-translate>{dollars(v.price)}</span></button>
-      <button type="button" className={`phone-btn ghost${canPlan ? "" : " cant"}`} disabled={!canPlan} onClick={() => buy(v.id, true)}><span data-no-translate>{`${money(plan.each)} × ${plan.n}`}</span></button>
+      <Sure cant={!canCash} onYes={() => buy(v.id, false)}><span>Buy</span> · <span data-no-translate>{dollars(v.price)}</span></Sure>
+      <Sure className="phone-btn ghost" cant={!canPlan} onYes={() => buy(v.id, true)}><span data-no-translate>{`${money(plan.each)} × ${plan.n}`}</span></Sure>
     </div>
     <p className="phone-note">Pay in full, or finance it: a fixed payment every 30 days from your bank until it's paid off (the first one today).</p>
     {kind === "bike" && <p className="phone-note">Your other motorcycles stay yours, each with its own key.</p>}

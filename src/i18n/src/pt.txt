@@ -1714,3 +1714,4 @@
 1761|Continuar renovando
 1762|Ela renova sozinha toda semana pelo seu banco, como o aluguel, até você cancelar.
 1763|Três voltas, nove karts. Esteja dentro do clube antes de começar.
+1764|Abandonar corrida

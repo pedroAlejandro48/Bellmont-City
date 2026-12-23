@@ -8,10 +8,13 @@ import type { CarSpec } from "./carModel";
 export const MAX_STEER = Math.PI / 4;
 /** Above ~15 mph the lock is also kept to a gentle sideways pull (STEER_PULL m/s² on a 2.6 m wheelbase), so fast steering is soft. */
 export const STEER_PULL = 11;
-export const steerLimit = (speed: number) => {
-  const v = Math.abs(speed), base = MAX_STEER / (1 + v / 6);
-  return v < 1 ? base : Math.min(base, Math.atan(2.6 * STEER_PULL / (v * v)));
+export const steerLimit = (speed: number, kart = false) => {
+  // (A kart: short, low, light — its lock stays big much longer and it corners at KART_PULL.)
+  const v = Math.abs(speed), base = MAX_STEER / (1 + v / (kart ? 16 : 6));
+  return v < 1 ? base : Math.min(base, Math.atan((kart ? 1.05 : 2.6) * (kart ? KART_PULL : STEER_PULL) / (v * v)));
 };
+/** A kart's sideways grip in a turn (m/s²) and how fast its wheel turns (rad/s): sharp, quick steering. */
+export const KART_PULL = 24, KART_STEER_RATE = 5.5;
 /** Reverse top speed (m/s), braking (m/s²), rolling to a stop with nothing pressed (m/s²). */
 export const CAR_REVERSE = 6, CAR_BRAKE = 22, CAR_COAST = 0.9, GRAVITY = 9.8;
 /** Rolling resistance (m/s²) on a slope steeper than SLOPE_ROLLS (its sine): gravity wins and it rolls downhill. */
@@ -100,15 +103,16 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
 /** The drawn front-wheel angle for a steering share: at speed the grip limit is small (a few degrees), so the wheels
  * are drawn turned by the share of the lock asked for, at least SHOW_LOCK — you can see them turn. */
 export const SHOW_LOCK = 0.42;
-export function shownSteer(steer: number, speed: number) {
-  const lim = steerLimit(speed);
+export function shownSteer(steer: number, speed: number, kart = false) {
+  const lim = steerLimit(speed, kart);
   return lim < 1e-4 ? 0 : (steer / lim) * Math.max(lim, SHOW_LOCK);
 }
 
-export function carSteer(steer: number, input: number, speed: number, dt: number) {
+export function carSteer(steer: number, input: number, speed: number, dt: number, kart = false) {
   // Slow: as quick as ever; faster, the wheel turns more slowly (smoother) — letting go still recentres it briskly.
-  const v = Math.abs(speed), soft = 1 + Math.max(0, v - 6) / 18;
-  const want = input * steerLimit(speed), rate = input === 0 ? 2.8 : 2.3 / soft;
+  // (A kart's is direct: quick at every speed.)
+  const v = Math.abs(speed), soft = kart ? 1 : 1 + Math.max(0, v - 6) / 18;
+  const want = input * steerLimit(speed, kart), rate = kart ? KART_STEER_RATE : input === 0 ? 2.8 : 2.3 / soft;
   const d = want - steer, step = rate * dt;
   return Math.abs(d) <= step ? want : steer + Math.sign(d) * step;
 }

@@ -137,6 +137,37 @@ function placeKart(state: GameState, i: number, slot: number) {
   if (state.phone.open) state.phone.open = false;
   state.heldSlot = null;
 }
+/** Quitting a race (Quit race, confirmed): nothing is paid back. Your kart — your own, or the club's you were given —
+ * is taken with you still in it to a free bay of the kart parking (your own kart's bay if it's free), standing in
+ * Park with the engine running; the helmet and the seatbelt come off (you're no longer in the race), and your kart
+ * leaves the track for everyone still racing. */
+export function quitRace(state: GameState) {
+  const run = state.kartRace;
+  if (!run?.me || run.closed) return;
+  const mine = run.karts.find((k) => k.key === run.me);
+  if (mine) { mine.out = true; mine.v = 0; }
+  const i = run.car;
+  run.me = null; run.car = null; run.closed = true;
+  if (i === null) return;
+  const r = state.cars[i], c = state.life.cars[i];
+  if (!r || !c) return;
+  const taken = state.life.cars.flatMap((o, j) => (j !== i && isKartModel(o.model) ? [bayAt(o.x, o.z)] : [])).filter((b) => b >= 0);
+  const own = state.life.kart.own;
+  const bay = !c.race && own && !taken.includes(own.bay) ? own.bay : freeBays(taken)[0] ?? own?.bay ?? 0;
+  if (!c.race && own) own.bay = bay;
+  const p = parkingBay(bay), [x, z] = fromClub(p.u, p.v), yaw = Math.PI;
+  c.x = x; c.z = z; c.y = KART_CLUB.base; c.yaw = yaw; c.park = true;
+  r.pos.set(x, KART_CLUB.base, z); r.yaw = yaw; r.susp.h = KART_CLUB.base; r.speed = 0; r.gear = 0; r.park = true; r.engine = true;
+  delete r.drift; delete r.kick;
+  state.inAuto = i; r.seat = 0; r.act = null;
+}
+/** A club kart given for a race stays only while someone is in it: once you've got out (after quitting), it goes
+ * back to the club. (It's always last in the list.) */
+function dropClubKart(state: GameState) {
+  const i = state.life.cars.length - 1, c = state.life.cars[i], r = state.cars[i];
+  if (!c?.race || state.inAuto === i || r?.act || state.kartRace?.car === i) return;
+  state.life.cars.pop();
+}
 /** Back out beside the track (on the walkway by the grandstand), out of the kart; karts go back to the parking. */
 function leaveRace(state: GameState, run: KartRaceRun) {
   const i = run.car;
@@ -165,6 +196,7 @@ function leaveRace(state: GameState, run: KartRaceRun) {
  * seen after the grid time) or outside, it starts without you. `players`: the other players racing (rooms).
  */
 export function stepKartRace(state: GameState, dt: number, players: Racer[] = [], host = true) {
+  dropClubKart(state);
   const now = raceNow(state.elapsed);
   let run = state.kartRace;
   if (run && (!now || now.id !== run.id)) {
@@ -208,7 +240,7 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
   if (host && run.phase !== "done") stepRace(run.karts, go, dt, simNow);
   // Your kart and the NPCs' are solid to each other: overlapping ones are pushed apart, yours too.
   if (mine && run.car !== null && go > 0) bumpMine(state, run, mine);
-  state.raceKarts = run.karts.filter((k) => k.npc).map((k) => { const pl = kartPlace(k), w = trackWorld(pl.u, pl.v, pl.h); const f = Math.atan2(Math.sin(pl.yaw), Math.cos(pl.yaw)); return { key: k.key, box: { x: w.x, z: w.z, hx: 0.71, hz: 1.0, yaw: f }, vx: 0, vz: 0 }; });
+  state.raceKarts = run.karts.filter((k) => k.npc && !k.out).map((k) => { const pl = kartPlace(k), w = trackWorld(pl.u, pl.v, pl.h); const f = Math.atan2(Math.sin(pl.yaw), Math.cos(pl.yaw)); return { key: k.key, box: { x: w.x, z: w.z, hx: 0.71, hz: 1.0, yaw: f }, vx: 0, vz: 0 }; });
   // Finished: confetti, then the results 3 s later.
   if (mine && mine.finished !== null && !run.done) finishFor(state, run);
   // Too long (the race's time is up): whoever hasn't finished is placed by how far they got.
@@ -236,7 +268,7 @@ function bumpMine(state: GameState, run: KartRaceRun, mine: RaceKart) {
   if (!c) return;
   const R2 = 1.55;
   for (const k of run.karts) {
-    if (!k.npc) continue;
+    if (!k.npc || k.out) continue;
     const pl = kartPlace(k), w = trackWorld(pl.u, pl.v, pl.h);
     if (Math.abs(w.y - c.pos.y) > 1.2) continue;
     const dx = c.pos.x - w.x, dz = c.pos.z - w.z, d = Math.hypot(dx, dz);

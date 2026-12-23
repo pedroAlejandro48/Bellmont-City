@@ -1,6 +1,6 @@
 import { withHair } from "./hair";
 import { withHelmet } from "./helmet";
-import { strappedIn } from "./kartState";
+import { strappedIn, trackClosed } from "./kartState";
 import { KART_CLUB, clubSolidsWorld, inKartClub, offTrack, onStandStairs, STAND_STEP_UP } from "./karting";
 const CLUB_WORLD = clubSolidsWorld();
 import { fallHurt } from "./roofFall";
@@ -582,7 +582,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       // The Go Karts Club: its barriers, fences, cabins, grandstand and posts (a barrier can be jumped over).
       if (inKartClub(p.x, p.z, 2)) for (const w of CLUB_WORLD) { if (p.y >= w.y1 - 0.02 || p.y + 1.8 <= w.y0) continue; const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       // (Its track is never walked on, nor jumped onto over a barrier.)
-      if (inKartClub(p.x, p.z, 2)) { const off = offTrack(p.x - KART_CLUB.cx, p.z - KART_CLUB.cz, p.y - KART_CLUB.base, RADIUS); if (off) { p.x += off[0]; p.z += off[1]; } }
+      if (inKartClub(p.x, p.z, 2) && trackClosed(state)) { const off = offTrack(p.x - KART_CLUB.cx, p.z - KART_CLUB.cz, p.y - KART_CLUB.base, RADIUS); if (off) { p.x += off[0]; p.z += off[1]; } }
       for (const w of state.gateBoxes) if (p.y < w.y + GARAGE.armY + 0.05 && p.y > w.y - 1.5) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       bumpOthers(p, state.others, RADIUS, dt);
       // NPCs are solid: walking into one leans on it (it gives way slowly on its own side).

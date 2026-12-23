@@ -1,5 +1,5 @@
 // The kart as one of the game's cars (Car.tsx drives it like any other): its spec — keyless, one seat, no doors, no
-// boot, no mirrors, 45 mph, quick brakes, drifts — and its model built from public/models/kart.glb in the colour and
+// boot, no mirrors, 45 mph, quick brakes — and its model built from public/models/kart.glb in the colour and
 // number its model id carries ("kart:<colour index>:<number>", so other players draw it the same).
 
 import * as THREE from "three";
@@ -14,7 +14,7 @@ import { glowMaterial } from "./lampGlow";
 export const KART_SPEC: CarSpec = {
   id: "kart", name: "Go-kart", cls: "Club kart", color: KART_COLORS[0]!, price: 3000, mph: 45, z60: 7.0, hp: 38, acc: 9,
   L: KART.L, W: KART.W, wb: KART.wb, r: KART.rr, sill: 0.06, nose: 0.25, hood: 0.3, belt: 0.45, roof: 0.75, deck: 0.3, tail: 0.25,
-  wsB: 0.6, rf: 0.5, rr: -0.5, rgB: -0.9, df: 0.4, dm: 0, dr: -0.4, drift: 1, brake: 30, grip: 1, kart: 1,
+  wsB: 0.6, rf: 0.5, rr: -0.5, rgB: -0.9, df: 0.4, dm: 0, dr: -0.4, brake: 30, grip: 1, kart: 1,
 };
 /** A kart's model id for its colour (index in KART_COLORS) and number. */
 export const kartModel = (color: number, num: number) => `kart:${color}:${num}`;

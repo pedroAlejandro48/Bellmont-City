@@ -1767,3 +1767,4 @@
 1761|Seguir renovando
 1762|Se renueva sola cada semana desde tu banco, como el alquiler, hasta que la canceles.
 1763|Tres vueltas, nueve karts. Estate dentro del club antes de que empiece.
+1764|Abandonar carrera

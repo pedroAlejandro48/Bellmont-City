@@ -458,8 +458,13 @@ export function KartClubPhysics({ near }: { near: boolean }) {
     <CuboidCollider args={[KART_CLUB.half, B / 2, KART_CLUB.half]} position={[C.cx, B / 2, C.cz]} />
     {ramps.map((r, i) => <CuboidCollider key={`r${i}`} args={[r.hx, r.hy, r.hz]} position={[r.x, r.y, r.z]} quaternion={[r.q.x, r.q.y, r.q.z, r.q.w]} />)}
   </RigidBody>
+  {/* (The barriers are their own body, "barrier": karts slide along them by the track's shape — karting.barrierSlide —
+      instead of stopping dead against a piece.) */}
+  <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "barrier"; }}>
+    {CLUB_SOLIDS.filter((b) => b.kind === "barrier").map((b, i) => <CuboidCollider key={i} args={[b.hu, (b.y1 - b.y0) / 2, b.hv]} position={[b.u + C.cx, B + (b.y0 + b.y1) / 2, b.v + C.cz]} rotation={[0, b.yaw, 0]} />)}
+  </RigidBody>
   <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "kartclub"; }}>
-    {CLUB_SOLIDS.map((b, i) => <CuboidCollider key={i} args={[b.hu, (b.y1 - b.y0) / 2, b.hv]} position={[b.u + C.cx, B + (b.y0 + b.y1) / 2, b.v + C.cz]} rotation={[0, b.yaw, 0]} />)}
+    {CLUB_SOLIDS.filter((b) => b.kind !== "barrier").map((b, i) => <CuboidCollider key={i} args={[b.hu, (b.y1 - b.y0) / 2, b.hv]} position={[b.u + C.cx, B + (b.y0 + b.y1) / 2, b.v + C.cz]} rotation={[0, b.yaw, 0]} />)}
     {/* The grandstand's stairs, a box a step (its rows are among the solid boxes). */}
     {Array.from({ length: STAND.rows * STAND_STEPS }, (_, k) => { const h = (k + 1) * STAND_RISER; return <CuboidCollider key={`st${k}`} args={[STAND.stairW / 2, h / 2, STAND_TREAD / 2]} position={[C.cx + STAND.u0 - STAND.stairW / 2, B + h / 2, C.cz + STAND.v0 + (k + 0.5) * STAND_TREAD]} />; })}
   </RigidBody></>;

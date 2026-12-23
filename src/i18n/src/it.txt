@@ -1714,3 +1714,4 @@
 1761|Continua a rinnovare
 1762|Si rinnova da solo ogni settimana dalla tua banca, come l'affitto, finché non lo annulli.
 1763|Tre giri, nove kart. Sii dentro il club prima della partenza.
+1764|Abbandona la gara

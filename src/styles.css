@@ -245,6 +245,9 @@
 .order-choices.open { transform: translateY(0); opacity: 1; pointer-events: auto; }
 .order-choice { display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0.8rem; border-radius: 0.6rem; background: #ffffff; color: #1d1f24; font-weight: 700; font-size: 0.9rem; box-shadow: 0 6px 16px rgba(0,0,0,0.3); }
 .order-choice:hover { background: #f1f1f1; }
+.order-choices .sure-ask { background: #ffffff; color: #1d1f24; padding: 0.45rem 0.55rem; border-radius: 0.6rem; box-shadow: 0 6px 16px rgba(0,0,0,0.3); }
+.order-choices .sure-ask .phone-btn.ghost { color: #1d1f24; border-color: rgba(0,0,0,0.25); }
+.order-choice.yes { padding: 0.35rem 0.8rem; background: #2f9e44; color: #fff; box-shadow: none; }
 
 /* Touchscreen controls: upright, the joystick and buttons sit just above the health bars; on its side, level with them. */
 .touch-stick { left: calc(16px + env(safe-area-inset-left)); bottom: calc(132px + env(safe-area-inset-bottom)); }
@@ -1492,6 +1495,9 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .kart-count.go { color: #34c759; }
 @keyframes kart-count { from { opacity: 0; transform: translate(-50%, -50%) scale(1.6); } 25% { opacity: 1; transform: translate(-50%, -50%) scale(1); } to { opacity: 0.85; transform: translate(-50%, -50%) scale(0.92); } }
 .kart-pos { position: fixed; left: 0.75rem; top: 4.2rem; z-index: 30; display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; padding: 0.45rem 0.8rem; border-radius: 0.8rem; pointer-events: none; }
+.kart-quit { position: fixed; left: 0.75rem; top: 9.6rem; z-index: 31; }
+.kart-quit .sure-ask { background: rgba(20, 22, 30, 0.85); padding: 0.4rem 0.55rem; border-radius: 0.7rem; color: #fff; }
+.kart-quit-btn { padding: 0.4rem 0.8rem; border-radius: 0.7rem; border: 1px solid rgba(255, 90, 80, 0.7); background: rgba(20, 22, 30, 0.75); color: #ff6b60; font-weight: 800; font-size: 0.85rem; }
 .kart-place b { font-size: 2.1rem; font-weight: 900; line-height: 1; color: #ffd60a; }
 .kart-place small { font-size: 1rem; margin-left: 0.25rem; opacity: 0.8; }
 .kart-lap { font-size: 0.85rem; opacity: 0.85; }

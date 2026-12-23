@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { Sure } from "@/components/Sure";
 import { cachedLasts, prefetchChat, watchLast, type ChatMessage } from "@/platform/chat";
 import { tr } from "@/i18n";
 import { ArrowLeft, Banknote, Briefcase, CalendarDays, Check, ChevronLeft, Copy, ListChecks, Map as MapIcon, MapPin, Maximize2, MessageCircle, Minimize2, ReceiptText, Send, X } from "lucide-react";
@@ -377,7 +378,7 @@ function BankApp({ state, atm }: { state: GameState; atm: boolean }) {
     {life.fines.length > 0 && <>
       <p className="phone-label">Tickets</p>
       <div className="phone-stat"><span>{life.fines.length} unpaid (due within {FINE_DAYS} days)</span><b className="bad">{money(finesOwed(life))}</b></div>
-      <button type="button" className="phone-btn" disabled={life.bank < finesOwed(life)} onClick={() => { payFines(life, day); refresh(); }}>Pay all tickets</button>
+      <Sure cant={life.bank < finesOwed(life)} onYes={() => { payFines(life, day); refresh(); }}>Pay all tickets</Sure>
     </>}
     <p className="phone-label">Credit and loans</p>
     <div className="phone-stat"><span>Credit score</span><b className={life.credit >= 700 ? "good" : life.credit < 580 ? "bad" : ""}>{life.credit}</b></div>
@@ -432,34 +433,34 @@ function BillsApp({ state }: { state: GameState }) {
     {list.map((b) => <div key={b.id} className="phone-job bill">
       <BillIcon id={b.id} />
       <div><b>{label(b.id)}</b><p>{`${money(b.amount)} every ${BILL_DAYS} days`}</p><small className={b.days <= 3 ? "bad" : ""}>{left(b.days)}</small></div>
-      <button type="button" className={`phone-btn ${canPayAhead(b) ? "" : "waiting"}`} aria-disabled={!canPayAhead(b)} onClick={() => {
+      <Sure className={`phone-btn ${canPayAhead(b) ? "" : "waiting"}`} disabled={!canPayAhead(b)} cant={canPayAhead(b) && state.cash + life.bank < b.amount} onYes={() => {
         if (!canPayAhead(b)) return;
         if (!pay(state, b.amount, `${label(b.id)} (paid ahead)`)) return;
         payAhead(life, b.id); refresh((n) => n + 1);
-      }}>Pay</button>
+      }}>Pay</Sure>
     </div>)}
     {owed > 0 && <div className="phone-job bill">
       <BillIcon id="fines" />
       <div><b>{`Traffic tickets (${life.fines.length})`}</b><p>{`${money(owed)} · on the loan +25% if unpaid`}</p><small className="bad">{left(FINE_DAYS - (day - oldest))}</small></div>
-      <button type="button" className={`phone-btn ${life.bank >= owed ? "" : "waiting"}`} onClick={() => { if (!payFines(life, day)) toast(state, "Not enough money", "warn", `Tickets cost ${money(owed)} from your bank.`); refresh((n) => n + 1); }}>Pay</button>
+      <Sure cant={life.bank < owed} onYes={() => { if (!payFines(life, day)) toast(state, "Not enough money", "warn", `Tickets cost ${money(owed)} from your bank.`); refresh((n) => n + 1); }}>Pay</Sure>
     </div>}
     {life.cars.map((c, i) => c.loan && <div key={`car${i}`} className="phone-job bill">
       <BillIcon id="car" />
       <div><b>{c.loan.name}</b><p>{`${money(c.loan.each)} every ${BILL_DAYS} days · ${c.loan.left} left`}</p><small className={c.loan.due - day <= 3 ? "bad" : ""}>{left(c.loan.due - day)}</small></div>
-      <button type="button" className={`phone-btn ${c.loan.due - day <= BILL_DAYS - 1 ? "" : "waiting"}`} aria-disabled={c.loan.due - day > BILL_DAYS - 1} onClick={() => {
+      <Sure className={`phone-btn ${c.loan.due - day <= BILL_DAYS - 1 ? "" : "waiting"}`} disabled={c.loan.due - day > BILL_DAYS - 1} cant={c.loan.due - day <= BILL_DAYS - 1 && state.cash + life.bank < c.loan.each} onYes={() => {
         const l = c.loan; if (!l || l.due - day > BILL_DAYS - 1) return;
         if (!pay(state, l.each, `${l.name} (paid ahead)`)) return;
         payCarAhead(life, i); refresh((n) => n + 1);
-      }}>Pay</button>
+      }}>Pay</Sure>
     </div>)}
     {life.bikeLoan && (() => { const l = life.bikeLoan; return <div className="phone-job bill">
       <BillIcon id="car" />
       <div><b>{l.name}</b><p>{`${money(l.each)} every ${BILL_DAYS} days · ${l.left} left`}</p><small className={l.due - day <= 3 ? "bad" : ""}>{left(l.due - day)}</small></div>
-      <button type="button" className={`phone-btn ${l.due - day <= BILL_DAYS - 1 ? "" : "waiting"}`} aria-disabled={l.due - day > BILL_DAYS - 1} onClick={() => {
+      <Sure className={`phone-btn ${l.due - day <= BILL_DAYS - 1 ? "" : "waiting"}`} disabled={l.due - day > BILL_DAYS - 1} cant={l.due - day <= BILL_DAYS - 1 && state.cash + life.bank < l.each} onYes={() => {
         if (l.due - day > BILL_DAYS - 1) return;
         if (!pay(state, l.each, `${l.name} (paid ahead)`)) return;
         payBikeAhead(life); refresh((n) => n + 1);
-      }}>Pay</button>
+      }}>Pay</Sure>
     </div>; })()}
     {life.loan > 0 && <div className="phone-job bill">
       <BillIcon id="loan" />

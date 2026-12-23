@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Sure } from "@/components/Sure";
 import { Minus, Plus, ShoppingBag, UtensilsCrossed } from "lucide-react";
 import { RESTAURANTS, type RestaurantKind } from "@/game/config";
 import { menuOf, money, orderTotal, type Mode } from "@/game/food";
@@ -82,8 +83,9 @@ export function OrderMenu({ state }: { state: GameState }) {
           <span className="font-display text-lg tabular-nums">{money(total)}</span>
           <div className="relative">
             <div className={`order-choices ${choosing ? "open" : ""}`} aria-hidden={!choosing}>
-              <button type="button" className="order-choice" onClick={() => place("togo")} tabIndex={choosing ? 0 : -1}><ShoppingBag size={16} /> Take out</button>
-              <button type="button" className="order-choice" onClick={() => place("here")} tabIndex={choosing ? 0 : -1}><UtensilsCrossed size={16} /> Eat here</button>
+              {/* (Each one pays: it asks first.) */}
+              <Sure className="order-choice" yesClass="order-choice yes" onYes={() => place("togo")}><ShoppingBag size={16} /> Take out</Sure>
+              <Sure className="order-choice" yesClass="order-choice yes" onYes={() => place("here")}><UtensilsCrossed size={16} /> Eat here</Sure>
             </div>
             <button type="button" className="order-done" disabled={!names.length || short} onClick={() => setChoosing((c) => !c)}>Done</button>
           </div>

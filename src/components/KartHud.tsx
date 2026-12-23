@@ -3,7 +3,8 @@
 // Next, which takes you back out beside the track.
 import { useEffect, useRef, useState } from "react";
 import type { GameState } from "@/game/state";
-import { countdown, racePosition } from "@/game/kartRuntime";
+import { countdown, quitRace, racePosition } from "@/game/kartRuntime";
+import { Sure } from "./Sure";
 import { LAPS } from "@/game/karting";
 
 const ord = (n: number) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
@@ -22,6 +23,7 @@ export function KartHud({ state }: { state: GameState }) {
       <span className="kart-place"><b>{ord(pos.place)}</b><small data-no-translate>{`/ ${pos.of}`}</small></span>
       <span className="kart-lap">{`Lap ${pos.lap} / ${LAPS}`}</span>
     </div>}
+    {!done && <div className="kart-quit"><Sure className="kart-quit-btn" yesClass="phone-btn danger" onYes={() => quitRace(state)}>Quit race</Sure></div>}
     {done && since < 6 && <Confetti />}
     {done && since >= 3 && <div className="kart-results" role="dialog" aria-label="Race results">
       <div className="kart-results-box">

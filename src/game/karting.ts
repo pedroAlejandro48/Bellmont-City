@@ -178,6 +178,31 @@ export function offTrack(u: number, v: number, y: number, r: number): [number, n
   return [-best.tv * want, best.tu * want];
 }
 
+/** A kart (W × L, turned `yaw` as three's — forward (sin, cos) —, its middle at club (u, v), y above the club's
+ * ground) against the barriers: if it's
+ * into one — from the track's side or from outside — how far to move it (du, dv) to just clear it, and the barrier's
+ * outward normal (nu, nv: away from the barrier, toward where the kart belongs) and its direction along the track
+ * (tu, tv). null when clear (or in the pit lane's gap). */
+export function barrierSlide(u: number, v: number, y: number, yaw: number, W: number, L: number, closed = false) {
+  const q = nearestOnTrack(u, v, -1, 60, y);
+  const p = q.p;
+  // (How far it reaches across the track: its half width straight along it, its half length turned square to it.)
+  const along = Math.sin(yaw) * p.tu + Math.cos(yaw) * p.tv, half = W / 2 * Math.abs(along) + L / 2 * Math.sqrt(Math.max(0, 1 - along * along)) + 0.05;
+  if (y < p.h - 0.9 || y > p.h + 1.5) return null;
+  const side = q.lat >= 0 ? 1 : -1, a = Math.abs(q.lat);
+  const inner = BARRIER.off - BARRIER.t / 2 - half, outer = BARRIER.off + BARRIER.t / 2 + half;
+  // (`closed`: a race is on and this kart isn't in it — the whole track, barriers and all, keeps it out, the pit
+  // lane's gap too.)
+  if (a >= outer || !closed && a <= inner) return null;
+  // (The pit lane's gap in the south barrier of the main straight.)
+  const bu = p.u - p.tv * side * BARRIER.off, bv = p.v + p.tu * side * BARRIER.off;
+  if (!closed && bv > 16 && bu > PIT_GAP.u0 - 0.5 && bu < PIT_GAP.u1 + 0.5) return null;
+  // Right of the track is (−tv, tu): inside the track the normal points back toward the middle, outside away from it.
+  const into = !closed && a < BARRIER.off;
+  const want = into ? inner : outer, push = (want - a) * side, n = into ? -side : side;
+  return { du: -p.tv * push, dv: p.tu * push, nu: -p.tv * n, nv: p.tu * n, tu: p.tu, tv: p.tv };
+}
+
 // ─── What stands on the grounds ───────────────────────────────────────────────────────────────────────────────
 export type Rect = { u0: number; u1: number; v0: number; v1: number };
 /** A solid upright box (club frame): its middle, half sizes along u and v, turned `yaw` (about the up axis, from u

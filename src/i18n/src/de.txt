@@ -1714,3 +1714,4 @@
 1761|Weiter verlängern
 1762|Sie verlängert sich jede Woche von selbst über deine Bank, wie die Miete, bis du sie kündigst.
 1763|Drei Runden, neun Karts. Sei vor dem Start im Club.
+1764|Rennen aufgeben
