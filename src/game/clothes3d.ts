@@ -360,8 +360,10 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
   // A long coat's tail: the trunk's own layer carried on down from its hem — same size and shape where they meet,
   // the drawing continuing — so it reads as one piece; it only rounds out lower down to make room for the legs.
   if (outer && (outer.shape.length === "thigh" || outer.shape.length === "knee")) {
+    // (It starts COAT_TUCK up inside the coat's body, a little narrower, and comes out through it at a shallow angle
+    // as it widens over the hips and legs: no ledge where the body ends, front, sides or back.)
     const r = R.torso + 0.016 + grow, hem = outerHemOf(outer) - 0.015;
-    skirts.push(makeSkirt(outer, r + 0.004, outer.shape.length === "knee" ? 0.6 : 0.3, hem + 0.012, "straight", put, true, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.75 }, sharedMat));
+    skirts.push(makeSkirt(outer, r - 0.004, (outer.shape.length === "knee" ? 0.6 : 0.3) + COAT_TUCK, hem + 0.012 + COAT_TUCK, "straight", put, true, owned, { sx: TORSO_SHAPE.sx, sz0: TORSO_SHAPE.sz, sz1: 0.75 }, sharedMat));
   }
   // A hood lying down on the back.
   if (outer?.kind === "hoodie") for (const o of hoodDown(outer, R.torso + 0.016 + grow, grow)) put("torso", o);
@@ -819,23 +821,6 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
       }
     }
   }
-  // A coat's tail never steps out under its top: each column is let out along a straight line from the top edge to
-  // the widest place it has to reach lower down (the outline round everything below, seen from the waist), so it
-  // widens smoothly downward like a real coat's skirt instead of jumping out right under the hem.
-  if (sk.coat && tw === 0 && !legs[0]?.ragdoll) {
-    const P = pos.array as Float32Array, rr: number[] = new Array(sk.rings + 1), dd: number[] = new Array(sk.rings + 1);
-    for (let k = 0; k < sk.segs; k++) {
-      const bx = base[k * 3]!, bz = base[k * 3 + 2]!, r0b = Math.hypot(bx, bz) || 1e-4, ux = bx / r0b, uz = bz / r0b;
-      for (let j = 0; j <= sk.rings; j++) { const i = j * row + k; rr[j] = P[i * 3]! * ux + P[i * 3 + 2]! * uz; dd[j] = sk.top - base[i * 3 + 1]!; }
-      const r0 = rr[0]!;
-      for (let j = 1; j <= sk.rings; j++) {
-        let want = rr[j]!;
-        for (let q = j + 1; q <= sk.rings; q++) if (dd[q]! > 1e-4) want = Math.max(want, r0 + (rr[q]! - r0) * (dd[j]! / dd[q]!));
-        const i = j * row + k, add = want - rr[j]!;
-        if (add > 0) { P[i * 3] = P[i * 3]! + ux * add; P[i * 3 + 2] = P[i * 3 + 2]! + uz * add; if (k === 0) { const e = j * row + sk.segs; P[e * 3] = P[i * 3]!; P[e * 3 + 2] = P[i * 3 + 2]!; } }
-      }
-    }
-  }
   // Last, whatever the pose (running, sitting, getting on a bike, lying, getting up, half way between): no part of the
   // cloth is ever inside a leg or a foot off the ground. Each point, and the middle of every edge between two points
   // (round a ring, down the cloth, and across each triangle), is pushed out of every capsule — a little more than
@@ -923,6 +908,24 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
       for (let j = 1; j <= rings; j++) { const i0 = j * row; P[(i0 + segs) * 3] = P[i0 * 3]!; P[(i0 + segs) * 3 + 1] = P[i0 * 3 + 1]!; P[(i0 + segs) * 3 + 2] = P[i0 * 3 + 2]!; }
     }
   }
+  // A coat's tail never steps out under its top: each column is let out along a straight line from the top edge to
+  // the widest place it has to reach lower down (the outline round everything below, seen from the waist), so it
+  // widens smoothly downward like a real coat's skirt instead of jumping out right under the hem. (Last, after the
+  // pushes and the smoothing, which used to make the step again at the sides over the hips; it only ever lets cloth out.)
+  if (sk.coat && tw === 0 && !legs[0]?.ragdoll) {
+    const P = pos.array as Float32Array, rr: number[] = new Array(sk.rings + 1), dd: number[] = new Array(sk.rings + 1);
+    for (let k = 0; k < sk.segs; k++) {
+      const bx = base[k * 3]!, bz = base[k * 3 + 2]!, r0b = Math.hypot(bx, bz) || 1e-4, ux = bx / r0b, uz = bz / r0b;
+      for (let j = 0; j <= sk.rings; j++) { const i = j * row + k; rr[j] = P[i * 3]! * ux + P[i * 3 + 2]! * uz; dd[j] = sk.top - base[i * 3 + 1]!; }
+      const r0 = rr[0]!;
+      for (let j = 1; j <= sk.rings; j++) {
+        let want = rr[j]!;
+        for (let q = j + 1; q <= sk.rings; q++) if (dd[q]! > 1e-4) want = Math.max(want, r0 + (rr[q]! - r0) * (dd[j]! / dd[q]!));
+        const i = j * row + k, add = want - rr[j]!;
+        if (add > 0) { P[i * 3] = P[i * 3]! + ux * add; P[i * 3 + 2] = P[i * 3 + 2]! + uz * add; if (k === 0) { const e = j * row + sk.segs; P[e * 3] = P[i * 3]!; P[e * 3 + 2] = P[i * 3 + 2]!; } }
+      }
+    }
+  }
   pos.needsUpdate = true;
   sk.mesh.geometry.computeVertexNormals();
   sk.mesh.geometry.computeBoundingSphere();
@@ -952,6 +955,8 @@ function rayToHull(h: [number, number][], dx: number, dz: number): number {
 const LEG = 0.082, FOOT = 0.085;
 /** How far past the legs a coat's tail keeps (trouser legs and a dress's slip are on them). */
 const COAT_PAD = 0.024;
+/** How far up inside the coat's body its tail starts. */
+const COAT_TUCK = 0.2;
 /**
  * A long coat over a skirt or a dress: once both are fitted for the frame, every point of the coat's tail is kept
  * outside the skirt at the same height and the same angle round (both are 36 columns round, starting at the same
