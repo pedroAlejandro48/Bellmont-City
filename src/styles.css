@@ -1431,3 +1431,5 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .friends-row > span.mail-pic { flex: none; display: grid; width: 28px; height: 28px; min-width: 28px; font-size: 0.7rem; margin-left: -0.25rem; }
 .friends-row small.one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-count { flex: none; min-width: 1.2rem; height: 1.2rem; padding: 0 0.3rem; border-radius: 999px; background: #ffb547; color: #1a1205; font-size: 0.7rem; font-weight: 800; line-height: 1.2rem; text-align: center; }
+/* A phone on its side: no button to make the in-game phone fill the screen. */
+@media (orientation: landscape) and (max-height: 560px) { .phone-full-btn { display: none; } }

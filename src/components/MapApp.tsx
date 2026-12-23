@@ -3,7 +3,7 @@ import { Banknote, Bike, Building2, Car, ChevronDown, ChevronUp, Cross, Dumbbell
 import { BLOCK, BRIDGE_X, PITCH, HALF, LOT, PARKING_LOTS, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_W, WORLD_HALF, clockHour, streetCenter, timeInfo, wildernessCenter } from "@/game/config";
 import { addressOf, homePlace, mapWorld, streetName, type Place, type PlaceIcon } from "@/game/mapPlaces";
 import { inVehicle, routeTo } from "@/game/route";
-import { riverX, setTerrainSeed } from "@/game/terrain";
+import { SNOW_LINE, SNOW_START, landHeight, riverX, setTerrainSeed } from "@/game/terrain";
 import type { GameState } from "@/game/state";
 
 const ICONS: Record<PlaceIcon, LucideIcon> = { food: Utensils, cart: ShoppingCart, shirt: Shirt, bike: Bike, gym: Dumbbell, hospital: Cross, police: Shield, salon: Scissors, car: Car, building: Building2, parking: SquareParking, atm: Banknote, music: Music, park: Trees, bridge: Waves, home: House, pin: MapPin };
@@ -14,6 +14,52 @@ const MAX_S = 8;
 const HOLD_MS = 500;
 
 type View = { cx: number; cz: number; s: number };
+
+/**
+ * The land's relief for the map: heights on an N × N grid over the map's reach (worked out a few rows a frame, kept
+ * per world and reach), then coloured by height — green lowland, olive hills, brown-grey rock, snow high up — and
+ * shaded as if lit from the top-left, so hills and mountains stand out.
+ */
+type Relief = { key: string; R: number; h: Float32Array; row: number; pic: HTMLCanvasElement | null };
+const RELIEF_N = 320;
+let relief: Relief | null = null;
+const lerp3 = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i]! - v) * t);
+function reliefColor(y: number): number[] {
+  const low = [47, 74, 51], hill = [76, 92, 52], rock = [112, 104, 88], snow = [236, 240, 246];
+  if (y < 40) return lerp3(low, hill, Math.max(0, y) / 40);
+  if (y < SNOW_START) return lerp3(hill, rock, (y - 40) / (SNOW_START - 40));
+  return lerp3(rock, snow, Math.min(1, (y - SNOW_START) / (SNOW_LINE - SNOW_START)));
+}
+/** Works on the relief for about `ms`; true once its picture is ready. */
+function stepRelief(seed: number, R: number, ms: number): boolean {
+  const key = `${seed}:${Math.round(R / 200)}`;
+  if (!relief || relief.key !== key) relief = { key, R: Math.ceil(R / 200) * 200, h: new Float32Array((RELIEF_N + 1) ** 2), row: 0, pic: null };
+  const r = relief, N = RELIEF_N, M = N + 1, cell = (2 * r.R) / N;
+  if (r.pic) return true;
+  const t0 = performance.now();
+  while (r.row <= N && performance.now() - t0 < ms) {
+    const z = -r.R + r.row * cell;
+    for (let i = 0; i <= N; i++) r.h[r.row * M + i] = landHeight(-r.R + i * cell, z);
+    r.row++;
+  }
+  if (r.row <= N) return false;
+  const pic = document.createElement("canvas"); pic.width = N; pic.height = N;
+  const g = pic.getContext("2d")!, img = g.createImageData(N, N);
+  const L = [-0.62, 0.62, -0.48], ll = Math.hypot(...L);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const at = (a: number, b: number) => r.h[Math.min(N, Math.max(0, b)) * M + Math.min(N, Math.max(0, a))]!;
+    const y = (at(i, j) + at(i + 1, j) + at(i, j + 1) + at(i + 1, j + 1)) / 4;
+    // Slopes exaggerated a little so gentle hills still read at this scale.
+    const dx = ((at(i + 1, j) + at(i + 1, j + 1)) - (at(i, j) + at(i, j + 1))) / (2 * cell) * 2.2;
+    const dz = ((at(i, j + 1) + at(i + 1, j + 1)) - (at(i, j) + at(i + 1, j))) / (2 * cell) * 2.2;
+    const nl = Math.hypot(dx, 1, dz), lit = Math.max(0, (-dx * L[0]! + L[1]! - dz * L[2]!) / (nl * ll));
+    const k = 0.3 + 0.62 * lit / (L[1]! / ll), c = reliefColor(y), o = (j * N + i) * 4;
+    img.data[o] = Math.min(255, c[0]! * k); img.data[o + 1] = Math.min(255, c[1]! * k); img.data[o + 2] = Math.min(255, c[2]! * k); img.data[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  r.pic = pic;
+  return true;
+}
 type Pointer = { x: number; y: number };
 
 /**
@@ -83,6 +129,7 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
       const x0 = v.cx - W / 2 / s, x1 = v.cx + W / 2 / s, z0 = v.cz - H / 2 / s, z1 = v.cz + H / 2 / s;
       // The land out of town, then the city's streets.
       g.fillStyle = "#2f4a33"; g.fillRect(0, 0, W, H);
+      if (relief?.pic) { g.imageSmoothingEnabled = true; g.drawImage(relief.pic, X(-relief.R), Y(-relief.R), 2 * relief.R * s, 2 * relief.R * s); }
       const edge = WORLD_HALF + 6;
       // The river (out to the east), and the country roads.
       if (x1 > WORLD_HALF + 600) {
@@ -191,7 +238,12 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
     const ro = new ResizeObserver(() => draw.current()); ro.observe(box);
     draw.current();
     const id = window.setInterval(() => draw.current(), 250);
-    return () => { ro.disconnect(); window.clearInterval(id); };
+    // The relief, a little each frame (a few ms), drawn once it's ready.
+    let raf = 0;
+    const build = () => { if (stepRelief(seed, extent(), 5)) draw.current(); else raf = requestAnimationFrame(build); };
+    raf = requestAnimationFrame(build);
+    const rebuild = window.setInterval(() => { if (!stepRelief(seed, extent(), 0)) { cancelAnimationFrame(raf); raf = requestAnimationFrame(build); } }, 2000);
+    return () => { ro.disconnect(); window.clearInterval(id); window.clearInterval(rebuild); cancelAnimationFrame(raf); };
   }, [state, world, places, seed]);
 
   // Dragging, pinching, the wheel, taps and long presses.
