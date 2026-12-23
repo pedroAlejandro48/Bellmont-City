@@ -422,7 +422,7 @@ function GoalsApp({ state }: { state: GameState }) {
   return <>
     <p className="phone-label">Today</p>
     {today.map((g) => { const done = life.goalsDone.includes(g.id); return <div key={g.id} className={`phone-quest ${done ? "done" : ""}`}>
-      <span>{g.text}</span>{!done && g.hint && <small>{g.hint}</small>}<small>+${g.reward}{g.xp ? ` · ${g.xp} XP` : ""}</small>
+      <span>{g.text}</span><small>+${g.reward}{g.xp ? ` · ${g.xp} XP` : ""}</small>
     </div>; })}
     {!today.length && <p className="phone-note">You've done everything there is for now.</p>}
     {later.length > 0 && <>

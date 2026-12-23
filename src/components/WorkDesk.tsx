@@ -27,7 +27,7 @@ export function WorkDesk({ state }: { state: GameState }) {
 
 function ApplyPanel({ state, place }: { state: GameState; place: WorkPlace }) {
   const w = WORKPLACE[place], { day } = timeInfo(state.elapsed), anchor = day + 1;
-  const [pattern, setPattern] = useState<Pattern>("daily");
+  const [pattern, setPattern] = useState<Pattern>("odd");
   const [hours, setHours] = useState<2 | 4>(2);
   const [start, setStart] = useState<number | null>(null);
   const starts = freeStarts(state.life.work, place, pattern, hours, anchor);

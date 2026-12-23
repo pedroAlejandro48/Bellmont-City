@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { CYCLE } from "@/game/config";
-import { HOUR_S, atClock, freeStarts, nextShifts, orderTip, settleWork, shiftNow, shiftPay, worksOn, type Mail, type WorkJob } from "@/game/work";
+import { HOUR_S, atClock, freeStarts, nextShifts, orderTip, readWork, settleWork, shiftNow, shiftPay, worksOn, type Mail, type WorkJob } from "@/game/work";
 import { pathWalk } from "@/game/workShift";
 import { sameOrder } from "@/game/food";
 
-const job = (o: Partial<WorkJob> = {}): WorkJob => ({ place: "burger", pattern: "daily", hours: 2, start: 12, applied: 0, anchor: 2, hired: false, read: false, ...o });
+const job = (o: Partial<WorkJob> = {}): WorkJob => ({ place: "burger", pattern: "odd", hours: 2, start: 12, applied: 0, anchor: 2, hired: false, read: false, ...o });
 
 describe("work schedules", () => {
   it("patterns", () => {
     expect([1, 2, 3, 4].map((d) => worksOn("odd", 1, d))).toEqual([true, false, true, false]);
     expect([1, 2, 3, 4].map((d) => worksOn("even", 1, d))).toEqual([false, true, false, true]);
-    expect([2, 3, 4, 5, 6, 7].map((d) => worksOn("twoOne", 2, d))).toEqual([true, true, false, true, true, false]);
     expect([2, 3, 4, 5].map((d) => worksOn("third", 2, d))).toEqual([true, false, false, true]);
   });
   it("hired exactly 24 in-game hours after applying, first shift at least an hour later", () => {
@@ -24,18 +23,21 @@ describe("work schedules", () => {
   it("next shifts and the shift on now", () => {
     const j = job({ hired: true, first: 2 });
     const s = nextShifts(j, 0, 5);
-    expect(s.map((x) => x.day)).toEqual([2, 3, 4, 5, 6]);
+    expect(s.map((x) => x.day)).toEqual([3, 5, 7, 9, 11]);
     expect(shiftNow(j, s[0]!.from - HOUR_S)).toBeNull();
     expect(shiftNow(j, s[0]!.from - 5)).not.toBeNull();
     expect(shiftNow(j, s[0]!.to)).toBeNull();
   });
   it("other jobs leave an hour between shifts, inside opening hours", () => {
     const g = job({ place: "grocery", start: 12, hours: 2 });
-    const starts = freeStarts([g], "cafe", "daily", 2, 2);
+    const starts = freeStarts([g], "cafe", "odd", 2, 2);
     expect(starts.every((h) => h >= 6 && h + 2 <= 17)).toBe(true);
     expect(starts).not.toContain(10); expect(starts).not.toContain(14);
     expect(starts).toContain(9); expect(starts).toContain(15);
-    expect(freeStarts([], "grocery", "daily", 2, 2)).toEqual(Array.from({ length: 16 }, (_, i) => 6 + i));
+    expect(freeStarts([], "grocery", "odd", 2, 2)).toEqual(Array.from({ length: 16 }, (_, i) => 6 + i));
+  });
+  it("old every-day and 2-on-1-off jobs become every other day", () => {
+    expect(readWork([{ ...job(), pattern: "daily" }, { ...job(), pattern: "twoOne" }]).map((j) => j.pattern)).toEqual(["odd", "odd"]);
   });
   it("pay: only the scheduled time worked; grocery pays more", () => {
     const from = atClock(2, 12), to = from + 2 * HOUR_S;

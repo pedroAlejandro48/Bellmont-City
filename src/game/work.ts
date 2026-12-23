@@ -22,9 +22,10 @@ export function workHours(p: WorkPlace): { opens: number; closes: number } {
   return { opens: Math.max(6, h.opens), closes: Math.min(24, h.closes) };
 }
 
-export type Pattern = "daily" | "odd" | "even" | "third" | "twoOne";
-export const PATTERNS: Pattern[] = ["daily", "odd", "even", "third", "twoOne"];
-export const PATTERN_NAME: Record<Pattern, string> = { daily: "Every day", odd: "Odd days", even: "Even days", third: "Every 3rd day", twoOne: "2 days on, 1 off" };
+export type Pattern = "odd" | "even" | "third";
+/** Every other day (odd or even days) or every third day; the old "daily" and "2 on, 1 off" jobs read as odd days. */
+export const PATTERNS: Pattern[] = ["odd", "even", "third"];
+export const PATTERN_NAME: Record<Pattern, string> = { odd: "Odd days", even: "Even days", third: "Every 3rd day" };
 
 /** A job applied for at a desk: the schedule chosen, when (elapsed) it was sent, the day the schedule counts from,
  *  hired (the manager's message arrived) and read (the shifts then show in the calendar). */
@@ -38,11 +39,9 @@ export type CalEvent = { id: string; day: number; start: number; end?: number; t
 export function worksOn(pattern: Pattern, anchor: number, day: number) {
   const k = ((day - anchor) % 3 + 3) % 3;
   switch (pattern) {
-    case "daily": return true;
     case "odd": return day % 2 === 1;
     case "even": return day % 2 === 0;
     case "third": return k === 0;
-    case "twoOne": return k !== 2;
   }
 }
 /** `elapsed` at `hours` o'clock on day `day` (hours 6..30: past midnight still belongs to the same day). */
@@ -112,7 +111,8 @@ export function hireMessage(job: WorkJob, r: () => number = Math.random) {
 export function readWork(v: unknown): WorkJob[] {
   if (!Array.isArray(v)) return [];
   const num = (n: unknown) => typeof n === "number" && Number.isFinite(n);
-  return (v as WorkJob[]).filter((j) => j && WORK_PLACES.includes(j.place) && PATTERNS.includes(j.pattern) && [1, 2, 4].includes(j.hours as number) && num(j.start) && num(j.applied) && num(j.anchor))
+  return (v as WorkJob[]).map((j) => (j && ((j.pattern as string) === "daily" || (j.pattern as string) === "twoOne") ? { ...j, pattern: "odd" as Pattern } : j))
+    .filter((j) => j && WORK_PLACES.includes(j.place) && PATTERNS.includes(j.pattern) && [1, 2, 4].includes(j.hours as number) && num(j.start) && num(j.applied) && num(j.anchor))
     .map((j) => ({ place: j.place, pattern: j.pattern, hours: (j.hours === 4 ? 4 : 2) as 2 | 4, start: j.start, applied: j.applied, anchor: j.anchor, hired: !!j.hired, read: !!j.read, ...(num(j.first) ? { first: j.first } : {}) }));
 }
 export function readMail(v: unknown): Mail[] {
