@@ -196,7 +196,7 @@ export function ChatPopup({ children, lift = 0 }: { children: React.ReactNode; l
         const vv = window.visualViewport, H = window.innerHeight;
         // (The height without a keyboard, again whenever nothing is being typed in — the phone may have turned.)
         if (!(document.activeElement instanceof HTMLTextAreaElement || document.activeElement instanceof HTMLInputElement)) { baseH = H; browserKind(); }
-        let bottom: number, kbUp: boolean, lift = 0;
+        let bottom: number, kbUp: boolean, barLift = 0;
         if (vk && sideways) {
           const r = vk.boundingRect;
           kbUp = !!r && r.height > 40;
@@ -211,10 +211,10 @@ export function ChatPopup({ children, lift = 0 }: { children: React.ReactNode; l
         } else if (vk && braveBar) {
           const r = vk.boundingRect;
           kbUp = !!r && r.height > 80;
-          if (kbUp) lift = 61;
-          bottom = kbUp ? H - r.height + lift : H;
+          if (kbUp) barLift = 61;
+          bottom = kbUp ? H - r.height + barLift : H;
           // (Never lower than where the browser itself says the visible part ends, plus that toolbar.)
-          if (kbUp && vv && vv.height < H - 80) bottom = Math.min(bottom, vv.offsetTop + vv.height + lift);
+          if (kbUp && vv && vv.height < H - 80) bottom = Math.min(bottom, vv.offsetTop + vv.height + barLift);
         } else if (vk) {
           // The full-screen app. Each way of finding the keyboard's top edge is wrong on some phones (too low or far
           // too high): of the readings that say a keyboard is up, the lowest one is used.
