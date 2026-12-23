@@ -35,3 +35,18 @@ describe("walking on the track when a race starts", () => {
     expect(missing).toBe(0);
   });
 });
+
+import { standSpot } from "@/game/kartRuntime";
+import { STAND, clubSolids } from "@/game/karting";
+describe("sent to the grandstand", () => {
+  it("is a free spot next to the seats, off the track, facing it, apart from others", () => {
+    const a = standSpot([], 0), [u, v] = toClub(a.x, a.z);
+    expect(offTrack(u, v, 0, 0.4)).toBeNull();
+    expect(u).toBeLessThan(STAND.u0);
+    expect(Math.abs(v - (STAND.v0 + 3))).toBeLessThan(5);
+    expect(a.yaw).toBeCloseTo(Math.PI);
+    for (const b of clubSolids()) if (b.y0 < 1.8) expect(Math.abs(u - b.u) < b.hu && Math.abs(v - b.v) < b.hv).toBe(false);
+    const b = standSpot([a], 0);
+    expect(Math.hypot(b.x - a.x, b.z - a.z)).toBeGreaterThan(0.85);
+  });
+});
