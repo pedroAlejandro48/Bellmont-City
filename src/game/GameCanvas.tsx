@@ -1,4 +1,5 @@
 import { hairTex, type HairTexKind } from "./hairTex";
+import { RaceFade } from "./RaceWarp";
 import { KartStand } from "./KartStand";
 import { KartClub, KartClubPhysics } from "./KartClub";
 import { ClubPeople, KartRace } from "./KartRace";
@@ -872,7 +873,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <OrderMenu state={state} />
       <MiniMap state={state} />
       <Toasts state={state} />
-      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><KartPanel state={state} /><KartHud state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><WallPicker state={state} />
+      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><KartPanel state={state} /><KartHud state={state} /><RaceFade state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
       <LoadingCover key={`cover${coverKey}`} />

@@ -14,6 +14,9 @@ import { kartDressOk, dressMessage } from "./kartRules";
 import { formatClock } from "./config";
 import { RACE_HOURS } from "./karting";
 import type { KartRaceRun } from "./kartState";
+import { WARP_OUT, WARP_TOTAL } from "./RaceWarp";
+import { serverNow } from "@/lib/serverTime";
+import { offTrack } from "./karting";
 
 const day = (s: GameState) => timeInfo(s.elapsed).day;
 /** The club's standard kart for a race when you have none of your own (grey, the number you're given). */
@@ -195,6 +198,23 @@ function leaveRace(state: GameState, run: KartRaceRun) {
  * first seen during its grid time: you're in if you booked it, are inside the fence and dressed for it — late (first
  * seen after the grid time) or outside, it starts without you. `players`: the other players racing (rooms).
  */
+/** Whether world (x, y, z) is on the track (between its barriers, at its own level: the bridge's deck or under it). */
+function onTrack(x: number, y: number, z: number, r: number) {
+  if (!insideKartFence(x, z)) return false;
+  const [u, v] = toClub(x, z);
+  return offTrack(u, v, y - KART_CLUB.base, r) !== null;
+}
+/** The fade into a race (or off the track): at its blackest, whatever it carries is moved and you're put in your kart. */
+function stepWarp(state: GameState, run: KartRaceRun | null) {
+  const warp = state.raceWarp;
+  if (!warp) return;
+  const t = state.simulationTime - warp.t0;
+  if (!warp.seated && t >= WARP_OUT) {
+    warp.seated = true; warp.apply?.(); warp.apply = null;
+    if (warp.slot !== null && run?.me && !run.closed) run.car = seatOnGrid(state, warp.slot);
+  }
+  if (t >= WARP_TOTAL) state.raceWarp = null;
+}
 /** The race this game last cleared the grounds for. */
 let clearedFor: string | null = null;
 /** Spots on the sidewalk outside the entrance (the strip between the fence and the kerb, south of the club), nearest
@@ -203,31 +223,43 @@ function streetSpot(k: number): [number, number, number] {
   const side = k % 2 === 0 ? -1 : 1, n = Math.floor(k / 2);
   return [KART_CLUB.cx + side * (KART_CLUB.gate + 4.5 + n * 6.5), KART_CLUB.cz + (KART_CLUB.fence + KART_CLUB.half) / 2, -Math.PI / 2];
 }
-/** When a race starts, every vehicle of yours that isn't a kart and is on the grounds (inside the fence) is taken out
+/** When a race starts, every vehicle of yours that isn't a kart and is on the track is taken out
  *  to the street by the entrance and parked along the kerb — with whoever is in it still in it. */
 function clearGrounds(state: GameState) {
-  let k = 0;
+  let k = 0, mineMoves = false;
+  const moves: (() => void)[] = [];
   state.life.cars.forEach((c, i) => {
-    if (isKartModel(c.model) || !insideKartFence(c.x, c.z)) return;
-    const [x, z, yaw] = streetSpot(k++), r = state.cars[i];
-    c.x = x; c.z = z; c.y = KART_CLUB.base; c.yaw = yaw; c.park = true;
-    if (r) {
-      r.pos.set(x, KART_CLUB.base, z); r.yaw = yaw; r.susp.h = KART_CLUB.base; r.speed = 0; r.gear = 0; r.park = true;
-      delete r.drift; delete r.kick;
-      if (r.act && r.act.kind !== "in" && r.act.kind !== "out") r.act = null;
-    }
+    if (isKartModel(c.model) || !onTrack(c.x, c.y, c.z, 1.0)) return;
+    const [x, z, yaw] = streetSpot(k++);
+    if (state.inAuto === i) mineMoves = true;
+    moves.push(() => {
+      const r = state.cars[i];
+      c.x = x; c.z = z; c.y = KART_CLUB.base; c.yaw = yaw; c.park = true;
+      if (r) {
+        r.pos.set(x, KART_CLUB.base, z); r.yaw = yaw; r.susp.h = KART_CLUB.base; r.speed = 0; r.gear = 0; r.park = true;
+        delete r.drift; delete r.kick;
+        if (r.act && r.act.kind !== "in" && r.act.kind !== "out") r.act = null;
+      }
+    });
   });
   const b = state.scooter;
-  if (b.id && !b.action && insideKartFence(b.pos.x, b.pos.z)) {
+  if (b.id && !b.action && onTrack(b.pos.x, b.pos.y, b.pos.z, 0.4)) {
     const [x, z, yaw] = streetSpot(k++);
-    b.pos.set(x, KART_CLUB.base, z); b.yaw = yaw; b.speed = 0; b.pushVelocity.set(0, 0, 0); b.throwRemaining = 0;
-    if (b.riding) { state.pos.set(x, KART_CLUB.base, z); state.rotY = yaw; }
+    if (b.riding) mineMoves = true;
+    moves.push(() => {
+      b.pos.set(x, KART_CLUB.base, z); b.yaw = yaw; b.speed = 0; b.pushVelocity.set(0, 0, 0); b.throwRemaining = 0;
+      if (b.riding) { state.pos.set(x, KART_CLUB.base, z); state.rotY = yaw; }
+    });
   }
   for (const p of state.life.bikes) {
-    if (!insideKartFence(p.x, p.z)) continue;
+    if (!onTrack(p.x, p.y, p.z, 0.4)) continue;
     const [x, z, yaw] = streetSpot(k++);
-    p.x = x; p.y = KART_CLUB.base; p.z = z; p.yaw = yaw; p.fallen = false;
+    moves.push(() => { p.x = x; p.y = KART_CLUB.base; p.z = z; p.yaw = yaw; p.fallen = false; });
   }
+  const all = () => { for (const m of moves) m(); };
+  // You're in one of them: it's moved while the screen is black (the same fade as going into a race).
+  if (mineMoves) state.raceWarp = { t0: state.simulationTime, at: serverNow() + Math.round(WARP_OUT * 1000), slot: null, seated: false, apply: all };
+  else all();
 }
 export function stepKartRace(state: GameState, dt: number, players: Racer[] = [], host = true) {
   dropClubKart(state);
@@ -239,7 +271,7 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
     if (run.me && !run.closed) { finishFor(state, run); leaveRace(state, run); }
     state.kartRace = run = null;
   }
-  if (!now) return;
+  if (!now) { stepWarp(state, null); return; }
   if (!run) {
     let me: Racer | null = null;
     if (now.phase === "grid") {
@@ -252,8 +284,14 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
     const all = [...players.filter((p) => p.key !== myKey), ...(me ? [me] : [])];
     const karts = gridKarts(now.id, all);
     run = state.kartRace = { id: now.id, phase: now.phase, t: now.t, karts, me: me ? myKey : null, car: null, done: null, closed: false, host };
-    if (me) run.car = seatOnGrid(state, karts.find((k) => k.key === myKey)!.grid);
+    // (You're put in your kart once the screen has faded to black: RaceWarp.)
+    if (me) {
+      const slot = karts.find((k) => k.key === myKey)!.grid, w = state.raceWarp;
+      if (w && !w.seated) w.slot = slot;
+      else state.raceWarp = { t0: state.simulationTime, at: serverNow() + Math.round(WARP_OUT * 1000), slot, seated: false };
+    }
   }
+  stepWarp(state, run);
   run.phase = now.phase; run.t = now.t; run.host = host;
   const go = now.t - GRID - COUNT, simNow = state.elapsed;
   // Your kart: held on the grid until GO, followed along the track after.

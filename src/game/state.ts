@@ -514,6 +514,10 @@ export type GameState = {
   inAuto: number | null;
   /** A Go Karts Club race going on here (kartState.ts), and the race karts others' vehicles can hit. */
   kartRace: import("./kartState").KartRaceRun | null;
+  /** Being moved into a race (RaceWarp): when the fade began (simulationTime), the server time you're moved (sent
+   *  to others as presence `warp`), your grid slot (null: not racing — only your vehicle is moved off the track), what else moves while it's black
+   *  (`apply`), and whether you've been put in the kart yet. */
+  raceWarp?: { t0: number; at: number; slot: number | null; seated: boolean; apply?: (() => void) | null } | null;
   raceKarts: import("./kartState").RaceKartSolid[];
   /** Knocks given to race karts by a car this frame (Car.tsx → KartRace). */
   kartImpulses: { key: string; vx: number; vz: number }[];

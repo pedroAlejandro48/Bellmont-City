@@ -11,6 +11,7 @@ import { withUniform } from "@/game/uniformDress";
 import { uniformKind } from "@/game/workShift";
 import { useLiveName } from "@/platform/liveNames";
 import { RemoteHood, hoodWire } from "@/game/HoodMove";
+import { RemoteWarp } from "@/game/RaceWarp";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -96,6 +97,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   const lastSent = useRef({ at: 0, body: "" });
   const lastHeld = useRef({ at: 0, body: "" });
   const lastHood = useRef("");
+  const lastWarp = useRef(0);
   const lastWear = useRef("");
   const lastBk = useRef("");
   const lastObk = useRef("");
@@ -171,6 +173,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       // The hood: up or down, and when a pull started (others play the same swing).
       const hood = hoodWire(state);
       if (hood !== lastHood.current) { lastHood.current = hood; void channel.presence({ hood }).catch(() => {}); }
+      // Going into a kart race: when they're moved (server ms), so others flash them out and into the kart.
+      const warp = state.raceWarp && state.raceWarp.slot !== null ? state.raceWarp.at : 0;
+      if (warp && warp !== lastWarp.current) { lastWarp.current = warp; void channel.presence({ warp }).catch(() => {}); }
     }
     // This player's cars (where, doors, wheels, lights) ~10×/s while they change, and whether they sit hidden in one.
     if (now - lastCars.current.at > 100) {
@@ -385,7 +390,9 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
     }
   }, 0.55);
 
-  return <group ref={group} visible={false}>
+  return <>
+  <RemoteWarp group={group} root={() => body.root.current} wire={() => { const w = remotes.get(id)?.presence?.["warp"]; return typeof w === "number" ? w : undefined; }} />
+  <group ref={group} visible={false}>
     <CharacterBody rig={body} color={color} />
     {name && <NameLabel name={name} crown={creator} follow={() => body.root.current} />}
     <RemoteHeld id={id} remotes={remotes} body={body} />
@@ -395,7 +402,8 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
     <group ref={(el) => { rig.current.scooter = el; }}>
       <ScooterModel state={look} headlight={false} frontRef={(el) => { rig.current.front = el; }} />
     </group>
-  </group>;
+  </group>
+  </>;
 });
 
 /** What another player holds, in their hands as they move: the thing in each hand, the grocery bag, the store basket. */
