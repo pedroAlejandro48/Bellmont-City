@@ -215,6 +215,26 @@ function stepWarp(state: GameState, run: KartRaceRun | null) {
   }
   if (t >= WARP_TOTAL) state.raceWarp = null;
 }
+/** Just off the track from world (x, y, z): the nearer place past its barriers (marched out either way across it),
+ *  0.7 m clear, at the same level, facing back toward the track. */
+export function besideTrack(x: number, y: number, z: number) {
+  const [u, v] = toClub(x, z), ly = y - KART_CLUB.base, push = offTrack(u, v, ly, 0.3);
+  if (!push) return null;
+  const n = Math.hypot(push[0], push[1]) || 1, du = push[0] / n, dv = push[1] / n;
+  let best: { u: number; v: number; d: number; dir: number } | null = null;
+  for (const dir of [1, -1]) for (let t = 0.25; t < 16; t += 0.25) {
+    const pu = u + du * dir * t, pv = v + dv * dir * t;
+    if (offTrack(pu, pv, ly, 0.3)) continue;
+    const qu = pu + du * dir * 0.7, qv = pv + dv * dir * 0.7;
+    if (offTrack(qu, qv, ly, 0.3)) continue;
+    const [wx, wz] = fromClub(qu, qv);
+    if (insideKartFence(wx, wz, 0.5) && (!best || t < best.d)) best = { u: qu, v: qv, d: t, dir };
+    break;
+  }
+  if (!best) return null;
+  const [wx, wz] = fromClub(best.u, best.v), fu = -du * best.dir, fv = -dv * best.dir;
+  return { x: wx, y, z: wz, yaw: Math.atan2(fu, fv) };
+}
 /** The race this game last cleared the grounds for. */
 let clearedFor: string | null = null;
 /** Spots on the sidewalk outside the entrance (the strip between the fence and the kerb, south of the club), nearest
@@ -255,6 +275,17 @@ function clearGrounds(state: GameState) {
     if (!onTrack(p.x, p.y, p.z, 0.4)) continue;
     const [x, z, yaw] = streetSpot(k++);
     moves.push(() => { p.x = x; p.y = KART_CLUB.base; p.z = z; p.yaw = yaw; p.fallen = false; });
+  }
+  // On foot on the track: out beside it, just past the nearer barrier, turned to look in.
+  if (state.inAuto === null && !b.riding && onTrack(state.pos.x, state.pos.y, state.pos.z, 0.3)) {
+    const spot = besideTrack(state.pos.x, state.pos.y, state.pos.z);
+    if (spot) {
+      mineMoves = true;
+      moves.push(() => {
+        state.pos.set(spot.x, spot.y, spot.z); state.rotY = spot.yaw; state.camYaw = spot.yaw;
+        state.keys.clear(); state.jumpQueued = false;
+      });
+    }
   }
   const all = () => { for (const m of moves) m(); };
   // You're in one of them: it's moved while the screen is black (the same fade as going into a race).
