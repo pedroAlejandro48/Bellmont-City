@@ -11,7 +11,8 @@ import { KART_PRICES, RACE_HOURS, RACE_NAMES } from "@/game/karting";
 import { KART_COLORS } from "@/game/helmet";
 import { DRESS_RULES, dressMessage } from "@/game/kartRules";
 import { MEMBER_DAYS, SLOTS, upcomingRaces } from "@/game/kartRace";
-import { bookedByOthers, buyKart, joinClub, kartInPaintBay, paintKart, toggleBooking } from "@/game/kartRuntime";
+import { bookedByOthers, buyKart, joinClub, kartInPaintBay, paintKart, setKartRenew, toggleBooking } from "@/game/kartRuntime";
+import type { ReactNode } from "react";
 import { pay } from "@/components/ShopPanel";
 import { financePlan } from "@/game/vehicles/carModel";
 
@@ -36,6 +37,17 @@ export function KartPanel({ state }: { state: GameState }) {
       {kind === "tickets" ? <Tickets state={state} refresh={refresh} /> : <Paint state={state} refresh={refresh} />}
     </div>
   </div>;
+}
+
+/** Whether cash and bank together cover `amount`. */
+const affords = (s: GameState, amount: number) => s.cash + s.life.bank >= amount - 1e-9;
+/** A button that asks first: "Are you sure?" with No / Yes in its place. `cant` (can't afford it): grey, 50%, disabled. */
+function Sure({ children, onYes, cant = false, disabled = false, danger = false }: { children: ReactNode; onYes: () => void; cant?: boolean; disabled?: boolean; danger?: boolean }) {
+  const [sure, setSure] = useState(false);
+  if (sure && !cant && !disabled) return <span className="phone-sure"><span>Are you sure?</span>
+    <button type="button" className="phone-btn ghost" onClick={() => setSure(false)}>No</button>
+    <button type="button" className={`phone-btn ${danger ? "danger" : ""}`} onClick={() => { setSure(false); onYes(); }}>Yes</button></span>;
+  return <button type="button" className={`phone-btn ${cant ? "cant" : ""} ${danger ? "ghost" : ""}`} disabled={cant || disabled} onClick={() => setSure(true)}>{children}</button>;
 }
 
 function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) {
@@ -66,17 +78,22 @@ function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) 
     <p className="phone-label">Watch a race</p>
     {member ? <p className="phone-note">Members watch for free. Go on up to the grandstand.</p>
       : k.ticket === d ? <p className="phone-note"><Check size={14} /> You have today's ticket. Enjoy the races!</p>
-        : <button type="button" className="phone-btn" onClick={ticket}><span>Ticket for today</span> · <span data-no-translate>{money(KART_PRICES.ticket)}</span></button>}
+        : <Sure cant={!affords(state, KART_PRICES.ticket)} onYes={ticket}><span>Ticket for today</span> · <span data-no-translate>{money(KART_PRICES.ticket)}</span></Sure>}
 
     <p className="phone-label">Membership</p>
     {member && <p className="phone-note"><Check size={14} /> <span>{`Member until the end of Day ${k.member}`}</span></p>}
+    {member && (k.renew
+      ? <><p className="phone-note">{`Renews by itself on Day ${k.member + 1}: ${money(KART_PRICES.membership)} from your bank every week, like rent.`}</p>
+        <Sure danger onYes={() => { setKartRenew(state, false); refresh(); }}>Cancel membership</Sure></>
+      : <><p className="phone-note">{`Cancelled: your membership ends after Day ${k.member}.`}</p>
+        <button type="button" className="phone-btn" onClick={() => { setKartRenew(state, true); refresh(); }}>Keep it renewing</button></>)}
     <ul className="kart-perks">
       <li>Race in any of the three daily races</li>
       <li>Watch from the grandstand for free</li>
       <li>A parking spot for your own kart</li>
       <li><span data-no-translate>{`${money(KART_PRICES.membership)}`}</span> <span>a week ({MEMBER_DAYS} days)</span></li>
     </ul>
-    {firstWeek && <div className="kart-code">
+    {!member && firstWeek && <div className="kart-code">
       <label htmlFor="kart-code">Invitation code</label>
       <div>
         <input id="kart-code" value={code} maxLength={4} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="ABCD"
@@ -86,26 +103,29 @@ function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) 
       {applied && <small className="kart-ok"><Check size={13} /> <span>Code applied: 25% off your first week</span></small>}
       {note && <small className="kart-bad">{note}</small>}
     </div>}
-    <div className="kart-sum">
-      <span>{member ? "Add a week" : firstWeek ? "First week" : "One week"}</span>
-      {applied && <s data-no-translate>{money(KART_PRICES.membership)}</s>}
-      <b data-no-translate>{money(price)}</b>
-    </div>
-    <button type="button" className="phone-btn" onClick={join}>{member ? "Renew" : "Become a member"}</button>
+    {!member && <>
+      <div className="kart-sum">
+        <span>{firstWeek ? "First week" : "One week"}</span>
+        {applied && <s data-no-translate>{money(KART_PRICES.membership)}</s>}
+        <b data-no-translate>{money(price)}</b>
+      </div>
+      <Sure cant={!affords(state, price)} onYes={join}>Become a member</Sure>
+      <p className="phone-note">It renews by itself every week from your bank, like rent, until you cancel it.</p>
+    </>}
 
     {member && <>
       <p className="phone-label">Your own kart</p>
       {k.own ? <p className="phone-note">{`Your kart (#${k.own.num}) is in the kart parking, bay ${k.own.bay + 1}. Paint it at the paint shop.`}</p>
         : <>
           <p className="phone-note">Your own kart, kept in the club's parking. Drive it on the track or out into the city, and race in it.</p>
-          <button type="button" className="phone-btn" onClick={() => { if (buyKart(state)) refresh(); }}><span>Buy a kart</span> · <span data-no-translate>{money(KART_PRICES.kart)}</span></button>
-          <button type="button" className="phone-btn" onClick={() => { if (buyKart(state, true)) refresh(); }}><span>Finance it</span> · <span data-no-translate>{`${money(plan.each)} × ${plan.n}`}</span></button>
+          <Sure cant={!affords(state, KART_PRICES.kart)} onYes={() => { if (buyKart(state)) refresh(); }}><span>Buy a kart</span> · <span data-no-translate>{money(KART_PRICES.kart)}</span></Sure>
+          <Sure cant={!affords(state, plan.each)} onYes={() => { if (buyKart(state, true)) refresh(); }}><span>Finance it</span> · <span data-no-translate>{`${money(plan.each)} × ${plan.n}`}</span></Sure>
           <p className="phone-note">{`Financed like the dealership's cars: ${money(plan.each)} today, then ${money(plan.each)} every 30 days from your bank (${plan.n} payments in all). It shows in the Bills app.`}</p>
         </>}
     </>}
 
     <p className="phone-label">Book a race</p>
-    <p className="phone-note">Three laps, nine karts. Be inside the club before it starts: you're put in your kart at the start time. Late, or outside the club, and it starts without you.</p>
+    <p className="phone-note">Three laps, nine karts. Be inside the club before it starts.</p>
     {member ? <p className="phone-note"><Check size={14} /> Members book races for free.</p>
       : <p className="phone-note">{`Not a member? Book just one race for ${money(KART_PRICES.race)} (given back if you cancel it).`}</p>}
     <div className="kart-races">
@@ -115,9 +135,9 @@ function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) 
         return <div key={r.id} className={`kart-race ${booked ? "on" : ""}`}>
           <span><b>{`Day ${r.day}`}</b> <span>{`${RACE_NAMES[r.slot]} race · ${formatClock(r.hour)}`}</span></span>
           <small>{full ? "Full" : `${left} of ${SLOTS} spots left`}</small>
-          <button type="button" className="phone-btn" disabled={full} onClick={() => { toggleBooking(state, r.id, r.day, r.hour, !booked && !member); refresh(); }}>
-            {booked ? "Booked ✓" : member ? "Book" : <><span>Book</span> · <span data-no-translate>{money(KART_PRICES.race)}</span></>}
-          </button>
+          {booked ? <Sure danger onYes={() => { toggleBooking(state, r.id, r.day, r.hour); refresh(); }}>Cancel</Sure>
+            : member ? <button type="button" className="phone-btn" disabled={full} onClick={() => { toggleBooking(state, r.id, r.day, r.hour); refresh(); }}>Book</button>
+              : <Sure disabled={full} cant={!affords(state, KART_PRICES.race)} onYes={() => { toggleBooking(state, r.id, r.day, r.hour, true); refresh(); }}><span>Book</span> · <span data-no-translate>{money(KART_PRICES.race)}</span></Sure>}
         </div>;
       })}
     </div>
@@ -150,7 +170,7 @@ function Paint({ state, refresh }: { state: GameState; refresh: () => void }) {
     <p className="phone-label">Number</p>
     <input className="kart-num" inputMode="numeric" value={num === "" ? String(own.num) : num} maxLength={2}
       onChange={(e) => setNum(e.target.value.replace(/\D/g, "").slice(0, 2))} onKeyDown={(e) => e.stopPropagation()} />
-    <button type="button" className="phone-btn" disabled={!changed || !here} onClick={done}><span>Done</span> · <span data-no-translate>{money(KART_PRICES.paint)}</span></button>
+    <Sure disabled={!changed || !here} cant={!affords(state, KART_PRICES.paint)} onYes={done}><span>Done</span> · <span data-no-translate>{money(KART_PRICES.paint)}</span></Sure>
     <p className="phone-note">Pick a colour and a number, then tap Done to paint your kart. Your helmet matches it in races.</p>
   </>;
 }

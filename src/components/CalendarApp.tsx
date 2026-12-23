@@ -41,7 +41,7 @@ export function CalendarApp({ state }: { state: GameState }) {
       <button type="button" className="phone-btn" disabled={!title.trim()} onClick={save}>Save</button>
     </div>}
     {list.length === 0 && !adding && <p className="phone-note">Nothing planned.</p>}
-    <ul className="cal-list">{list.map((e) => <li key={e.id} className={`cal-ev ${e.kind}`}>
+    <ul className="cal-list">{list.map((e) => <li key={e.id} className={`cal-ev ${e.kind}${e.booked ? " booked" : ""}`}>
       <span className="cal-time">{e.kind === "bill" ? clockHour(6) : formatClock(e.start)}{e.end !== undefined && <small>{formatClock(e.end)}</small>}</span>
       <span className="cal-what"><b>{e.title}</b>{e.info && <small>{e.info}</small>}</span>
       {e.kind === "mine" && <button type="button" className="x-red" aria-label="Delete event" onClick={() => { removeEvent(life, e.id); redraw((n) => n + 1); }}><Trash2 size={14} /></button>}

@@ -1755,3 +1755,15 @@
 1749|Elige un color, el que quieras.
 1750|Kart
 1751|Renovar
+1752|Reservada · llega al Go Karts Club antes de que empiece
+1753|Reserva en la taquilla del Go Karts Club
+1754|Carrera de karts · {0}
+1755|Renovación de la membresía del Go Karts Club
+1756|Membresía del Go Karts Club (semana)
+1757|Membresía del Go Karts Club terminada (sin pagar)
+1758|Se renueva sola el día {0}: {1} de tu banco cada semana, como el alquiler.
+1759|Cancelar membresía
+1760|Cancelada: tu membresía termina después del día {0}.
+1761|Seguir renovando
+1762|Se renueva sola cada semana desde tu banco, como el alquiler, hasta que la canceles.
+1763|Tres vueltas, nueve karts. Estate dentro del club antes de que empiece.

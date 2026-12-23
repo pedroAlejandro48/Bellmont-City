@@ -24,8 +24,11 @@ const STANDARD_COLOR = 9;
 export function joinClub(state: GameState, code: string | null) {
   const k = state.life.kart, d = day(state);
   k.member = Math.max(k.member, d - 1) + MEMBER_DAYS;
+  k.renew = true;
   if (code) state.life.kartCodes = (state.life.kartCodes ?? []).filter((c) => c !== code);
 }
+/** Stops (or starts again) the membership renewing itself each week from the bank; it runs to the end of its week. */
+export function setKartRenew(state: GameState, on: boolean) { state.life.kart.renew = on && state.life.kart.member > 0; }
 /** Buys your own kart: parked in a free bay of the kart parking (the notification says so). Paid in full, or financed
  * like the dealership's cars (`finance`: financePlan — the first payment now, the rest every 30 days from the bank,
  * listed in the Bills app as a car payment). */
@@ -90,9 +93,8 @@ export function toggleBooking(state: GameState, id: string, d: number, hour: num
     return true;
   }
   if (pay && !payNow(state, KART_PRICES.race, "Go-kart race")) return false;
-  const slot = Number(id.split(":")[1]);
-  addEvent(state.life, { day: d, start: hour, end: hour + 0.25, title: `Go-kart race (${RACE_NAMES[slot] ?? "race"})` });
-  k.booked.push({ id, ev: state.life.events[state.life.events.length - 1]!.id, ...(pay ? { paid: KART_PRICES.race } : {}) });
+  void d; void hour; // (the Calendar shows booked races itself: calendar.ts eventsOn)
+  k.booked.push({ id, ev: "", ...(pay ? { paid: KART_PRICES.race } : {}) });
   return true;
 }
 

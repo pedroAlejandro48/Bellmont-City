@@ -1702,3 +1702,15 @@
 1749|Such dir eine Farbe aus, egal welche.
 1750|Kart
 1751|Verlängern
+1752|Gebucht · sei vor dem Start im Go Karts Club
+1753|Buche an der Ticketkabine des Go Karts Club
+1754|Kartrennen · {0}
+1755|Go Karts Club-Mitgliedschaft verlängert sich
+1756|Go Karts Club-Mitgliedschaft (Woche)
+1757|Go Karts Club-Mitgliedschaft beendet (unbezahlt)
+1758|Verlängert sich am Tag {0} von selbst: {1} von deiner Bank jede Woche, wie die Miete.
+1759|Mitgliedschaft kündigen
+1760|Gekündigt: deine Mitgliedschaft endet nach Tag {0}.
+1761|Weiter verlängern
+1762|Sie verlängert sich jede Woche von selbst über deine Bank, wie die Miete, bis du sie kündigst.
+1763|Drei Runden, neun Karts. Sei vor dem Start im Club.
