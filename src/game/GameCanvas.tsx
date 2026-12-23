@@ -1,4 +1,5 @@
 import { hairTex, type HairTexKind } from "./hairTex";
+import { KartStand } from "./KartStand";
 import { KartClub, KartClubPhysics } from "./KartClub";
 import { ClubPeople, KartRace } from "./KartRace";
 import { KartPanel } from "@/components/KartPanel";
@@ -574,7 +575,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
       <group name="perf:lamplights"><LampLights city={city} state={state} /></group>
       <group name="perf:park"><ParkLights state={state} /></group>
       <group name="perf:billboards"><Billboards state={state} /></group>
-      <KartNear state={state}><group name="perf:karts"><KartClub state={state} /><ClubPeople state={state} /></group></KartNear>
+      <KartNear state={state}><group name="perf:karts"><KartClub state={state} /><ClubPeople state={state} /><KartStand state={state} /></group></KartNear>
       <group name="perf:kartrace"><KartRace state={state} /></group>
     </Later>
     <Suspense fallback={null}>

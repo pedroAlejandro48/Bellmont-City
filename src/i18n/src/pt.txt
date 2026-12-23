@@ -1684,3 +1684,21 @@
 1731|saia
 1732|vestido
 1733|casaco
+1734|Financiar
+1735|Financiado como os carros da concessionária: {0} hoje, depois {1} a cada 30 dias do seu banco ({2} pagamentos no total). Aparece no app Contas.
+1736|Membros reservam corridas de graça.
+1737|Não é membro? Reserve só uma corrida por {0} (devolvido se cancelar).
+1738|Reservar
+1739|Corrida de kart cancelada (reembolso)
+1740|Kart: primeiro pagamento
+1741|Corrida de kart
+1742|Kart
+1743|Bem-vindo ao Go Karts Club!
+1744|Oi, bem-vindo ao Go Karts Club!
+1745|Veio assistir ou correr?
+1746|Quer reservar uma corrida?
+1747|Quer entrar para o clube?
+1748|Quer um visual novo para o seu kart?
+1749|Escolha uma cor, qualquer uma.
+1750|Kart
+1751|Renovar

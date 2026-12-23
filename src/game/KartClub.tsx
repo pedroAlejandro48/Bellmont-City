@@ -12,7 +12,7 @@ import { Baked } from "./Baked";
 import { canvas, cityAsphalt, makeNoise, tex } from "./textures";
 import {
   BARRIERS, BARRIER, BRIDGE, CABINS, CLUB_SOLIDS, CROSS_S, ENTRANCE, GRID_COL, KART_CLUB, LIGHT_POLES, PAINT_BAY, PARKING, PIT_GAP, PLATFORM, RACE_HOURS,
-  STAND, START_S, TRACK, TRACK_W, gridSpot, pointAt, standSeats, type TrackPoint, KART_PRICES, PRIZES,
+  STAND, STAND_RISER, STAND_STEPS, STAND_TREAD, CABIN_WALL, CABIN_WIN, COUNTER, START_S, TRACK, TRACK_W, gridSpot, pointAt, standSeats, type TrackPoint, KART_PRICES, PRIZES,
 } from "./karting";
 import { DRESS_RULES } from "./kartRules";
 import { clockHour, timeInfo } from "./config";
@@ -68,13 +68,6 @@ const raised = (p: TrackPoint) => p.h > 0.004;
 const DECK_HALF = BARRIER.off + BARRIER.t / 2 + 0.15;
 
 // ─── Pictures ──────────────────────────────────────────────────────────────────────────────────────────────────
-function chainLink() {
-  const [c, g] = canvas(64, 64);
-  g.clearRect(0, 0, 64, 64); g.strokeStyle = "#b9bfc4"; g.lineWidth = 3;
-  g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 64); g.moveTo(64, 0); g.lineTo(0, 64); g.stroke();
-  const t = tex(c, 1); t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
 function checker() {
   const [c, g] = canvas(256, 64);
   for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { g.fillStyle = (i + j) % 2 ? "#111" : "#f4f4f4"; g.fillRect(i * 16, j * 16, 16, 16); }
@@ -92,10 +85,13 @@ function woodSign() {
     g.fillStyle = "rgba(40,22,10,0.8)"; g.fillRect(0, y + 78, 1024, 2);
     for (const x of [26, 998]) { g.fillStyle = "#3a3a3a"; g.beginPath(); g.arc(x, y + 40, 6, 0, Math.PI * 2); g.fill(); }
   }
-  // Burnt-in lettering.
-  g.font = "900 128px 'Arial Black', Arial, sans-serif"; g.textBaseline = "middle"; g.textAlign = "left";
+  // Burnt-in lettering: GO KARTS over CLUB, each fitted between the kart and the right edge.
+  g.textBaseline = "middle"; g.textAlign = "center";
   g.fillStyle = "#f6e7c8"; g.strokeStyle = "#3b2210"; g.lineWidth = 10;
-  g.strokeText("GO KARTS CLUB", 260, 168); g.fillText("GO KARTS CLUB", 260, 168);
+  for (const [t, y, size] of [["GO KARTS", 112, 130], ["CLUB", 240, 112]] as const) {
+    fitFont(g, t, "900", size, 690);
+    g.strokeText(t, 636, y); g.fillText(t, 636, y);
+  }
   // A go-kart (side view) on the left.
   g.save(); g.translate(40, 70); g.scale(1.05, 1.05);
   g.fillStyle = "#e23b2e"; g.strokeStyle = "#1b1b1b"; g.lineWidth = 6;
@@ -107,7 +103,6 @@ function woodSign() {
   for (const x of [45, 165]) { g.fillStyle = "#1b1b1b"; g.beginPath(); g.arc(x, 128, 24, 0, Math.PI * 2); g.fill(); g.fillStyle = "#9aa3ab"; g.beginPath(); g.arc(x, 128, 9, 0, Math.PI * 2); g.fill(); }
   g.strokeStyle = "#f6e7c8"; g.lineWidth = 4; for (const y of [70, 90, 110]) { g.beginPath(); g.moveTo(-30, y); g.lineTo(-5, y); g.stroke(); }
   g.restore();
-  g.font = "700 40px Arial, sans-serif"; g.fillStyle = "#f6e7c8"; g.fillText("EST. 2026 · BELLMONT CITY", 268, 262);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
@@ -167,9 +162,46 @@ function championPoster(name: string, wins: number) {
     line(g, "Can you beat the champion?", 620, 24, "#cfe1ff");
   } });
 }
-function cabinSign(text: string, bg: string) {
-  return poster({ w: 3, h: 0.6, draw: (g, W, H) => { g.fillStyle = bg; g.fillRect(0, 0, W, H); title(g, text, H / 2 + 2, Math.floor(H * 0.62)); } });
+/** Text at most `max` px wide (the size shrunk until it fits: the translated words may be longer). */
+function fitFont(g: CanvasRenderingContext2D, s: string, weight: string, size: number, max: number) {
+  let px = size;
+  for (; px > 8; px -= 2) { g.font = `${weight} ${px}px 'Arial Black', Arial, sans-serif`; if (g.measureText(s).width <= max) break; }
+  return px;
 }
+function cabinSign(text: string, bg: string) {
+  return poster({ w: 3, h: 0.6, draw: (g, W, H) => {
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    fitFont(g, text, "900", Math.floor(H * 0.62), W * 0.9);
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff"; g.fillText(text, W / 2, H / 2 + 2);
+  } });
+}
+
+/** The fence's poles: this far apart (centre to centre). */
+const FENCE_GAP = 0.13;
+/** The starter's platform's little fence (the platform's frame): each run's middle, length and turn; the south side
+ * has an opening where the ladder comes up. */
+const PF = PLATFORM.half - 0.03, LAD = 0.36;
+const PLATFORM_FENCE = [
+  { x: 0, z: -PF, len: 2 * PF, yaw: 0 }, { x: -PF, z: 0, len: 2 * PF, yaw: Math.PI / 2 }, { x: PF, z: 0, len: 2 * PF, yaw: Math.PI / 2 },
+  { x: -(PF + LAD) / 2, z: PF, len: PF - LAD, yaw: 0 }, { x: (PF + LAD) / 2, z: PF, len: PF - LAD, yaw: 0 },
+];
+/** A cabin's walls as boxes [u0, u1, v0, v1, y0, y1] (club frame): the west wall round its window, the east wall round
+ * its back door (DOOR_W wide), the north and south walls whole. */
+const DOOR_W = 0.95, DOOR_H = 2.1;
+export function cabinWalls(c: (typeof CABINS)[keyof typeof CABINS]) {
+  const t = CABIN_WALL, m = (c.v0 + c.v1) / 2, H = c.h;
+  const W: [number, number, number, number, number, number][] = [
+    [c.u0, c.u1, c.v0, c.v0 + t, 0, H], [c.u0, c.u1, c.v1 - t, c.v1, 0, H],
+    // West: under and over the window, either side of it.
+    [c.u0, c.u0 + t, c.v0 + t, c.v1 - t, 0, CABIN_WIN.y0], [c.u0, c.u0 + t, c.v0 + t, c.v1 - t, CABIN_WIN.y1, H],
+    [c.u0, c.u0 + t, c.v0 + t, m - CABIN_WIN.half, CABIN_WIN.y0, CABIN_WIN.y1], [c.u0, c.u0 + t, m + CABIN_WIN.half, c.v1 - t, CABIN_WIN.y0, CABIN_WIN.y1],
+    // East: either side of the door and over it.
+    [c.u1 - t, c.u1, c.v0 + t, c.door.v - DOOR_W / 2, 0, H], [c.u1 - t, c.u1, c.door.v + DOOR_W / 2, c.v1 - t, 0, H], [c.u1 - t, c.u1, c.door.v - DOOR_W / 2, c.door.v + DOOR_W / 2, DOOR_H, H],
+  ];
+  return W;
+}
+/** The entrance's sign: as wide as the gap between its two posts' inner faces. */
+const SIGN_W = 2 * (KART_CLUB.gate + 0.4) - 0.6;
 
 // ─── The club ──────────────────────────────────────────────────────────────────────────────────────────────────
 export function KartClub({ state }: { state: GameState }) {
@@ -180,7 +212,6 @@ export function KartClub({ state }: { state: GameState }) {
     const paving = new THREE.MeshStandardMaterial({ map: makeNoise("#b8b3a8", "#86827a", 24, "#8f8a80"), roughness: 0.95 });
     const curb = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
     const barrier = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6 });
-    const link = new THREE.MeshStandardMaterial({ map: chainLink(), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, metalness: 0.6, roughness: 0.4 });
     const steel = new THREE.MeshStandardMaterial({ color: "#7d848b", metalness: 0.7, roughness: 0.35 });
     const dark = new THREE.MeshStandardMaterial({ color: "#2b2e33", roughness: 0.6 });
     const white = new THREE.MeshStandardMaterial({ color: "#f2f2ee", roughness: 0.5 });
@@ -199,7 +230,7 @@ export function KartClub({ state }: { state: GameState }) {
     const small = new THREE.MeshStandardMaterial({ color: "#ffe9b0", emissive: "#ffd27a", emissiveIntensity: 0, roughness: 0.4 });
     const posters = { schedule: schedulePoster(), rules: rulesPoster(), themes: [0, 1, 2, 3].map(themePoster), tickets: cabinSign("TICKETS · MEMBERS", "#1f3f9a"), paint: cabinSign("KART PAINT SHOP", "#e23b2e"), bay: cabinSign("PAINT BAY", "#22a55b"), park: cabinSign("KART PARKING", "#2b2e33") };
     const pm = (t: THREE.Texture) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 });
-    return { asphalt, concrete, grass, paving, curb, barrier, link, steel, dark, white, yellow, wood, seatRed, seatBlue, cabinWall, roof, glass, line, sign, start, tyre, lampOn, small, posters, pm };
+    return { asphalt, concrete, grass, paving, curb, barrier, steel, dark, white, yellow, wood, seatRed, seatBlue, cabinWall, roof, glass, line, sign, start, tyre, lampOn, small, posters, pm };
   }, []);
 
   // The track's surfaces.
@@ -230,7 +261,8 @@ export function KartClub({ state }: { state: GameState }) {
     return im;
   }, [m]);
 
-  // The perimeter fence: posts every 3 m with chain-link between them, the entrance left open.
+  // The perimeter fence: steel poles close together (FENCE_GAP apart) joined by a rail along their tops, the entrance
+  // left open.
   const fence = useMemo(() => {
     const F = KART_CLUB.fence, H = 3.2, out: { x: number; z: number; len: number; yaw: number; h: number }[] = [];
     const run = (x0: number, z0: number, x1: number, z1: number) => { const len = Math.hypot(x1 - x0, z1 - z0); out.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, len, yaw: Math.atan2(-(z1 - z0), x1 - x0), h: H }); };
@@ -242,9 +274,10 @@ export function KartClub({ state }: { state: GameState }) {
   }, []);
   const posts = useMemo(() => {
     const pts: [number, number, number][] = [];
-    for (const f of fence) { const n = Math.max(1, Math.round(f.len / 3)); for (let i = 0; i <= n; i++) { const t = i / n - 0.5; pts.push([f.x + Math.cos(f.yaw) * f.len * t, f.z - Math.sin(f.yaw) * f.len * t, f.h]); } }
-    const g = new THREE.CylinderGeometry(0.045, 0.045, 1, 8), im = new THREE.InstancedMesh(g, m.steel, pts.length), o = new THREE.Object3D();
-    pts.forEach(([x, z, h], i) => { o.position.set(x, h / 2, z); o.scale.set(1, h + 0.1, 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+    for (const f of fence) { const n = Math.max(1, Math.round(f.len / FENCE_GAP)); for (let i = 0; i <= n; i++) { const t = i / n - 0.5; pts.push([f.x + Math.cos(f.yaw) * f.len * t, f.z - Math.sin(f.yaw) * f.len * t, f.h]); } }
+    const g = new THREE.CylinderGeometry(0.03, 0.03, 1, 6), im = new THREE.InstancedMesh(g, m.steel, pts.length), o = new THREE.Object3D();
+    pts.forEach(([x, z, h], i) => { const big = i % 25 === 0; o.position.set(x, h / 2, z); o.scale.set(big ? 1.6 : 1, h, big ? 1.6 : 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+    im.castShadow = true;
     return im;
   }, [fence, m]);
   const seats = useMemo(() => standSeats(), []);
@@ -290,18 +323,18 @@ export function KartClub({ state }: { state: GameState }) {
       {/* Tyre stacks on the outside of the tightest bends. */}
       {TRACK.filter((p, i) => i % 24 === 0 && Math.abs(p.k) > 1 / 14 && p.h < 0.01).map((p) => { const side = p.k > 0 ? -1 : 1, off = BARRIER.off + 0.9; return <group key={`t${p.s}`} position={[p.u - p.tv * side * off, 0, p.v + p.tu * side * off]}>{[0, 1, 2].map((k) => <mesh key={k} position={[0, 0.13 + k * 0.24, 0]} material={m.tyre} castShadow><torusGeometry args={[0.28, 0.12, 8, 16]} /></mesh>)}</group>; })}
 
-      {/* The perimeter and catch fences: posts, chain-link and a top rail. */}
+      {/* The perimeter and catch fences: poles close together, a rail along their tops and one near the ground. */}
       <primitive object={posts} />
       {fence.map((f, i) => <group key={`f${i}`} position={[f.x, 0, f.z]} rotation={[0, f.yaw, 0]}>
-        <mesh position={[0, f.h / 2, 0]} material={m.link}><planeGeometry args={[f.len, f.h]} /></mesh>
-        <mesh position={[0, f.h, 0]} rotation={[0, 0, Math.PI / 2]} material={m.steel}><cylinderGeometry args={[0.03, 0.03, f.len, 6]} /></mesh>
+        <mesh position={[0, f.h + 0.02, 0]} material={m.steel} castShadow><boxGeometry args={[f.len + 0.06, 0.07, 0.09]} /></mesh>
+        <mesh position={[0, 0.12, 0]} material={m.steel}><boxGeometry args={[f.len + 0.06, 0.05, 0.07]} /></mesh>
       </group>)}
 
       {/* The main entrance: two posts and the wooden sign over the open gateway. */}
       {[-1, 1].map((s) => <mesh key={`ep${s}`} position={[s * (KART_CLUB.gate + 0.4), ENTRANCE.postH / 2, ENTRANCE.v]} material={m.wood} castShadow><boxGeometry args={[0.6, ENTRANCE.postH, 0.6]} /></mesh>)}
-      <mesh position={[0, ENTRANCE.postH - 0.95, ENTRANCE.v + 0.02]} rotation={[0, Math.PI, 0]} material={m.sign} castShadow><boxGeometry args={[2 * KART_CLUB.gate + 2.2, 2.2, 0.16]} /></mesh>
-      <mesh position={[0, ENTRANCE.postH - 0.95, ENTRANCE.v + 0.105]} material={m.sign}><planeGeometry args={[2 * KART_CLUB.gate + 2.2, 2.2]} /></mesh>
-      <mesh position={[0, ENTRANCE.postH - 0.95, ENTRANCE.v - 0.085]} rotation={[0, Math.PI, 0]} material={m.sign}><planeGeometry args={[2 * KART_CLUB.gate + 2.2, 2.2]} /></mesh>
+      <mesh position={[0, ENTRANCE.postH - 1.1, ENTRANCE.v + 0.02]} material={m.wood} castShadow><boxGeometry args={[SIGN_W, SIGN_W / 3.2, 0.16]} /></mesh>
+      <mesh position={[0, ENTRANCE.postH - 1.1, ENTRANCE.v + 0.105]} material={m.sign}><planeGeometry args={[SIGN_W, SIGN_W / 3.2]} /></mesh>
+      <mesh position={[0, ENTRANCE.postH - 1.1, ENTRANCE.v - 0.065]} rotation={[0, Math.PI, 0]} material={m.sign}><planeGeometry args={[SIGN_W, SIGN_W / 3.2]} /></mesh>
       {[-2.6, 0, 2.6].map((x) => <mesh key={`el${x}`} position={[x, ENTRANCE.postH + 0.25, ENTRANCE.v + 0.3]} material={m.small}><sphereGeometry args={[0.1, 10, 8]} /></mesh>)}
       {/* The schedule and the dress code just inside, facing whoever comes in. */}
       {([[-6.2, m.posters.schedule], [6.2, m.posters.rules]] as const).map(([x, t]) => <group key={`b${x}`} position={[x, 0, KART_CLUB.fence - 2.2]} rotation={[0, Math.PI, 0]}>
@@ -317,37 +350,59 @@ export function KartClub({ state }: { state: GameState }) {
         <mesh position={[0, 1.6, 0.02]} material={m.dark}><planeGeometry args={[1.6, 2.2]} /></mesh>
       </group>
 
-      {/* The grandstand: rising steps, the seats, the stairs on its west side, back and side walls, a rail in front. */}
-      {Array.from({ length: STAND.rows }, (_, r) => <mesh key={`row${r}`} position={[(STAND.u0 - STAND.stairW + STAND.u1) / 2, (r + 1) * STAND.rowH / 2, STAND.v0 + (r + 0.5) * STAND.rowD]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[STAND.u1 - STAND.u0 + STAND.stairW, (r + 1) * STAND.rowH, STAND.rowD]} /></mesh>)}
-      {Array.from({ length: STAND.rows * 2 }, (_, k) => <mesh key={`st${k}`} position={[STAND.u0 - STAND.stairW / 2, (k + 1) * STAND.rowH / 2 + 0.005, STAND.v0 + (k + 0.5) * STAND.rowD / 2]} material={m.yellow}><boxGeometry args={[STAND.stairW - 0.1, 0.02, 0.05]} /></mesh>)}
+      {/* The grandstand: the rows (each a step up, deep enough to walk along in front of the seats), the seats, the
+          stairs on its west side (one box a step, a yellow nosing on each), back and side walls, the stairs' wall and rail. */}
+      {Array.from({ length: STAND.rows }, (_, r) => <mesh key={`row${r}`} position={[(STAND.u0 + STAND.u1) / 2, (r + 1) * STAND.rowH / 2, STAND.v0 + (r + 0.5) * STAND.rowD]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[STAND.u1 - STAND.u0, (r + 1) * STAND.rowH, STAND.rowD]} /></mesh>)}
+      {Array.from({ length: STAND.rows * STAND_STEPS }, (_, k) => { const h = (k + 1) * STAND_RISER; return <group key={`st${k}`}>
+        <mesh position={[STAND.u0 - STAND.stairW / 2, h / 2, STAND.v0 + (k + 0.5) * STAND_TREAD]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[STAND.stairW, h, STAND_TREAD]} /></mesh>
+        <mesh position={[STAND.u0 - STAND.stairW / 2, h + 0.003, STAND.v0 + k * STAND_TREAD + 0.03]} material={m.yellow}><boxGeometry args={[STAND.stairW - 0.04, 0.006, 0.05]} /></mesh>
+      </group>; })}
       {seats.map((s, i) => <group key={`s${i}`} position={[s.u, s.y, s.v]}>
-        <mesh position={[0, 0.22, 0]} material={(s.row + s.seat) % 2 ? m.seatRed : m.seatBlue} castShadow><boxGeometry args={[sx * 0.8, 0.06, 0.42]} /></mesh>
-        <mesh position={[0, 0.46, 0.2]} rotation={[0.12, 0, 0]} material={(s.row + s.seat) % 2 ? m.seatRed : m.seatBlue} castShadow><boxGeometry args={[sx * 0.8, 0.45, 0.05]} /></mesh>
-        <mesh position={[0, 0.1, 0.02]} material={m.steel}><boxGeometry args={[0.05, 0.2, 0.3]} /></mesh>
+        <mesh position={[0, 0.44, 0]} material={(s.row + s.seat) % 2 ? m.seatRed : m.seatBlue} castShadow><boxGeometry args={[sx * 0.82, 0.06, 0.42]} /></mesh>
+        <mesh position={[0, 0.72, 0.23]} rotation={[0.12, 0, 0]} material={(s.row + s.seat) % 2 ? m.seatRed : m.seatBlue} castShadow><boxGeometry args={[sx * 0.82, 0.5, 0.05]} /></mesh>
+        <mesh position={[0, 0.2, 0.02]} material={m.steel}><boxGeometry args={[0.06, 0.4, 0.3]} /></mesh>
       </group>)}
       <mesh position={[(STAND.u0 - STAND.stairW + STAND.u1) / 2, (STAND.rows * STAND.rowH + 1.1) / 2, sv1 + 0.125]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[STAND.u1 - STAND.u0 + STAND.stairW, STAND.rows * STAND.rowH + 1.1, 0.25]} /></mesh>
       <mesh position={[STAND.u1 + 0.1, (STAND.rows * STAND.rowH + 1) / 2, (STAND.v0 + sv1) / 2]} material={m.concrete} castShadow><boxGeometry args={[0.2, STAND.rows * STAND.rowH + 1, sv1 - STAND.v0]} /></mesh>
-      {/* (The stairs' handrail on their west edge.) */}
-      <mesh position={[STAND.u0 - STAND.stairW - 0.02, STAND.rows * STAND.rowH / 2 + 0.9, (STAND.v0 + sv1) / 2]} rotation={[Math.atan2(STAND.rows * STAND.rowH, sv1 - STAND.v0), 0, 0]} material={m.steel}><boxGeometry args={[0.05, 0.05, Math.hypot(STAND.rows * STAND.rowH, sv1 - STAND.v0)]} /></mesh>
+      {/* (The stairs' west wall follows the steps up, a handrail along its top.) */}
+      {Array.from({ length: STAND.rows * STAND_STEPS }, (_, k) => { const h = (k + 1) * STAND_RISER + 0.9; return <mesh key={`sw${k}`} position={[STAND.u0 - STAND.stairW - 0.06, h / 2, STAND.v0 + (k + 0.5) * STAND_TREAD]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[0.12, h, STAND_TREAD + 0.002]} /></mesh>; })}
+      <mesh position={[STAND.u0 - STAND.stairW + 0.04, (STAND.rows * STAND.rowH) / 2 + 0.95, (STAND.v0 + sv1) / 2]} rotation={[-Math.atan2(STAND.rows * STAND.rowH, sv1 - STAND.v0), 0, 0]} material={m.steel}><cylinderGeometry args={[0.025, 0.025, Math.hypot(STAND.rows * STAND.rowH, sv1 - STAND.v0), 8]} /></mesh>
 
       {/* The starter's platform and its ladder (on its south side). */}
       <group position={[PLATFORM.u, 0, PLATFORM.v]}>
         {[-1, 1].flatMap((a) => [-1, 1].map((b) => <mesh key={`l${a}${b}`} position={[a * (PLATFORM.half - 0.08), PLATFORM.h / 2, b * (PLATFORM.half - 0.08)]} material={m.steel} castShadow><boxGeometry args={[0.12, PLATFORM.h, 0.12]} /></mesh>))}
         <mesh position={[0, PLATFORM.h - 0.05, 0]} material={m.dark} castShadow receiveShadow><boxGeometry args={[PLATFORM.half * 2, 0.1, PLATFORM.half * 2]} /></mesh>
-        {[[0, -1, 0], [-1, 0, Math.PI / 2], [1, 0, Math.PI / 2]].map(([a, b, r]) => <mesh key={`r${a}${b}`} position={[a! * PLATFORM.half, PLATFORM.h + 0.55, b! * PLATFORM.half]} rotation={[0, r!, 0]} material={m.yellow}><boxGeometry args={[PLATFORM.half * 2, 0.05, 0.05]} /></mesh>)}
+        {/* A little fence round the top: posts and a top and middle rail on all four sides, open over the ladder. */}
+        {PLATFORM_FENCE.map((f, i) => <group key={`pf${i}`} position={[f.x, PLATFORM.h, f.z]} rotation={[0, f.yaw, 0]}>
+          <mesh position={[0, 1.0, 0]} material={m.yellow} castShadow><boxGeometry args={[f.len, 0.05, 0.05]} /></mesh>
+          <mesh position={[0, 0.5, 0]} material={m.yellow}><boxGeometry args={[f.len, 0.04, 0.04]} /></mesh>
+          <mesh position={[0, 0.06, 0]} material={m.yellow}><boxGeometry args={[f.len, 0.12, 0.02]} /></mesh>
+          {Array.from({ length: Math.max(2, Math.round(f.len / 0.4) + 1) }, (_, k) => <mesh key={k} position={[-f.len / 2 + (f.len * k) / Math.max(1, Math.round(f.len / 0.4)), 0.5, 0]} material={m.steel} castShadow><boxGeometry args={[0.035, 1.0, 0.035]} /></mesh>)}
+        </group>)}
         {[-0.28, 0.28].map((dx) => <mesh key={`lr${dx}`} position={[dx, (PLATFORM.h + 1) / 2, PLATFORM.half + 0.06]} material={m.steel}><boxGeometry args={[0.05, PLATFORM.h + 1, 0.05]} /></mesh>)}
         {Array.from({ length: 9 }, (_, k) => <mesh key={`rung${k}`} position={[0, 0.3 + k * 0.3, PLATFORM.half + 0.06]} rotation={[0, 0, Math.PI / 2]} material={m.steel}><cylinderGeometry args={[0.02, 0.02, 0.56, 6]} /></mesh>)}
       </group>
 
-      {/* The cabins: walls, a service window facing west with its counter, a door on the south side, the roof and a sign. */}
+      {/* The cabins: small rooms (floor, four walls with the service window to the west and the back door to the east,
+          a roof), the counter outside under the window, the worker's desk and register inside, a lamp, the sign. */}
       {(Object.entries(CABINS) as [keyof typeof CABINS, (typeof CABINS)[keyof typeof CABINS]][]).map(([k, c]) => <group key={k}>
-        <mesh position={[(c.u0 + c.u1) / 2, c.h / 2, (c.v0 + c.v1) / 2]} material={m.cabinWall} castShadow receiveShadow><boxGeometry args={[c.u1 - c.u0, c.h, c.v1 - c.v0]} /></mesh>
-        <mesh position={[c.u0 - 0.01, 1.55, (c.v0 + c.v1) / 2]} rotation={[0, -Math.PI / 2, 0]} material={m.glass}><planeGeometry args={[2.4, 1.0]} /></mesh>
-        <mesh position={[c.u0 - 0.2, 1.02, (c.v0 + c.v1) / 2]} material={m.wood} castShadow><boxGeometry args={[0.42, 0.06, 2.6]} /></mesh>
-        <mesh position={[c.door.u, 1.05, c.v1 + 0.01]} material={m.dark}><planeGeometry args={[0.95, 2.1]} /></mesh>
-        <mesh position={[(c.u0 + c.u1) / 2, c.h + 0.08, (c.v0 + c.v1) / 2]} material={m.roof} castShadow><boxGeometry args={[c.u1 - c.u0 + 0.8, 0.16, c.v1 - c.v0 + 0.8]} /></mesh>
+        {cabinWalls(c).map((w, i) => <mesh key={i} position={[(w[0] + w[1]) / 2, (w[4] + w[5]) / 2, (w[2] + w[3]) / 2]} material={m.cabinWall} castShadow receiveShadow><boxGeometry args={[w[1] - w[0], w[5] - w[4], w[3] - w[2]]} /></mesh>)}
+        <mesh position={[(c.u0 + c.u1) / 2, 0.02, (c.v0 + c.v1) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m.wood} receiveShadow><planeGeometry args={[c.u1 - c.u0 - 0.2, c.v1 - c.v0 - 0.2]} /></mesh>
+        <mesh position={[(c.u0 + c.u1) / 2, c.h - 0.01, (c.v0 + c.v1) / 2]} rotation={[Math.PI / 2, 0, 0]} material={m.white}><planeGeometry args={[c.u1 - c.u0 - 0.2, c.v1 - c.v0 - 0.2]} /></mesh>
+        <mesh position={[(c.u0 + c.u1) / 2, c.h - 0.04, (c.v0 + c.v1) / 2]} material={m.small}><boxGeometry args={[0.9, 0.05, 0.9]} /></mesh>
+        {/* The counter outside, the sill and the worker's desk inside under the window, a register and a stool. */}
+        <mesh position={[c.u0 - COUNTER.d / 2, COUNTER.h - 0.03, (c.v0 + c.v1) / 2]} material={m.wood} castShadow receiveShadow><boxGeometry args={[COUNTER.d, 0.06, COUNTER.half * 2]} /></mesh>
+        <mesh position={[c.u0 - COUNTER.d / 2, COUNTER.h / 2 - 0.03, (c.v0 + c.v1) / 2]} material={m.dark} castShadow receiveShadow><boxGeometry args={[COUNTER.d - 0.08, COUNTER.h - 0.06, COUNTER.half * 2 - 0.1]} /></mesh>
+        <mesh position={[c.u0 + CABIN_WALL + 0.3, 0.98, (c.v0 + c.v1) / 2]} material={m.wood} castShadow receiveShadow><boxGeometry args={[0.6, 0.06, CABIN_WIN.half * 2 + 0.4]} /></mesh>
+        <mesh position={[c.u0 + CABIN_WALL + 0.3, 0.48, (c.v0 + c.v1) / 2]} material={m.dark}><boxGeometry args={[0.56, 0.96, CABIN_WIN.half * 2 + 0.3]} /></mesh>
+        <group position={[c.u0 + CABIN_WALL + 0.32, 1.01, (c.v0 + c.v1) / 2 - 0.7]}>
+          <mesh position={[0, 0.06, 0]} material={m.dark}><boxGeometry args={[0.32, 0.12, 0.36]} /></mesh>
+          <mesh position={[0.05, 0.22, 0]} rotation={[0, 0, 0.5]} material={m.dark}><boxGeometry args={[0.04, 0.22, 0.3]} /></mesh>
+          <mesh position={[0.03, 0.22, 0]} rotation={[0, 0, 0.5]} material={m.glass}><boxGeometry args={[0.01, 0.18, 0.26]} /></mesh>
+        </group>
         <mesh position={[c.u0 - 0.42, c.h - 0.35, (c.v0 + c.v1) / 2]} rotation={[0, -Math.PI / 2, 0]} material={m.pm(k === "tickets" ? m.posters.tickets : m.posters.paint)}><planeGeometry args={[3, 0.6]} /></mesh>
         <mesh position={[c.u0 - 0.3, 2.3, (c.v0 + c.v1) / 2]} material={m.small}><boxGeometry args={[0.12, 0.08, 1.6]} /></mesh>
+        <mesh position={[(c.u0 + c.u1) / 2, c.h + 0.08, (c.v0 + c.v1) / 2]} material={m.roof} castShadow><boxGeometry args={[c.u1 - c.u0 + 0.8, 0.16, c.v1 - c.v0 + 0.8]} /></mesh>
       </group>)}
       {/* The paint bay's canopy and sign; the parking's sign. */}
       {[PAINT_BAY.u0, PAINT_BAY.u1].flatMap((u) => [PAINT_BAY.v0, PAINT_BAY.v1].map((v) => <mesh key={`cp${u}${v}`} position={[u, 1.7, v]} material={m.steel} castShadow><boxGeometry args={[0.2, 3.4, 0.2]} /></mesh>))}
@@ -406,7 +461,7 @@ export function KartClubPhysics({ near }: { near: boolean }) {
   </RigidBody>
   <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "kartclub"; }}>
     {CLUB_SOLIDS.map((b, i) => <CuboidCollider key={i} args={[b.hu, (b.y1 - b.y0) / 2, b.hv]} position={[b.u + C.cx, B + (b.y0 + b.y1) / 2, b.v + C.cz]} rotation={[0, b.yaw, 0]} />)}
-    {/* The grandstand's steps. */}
-    {Array.from({ length: STAND.rows }, (_, r) => <CuboidCollider key={`row${r}`} args={[(STAND.u1 - STAND.u0 + STAND.stairW) / 2, (r + 1) * STAND.rowH / 2, STAND.rowD / 2]} position={[C.cx + (STAND.u0 - STAND.stairW + STAND.u1) / 2, B + (r + 1) * STAND.rowH / 2, C.cz + STAND.v0 + (r + 0.5) * STAND.rowD]} />)}
+    {/* The grandstand's stairs, a box a step (its rows are among the solid boxes). */}
+    {Array.from({ length: STAND.rows * STAND_STEPS }, (_, k) => { const h = (k + 1) * STAND_RISER; return <CuboidCollider key={`st${k}`} args={[STAND.stairW / 2, h / 2, STAND_TREAD / 2]} position={[C.cx + STAND.u0 - STAND.stairW / 2, B + h / 2, C.cz + STAND.v0 + (k + 0.5) * STAND_TREAD]} />; })}
   </RigidBody></>;
 }

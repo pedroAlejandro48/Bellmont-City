@@ -1684,3 +1684,21 @@
 1731|una gonna
 1732|un vestito
 1733|un cappotto
+1734|Finanzialo
+1735|Finanziato come le auto della concessionaria: {0} oggi, poi {1} ogni 30 giorni dalla tua banca ({2} rate in tutto). Compare nell'app Bollette.
+1736|I soci prenotano le gare gratis.
+1737|Non sei socio? Prenota una sola gara per {0} (rimborsata se la annulli).
+1738|Prenota
+1739|Gara di kart annullata (rimborso)
+1740|Kart: prima rata
+1741|Gara di kart
+1742|Kart
+1743|Benvenuto al Go Karts Club!
+1744|Ehi, benvenuto al Go Karts Club!
+1745|Sei qui per guardare o per correre?
+1746|Vuoi prenotare una gara?
+1747|Vuoi iscriverti al club?
+1748|Vuoi un nuovo look per il tuo kart?
+1749|Scegli un colore, quello che vuoi.
+1750|Kart
+1751|Rinnova

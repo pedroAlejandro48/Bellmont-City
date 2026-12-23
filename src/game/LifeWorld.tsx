@@ -45,7 +45,7 @@ export function greetDesk(state: GameState, key: string, venue: NonNullable<Game
 /** The panel once the greeting has been heard; the bubble goes when you step away or leave. */
 function stepDeskGreet(state: GameState, now: number) {
   const g = state.deskGreet;
-  if (!g) return;
+  if (!g || g.key.startsWith("kart:")) return;
   const inter = state.interior;
   if (!inter || inter.key !== g.key || inter.phase !== "inside" || Math.hypot(state.pos.x - g.x, state.pos.z - g.z) > 3.2) { state.deskGreet = null; return; }
   if (!g.opened && now - g.at >= DESK_DELAY) { g.opened = true; if (!state.shop && !state.script) { state.shop = g.venue; state.keys.clear(); } }
