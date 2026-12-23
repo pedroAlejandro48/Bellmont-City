@@ -1078,8 +1078,10 @@ type Move = { kind: "board" | "alight" | "keyIn" | "push" | "pull" | "fridge" | 
  * Getting out is that backward (the right hand lifts the sheet off). Then the bed is made: by its side, bent over,
  * the left hand at the head and the right at the foot take the sheet's open edge and lay it out flat again.
  */
-const BI = (() => { let a = 0; const at = (d: number) => (a += d); return { reach: at(0.5), fold: at(1.5), let: at(0.35), turn: at(0.9), sit: at(0.9), lie: at(2.1), grab: at(0.6), pull: at(1.7), release: at(0.5) }; })();
-const BO = (() => { let a = 0; const at = (d: number) => (a += d); return { grab: at(0.6), push: at(1.5), let: at(0.4), rise: at(2.1), up: at(0.9), walk: at(0.9), bend: at(0.55), make: at(2.0), done: at(0.5) }; })();
+/** Durations × BED_PACE (quicker than first made). */
+const BED_PACE = 0.8;
+const BI = (() => { let a = 0; const at = (d: number) => (a += d * BED_PACE); return { reach: at(0.5), fold: at(1.5), let: at(0.35), turn: at(0.9), sit: at(0.9), lie: at(2.1), grab: at(0.6), pull: at(1.7), release: at(0.5) }; })();
+const BO = (() => { let a = 0; const at = (d: number) => (a += d * BED_PACE); return { grab: at(0.6), push: at(1.5), let: at(0.4), rise: at(2.1), up: at(0.9), walk: at(0.9), bend: at(0.55), make: at(2.0), done: at(0.5) }; })();
 const ASLEEP = 2.6;
 type Grip = "corner" | "head" | "foot" | "pullL" | "pullR";
 type BedStep = { x: number; z: number; yaw: number; lean: number; crouch: number; bed: { sit: number; lie: number; legL: number; legR: number } | null;
@@ -1096,11 +1098,11 @@ function lieDown(fl: AptFloor, v: number) {
   return { x: at[0], z: at[1], yaw: Math.PI / 2 + Math.PI / 2 * k(0, 1), bed: { sit: 1, lie, legL, legR } };
 }
 /** Getting in, `u` seconds after arriving beside the bed. */
-function bedIn(fl: AptFloor, u: number): BedStep {
+function bedInRaw(fl: AptFloor, u: number): BedStep {
   const b = fl.bed, P = bedSpots(fl), k = (from: number, d: number) => smooth((u - from) / d);
   const none = { sit: 0, lie: 0, legL: 0, legR: 0 };
   if (u < BI.fold) {
-    const g = k(0, 0.5), f = k(BI.reach, BI.fold - BI.reach), at = lerp2(P.S, P.S2, f);
+    const g = k(0, BI.reach), f = k(BI.reach, BI.fold - BI.reach), at = lerp2(P.S, P.S2, f);
     return { x: at[0], z: at[1], yaw: -Math.PI / 2, lean: 0.42 * g, crouch: 0.12 * g, bed: null, left: { grip: "corner", blend: g }, right: null, sheet: { from: "made", to: "turned", k: f, lead: "corner", lift: 0.16 } };
   }
   if (u < BI.let) { const r = 1 - k(BI.fold, BI.let - BI.fold); return { x: P.S2[0], z: P.S2[1], yaw: -Math.PI / 2, lean: 0.42 * r, crouch: 0.12 * r, bed: null, left: { grip: "corner", blend: r }, right: null, sheet: TURNED }; }
@@ -1114,7 +1116,7 @@ function bedIn(fl: AptFloor, u: number): BedStep {
   return { ...ld, lean: 0, crouch: 0, left: h > 0 ? { grip: "pullL", blend: h } : null, right: h > 0 ? { grip: "pullR", blend: h } : null, sheet: { from: "turned", to: "covering", k: pull, lead: "top", lift: 0.22 } };
 }
 /** Getting out and making the bed, `t` seconds after waking. */
-function bedOut(fl: AptFloor, t: number): BedStep {
+function bedOutRaw(fl: AptFloor, t: number): BedStep {
   const P = bedSpots(fl), k = (from: number, d: number) => smooth((t - from) / d);
   const lying = lieDown(fl, 1);
   // Lying: both hands take the sheet's top edge and push it down off himself (turned down again); let go.
@@ -1124,12 +1126,54 @@ function bedOut(fl: AptFloor, t: number): BedStep {
   }
   // Sitting up, the legs swinging down off the bed (lying down, backward).
   if (t < BO.rise) return { ...lieDown(fl, 1 - (t - BO.let) / (BO.rise - BO.let)), lean: 0, crouch: 0, left: null, right: null, sheet: TURNED };
-  if (t < BO.up) { const st = bedIn(fl, BI.sit - (t - BO.rise)); return { ...st, left: null, right: null, sheet: TURNED }; }
+  if (t < BO.up) { const st = bedInRaw(fl, BI.sit - (t - BO.rise)); return { ...st, left: null, right: null, sheet: TURNED }; }
   if (t < BO.walk) { const w = k(BO.up, BO.walk - BO.up), at = lerp2(P.up, P.M, w); return { x: at[0], z: at[1], yaw: Math.PI / 2 - Math.PI * w, lean: 0, crouch: 0, bed: null, left: null, right: null, sheet: { ...TURNED, lead: "open" } }; }
   // Bent over the bed, a hand at each end of its open edge: lay the sheet out flat again (it hangs as made).
   const bend = k(BO.walk, BO.bend - BO.walk), mk = k(BO.bend, BO.make - BO.bend), rel = 1 - k(BO.make, BO.done - BO.make), h = Math.min(bend, rel);
   return { x: P.M[0], z: P.M[1], yaw: -Math.PI / 2, lean: 0.75 * h, crouch: 0.3 * h, bed: null, left: { grip: "head", blend: h }, right: { grip: "foot", blend: h }, sheet: { from: "turned", to: "made", k: mk, lead: "open", lift: 0.28 } };
 }
+/**
+ * The bed's moves as one continuous movement: the step-by-step poses above are sampled at their key times (each
+ * step's ends, and through longer steps every ~0.7 s) and passed through on a Catmull-Rom curve, so nothing eases
+ * to a stop between steps — only the whole move starts and ends at rest.
+ */
+function bedKeys(marks: number[]): number[] {
+  const out = [0];
+  let a = 0;
+  for (const b of marks) { const n = Math.max(1, Math.ceil((b - a) / 0.7)); for (let i = 1; i <= n; i++) out.push(a + (b - a) * i / n); a = b; }
+  return out;
+}
+const BI_KEYS = bedKeys([BI.reach, BI.fold, BI.let, BI.turn, BI.sit, BI.lie, BI.grab, BI.pull, BI.release]);
+const BO_KEYS = bedKeys([BO.grab, BO.push, BO.let, BO.rise, BO.up, BO.walk, BO.bend, BO.make, BO.done]);
+function bedFlow(raw: (t: number) => BedStep, keys: number[], t: number): BedStep {
+  const n = keys.length - 1;
+  if (t <= keys[0]!) return raw(keys[0]!);
+  if (t >= keys[n]!) return raw(keys[n]!);
+  let i = 0; while (keys[i + 1]! < t) i++;
+  const u = (t - keys[i]!) / (keys[i + 1]! - keys[i]!);
+  // The move's ends at rest: the missing neighbour is the one on the other side (zero speed there).
+  const idx = [i === 0 ? 1 : i - 1, i, i + 1, i + 1 === n ? n - 1 : i + 2];
+  const P = idx.map((j) => raw(keys[j]!)), now = raw(t);
+  const cr = (f: (q: BedStep) => number) => { const [a, b, c, d] = P.map(f) as [number, number, number, number]; return 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u); };
+  const c01 = (v: number) => Math.max(0, Math.min(1, v));
+  const bedOf = (q: BedStep) => q.bed ?? { sit: 0, lie: 0, legL: 0, legR: 0 };
+  const hand = (side: "left" | "right") => {
+    const blend = c01(cr((q) => q[side]?.blend ?? 0));
+    const grip = now[side]?.grip ?? P.find((q) => q[side])?.[side]?.grip;
+    return blend > 0.001 && grip ? { grip, blend } : null;
+  };
+  const sameSheet = P.every((q) => q.sheet.from === now.sheet.from && q.sheet.to === now.sheet.to && q.sheet.lead === now.sheet.lead);
+  return {
+    x: cr((q) => q.x), z: cr((q) => q.z), yaw: cr((q) => q.yaw), lean: cr((q) => q.lean), crouch: Math.max(0, cr((q) => q.crouch)),
+    bed: now.bed || P.some((q) => q.bed) ? { sit: c01(cr((q) => bedOf(q).sit)), lie: c01(cr((q) => bedOf(q).lie)), legL: c01(cr((q) => bedOf(q).legL)), legR: c01(cr((q) => bedOf(q).legR)) } : null,
+    left: hand("left"), right: hand("right"),
+    sheet: sameSheet ? { ...now.sheet, k: c01(cr((q) => q.sheet.k)) } : now.sheet,
+  };
+}
+/** Getting in, `u` seconds after arriving beside the bed. */
+function bedIn(fl: AptFloor, u: number): BedStep { return bedFlow((t) => bedInRaw(fl, t), BI_KEYS, u); }
+/** Getting out and making the bed, `t` seconds after waking. */
+function bedOut(fl: AptFloor, t: number): BedStep { return bedFlow((x) => bedOutRaw(fl, x), BO_KEYS, t); }
 /** The closet: both hands take the handles in the middle and swing the two doors open (and shut again). */
 const CLOSET = { reach: 0.45, pull: 0.9, release: 0.35, open: 1.45 };
 /** The couch's two places to sit: each with the spot in front to sit down from, and where food goes while seated
