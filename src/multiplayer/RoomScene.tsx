@@ -173,8 +173,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       // The hood: up or down, and when a pull started (others play the same swing).
       const hood = hoodWire(state);
       if (hood !== lastHood.current) { lastHood.current = hood; void channel.presence({ hood }).catch(() => {}); }
-      // Going into a kart race: when they're moved (server ms), so others flash them out and into the kart.
-      const warp = state.raceWarp && state.raceWarp.slot !== null ? state.raceWarp.at : 0;
+      // Going into a kart race, or moved off the track as one starts: when they're moved (server ms), so others flash
+      // them out where they were and in where they're put.
+      const warp = state.raceWarp?.at ?? 0;
       if (warp && warp !== lastWarp.current) { lastWarp.current = warp; void channel.presence({ warp }).catch(() => {}); }
     }
     // This player's cars (where, doors, wheels, lights) ~10×/s while they change, and whether they sit hidden in one.

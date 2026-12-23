@@ -345,9 +345,10 @@ export function KartClub({ state }: { state: GameState }) {
       {/* Theme banners on the fence and the best racer's poster by the grandstand. */}
       {([[-30, -KART_CLUB.fence + 0.12, 0], [30, -KART_CLUB.fence + 0.12, 1], [-KART_CLUB.fence + 0.12, -20, 2], [KART_CLUB.fence - 0.12, -20, 3]] as const).map(([x, z, k]) => <mesh key={`th${k}`} position={[x, 1.8, z]} rotation={[0, k < 2 ? 0 : k === 2 ? Math.PI / 2 : -Math.PI / 2, 0]} material={m.pm(m.posters.themes[k]!)}><planeGeometry args={[4.8, 2.4]} /></mesh>)}
       <group position={[-1.6, 0, 26.2]}>
-        {[-0.75, 0.75].map((dx) => <mesh key={dx} position={[dx, 1.1, 0.04]} material={m.steel}><boxGeometry args={[0.07, 2.2, 0.07]} /></mesh>)}
-        <mesh position={[0, 1.6, 0]} rotation={[0, Math.PI, 0]} material={champ.mat}><planeGeometry args={[1.6, 2.2]} /></mesh>
-        <mesh position={[0, 1.6, 0.02]} material={m.dark}><planeGeometry args={[1.6, 2.2]} /></mesh>
+        {/* (Facing south, toward the main entrance: posts behind it.) */}
+        {[-0.75, 0.75].map((dx) => <mesh key={dx} position={[dx, 1.1, -0.04]} material={m.steel}><boxGeometry args={[0.07, 2.2, 0.07]} /></mesh>)}
+        <mesh position={[0, 1.6, 0.02]} material={champ.mat}><planeGeometry args={[1.6, 2.2]} /></mesh>
+        <mesh position={[0, 1.6, 0]} rotation={[0, Math.PI, 0]} material={m.dark}><planeGeometry args={[1.6, 2.2]} /></mesh>
       </group>
 
       {/* The grandstand: the rows (each a step up, deep enough to walk along in front of the seats), the seats, the
