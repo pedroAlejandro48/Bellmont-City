@@ -257,7 +257,7 @@ export function trafficSpawnClear(x: number, z: number, length: number, all: { x
 /** One in-game minute in real seconds (12 in-game hours of daylight take DAY_SECONDS). */
 export const GAME_MINUTE = DAY_SECONDS / (12 * 60);
 /** Signal timing, in in-game minutes: green, then yellow, then red for as long as the other road's green and yellow. */
-export const SIGNAL = { green: 14, yellow: 6, red: 20 } as const; // (doubled when the day was halved: the same real seconds)
+export const SIGNAL = { green: 7, yellow: 3, red: 10 } as const;
 export type Signal = "green" | "yellow" | "red";
 /**
  * The light for traffic moving along `axis` at a signalled intersection. The two roads alternate: while one has
