@@ -1643,3 +1643,4 @@
 1637|Abre Mensajes en tu teléfono.
 1638|{0} respondió
 1639|Sobre tu solicitud en {0}.
+1640|Ya no responde.

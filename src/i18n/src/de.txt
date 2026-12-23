@@ -1590,3 +1590,4 @@
 1637|Öffne Nachrichten auf deinem Handy.
 1638|{0} hat geantwortet
 1639|Zu deiner Bewerbung bei {0}.
+1640|Antwortet nicht mehr.
