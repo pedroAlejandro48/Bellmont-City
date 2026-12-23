@@ -750,6 +750,8 @@ export type CarRun = {
   /** Drifting (vehicles/drift.ts; sports cars and the buggy): the slide, whether the brake was down last frame (a
    * tap starts it), when the last tyre dust was left. */
   drift?: import("./vehicles/drift").Drift & { kick?: number }; brakeWas?: boolean; dustAt?: number;
+  /** In a kart race: the brake held on past a stop is driving it backward. */
+  kRev?: boolean;
   /** A kart's slide: how long it's gone straight (s; 2 ends it). */
   kStraight?: number;
   engine: boolean; park: boolean; locked: boolean; braking: boolean; accel: number;

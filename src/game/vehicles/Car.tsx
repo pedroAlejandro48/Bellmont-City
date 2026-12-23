@@ -474,6 +474,20 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const inp = { gas: drive ? drive.forward : keyF, brake: drive ? drive.reverse : keyB, steer: drive ? drive.steer : Number(keyL) - Number(keyR), throttle: drive ? drive.throttle : 1 };
       // (On the grid and through the countdown the kart is held: nothing moves it until GO.)
       if (racing && (state.kartRace!.phase === "grid" || state.kartRace!.phase === "count" || state.kartRace!.done)) { inp.gas = false; inp.brake = !!state.kartRace!.done; inp.steer = 0; }
+      // In a race there's no gear selector: the brake brakes, and once stopped, held on, it drives backward (a
+      // reverse pedal); the gas drives forward — going backward it brakes to a stop first, then drives on forward.
+      // (Outside a race a kart is driven like any car: gears, and the brake only brakes.)
+      else if (racing) {
+        const v = run.speed;
+        if (inp.brake && !inp.gas) {
+          if (v > 0.3) { run.gear = DRIVE; run.kRev = false; }
+          else { run.kRev = true; run.gear = REVERSE; inp.brake = false; inp.gas = true; }
+        } else if (inp.gas) {
+          run.kRev = false;
+          if (v < -0.3) { run.gear = REVERSE; inp.gas = false; inp.brake = true; }
+          else run.gear = DRIVE;
+        } else { run.kRev = false; run.gear = NEUTRAL; } // (Off both pedals it rolls on and slows: no creeping.)
+      }
       // (In the air nothing the wheels do counts: no throttle, brake or steering till it lands.)
       // Drifting (sports cars, the buggy): a tap of the brake while steering at speed in D breaks the rear loose.
       const dirt = !paved(run.pos.x, run.pos.z, state.worldSeed);
