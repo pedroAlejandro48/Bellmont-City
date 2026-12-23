@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { inKartRace } from "./kartState";
 import type { GameState } from "./state";
 import { watchTouchMode } from "./touchMode";
 import { carMph, drivingCar } from "./vehicles/Car";
@@ -17,7 +18,7 @@ const polar = (deg: number, r: number) => [70 + Math.sin(deg * Math.PI / 180) * 
  */
 export function CarHud({ state }: { state: GameState }) {
   const [on, setOn] = useState(false), [park, setPark] = useState(false), [engine, setEngine] = useState(false), [hint, setHint] = useState(false);
-  const [touch, setTouch] = useState(false), [gear, setGear] = useState<number | null>(null);
+  const [touch, setTouch] = useState(false), [gear, setGear] = useState<number | null>(null), [race, setRace] = useState(false);
   useEffect(() => watchTouchMode(setTouch), []);
   const needle = useRef<SVGGElement>(null), digits = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -25,6 +26,8 @@ export function CarHud({ state }: { state: GameState }) {
     const tick = () => {
       // A car at the wheel, or a bike being ridden (the same dashboard: its engine and Park work the same way).
       const car = drivingCar(state), b = state.scooter, bike = !car && b.riding && !b.action ? b : null, v = car ?? bike;
+      // (In a kart race only the pedals and the steering: no engine button, no gears.)
+      setRace(inKartRace(state));
       setOn(!!v); setPark(!!v?.park); setGear(car ? car.gear : null); setEngine(!!v?.engine); setHint(!!v && !state.carHintDone);
       if (v) {
         const mph = car ? carMph(state) : Math.abs(b.speed) * 2.23694;
@@ -46,7 +49,7 @@ export function CarHud({ state }: { state: GameState }) {
     if (big) { const [tx, ty] = polar(a, 42); ticks.push(<text key={`t${m}`} x={tx} y={ty + 3.6} textAnchor="middle" fontSize="10" fontWeight="700" fill="#e8edf2">{m}</text>); }
   }
   return <div className="car-hud pointer-events-none fixed z-20" style={{ display: on ? undefined : "none" }} aria-label="Car">
-    <div className={`car-hint hud-panel ${hint && on ? "show" : ""}`}>{touch ? "Tap the engine button to start the engine" : "Press Enter to start the engine"}</div>
+    <div className={`car-hint hud-panel ${hint && on && !race ? "show" : ""}`}>{touch ? "Tap the engine button to start the engine" : "Press Enter to start the engine"}</div>
     <div className="car-hud-row">
       <div className="car-dial">
         <svg viewBox="0 0 140 140" width="100%" height="100%" aria-hidden>
@@ -63,14 +66,14 @@ export function CarHud({ state }: { state: GameState }) {
       </div>
       {/* The engine button in the middle, as big as the dial; the gear selector (or the bike's P) on the far right.
           On a computer each key's name hangs below its button, so the row stays centred. */}
-      <div className="car-key-col">
+      {!race && <div className="car-key-col">
         <button type="button" className={`car-engine big ${engine ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Engine (Enter)"
           onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carEngineQueued = true; }}>
           <EngineIcon />
         </button>
         {!touch && <kbd className="car-key-name">Enter</kbd>}
-      </div>
-      {gear === null ? <div className="car-key-col">
+      </div>}
+      {race ? null : gear === null ? <div className="car-key-col">
         <button type="button" className={`car-p ${park ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Park (P)"
           onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carParkQueued = true; }}>P</button>
       </div> : <div className="car-key-col">

@@ -27,8 +27,15 @@ import { CAR_BRAKE, CAR_ROLL, DRIVE, GRAVITY, NEUTRAL, PARK, REVERSE, SLOPE_ROLL
 import { inKeys, outsideSpot as doorSpot, posePath, seatedPose as carSeated, stand, SWIM_OUT, SWIM_OUT_FLOAT, swimOutPose, swimOutSpot } from "./carMoves";
 import { BUGGY_IN, buggyOutside, buggyPose, buggySeated } from "./buggyMoves";
 // (The buggy has no doors: its own spot beside each seat, its own move in and out, its own seated poses.)
-const outsideSpot = (b: BuiltCar, i: number) => (b.spec.buggy ? buggyOutside(i) : doorSpot(b, i));
-const seatedPose = (b: BuiltCar, i: number, turn = 0) => (b.spec.buggy ? buggySeated(b, i, turn) : carSeated(b, i, turn));
+// (Nor has a kart: the driver steps in from the left over the side pod, and sits with the feet on the pedals.)
+const outsideSpot = (b: BuiltCar, i: number) => (b.spec.kart ? kartOutside() : b.spec.buggy ? buggyOutside(i) : doorSpot(b, i));
+const seatedPose = (b: BuiltCar, i: number, turn = 0, worn: readonly number[] = []) => (b.spec.kart ? kartSeated(turn, worn) : b.spec.buggy ? buggySeated(b, i, turn) : carSeated(b, i, turn));
+import { KART_IN, kartInPose, kartOutside } from "./kartMoves";
+import { kartSeated } from "./kart";
+import { isKartModel } from "./kartBuild";
+import { dressMessage } from "../kartRules";
+import { inKartRace, strappedIn } from "../kartState";
+import { withHelmet } from "../helmet";
 import { walkUp } from "./bikeMount";
 import { headGlowOpacity } from "./lampGlow";
 import { DRIFT_MIN, driftStep, startDrift } from "./drift";
@@ -117,6 +124,8 @@ function endDrift(run: CarRun) {
   if (Math.hypot(lx, lz) > 0.1) run.kick = { vx: (run.kick?.vx ?? 0) + lx, vz: (run.kick?.vz ?? 0) + lz, spin: run.kick?.spin ?? 0 };
   delete run.drift;
 }
+/** A kart's slide holds this long by itself (s), and ends after this long going straight (s). */
+const KART_HOLD = 1.5, KART_STRAIGHT = 2;
 /** A change of velocity (world, m/s) and turn on a car: along its length it's its speed, across it a slide. */
 export function kickCar(run: CarRun, dvx: number, dvz: number, spin: number) {
   const fx = Math.sin(run.yaw), fz = Math.cos(run.yaw), k = run.kick;
@@ -129,7 +138,8 @@ export function kickCar(run: CarRun, dvx: number, dvz: number, spin: number) {
 function crashed(state: GameState, run: CarRun, index: number, closing: number, along: number) {
   run.susp.pv += Math.sign(along) * Math.min(2.6, Math.abs(along) * 0.12);
   run.susp.hv -= Math.min(0.8, Math.abs(along) * 0.04);
-  if (state.inAuto !== index) return;
+  // (Strapped into a kart in a race: helmet and seatbelt on, a crash never hurts.)
+  if (state.inAuto !== index || strappedIn(state)) return;
   const dmg = carCrashDamage(closing / MPH_TO_MPS);
   if (dmg > 0) hitByVehicle(state, performance.now(), dmg);
 }
@@ -141,11 +151,14 @@ export function carKnocked(state: GameState, i: number, vx: number, vz: number, 
   crashed(state, run, i, mph * MPH_TO_MPS, vx * Math.sin(run.yaw) + vz * Math.cos(run.yaw));
 }
 const keyHeld = (s: GameState, i: number) => heldKind(s) === carKeyOf(s.life.cars[i]);
-const hasKey = (s: GameState, i: number) => s.life.inventory.includes(carKeyOf(s.life.cars[i]));
+// (A kart needs no key: it's yours, or the club's in a race.)
+const hasKey = (s: GameState, i: number) => isKartModel(s.life.cars[i]?.model) || s.life.inventory.includes(carKeyOf(s.life.cars[i]));
 /** The key is in the car (left in it with the engine running): anyone at the wheel can drive it, and takes it. */
 const keyInCar = (s: GameState, i: number) => s.life.cars[i]?.keyIn === true;
 const busy = (s: GameState) => !!(s.accident || s.health <= 0 || s.bench || s.script || s.seat || s.interior || s.level || s.pillion || s.scooter.riding || s.scooter.action || s.home);
 
+/** What's worn now, for a kart's pedals (the helmet while strapped in for a race doesn't change the feet). */
+const wornNow = (s: GameState) => (strappedIn(s) ? withHelmet(s.life.wearing, 0) : s.life.wearing);
 /** The door you'd use: the nearest seat whose spot behind its door is within reach. */
 function doorAt(s: GameState, run: CarRun): { seat: number; d: number } | null {
   if (!run.view) return null;
@@ -349,6 +362,9 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       toast(state, "Your car sank", "warn", "It's at the bottom of the river now — there's no getting it back.");
     }
     // ----- input: getting in, out, the engine, Park, the lock -----
+    // (In a kart race: no getting out, the engine on and in D; the controls are the pedals and the steering.)
+    const racing = mine && inKartRace(state) && state.kartRace?.car === index;
+    if (racing) { run.engine = true; run.gear = DRIVE; run.park = false; state.interactQueued = false; state.jumpQueued = false; state.carEngineQueued = false; state.carParkQueued = false; state.carGearStep = 0; state.carGearTo = null; }
     if (mine && run.act === null && run.seat !== null) {
       if (state.interactQueued || state.jumpQueued) {
         state.interactQueued = false; state.jumpQueued = false;
@@ -378,7 +394,9 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           // A passenger may sit holding things; the driver needs both hands for the wheel (the key, or anything else
           // out of the inventory, goes back in the pocket).
           const other = door.seat !== 0 ? null : holding(state, "left") ?? (state.heldSlot === null ? holding(state, "right") : null);
-          if (other) { const m = handsFullMessage(); toast(state, m.title, "warn", m.body); }
+          const dress = built.spec.kart ? dressMessage(state.life.wearing, false) : null;
+          if (dress) toast(state, "Not dressed to drive a kart", "warn", dress);
+          else if (other) { const m = handsFullMessage(); toast(state, m.title, "warn", m.body); }
           else if (door.seat === 0 && !hasKey(state, index) && !keyInCar(state, index)) toast(state, "You need the car key", "warn", "Keep the car key in your inventory to drive.");
           else {
             if (door.seat === 0) state.heldSlot = null;
@@ -393,8 +411,9 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // ----- getting in / out: the pose for Player, the door -----
     run.pose = null;
     if (mine && run.act) {
-      const a = run.act, t = now - a.at, turn = (run.show ?? run.steer) * 2.2, buggy = !!built.spec.buggy, keys = buggy ? null : inKeys(built, a.seat, turn);
-      const dur = buggy ? BUGGY_IN : IN_SECONDS, moveAt = (tt: number) => (keys ? posePath(keys, tt) : buggyPose(built, a.seat, tt, turn));
+      const a = run.act, t = now - a.at, turn = (run.show ?? run.steer) * 2.2, buggy = !!built.spec.buggy, keys = buggy || built.spec.kart ? null : inKeys(built, a.seat, turn);
+      const kart = !!built.spec.kart;
+      const dur = kart ? KART_IN : buggy ? BUGGY_IN : IN_SECONDS, moveAt = (tt: number) => (kart ? kartInPose(tt, wornNow(state), turn) : keys ? posePath(keys, tt) : buggyPose(built, a.seat, tt, turn));
       const doorAt0 = (tt: number) => (keys ? doorDrive(tt) : 0);
       if (a.kind === "in") {
         if (t < a.walk) {
@@ -440,7 +459,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       }
     }
     stepTrunk(state, tcar, built, `own${index}`);
-    if (mine && run.seat !== null && !run.act) run.pose = seatedPose(built, run.seat, (run.show ?? run.steer) * 2.2);
+    if (mine && run.seat !== null && !run.act) run.pose = seatedPose(built, run.seat, (run.show ?? run.steer) * 2.2, wornNow(state));
     if (mine && run.seat !== null) { const o = outsideSpot(built, run.seat), w = carToWorld(run, o.x, 0, o.z); state.carOut = [w.x, garageGround(w.x, w.z, run.pos.y) ?? floorHeight(w.x, w.z), w.z]; }
     // ----- driving -----
     const driving = mine && run.seat === 0 && !run.act && !state.accident && state.health > 0;
@@ -452,6 +471,8 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const drive = keyL || keyR || keyF || keyB ? null : stickDrive(state.stick);
       // (W / ▲ / the stick pushed is the gas; S / ▼ / the stick pulled back the brake. Which way it goes is the gear's.)
       const inp = { gas: drive ? drive.forward : keyF, brake: drive ? drive.reverse : keyB, steer: drive ? drive.steer : Number(keyL) - Number(keyR), throttle: drive ? drive.throttle : 1 };
+      // (On the grid and through the countdown the kart is held: nothing moves it until GO.)
+      if (racing && (state.kartRace!.phase === "grid" || state.kartRace!.phase === "count" || state.kartRace!.done)) { inp.gas = false; inp.brake = !!state.kartRace!.done; inp.steer = 0; }
       // (In the air nothing the wheels do counts: no throttle, brake or steering till it lands.)
       // Drifting (sports cars, the buggy): a tap of the brake while steering at speed in D breaks the rear loose.
       const dirt = !paved(run.pos.x, run.pos.z, state.worldSeed);
@@ -461,6 +482,14 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         run.drift = startDrift(now, run.yaw, run.speed, inp.steer); run.dustAt = now - DUST_EVERY;
       }
       run.brakeWas = inp.brake;
+      // A kart's slide is short: it holds half as long, and once it's been going straight (no steering) for KART_STRAIGHT
+      // seconds — on asphalt or grass — it ends and the kart lines up with the way it's going (on the gas it just
+      // drives on that way).
+      if (run.drift && spec.kart) {
+        if (run.drift.at > now - 0.01) run.drift.until = Math.min(run.drift.until, now + KART_HOLD);
+        run.kStraight = Math.abs(inp.steer) < 0.15 ? (run.kStraight ?? 0) + dt : 0;
+        if (run.kStraight > KART_STRAIGHT) { run.yaw = run.drift.dir; run.speed = run.drift.v; delete run.drift; delete run.kick; run.kStraight = 0; }
+      }
       if (run.drift && !run.air) {
         const a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15;
         const r = driftStep({ pull: a0, top: spec.mph * MPH_TO_MPS, brake: spec.brake ?? CAR_BRAKE, loose: dirt && !spec.buggy }, run.drift, inp, now, dt, dirt);
@@ -598,7 +627,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // Tyre dust while it slides: a puff at each of the four tyres every DUST_EVERY s.
     if (run.drift && !run.air && now - (run.dustAt ?? -1) >= DUST_EVERY && Math.abs(run.drift.beta) > 0.06) {
       run.dustAt = now;
-      for (const w of built.wheels) { const p = carToWorld(run, w.x, 0, w.z, tmp.v); puffDust(p.x, garageGround(p.x, p.z, run.pos.y) ?? floorHeight(p.x, p.z), p.z, !paved(p.x, p.z, state.worldSeed), spec.r * 3.4); }
+      for (const w of built.wheels) { const p = carToWorld(run, w.x, 0, w.z, tmp.v); puffDust(p.x, garageGround(p.x, p.z, run.pos.y) ?? floorHeight(p.x, p.z), p.z, !spec.kart && !paved(p.x, p.z, state.worldSeed), spec.r * (spec.kart ? 6 : 3.4)); }
     }
     const accel = (run.speed - prev) / Math.max(dt, 1e-3);
     tmp.accel += (accel - tmp.accel) * (1 - Math.exp(-6 * dt)); run.accel = tmp.accel;

@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { cachedLasts, prefetchChat, watchLast, type ChatMessage } from "@/platform/chat";
 import { tr } from "@/i18n";
-import { ArrowLeft, Banknote, Briefcase, CalendarDays, Check, ChevronLeft, ListChecks, Map as MapIcon, Maximize2, MessageCircle, Minimize2, ReceiptText, Send, X } from "lucide-react";
+import { ArrowLeft, Banknote, Briefcase, CalendarDays, Check, ChevronLeft, Copy, ListChecks, Map as MapIcon, MapPin, Maximize2, MessageCircle, Minimize2, ReceiptText, Send, X } from "lucide-react";
 import { MapApp } from "@/components/MapApp";
 import { CalendarApp } from "@/components/CalendarApp";
 import { PATTERN_NAME, WORKPLACE, WORK_PLACES, managerName, nextShifts, shiftTime, type WorkPlace } from "@/game/work";
-import { chatOf, coworkerName, chooseOption } from "@/game/workTalk";
+import { GHOST_TYPING, chatOf, coworkerName, chooseOption, ghostTyping, type CoMsg } from "@/game/workTalk";
 import { Chat } from "@/components/Chat";
 import { ChatBadge, ChatPopup, phoneScreen, useFriends } from "@/components/Friends";
 import { acceptRequest, discardRequest } from "@/platform/friends";
@@ -86,7 +86,7 @@ export function Phone({ state }: { state: GameState }) {
             <span className="phone-icon" style={{ background: a.color }}><a.icon size={26} />{a.id === "bank" && asks > 0 && <i className="phone-badge">{asks}</i>}{a.id === "messages" && unread > 0 && <i className="phone-badge">{unread}</i>}</span><span>{a.name}</span>
           </button>)}
         </div>
-        {state.job && <div className="phone-card"><b>{JOBS[state.job.id].name}</b><span>{state.waypoint?.label ?? ""}</span><button type="button" className="phone-btn ghost" onClick={() => { quitJob(state); tick((n) => n + 1); }}>Quit job</button></div>}
+        {state.job && <div className="phone-card"><b>{JOBS[state.job.id].name}</b><span>{state.waypoint?.label ?? ""}</span><QuitButton label="Quit job" onYes={() => { quitJob(state); tick((n) => n + 1); }} /></div>}
       </div>
       <div className={`phone-page phone-appview ${ph.app ? "in" : ""}`}>
         {app && <>
@@ -133,7 +133,9 @@ function MessagesApp({ state, redraw }: { state: GameState; redraw: () => void }
   // A coworker's chat (state.phoneChat "co:<place>"): full screen like a friend's chat.
   const co = state.phoneChat?.startsWith("co:") ? state.phoneChat.slice(3) as WorkPlace : null;
   const back = () => { state.phoneChat = null; state.phoneFull = coWasFull; redraw(); };
-  if (co && life.cowork[co]) return phoneScreen() ? <ChatPopup lift={10}><CoworkerChat state={state} place={co} onBack={back} /></ChatPopup> : <CoworkerChat state={state} place={co} onBack={back} />;
+  // (A location in the chat opens the Map app on it.)
+  const toMap = () => { state.phoneChat = null; state.phoneFull = coWasFull; state.phone.app = "map"; redraw(); };
+  if (co && life.cowork[co]) return phoneScreen() ? <ChatPopup lift={10}><CoworkerChat state={state} place={co} onBack={back} onMap={toMap} /></ChatPopup> : <CoworkerChat state={state} place={co} onBack={back} onMap={toMap} />;
   if (open) return <MailThread state={state} place={open} onBack={() => setOpen(null)} />;
   // The game's own chats (hiring managers, one thread each, and coworkers), latest first, above the friends.
   const rows: { at: number; el: React.ReactNode }[] = [];
@@ -192,15 +194,31 @@ function MailThread({ state, place, onBack }: { state: GameState; place: WorkPla
  * A coworker's chat: their messages and yours, four answers to pick from, and the trust bar under their name. Your
  * answer counts at once (trust moves); theirs comes a few seconds later, "typing…" meanwhile.
  */
-function CoworkerChat({ state, place, onBack }: { state: GameState; place: WorkPlace; onBack: () => void }) {
+function CoworkerChat({ state, place, onBack, onMap }: { state: GameState; place: WorkPlace; onBack: () => void; onMap: () => void }) {
   const c = chatOf(state.life, place);
   c.unread = 0;
   const [, bump] = useState(0);
   const log = useRef<HTMLDivElement>(null);
-  const typing = c.waiting.length > 0 && c.mean < 2 && Date.now() > c.replyAt - 1600;
+  // (Messages there when the chat opened just show; new ones, theirs and yours, pop in.)
+  const seen = useRef(c.msgs.length);
+  const [copied, setCopied] = useState<string | null>(null);
+  const now = Date.now();
+  const typing = c.mean >= 2 ? ghostTyping(c, now) : c.waiting.length > 0 && now > c.replyAt - 1600;
+  // (Redrawn while they type or are about to, and through the last time they start typing and give up.)
+  const live = c.waiting.length > 0 || (!!c.ghost && now - c.ghost < GHOST_TYPING[GHOST_TYPING.length - 1]![1] + 300);
+  useEffect(() => { if (!live) return; const t = window.setInterval(() => bump((n) => n + 1), 200); return () => window.clearInterval(t); }, [live]);
   const opts = c.mean < 2 && !c.waiting.length ? c.options ?? [] : [];
-  useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [c.msgs.length, typing, opts.length]);
+  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight, behavior: "smooth" }); }, [c.msgs.length, typing, opts.length]);
   const choose = (i: number) => { chooseOption(c, i, state.elapsed, Date.now()); bump((n) => n + 1); };
+  const copy = (code: string) => {
+    void navigator.clipboard?.writeText(code).catch(() => {});
+    setCopied(code); window.setTimeout(() => setCopied((x) => (x === code ? null : x)), 1600);
+  };
+  const text = (m: CoMsg) => {
+    if (!m.code || !m.text.includes(m.code)) return <span data-no-translate>{m.text}</span>;
+    const [a, b] = m.text.split(m.code);
+    return <span data-no-translate>{a}<button type="button" className="co-code" onClick={() => copy(m.code!)}>{m.code}<Copy size={12} strokeWidth={2.4} /></button>{b}</span>;
+  };
   let lastDay = -1;
   return <div className="chat co-chat">
     <div className="chat-head">
@@ -214,18 +232,23 @@ function CoworkerChat({ state, place, onBack }: { state: GameState; place: WorkP
     <div className="chat-log" ref={log}>
       {c.msgs.map((m, i) => { const { day, hours } = timeInfo(m.at), sep = day !== lastDay; lastDay = day; return <Fragment key={i}>
         {sep && <p className="chat-date">{`Day ${day}`}</p>}
-        <div className={`chat-bubble ${m.me ? "mine" : "theirs"}`}>
-          <span data-no-translate>{m.text}</span>
-          <span className="chat-time-room" aria-hidden data-no-translate>{formatClock(hours)}</span>
+        {m.loc ? <button type="button" className={`chat-bubble theirs co-loc ${i >= seen.current ? "pop" : ""}`} onClick={() => { state.mapFocus = "karts"; onMap(); }}>
+          <span className="co-loc-map"><MapPin size={22} strokeWidth={2.4} /></span>
+          <span className="co-loc-text"><b data-no-translate>{m.text}</b><small>Tap to see it on the map</small></span>
           <span className="chat-time" data-no-translate>{formatClock(hours)}</span>
-        </div>
+        </button>
+          : <div className={`chat-bubble ${m.me ? "mine" : "theirs"} ${i >= seen.current ? "pop" : ""}`}>
+            {text(m)}
+            <span className="chat-time-room" aria-hidden data-no-translate>{formatClock(hours)}</span>
+            <span className="chat-time" data-no-translate>{formatClock(hours)}</span>
+          </div>}
       </Fragment>; })}
-      {typing && <div className="chat-bubble theirs co-typing"><span>typing…</span></div>}
+      {typing && <div className="chat-bubble theirs co-typing pop" aria-label="typing…"><span className="co-dots"><i /><i /><i /></span></div>}
     </div>
-    {c.mean >= 2 ? <p className="co-gone">They don't answer any more.</p>
-      : opts.length > 0 && <div className="co-options">
-        {opts.map((o, i) => <button type="button" key={`${i}:${o.text}`} onClick={() => choose(i)}><span data-no-translate>{o.text}</span><Send size={15} strokeWidth={2.3} /></button>)}
-      </div>}
+    {copied && <p className="co-copied">Code copied</p>}
+    {opts.length > 0 && <div className="co-options">
+      {opts.map((o, i) => <button type="button" key={`${i}:${o.text}`} style={{ animationDelay: `${i * 60}ms` }} onClick={() => choose(i)}><span data-no-translate>{o.text}</span><Send size={15} strokeWidth={2.3} /></button>)}
+    </div>}
   </div>;
 }
 function Messages({ state, account, redraw, mailRows }: { state: GameState; account: Account; redraw: () => void; mailRows: React.ReactNode[] }) {
@@ -445,12 +468,21 @@ function BillsApp({ state }: { state: GameState }) {
   </>;
 }
 
+/** A Quit button that asks first: "Are you sure?" with No / Yes in its place. */
+function QuitButton({ label = "Quit", onYes }: { label?: string; onYes: () => void }) {
+  const [sure, setSure] = useState(false);
+  return sure ? <span className="phone-sure"><span>Are you sure?</span>
+    <button type="button" className="phone-btn ghost" onClick={() => setSure(false)}>No</button>
+    <button type="button" className="phone-btn danger" onClick={() => { setSure(false); onYes(); }}>Yes</button></span>
+    : <button type="button" className="phone-btn ghost" onClick={() => setSure(true)}>{label}</button>;
+}
+
 function JobsApp({ state, onDone }: { state: GameState; onDone: () => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const { level } = levelOf(state.life.xp);
   return <>
-    {state.job && <div className="phone-card"><b>Now: {JOBS[state.job.id].name}</b><span>{state.waypoint?.label}</span><button type="button" className="phone-btn ghost" onClick={() => { quitJob(state); setMsg(null); }}>Quit job</button></div>}
+    {state.job && <div className="phone-card"><b>Now: {JOBS[state.job.id].name}</b><span>{state.waypoint?.label}</span><QuitButton label="Quit job" onYes={() => { quitJob(state); setMsg(null); }} /></div>}
     {state.life.work.map((j) => {
       const w = WORKPLACE[j.place], next = nextShifts(j, state.elapsed, 1)[0];
       const left = Math.max(1, Math.ceil((j.applied + CYCLE - state.elapsed) / (CYCLE / 24)));
@@ -459,7 +491,8 @@ function JobsApp({ state, onDone }: { state: GameState; onDone: () => void }) {
           {!j.hired && <small className="muted">{`Application sent · an answer in about ${left} in-game hours`}</small>}
           {j.hired && !j.read && <small className="muted">{`You got it! Read the message from ${managerName(j.place)}.`}</small>}
           {j.hired && j.read && next && <small className="muted">{`Next shift: Day ${next.day}, ${shiftTime(next.start, j.hours)}`}</small>}</div>
-        <button type="button" className="phone-btn ghost" onClick={() => { state.life.work = state.life.work.filter((x) => x !== j); setTick((n) => n + 1); }}>{j.hired ? "Quit" : "Withdraw"}</button>
+        {j.hired ? <QuitButton onYes={() => { state.life.work = state.life.work.filter((x) => x !== j); setTick((n) => n + 1); }} />
+          : <button type="button" className="phone-btn ghost" onClick={() => { state.life.work = state.life.work.filter((x) => x !== j); setTick((n) => n + 1); }}>Withdraw</button>}
       </div>;
     })}
     {(["courier", "delivery"] as JobId[]).map((id) => {

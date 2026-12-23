@@ -1,0 +1,150 @@
+// The Go Karts Club's two cabins (state.kartPanel): the ticket office — a ticket to watch ($3, free for members), the
+// weekly membership (an invite code from a coworker takes 25% off its first week, once), buying your own kart and
+// booking races (members: the next three days, with the spots left; booked races go in the Calendar app) — and the
+// paint shop: a new colour and number for your kart standing in the paint bay ($12).
+import { useEffect, useState } from "react";
+import { Check, X } from "lucide-react";
+import { timeInfo, formatClock } from "@/game/config";
+import { money } from "@/game/food";
+import type { GameState } from "@/game/state";
+import { KART_PRICES, RACE_HOURS, RACE_NAMES } from "@/game/karting";
+import { KART_COLORS } from "@/game/helmet";
+import { DRESS_RULES, dressMessage } from "@/game/kartRules";
+import { MEMBER_DAYS, SLOTS, upcomingRaces } from "@/game/kartRace";
+import { bookedByOthers, buyKart, joinClub, kartInPaintBay, paintKart, toggleBooking } from "@/game/kartRuntime";
+import { pay } from "@/components/ShopPanel";
+
+const day = (s: GameState) => timeInfo(s.elapsed).day;
+/** The invite-code discount on a membership's first week. */
+export const CODE_OFF = 0.25;
+
+export function KartPanel({ state }: { state: GameState }) {
+  const [, tick] = useState(0);
+  const refresh = () => tick((n) => n + 1);
+  useEffect(() => { const id = window.setInterval(refresh, 300); return () => window.clearInterval(id); }, []);
+  const kind = state.kartPanel;
+  if (!kind) return null;
+  const close = () => { state.kartPanel = null; refresh(); };
+  return <div className="shop-panel open kart-panel" role="dialog" aria-label={kind === "tickets" ? "Tickets" : "Kart paint shop"}>
+    <div className="shop-head" style={{ background: kind === "tickets" ? "#c0392b" : "#2b6cb0" }}>
+      <div><b>{kind === "tickets" ? "Go Karts Club · Tickets" : "Go Karts Club · Paint shop"}</b><small>{kind === "tickets" ? "Watch, join, race" : "Make your kart yours"}</small></div>
+      <button type="button" className="x-red" aria-label="Close" onClick={close}><X size={18} /></button>
+    </div>
+    <div className="shop-wallet"><span>Cash <b>{money(state.cash)}</b></span><span>Bank <b>{money(state.life.bank)}</b></span></div>
+    <div className="phone-body shop-body">
+      {kind === "tickets" ? <Tickets state={state} refresh={refresh} /> : <Paint state={state} refresh={refresh} />}
+    </div>
+  </div>;
+}
+
+function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) {
+  const k = state.life.kart, d = day(state), member = k.member >= d;
+  const firstWeek = k.member === 0;
+  const [code, setCode] = useState("");
+  const [applied, setApplied] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const price = KART_PRICES.membership * (applied ? 1 - CODE_OFF : 1);
+  const tryCode = () => {
+    const c = code.trim().toUpperCase();
+    if (!c) return;
+    if (!firstWeek) { setNote("Invite codes only work on your first membership week."); return; }
+    if (!(state.life.kartCodes ?? []).includes(c)) { setNote("That code isn't valid, or it's already been used."); setApplied(null); return; }
+    setApplied(c); setNote(null);
+  };
+  const join = () => {
+    if (!pay(state, price, firstWeek ? "Go Karts Club membership (first week)" : "Go Karts Club membership")) return;
+    joinClub(state, applied);
+    setApplied(null); setCode(""); refresh();
+  };
+  const ticket = () => {
+    if (!pay(state, KART_PRICES.ticket, "Go Karts Club ticket")) return;
+    k.ticket = d; refresh();
+  };
+  const races = upcomingRaces(state.elapsed, 3);
+  return <>
+    <p className="phone-label">Watch a race</p>
+    {member ? <p className="phone-note">Members watch for free. Go on up to the grandstand.</p>
+      : k.ticket === d ? <p className="phone-note"><Check size={14} /> You have today's ticket. Enjoy the races!</p>
+        : <button type="button" className="phone-btn" onClick={ticket}><span>Ticket for today</span> · <span data-no-translate>{money(KART_PRICES.ticket)}</span></button>}
+
+    <p className="phone-label">Membership</p>
+    {member && <p className="phone-note"><Check size={14} /> <span>{`Member until the end of Day ${k.member}`}</span></p>}
+    <ul className="kart-perks">
+      <li>Race in any of the three daily races</li>
+      <li>Watch from the grandstand for free</li>
+      <li>A parking spot for your own kart</li>
+      <li><span data-no-translate>{`${money(KART_PRICES.membership)}`}</span> <span>a week ({MEMBER_DAYS} days)</span></li>
+    </ul>
+    {firstWeek && <div className="kart-code">
+      <label htmlFor="kart-code">Invitation code</label>
+      <div>
+        <input id="kart-code" value={code} maxLength={4} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="ABCD"
+          onChange={(e) => { setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "")); setNote(null); }} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") tryCode(); }} />
+        <button type="button" className="phone-btn" disabled={code.length !== 4} onClick={tryCode}>Apply</button>
+      </div>
+      <small>A coworker's invite code takes 25% off your first week. Each code works once.</small>
+      {applied && <small className="kart-ok"><Check size={13} /> <span>Code applied: 25% off your first week</span></small>}
+      {note && <small className="kart-bad">{note}</small>}
+    </div>}
+    <div className="kart-sum">
+      <span>{member ? "Add a week" : firstWeek ? "First week" : "One week"}</span>
+      {applied && <s data-no-translate>{money(KART_PRICES.membership)}</s>}
+      <b data-no-translate>{money(price)}</b>
+    </div>
+    <button type="button" className="phone-btn" onClick={join}>{member ? "Renew" : "Become a member"}</button>
+
+    {member && <>
+      <p className="phone-label">Your own kart</p>
+      {k.own ? <p className="phone-note">{`Your kart (#${k.own.num}) is in the kart parking, bay ${k.own.bay + 1}. Paint it at the paint shop.`}</p>
+        : <>
+          <p className="phone-note">Your own kart, kept in the club's parking. Drive it on the track or out into the city, and race in it.</p>
+          <button type="button" className="phone-btn" onClick={() => { if (buyKart(state)) refresh(); }}><span>Buy a kart</span> · <span data-no-translate>{money(KART_PRICES.kart)}</span></button>
+        </>}
+
+      <p className="phone-label">Book a race</p>
+      <p className="phone-note">Three laps, nine karts. Be inside the club before it starts: you're put in your kart at the start time. Late, or outside the club, and it starts without you.</p>
+      <div className="kart-races">
+        {races.map((r) => {
+          const booked = k.booked.some((b) => b.id === r.id), others = bookedByOthers(state, r.id), left = SLOTS - others - (booked ? 1 : 0);
+          const full = !booked && left <= 0;
+          return <div key={r.id} className={`kart-race ${booked ? "on" : ""}`}>
+            <span><b>{`Day ${r.day}`}</b> <span>{`${RACE_NAMES[r.slot]} race · ${formatClock(r.hour)}`}</span></span>
+            <small>{full ? "Full" : `${left} of ${SLOTS} spots left`}</small>
+            <button type="button" className="phone-btn" disabled={full} onClick={() => { toggleBooking(state, r.id, r.day, r.hour); refresh(); }}>{booked ? "Booked ✓" : "Book"}</button>
+          </div>;
+        })}
+      </div>
+    </>}
+
+    <p className="phone-label">What to wear to race</p>
+    <ul className="kart-perks rules">{DRESS_RULES.map((t) => <li key={t}>{t}</li>)}</ul>
+    {(() => { const m = dressMessage(state.life.wearing, false); return m ? <p className="phone-note kart-bad">{m}</p> : null; })()}
+    <p className="phone-note">{`Races every day at ${RACE_HOURS.map((h) => formatClock(h)).join(", ")}. Prizes: $80, $60 and $40 for the podium.`}</p>
+  </>;
+}
+
+function Paint({ state, refresh }: { state: GameState; refresh: () => void }) {
+  const own = state.life.kart.own;
+  const [color, setColor] = useState<number | null>(null);
+  const [num, setNum] = useState("");
+  if (!own) return <p className="phone-note">You don't have a kart yet. Members can buy one at the ticket cabin.</p>;
+  const here = kartInPaintBay(state);
+  const c = color ?? own.color, n = num === "" ? own.num : Math.max(0, Math.min(99, Number(num)));
+  const changed = c !== own.color || n !== own.num;
+  const done = () => {
+    if (!changed || !here) return;
+    if (!pay(state, KART_PRICES.paint, "Kart paint job")) return;
+    paintKart(state, c, n);
+    setColor(null); setNum(""); refresh();
+  };
+  return <>
+    {!here && <p className="phone-note kart-bad">Drive your kart into the paint bay under the canopy first.</p>}
+    <p className="phone-label">Colour</p>
+    <div className="swatches">{KART_COLORS.map((h, i) => <button key={h} type="button" className={`swatch ${c === i ? "on" : ""}`} style={{ background: h }} aria-label={`Colour ${i + 1}`} onClick={() => setColor(i === own.color ? null : i)} />)}</div>
+    <p className="phone-label">Number</p>
+    <input className="kart-num" inputMode="numeric" value={num === "" ? String(own.num) : num} maxLength={2}
+      onChange={(e) => setNum(e.target.value.replace(/\D/g, "").slice(0, 2))} onKeyDown={(e) => e.stopPropagation()} />
+    <button type="button" className="phone-btn" disabled={!changed || !here} onClick={done}><span>Done</span> · <span data-no-translate>{money(KART_PRICES.paint)}</span></button>
+    <p className="phone-note">Pick a colour and a number, then tap Done to paint your kart. Your helmet matches it in races.</p>
+  </>;
+}

@@ -1,0 +1,272 @@
+// The Go Karts Club at run time (glue between the save, the cabins' panels, the cars and the races): joining, buying
+// and painting a kart, booking races, and running a race here — who's in it, putting you in your kart on the grid,
+// the countdown, the NPC karts, the results, the prize, and taking you back out.
+import * as THREE from "three";
+import { timeInfo } from "./config";
+import { toast, type GameState } from "./state";
+import { addEvent } from "./calendar";
+import { gainXp, record } from "./life";
+import { CABINS, KART_CLUB, KART_PRICES, PAINT_BAY, PARKING, PRIZES, RACE_NAMES, fromClub, freeBays, gridSpot, parkingBay, pointAt, toClub, insideKartFence, TRACK_LENGTH, LAPS } from "./karting";
+import { COUNT, GRID, MAX, MEMBER_DAYS, RESULTS, followKart, gridKarts, kartPlace, order, raceAt, raceNow, stepRace, type RaceKart } from "./kartRace";
+import { kartModel, isKartModel, kartLook } from "./vehicles/kartBuild";
+import { kartDressOk, dressMessage } from "./kartRules";
+import { formatClock } from "./config";
+import { RACE_HOURS } from "./karting";
+import type { KartRaceRun } from "./kartState";
+
+const day = (s: GameState) => timeInfo(s.elapsed).day;
+/** The club's standard kart for a race when you have none of your own (grey, the number you're given). */
+const STANDARD_COLOR = 9;
+
+// ─── The ticket office and the paint shop ───────────────────────────────────────────────────────────────────────
+/** A week's membership paid: from today (or added to one running). A code given uses it up for good. */
+export function joinClub(state: GameState, code: string | null) {
+  const k = state.life.kart, d = day(state);
+  k.member = Math.max(k.member, d - 1) + MEMBER_DAYS;
+  if (code) state.life.kartCodes = (state.life.kartCodes ?? []).filter((c) => c !== code);
+}
+/** Buys your own kart: parked in a free bay of the kart parking (the notification says so). */
+export function buyKart(state: GameState) {
+  const k = state.life.kart;
+  if (k.own) return false;
+  const taken = state.life.cars.flatMap((c) => (isKartModel(c.model) ? [bayAt(c.x, c.z)] : [])).filter((b) => b >= 0);
+  const bay = freeBays(taken)[0];
+  if (bay === undefined) { toast(state, "The kart parking is full", "warn"); return false; }
+  if (!payNow(state, KART_PRICES.kart, "Kart")) return false;
+  const num = 10 + Math.floor(Math.random() * 89);
+  k.own = { color: 0, num, bay };
+  const p = parkingBay(bay), [x, z] = fromClub(p.u, p.v);
+  state.life.cars.push({ model: kartModel(0, num), x, y: KART_CLUB.base, z, yaw: Math.PI, locked: false, park: true });
+  toast(state, "Your kart is in the kart parking", "info", `Bay ${bay + 1}, at the Go Karts Club. No key needed: walk up to it and press E.`);
+  return true;
+}
+function payNow(state: GameState, amount: number, label: string) {
+  const life = state.life, cash = state.cash;
+  if (cash + life.bank < amount - 1e-9) { toast(state, "Not enough money", "warn"); return false; }
+  const fromCash = Math.min(cash, amount), fromBank = amount - fromCash;
+  state.cash = cash - fromCash;
+  if (fromBank > 0) { life.bank -= fromBank; record(life, day(state), `${label} (card)`, -fromBank); }
+  return true;
+}
+const bayAt = (x: number, z: number) => {
+  const [u, v] = toClub(x, z);
+  if (v < PARKING.v0 - 1 || v > PARKING.v1 + 1) return -1;
+  const k = Math.floor((u - PARKING.u0) / PARKING.bayW);
+  return k >= 0 && k < PARKING.count ? k : -1;
+};
+const ownKartIndex = (s: GameState) => s.life.cars.findIndex((c) => isKartModel(c.model) && !c.race && !c.from);
+/** Your kart standing in the paint bay (under the canopy). */
+export function kartInPaintBay(state: GameState) {
+  const i = ownKartIndex(state), c = i >= 0 ? state.cars[i] : null;
+  if (!c) return false;
+  const [u, v] = toClub(c.pos.x, c.pos.z);
+  return u > PAINT_BAY.u0 && u < PAINT_BAY.u1 && v > PAINT_BAY.v0 && v < PAINT_BAY.v1;
+}
+export function paintKart(state: GameState, color: number, num: number) {
+  const k = state.life.kart, i = ownKartIndex(state);
+  if (!k.own || i < 0) return;
+  k.own.color = color; k.own.num = num;
+  const m = kartModel(color, num);
+  state.life.cars[i]!.model = m;
+  if (state.cars[i]) state.cars[i]!.model = m;
+}
+
+// ─── Booking ────────────────────────────────────────────────────────────────────────────────────────────────────
+/** How many other players in the room have booked race `id` (their presence `kbook`). */
+export const bookedByOthers = (state: GameState, id: string) => [...state.kartPeers.values()].filter((p) => p.booked.includes(id)).length;
+/** Books (or cancels) a race; a booked race goes in the Calendar app. */
+export function toggleBooking(state: GameState, id: string, d: number, hour: number) {
+  const k = state.life.kart, i = k.booked.findIndex((b) => b.id === id);
+  if (i >= 0) {
+    const ev = k.booked[i]!.ev;
+    state.life.events = state.life.events.filter((e) => e.id !== ev);
+    k.booked.splice(i, 1);
+    return;
+  }
+  const slot = Number(id.split(":")[1]);
+  addEvent(state.life, { day: d, start: hour, end: hour + 0.25, title: `Go-kart race (${RACE_NAMES[slot] ?? "race"})` });
+  k.booked.push({ id, ev: state.life.events[state.life.events.length - 1]!.id });
+}
+
+// ─── Running a race here ────────────────────────────────────────────────────────────────────────────────────────
+/** Someone in a race: a player (`peer` null: you), with their kart's look. */
+export type Racer = { key: string; name: string; color: number; num: number };
+const myKey = "me";
+/** Whether you're in this race: booked, inside the fence when it starts, dressed for it. Otherwise, why not. */
+export function entryOf(state: GameState, id: string): { ok: true } | { ok: false; why: string | null } {
+  if (!state.life.kart.booked.some((b) => b.id === id)) return { ok: false, why: null };
+  if (!insideKartFence(state.pos.x, state.pos.z) || state.inAuto !== null && !isKartModel(state.cars[state.inAuto]?.model)) return { ok: false, why: "You weren't at the Go Karts Club when your race started, so it started without you." };
+  if (!kartDressOk(state.life.wearing)) return { ok: false, why: dressMessage(state.life.wearing, true) };
+  return { ok: true };
+}
+/** Track (club frame) → world, at the track's height there. */
+export function trackWorld(u: number, v: number, h: number) { const [x, z] = fromClub(u, v); return new THREE.Vector3(x, KART_CLUB.base + h, z); }
+/** Car yaw (forward = (sin, cos)) from the club frame's heading (u, v). */
+export const carYaw = (du: number, dv: number) => Math.atan2(du, dv);
+
+/** Puts you in your kart (or the club's standard one) at grid slot `slot`, strapped in, engine on, in D. */
+function seatOnGrid(state: GameState, slot: number): number {
+  let i = ownKartIndex(state);
+  if (i < 0) {
+    state.life.cars.push({ model: kartModel(STANDARD_COLOR, 50 + slot), x: 0, y: 0, z: 0, yaw: 0, locked: false, park: false, race: true });
+    i = state.life.cars.length - 1;
+  }
+  placeKart(state, i, slot);
+  return i;
+}
+function placeKart(state: GameState, i: number, slot: number) {
+  const g = gridSpot(slot), p = pointAt(g.s), w = trackWorld(g.u, g.v, p.h), yaw = carYaw(p.tu, p.tv), c = state.life.cars[i]!;
+  c.x = w.x; c.y = w.y; c.z = w.z; c.yaw = yaw; c.park = false;
+  const run = state.cars[i];
+  if (run) {
+    run.pos.copy(w); run.yaw = yaw; run.speed = 0; run.steer = 0; run.engine = true; run.gear = 3; run.park = false; run.locked = false;
+    run.act = null; run.seat = 0; delete run.drift; delete run.kick; run.susp.h = w.y; run.susp.hv = 0; run.susp.p = 0; run.susp.r = 0;
+  }
+  state.inAuto = i; state.keys.clear(); state.jumpQueued = false; state.interactQueued = false;
+  state.pos.copy(w);
+  if (state.phone.open) state.phone.open = false;
+  state.heldSlot = null;
+}
+/** Back out beside the track (on the walkway by the grandstand), out of the kart; karts go back to the parking. */
+function leaveRace(state: GameState, run: KartRaceRun) {
+  const i = run.car;
+  if (i !== null) {
+    const r = state.cars[i];
+    if (r) { r.seat = null; r.act = null; r.pose = null; r.speed = 0; r.engine = false; r.gear = 0; r.park = true; }
+    state.inAuto = null;
+    const own = state.life.kart.own, c = state.life.cars[i];
+    if (c?.race) {
+      // (The club's kart goes back to the club: it's only ever last in the list.)
+      if (i === state.life.cars.length - 1) state.life.cars.pop(); else { c.x = 1e5; c.z = 1e5; }
+    } else if (own && c) {
+      const b = parkingBay(own.bay), [x, z] = fromClub(b.u, b.v);
+      c.x = x; c.z = z; c.y = KART_CLUB.base; c.yaw = Math.PI; c.park = true;
+      if (r) { r.pos.set(x, KART_CLUB.base, z); r.yaw = Math.PI; r.susp.h = KART_CLUB.base; }
+    }
+  }
+  const [x, z] = fromClub(-14, 29.4);
+  state.pos.set(x, KART_CLUB.base, z); state.rotY = Math.PI;
+  run.me = null; run.car = null;
+}
+
+/**
+ * Every frame: starts, steps and ends the race going on (state.kartRace). Joining is decided once, when the race is
+ * first seen during its grid time: you're in if you booked it, are inside the fence and dressed for it — late (first
+ * seen after the grid time) or outside, it starts without you. `players`: the other players racing (rooms).
+ */
+export function stepKartRace(state: GameState, dt: number, players: Racer[] = [], host = true) {
+  const now = raceNow(state.elapsed);
+  let run = state.kartRace;
+  if (run && (!now || now.id !== run.id)) {
+    // The race is over (its results time passed): anyone still in it is taken out.
+    if (run.me && !run.closed) { finishFor(state, run); leaveRace(state, run); }
+    state.kartRace = run = null;
+  }
+  if (!now) return;
+  if (!run) {
+    let me: Racer | null = null;
+    if (now.phase === "grid") {
+      const e = entryOf(state, now.id);
+      if (e.ok) { const own = state.life.kart.own; me = { key: myKey, name: state.account?.username ?? "You", color: own?.color ?? STANDARD_COLOR, num: own?.num ?? 50 }; }
+      else if (e.why) toast(state, "Not in this race", "warn", e.why);
+    } else if (state.life.kart.booked.some((b) => b.id === now.id) && now.phase !== "done") toast(state, "You missed your race", "warn", "It started without you.");
+    // (Booked and seen: it's done with either way.)
+    state.life.kart.booked = state.life.kart.booked.filter((b) => b.id !== now.id);
+    const all = [...players.filter((p) => p.key !== myKey), ...(me ? [me] : [])];
+    const karts = gridKarts(now.id, all);
+    run = state.kartRace = { id: now.id, phase: now.phase, t: now.t, karts, me: me ? myKey : null, car: null, done: null, closed: false, host };
+    if (me) run.car = seatOnGrid(state, karts.find((k) => k.key === myKey)!.grid);
+  }
+  run.phase = now.phase; run.t = now.t; run.host = host;
+  const go = now.t - GRID - COUNT, simNow = state.elapsed;
+  // Your kart: held on the grid until GO, followed along the track after.
+  const mine = run.me ? run.karts.find((k) => k.key === run!.me) : null;
+  if (mine && run.car !== null && !run.closed) {
+    const c = state.cars[run.car];
+    if (c) {
+      if (go < 0) {
+        // (Re-placed each frame until GO: nobody creeps off the grid.)
+        const g = gridSpot(mine.grid), p = pointAt(g.s), w = trackWorld(g.u, g.v, p.h);
+        c.pos.x = w.x; c.pos.z = w.z; c.speed = 0; c.yaw = carYaw(p.tu, p.tv); c.engine = true; c.gear = 3;
+        if (state.inAuto !== run.car) { state.inAuto = run.car; c.seat = 0; c.act = null; }
+      } else if (mine.finished === null) {
+        const [u, v] = toClub(c.pos.x, c.pos.z);
+        followKart(mine, u, v, c.pos.y - KART_CLUB.base, c.speed, simNow);
+      }
+    }
+  }
+  if (host && run.phase !== "done") stepRace(run.karts, go, dt, simNow);
+  // Your kart and the NPCs' are solid to each other: overlapping ones are pushed apart, yours too.
+  if (mine && run.car !== null && go > 0) bumpMine(state, run, mine);
+  state.raceKarts = run.karts.filter((k) => k.npc).map((k) => { const pl = kartPlace(k), w = trackWorld(pl.u, pl.v, pl.h); const f = Math.atan2(Math.sin(pl.yaw), Math.cos(pl.yaw)); return { key: k.key, box: { x: w.x, z: w.z, hx: 0.71, hz: 1.0, yaw: f }, vx: 0, vz: 0 }; });
+  // Finished: confetti, then the results 3 s later.
+  if (mine && mine.finished !== null && !run.done) finishFor(state, run);
+  // Too long (the race's time is up): whoever hasn't finished is placed by how far they got.
+  if (mine && !run.done && run.phase === "done") finishFor(state, run);
+  if (run.done && run.closed && run.car !== null) leaveRace(state, run);
+}
+function finishFor(state: GameState, run: KartRaceRun) {
+  if (run.done) return;
+  const ord = order(run.karts), place = ord.findIndex((k) => k.key === run.me) + 1, prize = PRIZES[place - 1] ?? 0;
+  run.done = { at: state.simulationTime, place, prize, top: ord.slice(0, 3).map((k) => k.name) };
+  const k = state.life.kart, d = day(state);
+  k.races += 1;
+  if (place === 1) k.wins += 1;
+  if (place <= 3) k.podiums += 1;
+  if (prize > 0) { k.prize += prize; state.life.bank += prize; record(state.life, d, `Go-kart race: ${place === 1 ? "1st" : place === 2 ? "2nd" : "3rd"} place`, prize); }
+  gainXp(state.life, place <= 3 ? 40 : 15);
+  // (The race's winner, if it's one of the club's regulars, goes on the board.)
+  const w = ord[0];
+  if (w && w.npc) k.board[w.name] = (k.board[w.name] ?? 0) + 1;
+}
+/** Your kart and the NPCs' are solid to each other: overlapping ones are pushed apart half each (the NPC's push
+ * becomes a step along and across the track), and the one behind gives its extra speed to the one in front. */
+function bumpMine(state: GameState, run: KartRaceRun, mine: RaceKart) {
+  const c = state.cars[run.car!];
+  if (!c) return;
+  const R2 = 1.55;
+  for (const k of run.karts) {
+    if (!k.npc) continue;
+    const pl = kartPlace(k), w = trackWorld(pl.u, pl.v, pl.h);
+    if (Math.abs(w.y - c.pos.y) > 1.2) continue;
+    const dx = c.pos.x - w.x, dz = c.pos.z - w.z, d = Math.hypot(dx, dz);
+    if (d > R2 || d < 1e-4) continue;
+    const push = (R2 - d) / 2, nx = dx / d, nz = dz / d, p = pointAt(k.s);
+    c.pos.x += nx * push; c.pos.z += nz * push;
+    // (The NPC goes the other way: across the track by the right vector (-tv, tu), along it by the tangent.)
+    k.lat += (-nx * -p.tv + -nz * p.tu) * push;
+    const ds = (-nx * p.tu + -nz * p.tv) * push;
+    k.s = ((k.s + ds) % TRACK_LENGTH + TRACK_LENGTH) % TRACK_LENGTH; k.dist += ds;
+    const mineV = c.speed, behindMe = nx * p.tu + nz * p.tv < 0;
+    if (behindMe && mineV > k.v) { const m = (mineV + k.v) / 2; c.speed = m - 0.3; k.v = m + 0.3; }
+    else if (!behindMe && k.v > mineV) { const m = (mineV + k.v) / 2; k.v = m - 0.3; c.speed = m + 0.3; }
+    k.kick += (Math.random() - 0.5) * 0.2;
+  }
+  void mine;
+}
+/** The place you're in now (1-based) and the lap (1..LAPS). */
+export function racePosition(run: KartRaceRun) {
+  const ord = order(run.karts), me = run.karts.find((k) => k.key === run.me);
+  if (!me) return null;
+  return { place: ord.indexOf(me) + 1, of: run.karts.length, lap: Math.min(LAPS, Math.max(1, Math.floor(me.dist / TRACK_LENGTH) + 1)) };
+}
+/** The countdown's number at this moment (3, 2, 1, 0 = GO, null otherwise). */
+export function countdown(run: KartRaceRun) {
+  const c = run.t - GRID;
+  if (c < 0 || c > COUNT + 1) return null;
+  if (c < COUNT) return Math.max(1, 3 - Math.floor(c / (COUNT / 3)));
+  return 0;
+}
+/** The schedule's text (for signs and the panel). */
+export const scheduleText = () => RACE_HOURS.map((h, i) => `${RACE_NAMES[i]}: ${formatClock(h)}`);
+export { raceAt, MAX, RESULTS };
+/** The kart model of a racer. */
+export const racerModel = (k: RaceKart) => kartModel(k.color, k.num);
+export const lookOf = kartLook;
+/** Whether a cabin's service spot is within reach (club frame). */
+export function atCabin(state: GameState): "tickets" | "paint" | null {
+  const [u, v] = toClub(state.pos.x, state.pos.z);
+  for (const kind of ["tickets", "paint"] as const) { const c = CABINS[kind].service; if (Math.hypot(u - c.u, v - c.v) < 0.9) return kind; }
+  return null;
+}
+export { isKartModel };

@@ -5,8 +5,9 @@ import { BRIDGE_X, HALF, MAIN_ROAD_CENTER, PARKING_LOTS, RESTAURANTS, WORLD_HALF
 import { ATMS, BUSK_SPOT, doorOf } from "./places";
 import { SHOPS } from "./shops";
 import { outOfTown } from "./route";
+import { KART_CLUB } from "./karting";
 
-export type PlaceIcon = "food" | "cart" | "shirt" | "bike" | "gym" | "hospital" | "police" | "salon" | "car" | "building" | "parking" | "atm" | "music" | "park" | "bridge" | "home" | "pin";
+export type PlaceIcon = "food" | "cart" | "shirt" | "bike" | "gym" | "hospital" | "police" | "salon" | "car" | "building" | "parking" | "atm" | "music" | "park" | "bridge" | "home" | "pin" | "kart";
 export type Place = {
   id: string;
   /** The heading it's listed under (places with the same group share a row that drops down their list). */
@@ -63,7 +64,7 @@ export function addressOf(x: number, z: number) {
 
 const SHOP_ICON: Record<string, PlaceIcon> = { grocery: "cart", clothing: "shirt", bikes: "bike", gym: "gym", hospital: "hospital", police: "police", salon: "salon", dealer: "car", apartments: "building" };
 const SHOP_KIND: Record<string, string> = { grocery: "Grocery store", clothing: "Clothing store", bikes: "Bike shop", gym: "Gym", hospital: "Hospital", police: "Police station", salon: "Hair salon", dealer: "Car dealership", apartments: "Apartments" };
-export const PLACE_COLOR = { food: "#ff9f43", parking: "#1f6fd1", atm: "#2bb3a3", music: "#e2b93b", park: "#3f9a4a", bridge: "#5b7f9e", home: "#ffffff" };
+export const PLACE_COLOR = { food: "#ff9f43", parking: "#1f6fd1", atm: "#2bb3a3", music: "#e2b93b", park: "#3f9a4a", bridge: "#5b7f9e", home: "#ffffff", kart: "#e23b2e" };
 
 let cache: { seed: number; city: City; places: Place[] } | null = null;
 /** The whole city (every block) and every place in it, worked out once per world. */
@@ -89,6 +90,7 @@ export function mapWorld(seed: number) {
     const centre = Math.abs(b.x) < 1 && Math.abs(b.z) < 1;
     add({ id: `k:${b.x}:${b.z}`, group: "Parks", name: centre ? "Central Park" : `${addressOf(b.x, b.z).replace(/^\d+ /, "").replace(/ (Street|Avenue|Road)$/, "")} Green`, kind: centre ? "Park · the obelisk" : "Park", icon: "park", color: PLACE_COLOR.park, x: b.x, z: b.z });
   }
+  add({ id: "karts", group: "Go Karts Club", name: "Go Karts Club", kind: "Go-kart track · races at 10 AM, 3 PM and 8 PM", icon: "kart", color: PLACE_COLOR.kart, x: KART_CLUB.cx, z: KART_CLUB.cz + KART_CLUB.half - 2, hours: { opens: KART_CLUB.opens, closes: KART_CLUB.closes } });
   add({ id: "bridge", group: "River Bridge", name: "River Bridge", kind: "The bridge over the river, out of town to the east", icon: "bridge", color: PLACE_COLOR.bridge, x: BRIDGE_X, z: MAIN_ROAD_CENTER });
   cache = { seed, city, places };
   return cache;

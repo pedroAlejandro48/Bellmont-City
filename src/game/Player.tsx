@@ -1,4 +1,8 @@
 import { withHair } from "./hair";
+import { withHelmet } from "./helmet";
+import { strappedIn } from "./kartState";
+import { clubSolidsWorld, inKartClub } from "./karting";
+const CLUB_WORLD = clubSolidsWorld();
 import { fallHurt } from "./roofFall";
 import { APT_FLOORS } from "./apartments";
 import { FLOOR_CLEAR } from "./aptRoom";
@@ -575,6 +579,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         if (p.x < g.allW.x0 - 2 || p.x > g.allW.x1 + 2 || p.z < g.allW.z0 - 2 || p.z > g.allW.z1 + 2) continue;
         for (const w of garageWalls(g, p.y, 1.8)) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       }
+      // The Go Karts Club: its barriers, fences, cabins, grandstand and posts (a barrier can be jumped over).
+      if (inKartClub(p.x, p.z, 2)) for (const w of CLUB_WORLD) { if (p.y >= w.y1 - 0.02 || p.y + 1.8 <= w.y0) continue; const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       for (const w of state.gateBoxes) if (p.y < w.y + GARAGE.armY + 0.05 && p.y > w.y - 1.5) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       bumpOthers(p, state.others, RADIUS, dt);
       // NPCs are solid: walking into one leans on it (it gives way slowly on its own side).
@@ -1447,5 +1453,5 @@ export function Player({ state, city }: { state: GameState; city: City }) {
   // game: it's reported on screen (frameError) and the next frame tries again.)
   useFrame((st, raw) => { try { playerFrame(st, raw); } catch (e) { frameError("player", e); } });
 
-  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => withUniform(withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height), state.shift?.uniform ? uniformKind(state) : null)} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /></>;
+  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => withHelmet(withUniform(withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height), state.shift?.uniform ? uniformKind(state) : null), strappedIn(state) ? state.life.kart.own?.color ?? 9 : null)} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /></>;
 }

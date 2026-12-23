@@ -109,10 +109,11 @@ export function DustTrails({ state }: { state: GameState }) {
         tr.run[w] = Math.min(tr.run[w]!, step);
       }
     };
-    state.cars.forEach((c, i) => { const sp = carSpec(c.model); one(`c${i}`, c.pos.x, c.pos.y, c.pos.z, sp.L * 0.33, sp.W * 0.8); });
+    // (Karts leave no trail: only grey puffs while drifting, from Car.tsx.)
+    state.cars.forEach((c, i) => { const sp = carSpec(c.model); if (!sp.kart) one(`c${i}`, c.pos.x, c.pos.y, c.pos.z, sp.L * 0.33, sp.W * 0.8); });
     const b = state.scooter;
     if (b.id !== null && !b.fallen) one("b", b.pos.x, b.pos.y, b.pos.z, 0.65, 0);
-    for (const [peer, list] of state.remoteCars) list.forEach((w, i) => { if (!w[0]) return; const sp = carSpec(w[0]); one(`r${peer}|${i}`, w[1], -1e9, w[3], sp.L * 0.33, sp.W * 0.8); });
+    for (const [peer, list] of state.remoteCars) list.forEach((w, i) => { if (!w[0]) return; const sp = carSpec(w[0]); if (sp.kart) return; one(`r${peer}|${i}`, w[1], -1e9, w[3], sp.L * 0.33, sp.W * 0.8); });
     for (const [peer, rb] of state.remoteBikes) if (!rb.down) { const p = rb.obj.getWorldPosition(V); one(`rb${peer}`, p.x, p.y, p.z, 0.65, 0); }
     for (const k of tracks.keys()) if (!seen.has(k)) tracks.delete(k);
   });

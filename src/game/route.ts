@@ -1,7 +1,7 @@
 // GPS routes (pure). On foot the target is a point on a sidewalk and the route is straight there (through buildings,
 // over the park: whatever is shortest); on a vehicle the target is the side of the nearest street and the route
 // follows the streets (the shortest way along the grid, intersection to intersection).
-import { BLOCK, HALF, MAIN_ROAD_CENTER, WORLD_HALF, blockCenter, blockIndex, streetCenter, streetHalfWidth, wildernessCenter } from "./config";
+import { BLOCK, HALF, MAIN_ROAD_CENTER, WORLD_HALF, blockCenter, blockIndex, streetCenter, streetHalfWidth, wildernessCenter, inKartSquare } from "./config";
 
 /** Every street's centre line across one axis, in order (the outermost two are the ring road). */
 export const STREETS = Array.from({ length: 2 * HALF + 2 }, (_, i) => streetCenter(i - HALF - 1));
@@ -117,6 +117,8 @@ export function routeTo(from: [number, number], to: [number, number], vehicle: b
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const i2 = i + di, j2 = j + dj;
       if (i2 < 0 || j2 < 0 || i2 >= n || j2 >= n) continue;
+      // (Not through the Go Karts Club: the streets it took are gone.)
+      if (inKartSquare((STREETS[i]! + STREETS[i2]!) / 2, (STREETS[j]! + STREETS[j2]!) / 2)) continue;
       const v = i2 * n + j2, w = du + Math.abs(STREETS[i2]! - STREETS[i]!) + Math.abs(STREETS[j2]! - STREETS[j]!);
       if (w < dist[v]!) { dist[v] = w; prev[v] = u; }
     }

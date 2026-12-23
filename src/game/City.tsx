@@ -135,7 +135,7 @@ export function City({ city, far: allFar, lamps: lampsNear = [], state }: { city
   }, [groundMatrices]);
   useInstances(backDoorRef, backDoors);
   // Blocks beside a main road are narrower than BLOCK; their lawns keep the same pavement margin.
-  const blockMatrices = useMemo(() => city.blocks.filter((b) => !rampedBlock(b)).map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H / 2 - 0.016 : SIDEWALK_H / 2, b.z, 0, b.w / BLOCK, 1, b.d / BLOCK)), [city]);
+  const blockMatrices = useMemo(() => city.blocks.filter((b) => !rampedBlock(b) && !b.club).map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H / 2 - 0.016 : SIDEWALK_H / 2, b.z, 0, b.w / BLOCK, 1, b.d / BLOCK)), [city]);
   const grassMatrices = useMemo(() => city.blocks.filter((b) => b.park).map((b) => mat4(b.x, b.x === 0 && b.z === 0 ? SIDEWALK_H - 0.0075 : SIDEWALK_H + 0.01, b.z, 0, (b.w - 7) / 33, 1, (b.d - 7) / 33)), [city]);
   const blockParts = useModelParts("park", "sidewalkBlock"), lawnParts = useModelParts("park", "lawn");
   // The ramped blocks' UVs run 0..1 over the block: the Blender paving picture is 2 m, so it repeats 20 times.

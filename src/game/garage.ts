@@ -3,6 +3,7 @@ import { roomKey, toLocal, toWorld, type Frame } from "./restaurantRoom";
 import { LIFT_DOOR, SHAFT, venueLayout } from "./venueRoom";
 import { P_Y, floorY } from "./apartments";
 import { stairPlan, type StairPlan } from "./stairs";
+import { bridgeHeight, inKartClub, toClub, KART_CLUB } from "./karting";
 
 /**
  * The apartment buildings' underground garages (pure layout). Everything is in the building's full entrance frame
@@ -253,6 +254,8 @@ export function garageAt(x: number, z: number, y: number): Where | null {
 }
 /** The ground's height at (x, z) for something at height y, in a garage (the ramp, the hall's floor), or null. */
 export function garageGround(x: number, z: number, y: number): number | null {
+  // (The Go Karts Club's bridge deck, for someone up on it — under it is the club's ground: floorHeight.)
+  if (inKartClub(x, z)) { const [u, v] = toClub(x, z), h = bridgeHeight(u, v, y - KART_CLUB.base); return h === null ? null : KART_CLUB.base + h; }
   const w = garageAt(x, z, y);
   if (!w) return null;
   if (w.part === "ramp") return rampY(w.lz);

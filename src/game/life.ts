@@ -95,6 +95,10 @@ export type Life = {
   keyNames?: Record<string, string>;
   /** Bank gifts already given (GIFTS): a save that has fewer gets the missing ones once when it loads. */
   gifts: number;
+  /** The Go Karts Club: membership, a ticket, your kart, booked races and what you've won. */
+  kart: KartLife;
+  /** Go Karts Club invite codes coworkers gave you and you haven't used (25% off a membership's first week). */
+  kartCodes?: string[];
   /** The haircut from the salon (null: none yet). */
   hair: Hair | null;
   /** The last game day of a gym workout (one a day). */
@@ -126,7 +130,7 @@ export type Life = {
    *  "carKey") opens them. A save without this gets the Metro parked by the park and its key. */
   cars: OwnedCar[];
 };
-export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean; /** Sank with someone in it: the door they swam out of stays open for good (seat index). */ flood?: number; /** Another player's car you hold the key of (rooms): its "uid~id"; never saved — its owner keeps it. */ from?: string };
+export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean; /** Sank with someone in it: the door they swam out of stays open for good (seat index). */ flood?: number; /** Another player's car you hold the key of (rooms): its "uid~id"; never saved — its owner keeps it. */ from?: string; /** The club's kart you're racing in (no kart of your own): never saved, gone after the race. */ race?: boolean };
 /** A motorcycle of yours that isn't the one in use: where it stands and how it looks. */
 export const DESK_MAX = 12;
 export type ParkedBike = { id: string; model: string; paint: string | null; x: number; y: number; z: number; yaw: number; fallen?: boolean; side?: 1 | -1; keyIn?: boolean };
@@ -203,12 +207,30 @@ export type Fine = { day: number; reason: string; amount: number };
 const withCarKey = (inv: Inventory) => { inv[1] = "carKey"; inv[2] = "bikeKey"; return inv; };
 /** One-off bank gifts to every player (new lives start with them already counted in). */
 const GIFTS = [{ label: "Gift from Bellmont City", amount: 1000 }];
+/**
+ * The Go Karts Club in a save: `member` (the last game day of the membership, 0 none), `ticket` (the day a ticket
+ * was bought for: it lets you up the grandstand that day), `own` (your kart: colour index, number, its parking bay),
+ * `booked` (race ids, with the calendar event each made), the races you've run, won, been on the podium in, what
+ * you've won ($), and `board` (the regulars' wins since you came, for the best racer's poster).
+ */
+export type KartLife = { member: number; ticket: number; own: { color: number; num: number; bay: number } | null; booked: { id: string; ev: string }[]; races: number; wins: number; podiums: number; prize: number; board: Record<string, number> };
+export const newKartLife = (): KartLife => ({ member: 0, ticket: 0, own: null, booked: [], races: 0, wins: 0, podiums: 0, prize: 0, board: {} });
+export function readKartLife(v: unknown): KartLife {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, k = newKartLife();
+  const n = (x: unknown, lo: number, hi: number) => (typeof x === "number" && Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : 0);
+  k.member = n(o["member"], 0, 1e6); k.ticket = n(o["ticket"], 0, 1e6); k.races = n(o["races"], 0, 1e6); k.wins = n(o["wins"], 0, 1e6); k.podiums = n(o["podiums"], 0, 1e6); k.prize = n(o["prize"], 0, 1e8);
+  const own = o["own"] as Record<string, unknown> | null;
+  if (own && typeof own === "object") k.own = { color: n(own["color"], 0, 11), num: n(own["num"], 0, 99), bay: n(own["bay"], 0, 9) };
+  if (Array.isArray(o["booked"])) k.booked = (o["booked"] as unknown[]).filter((b): b is { id: string; ev: string } => !!b && typeof (b as { id?: unknown }).id === "string" && /^\d+:[0-2]$/.test((b as { id: string }).id)).map((b) => ({ id: b.id, ev: typeof b.ev === "string" ? b.ev : "" })).slice(0, 30);
+  if (o["board"] && typeof o["board"] === "object") for (const [name, w] of Object.entries(o["board"] as Record<string, unknown>)) if (typeof w === "number" && name.length < 40) k.board[name] = n(w, 0, 1e6);
+  return k;
+}
 export function newLife(day = 1): Life {
   return {
     bank: 1000, loan: 0, credit: 650, xp: 0, gifts: GIFTS.length,
     skills: { fitness: 0, driving: 0, work: 0 }, goalsDone: [], goalsToday: [],
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], work: [], mail: [], events: [], workRec: {}, cowork: {}, coCheck: [], cars: [{ ...FIRST_CAR }],
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], work: [], mail: [], events: [], workRec: {}, cowork: {}, coCheck: [], cars: [{ ...FIRST_CAR }], kart: newKartLife(),
   };
 }
 
@@ -268,6 +290,8 @@ export function readLife(value: unknown, day = 1): Life {
     workRec: readWorkRec(v["workRec"]), cowork: readCowork(v["cowork"]), coCheck: readCoCheck(v["coCheck"]),
     cars: readCars(v["cars"]) ?? [{ ...FIRST_CAR }],
     gifts: num("gifts", 0, GIFTS.length, 0),
+    kart: readKartLife(v["kart"]),
+    kartCodes: Array.isArray(v["kartCodes"]) ? (v["kartCodes"] as unknown[]).filter((c): c is string => typeof c === "string" && /^[A-Z0-9]{4}$/.test(c)).slice(-20) : [],
   };
   // (Gifts this save hasn't had yet go into the bank, once.)
   for (; life.gifts < GIFTS.length; life.gifts++) { const g = GIFTS[life.gifts]!; life.bank += g.amount; record(life, day, g.label, g.amount); }

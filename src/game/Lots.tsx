@@ -61,6 +61,7 @@ export function RampedBlocks({ city, map }: { city: City; map: THREE.Texture }) 
   const geo = useMemo(() => {
     const parts: THREE.BufferGeometry[] = [];
     for (const b of city.blocks) {
+      if (b.club) continue;
       const ramps = rampsOn(b);
       if (!ramps.length) continue;
       const bx0 = b.x - b.w / 2, bx1 = b.x + b.w / 2, bz0 = b.z - b.d / 2, bz1 = b.z + b.d / 2;

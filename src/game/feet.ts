@@ -13,6 +13,7 @@ const SHIN = 0.46;
 const qShin = new THREE.Quaternion(), qRoot = new THREE.Quaternion(), qWant = new THREE.Quaternion(), ID = new THREE.Quaternion();
 const vA = new THREE.Vector3(), vB = new THREE.Vector3();
 const POINTED = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.75, 0, 0));
+const qTilt = new THREE.Quaternion(), eTilt = new THREE.Euler();
 
 export const ankleOf = (shin: THREE.Object3D | null | undefined) => shin?.children.find((c) => c.name === "ankle") ?? null;
 
@@ -27,6 +28,13 @@ export function levelFeet(rig: BodyRig, tilt?: THREE.Quaternion | null, only?: T
     const ankle = ankleOf(shin);
     if (!shin || !ankle || (only && shin !== only)) continue;
     // (Posed onto a vehicle — rigIK sets pointFeet — a raised leg's foot points along it, toes down a little.)
+    // (Feet set on pedals — rigIK's footTilt —: the sole toes-up that far in the body's frame, whatever the leg does.)
+    const tiltUp = root.userData["pointFeet"] ? root.userData["footTilt"] as number | null | undefined : null;
+    if (typeof tiltUp === "number") {
+      shin.getWorldQuaternion(qShin);
+      ankle.quaternion.copy(qShin).invert().multiply(qRoot).multiply(qTilt.setFromEuler(eTilt.set(-tiltUp, 0, 0)));
+      continue;
+    }
     const rest = root.userData["pointFeet"] ? POINTED : ID;
     ankle.quaternion.copy(rest);
     shin.getWorldQuaternion(qShin);

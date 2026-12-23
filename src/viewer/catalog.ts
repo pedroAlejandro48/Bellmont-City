@@ -90,3 +90,4 @@ export function glassesPicture(gn: number, w = 300, h = 400, color?: string): st
 }
 export const glasses = GLASSES.map((g) => ({ n: g.n, name: g.name, price: g.price }));
 export const pieces = CLOTHES.map((p) => ({ n: p.n, name: p.name, section: p.section, kind: p.kind, price: p.price }));
+export { viewKart, kartColors } from "./kartReview";

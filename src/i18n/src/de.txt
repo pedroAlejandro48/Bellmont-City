@@ -1591,3 +1591,96 @@
 1638|{0} hat geantwortet
 1639|Zu deiner Bewerbung bei {0}.
 1640|Antwortet nicht mehr.
+1641|Mit dem Einladungscode eines Kollegen sparst du 25 % auf deine erste Woche. Jeder Code gilt einmal.
+1642|Ein Parkplatz für dein eigenes Kart
+1643|Eine Woche dazu
+1644|Nachmittagsrennen
+1645|Sei vor dem Start drinnen
+1646|Mitglied werden
+1647|Rennen buchen
+1648|Buchen am Ticketschalter
+1649|Gebucht ✓
+1650|Spät bremsen, schnell raus
+1651|Kart kaufen
+1652|Schlägst du den Champion?
+1653|Code eingelöst: 25 % auf deine erste Woche
+1654|Code kopiert
+1655|Zieh dich vor dem Kommen fürs Rennen an.
+1656|Fahr dein Kart zuerst in die Lackierbox unter dem Dach.
+1657|Abendrennen
+1658|Erste Woche
+1659|Kart-Club
+1660|Mitgliedschaft im Kart-Club
+1661|Kart-Club-Ticket
+1662|Kart-Club · Lackiererei
+1663|Kart-Club · Tickets
+1664|Kartbahn · Rennen um 10, 15 und 20 Uhr
+1665|Helm auf · Gurt fest
+1666|Einladungscode
+1667|Einladungscodes gelten nur für deine erste Mitgliedswoche.
+1668|Es ging ohne dich los.
+1669|Es liegt jetzt am Grund des Flusses – da ist nichts mehr zu machen.
+1670|Kart-Lackierung
+1671|Kart-Lackiererei
+1672|Mach dein Kart zu deinem
+1673|Mitglieder schauen gratis. Geh ruhig auf die Tribüne.
+1674|Morgenrennen
+1675|Keine Mäntel
+1676|Keine Absätze oder Absatzstiefel
+1677|Diesmal kein Preis. Viel Glück beim nächsten Rennen!
+1678|Nicht schieben · nicht blockieren
+1679|Nicht passend angezogen fürs Kart
+1680|Nicht in diesem Rennen
+1681|Eine Woche
+1682|Außen · Scheitel · außen
+1683|Wähl eine Farbe und eine Nummer und tipp auf Fertig. Dein Helm passt im Rennen dazu.
+1684|Rennen beendet
+1685|Fahr in einem der drei täglichen Rennen
+1686|Rennergebnis
+1687|Wer die Regeln bricht,
+1688|darf nicht mitfahren.
+1689|Nur Shorts oder Hosen
+1690|keine Röcke oder Kleider
+1691|Nur Shorts oder Hosen: keine Röcke oder Kleider
+1692|Tippen, um es auf der Karte zu sehen
+1693|Der Code ist ungültig oder schon benutzt.
+1694|Der Kart-Parkplatz ist voll
+1695|Drei Runden, neun Karts. Sei vor dem Start im Club: Zur Startzeit sitzt du im Kart. Zu spät oder draußen – dann geht es ohne dich los.
+1696|Drei Rennen täglich
+1697|Ticket für heute
+1698|Rennen ansehen
+1699|Gratis von der Tribüne zuschauen
+1700|Zuschauen, mitmachen, fahren
+1701|Was du zum Rennen trägst
+1702|Du hast noch kein Kart. Mitglieder können eins am Ticketschalter kaufen.
+1703|Du hast gewonnen
+1704|Du bist
+1705|Du hast das Ticket für heute. Viel Spaß bei den Rennen!
+1706|Du hast dein Rennen verpasst
+1707|Du warst beim Start nicht im Kart-Club, also ging es ohne dich los.
+1708|Dein Auto ist versunken
+1709|Dein Kart steht auf dem Kart-Parkplatz
+1710|Dein eigenes Kart
+1711|Dein eigenes Kart auf dem Club-Parkplatz. Fahr es auf der Bahn oder in der Stadt und fahr damit Rennen.
+1712|Glückwunsch!
+1713|Helme und Gurte gibt es am Start.
+1714|Nummer
+1715|3 Runden · 9 Karts · 3 Reihen à 3
+1716|KLEIDERORDNUNG
+1717|UNSER BESTER FAHRER
+1718|RENNTAG
+1719|Runde {0} / {1}
+1720|Mitglied bis Ende von Tag {0}
+1721|Geöffnet {0} – {1}
+1722|Preise: ${0} · ${1} · ${2}
+1723|Platz {0} im Kart-Club. Kein Schlüssel nötig: hingehen und E drücken.
+1724|Kartrennen ({0})
+1725|Kartrennen: {0} Platz
+1726|Rennen täglich um {0}. Preise: $80, $60 und $40 fürs Podium.
+1727|Mit {0} kannst du kein Kart fahren. Nur Shorts oder Hosen, keine Absätze, keine Mäntel.
+1728|Du wurdest nicht zum Rennen zugelassen: Du trägst {0}. Nur Shorts oder Hosen, keine Absätze, keine Mäntel.
+1729|Dein Kart (#{0}) steht auf dem Kart-Parkplatz, Platz {1}. Lackier es in der Lackiererei.
+1730|Absatzschuhen
+1731|einem Rock
+1732|einem Kleid
+1733|einem Mantel

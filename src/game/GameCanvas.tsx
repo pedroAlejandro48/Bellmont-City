@@ -1,4 +1,9 @@
 import { hairTex, type HairTexKind } from "./hairTex";
+import { KartClub, KartClubPhysics } from "./KartClub";
+import { ClubPeople, KartRace } from "./KartRace";
+import { KartPanel } from "@/components/KartPanel";
+import { KartHud } from "@/components/KartHud";
+import { KART_CLUB } from "./karting";
 import { screenMirror, stepMirrors } from "./screenMirror";
 import { installLightKeeper, keepLightCounts } from "./lightKeeper";
 import { MoonTalk } from "@/components/MoonTalk";
@@ -569,10 +574,12 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
       <group name="perf:lamplights"><LampLights city={city} state={state} /></group>
       <group name="perf:park"><ParkLights state={state} /></group>
       <group name="perf:billboards"><Billboards state={state} /></group>
+      <KartNear state={state}><group name="perf:karts"><KartClub state={state} /><ClubPeople state={state} /></group></KartNear>
+      <group name="perf:kartrace"><KartRace state={state} /></group>
     </Later>
     <Suspense fallback={null}>
       <Physics gravity={[0, -9.81, 0]} timeStep={1 / 60} interpolate>
-        <PhysicsGround city={city} x={x} z={z} state={state} /><RestaurantWalls city={city} state={state} /><TerrainPhysics state={state} />
+        <PhysicsGround city={city} x={x} z={z} state={state} /><RestaurantWalls city={city} state={state} /><TerrainPhysics state={state} /><KartPhysicsNear state={state} />
         <Later at={3} now={indoors}><group name="perf:signals"><TrafficSignals state={state} /></group></Later>
         <Later at={14} now={indoors}><group name="perf:npcs"><Pedestrians state={state} city={city} /></group></Later>
         <RestaurantInteraction state={state} city={city} />
@@ -864,7 +871,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <OrderMenu state={state} />
       <MiniMap state={state} />
       <Toasts state={state} />
-      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><WallPicker state={state} />
+      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><KartPanel state={state} /><KartHud state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
       <LoadingCover key={`cover${coverKey}`} />
@@ -875,4 +882,21 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       )}
     </div>
   );
+}
+
+/** The Go Karts Club is drawn only within DRAW_REACH of the character, solid within SOLID_REACH (checked twice a second). */
+function useNearClub(state: GameState, reach: number) {
+  const [near, setNear] = useState(false), t = useRef(0);
+  useFrame((_, dt) => {
+    t.current -= dt; if (t.current > 0) return; t.current = 0.5;
+    const d = Math.max(Math.abs(state.pos.x - KART_CLUB.cx), Math.abs(state.pos.z - KART_CLUB.cz)) - KART_CLUB.half;
+    const n = d < reach; if (n !== near) setNear(n);
+  });
+  return near;
+}
+function KartNear({ state, children }: { state: GameState; children: React.ReactNode }) {
+  return useNearClub(state, 420) ? <>{children}</> : null;
+}
+function KartPhysicsNear({ state }: { state: GameState }) {
+  return <KartClubPhysics near={useNearClub(state, 60)} />;
 }

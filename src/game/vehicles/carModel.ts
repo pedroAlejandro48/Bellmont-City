@@ -9,6 +9,8 @@ import * as THREE from "three";
 import { bakeStatic } from "../bake";
 import { cloneModel, modelReady, plainGeometry } from "../models";
 import { addLampGlows, glowMaterial } from "./lampGlow";
+import { buildKart, isKartModel, kartSeat, kartSpec } from "./kartBuild";
+import { KART_WHEEL } from "./kart";
 
 export type CarSpec = {
   id: string; name: string; cls: string; color: string; price: number; mph: number; z60: number; hp: number; acc: number;
@@ -22,6 +24,8 @@ export type CarSpec = {
   grip?: 1;
   /** The open two-seat buggy: no doors, no boot, its own get-in move (buggyMoves.ts). */
   buggy?: 1;
+  /** The Go Karts Club's kart (kartBuild.ts): one seat, no doors, no boot, no key. */
+  kart?: 1;
 };
 
 export const CAR_SPECS: CarSpec[] = [
@@ -37,7 +41,7 @@ export const CAR_SPECS: CarSpec[] = [
   { id: "apex", name: "Apex SR", cls: "Super sedan", color: "#1f5fff", price: 189000, mph: 205, z60: 2.6, hp: 760, acc: 10, L: 5.05, W: 2.04, wb: 3.0, r: 0.37, sill: 0.18, nose: 0.52, hood: 0.74, belt: 0.86, roof: 1.38, deck: 0.88, tail: 0.76, wsB: 1.25, rf: 0.32, rr: -0.75, rgB: -2.08, df: 1.08, dm: -0.02, dr: -1.08, sh: 0.16, wing: 1, lip: 1, drift: 1 },
   { id: "buggy", name: "Sandviper", cls: "Dune buggy", color: "#e2652a", price: 34900, mph: 120, z60: 4.5, hp: 260, acc: 8, L: 3.45, W: 1.9, wb: 2.3, r: 0.38, sill: 0.42, nose: 0.75, hood: 0.85, belt: 0.95, roof: 1.74, deck: 0.9, tail: 0.85, wsB: 0.9, rf: 0.4, rr: -1.0, rgB: -1.35, df: 0.9, dm: 0, dr: -0.9, lightbar: 1, offroad: 1, climb: 1, grip: 1, drift: 1, buggy: 1 },
 ];
-export const carSpec = (id: string) => CAR_SPECS.find((c) => c.id === id) ?? CAR_SPECS[0]!;
+export const carSpec = (id: string) => (isKartModel(id) ? kartSpec(id) : CAR_SPECS.find((c) => c.id === id) ?? CAR_SPECS[0]!);
 
 /**
  * The car's solid shape for physics, in its figure frame (x forward, y up from the ground, z right): the body as one
@@ -45,6 +49,7 @@ export const carSpec = (id: string) => CAR_SPECS.find((c) => c.id === id) ?? CAR
  * (windscreen, roof, rear glass), so a body thrown onto it lands on the hood, the roof or the boot where they are.
  */
 export function carHulls(c: CarSpec): Float32Array[] {
+  if (c.kart) { const L2 = c.L / 2, hw = c.W / 2, pts: number[] = []; for (const x of [-L2, L2]) for (const y of [0.05, 0.42]) for (const z of [-hw, hw]) pts.push(x, y, z); return [new Float32Array(pts)]; }
   const L2 = c.L / 2, hw = c.W / 2, cw = hw - 0.1;
   const top = (c.rgB > -L2 + 0.2)
     ? [[L2, c.nose], [L2 - 0.28, c.hood - 0.02], [c.wsB, c.belt], [c.rgB, c.belt], [c.rgB - 0.12, c.deck], [-L2 + 0.22, c.deck], [-L2, c.tail]]
@@ -116,7 +121,7 @@ export function roofLine(c: CarSpec) {
 /** A spec with its roof (and glass) raised until a seated head clears it by 4 cm (the design page's fitCar). */
 export function fittedSpec(c0: CarSpec): CarSpec {
   const c = { ...c0 };
-  if (c.buggy) return c;
+  if (c.buggy || c.kart) return c;
   if (c.cb !== undefined) { c.rr = c.cb + 0.08; c.rgB = c.cb + 0.06; c.dr = c.cb + 0.1; }
   for (let i = 0; i < 6; i++) {
     const s = seatsOf(c), roofY = roofLine(c);
@@ -131,6 +136,7 @@ export type CarSeat = { x: number; z: number; side: -1 | 1; back: boolean; hip: 
 
 /** The four seats (driver first, front passenger, rear left, rear right) with their seated hips and feet. */
 export function seatsOf(c: CarSpec): CarSeat[] {
+  if (c.kart) return [kartSeat()];
   if (c.buggy) {
     // (The buggy's two bucket seats: hips and feet as its get-in move ends.)
     const one = (z: number): CarSeat => ({ x: -0.28, z, side: z < 0 ? -1 : 1, back: false, hip: V(-0.38, 0.71, z), ank: [V(0.42, 0.5, z - 0.1), V(0.42, 0.5, z + 0.1)], flo: 0.42, sT: 0.62 });
@@ -153,6 +159,7 @@ export function seatsOf(c: CarSpec): CarSeat[] {
 export const needleAngle = (mph: number) => (135 - Math.min(124, Math.max(0, mph)) / 120 * 270) * Math.PI / 180;
 /** Where the steering wheel is (its middle) and its tilt, for a spec. */
 export function wheelOf(c: CarSpec) {
+  if (c.kart) return { center: KART_WHEEL.center.clone(), tilt: KART_WHEEL.tilt };
   if (c.buggy) return { center: V(0.25, 1.04, -0.37), tilt: 0.4 };
   const s = seatsOf(c)[0]!, fx = s.x, sT = s.sT;
   const wy = sT + 0.4, wsx = c.wsB - (wy + 0.21 - c.belt) / (c.roof - c.belt) * (c.wsB - c.rf);
@@ -228,6 +235,7 @@ export type BuiltCar = {
 
 /** Builds a car's model (see the top of the file); each car has its own lights' materials (they light up alone). */
 export function buildCar(spec: CarSpec): BuiltCar {
+  if (spec.kart) return buildKart(spec);
   const M = (mats ??= makeMats());
   const c = fittedSpec(spec);
   const g = new THREE.Group(), body = paint(c.color), hw = c.W / 2, R = c.r + 0.06, fa = c.wb / 2, ra = -c.wb / 2, L2 = c.L / 2;

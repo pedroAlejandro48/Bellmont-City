@@ -12,6 +12,7 @@ import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
 import { ARM_SEG, sleeveEndOf, LEG_MAP, LEG_SEG, SLEEVE_MAP, TIE_BAND, TORSO_MAP, neckStripY, outerHemOf, outerGap, paintOutfit, paintSkirt, shade as shadeHex } from "./clothPaint";
 import { GLASSES_ON, glassesByN, glassesModel } from "./glasses";
 import { HAIR_BASE, hairOf } from "./hair";
+import { harnessModel, helmetModel, helmetOf } from "./helmet";
 import { buildHair } from "./hair3d";
 import { uniformOf } from "./uniformDress";
 import { pieceByN, wornBySlot, type Pattern, type Piece } from "./clothes";
@@ -392,12 +393,16 @@ export function buildOutfit(worn: readonly number[], skin?: THREE.Material, opts
   if (by.shoes) for (const L of ["L", "R"] as const) for (const o of shoe(by.shoes)) put(`shin${L}`, o);
   // (A restaurant uniform brings its own cap or chef's hat — Food.tsx dressUp — instead of the piece's hat.)
   const uniHat = uniformOf(worn) !== null;
-  if (by.hat && !uniHat) for (const o of hat(by.hat)) put("head", o);
+  // A racing helmet (helmet.ts) takes the place of the hat, the haircut and glasses: they're all inside it.
+  const helmet = helmetOf(worn);
+  // (The kart's seatbelt goes with it: a helmet is only ever worn strapped into a kart in a race.)
+  if (helmet !== null) { put("head", helmetModel(helmet)); for (const o of harnessModel()) putS(o); }
+  else if (by.hat && !uniHat) for (const o of hat(by.hat)) put("head", o);
   // The haircut (hair.ts: a number in the worn list): under a hat only what shows below its band.
   const hairCut = hairOf(worn);
-  if (hairCut) for (const o of buildHair(hairCut, !!by.hat || uniHat)) put("head", o);
+  if (hairCut && helmet === null) for (const o of buildHair(hairCut, !!by.hat || uniHat)) put("head", o);
   // Glasses on the face (their own model: frames, tinted lenses, arms).
-  const gd = by.glasses && glassesByN(by.glasses.n);
+  const gd = helmet === null && by.glasses && glassesByN(by.glasses.n);
   if (gd) { const g = glassesModel(gd); g.position.set(...GLASSES_ON); g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) owned.push(m.geometry, m.material as THREE.Material); }); put("head", g); }
   if (shaped.length) { const g = new THREE.Group(); g.scale.set(TORSO_SHAPE.sx, 1, TORSO_SHAPE.sz); for (const o of shaped) g.add(o); put("torso", g); }
   void top;
@@ -811,6 +816,23 @@ export function fitSkirt(sk: Skirt, hips: THREE.Object3D, legs: { thigh: THREE.O
         const i = i0 + k, x = pos.getX(i) - cx, z = pos.getZ(i) - cz, r0 = Math.hypot(x, z) || 1e-4;
         const r = Math.max(r0, rayToHull(hull, x / r0, z / r0));
         pos.setXYZ(i, cx + (x / r0) * r, pos.getY(i), cz + (z / r0) * r);
+      }
+    }
+  }
+  // A coat's tail never steps out under its top: each column is let out along a straight line from the top edge to
+  // the widest place it has to reach lower down (the outline round everything below, seen from the waist), so it
+  // widens smoothly downward like a real coat's skirt instead of jumping out right under the hem.
+  if (sk.coat && tw === 0 && !legs[0]?.ragdoll) {
+    const P = pos.array as Float32Array, rr: number[] = new Array(sk.rings + 1), dd: number[] = new Array(sk.rings + 1);
+    for (let k = 0; k < sk.segs; k++) {
+      const bx = base[k * 3]!, bz = base[k * 3 + 2]!, r0b = Math.hypot(bx, bz) || 1e-4, ux = bx / r0b, uz = bz / r0b;
+      for (let j = 0; j <= sk.rings; j++) { const i = j * row + k; rr[j] = P[i * 3]! * ux + P[i * 3 + 2]! * uz; dd[j] = sk.top - base[i * 3 + 1]!; }
+      const r0 = rr[0]!;
+      for (let j = 1; j <= sk.rings; j++) {
+        let want = rr[j]!;
+        for (let q = j + 1; q <= sk.rings; q++) if (dd[q]! > 1e-4) want = Math.max(want, r0 + (rr[q]! - r0) * (dd[j]! / dd[q]!));
+        const i = j * row + k, add = want - rr[j]!;
+        if (add > 0) { P[i * 3] = P[i * 3]! + ux * add; P[i * 3 + 2] = P[i * 3 + 2]! + uz * add; if (k === 0) { const e = j * row + sk.segs; P[e * 3] = P[i * 3]!; P[e * 3 + 2] = P[i * 3 + 2]!; } }
       }
     }
   }
