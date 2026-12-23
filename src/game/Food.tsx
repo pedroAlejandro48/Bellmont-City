@@ -1116,13 +1116,13 @@ export function Diners({ state, live, byKey, staffAt }: { state: GameState; live
   const [ids, setIds] = useState<string[]>([]);
   useFrame(() => {
     const L = live.current; if (!L) return;
-    const next = L.view.diners.map((r) => `${r[0]}:${r[1]}:${r[12]}`);
+    const next = L.view.diners.map((r) => `${r[0]}|${r[1]}|${r[12]}`);
     if (next.join() !== ids.join()) setIds(next);
     // They are solid to players, like the staff.
     staffAt.set("diners", L.view.diners.flatMap((r) => { const pl = byKey.get(r[1]); if (!pl) return []; const [x, z] = toWorld(pl.room.frame, r[2], r[3]); return [{ x, z, r: 0.3 }]; }));
   });
   useEffect(() => () => { staffAt.delete("diners"); }, [staffAt]);
-  return <>{ids.map((k) => { const [id = "0", key = "", seed = "0"] = k.split(":"); return <DinerView key={k} id={Number(id)} roomKey={key.includes(":") ? key : key} seed={Number(seed)} state={state} live={live} byKey={byKey} />; })}</>;
+  return <>{ids.map((k) => { const [id = "0", key = "", seed = "0"] = k.split("|"); return <DinerView key={k} id={Number(id)} roomKey={key} seed={Number(seed)} state={state} live={live} byKey={byKey} />; })}</>;
 }
 
 const DinerView = memo(function DinerView({ id, seed, state, live, byKey }: { id: number; roomKey: string; seed: number; state: GameState; live: React.RefObject<Live>; byKey: Map<string, Place> }) {
