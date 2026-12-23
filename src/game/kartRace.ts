@@ -78,8 +78,8 @@ const lineK = (() => {
     return ang / (3 * STEP * 2) * 2;
   }), 2, 2);
 })();
-const TOP = 90 * 0.44704;
-/** A driver of this skill (0..1) in a club kart: its top speed (up to the kart's 90 mph), pull from a standstill (the
+const TOP = KART_SPEC.mph * 0.44704;
+/** A driver of this skill (0..1) in a club kart: its top speed (up to the kart's 45 mph), pull from a standstill (the
  * kart's own, as a player's: 0–60 in KART z60 s), braking, how hard it corners (sideways pull, m/s²), and the speed it
  * can take at each point of the racing line, braking in time for the next bend. */
 export function speedProfile(skill: number) {

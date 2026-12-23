@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BARRIER, STAND, STAND_STEPS, TRACK, TRACK_LENGTH, offTrack, standHeight, standStep } from "../game/karting";
+import { BARRIER, STAND, STAND_STEPS, STAND_TREAD, TRACK, TRACK_LENGTH, offTrack, standHeight, standStep } from "../game/karting";
 import { gridKarts, order, stepRace } from "../game/kartRace";
 
 describe("go-kart club on foot", () => {
@@ -21,7 +21,7 @@ describe("go-kart club on foot", () => {
       expect(standHeight(STAND.u0 + 1, v)).toBeCloseTo((r + 1) * STAND.rowH, 5);
     }
     // Every step is one riser up from the last.
-    for (let k = 1; k < STAND.rows * STAND_STEPS; k++) expect(standStep(STAND.v0 + (k + 0.5) * 0.28) - standStep(STAND.v0 + (k - 0.5) * 0.28)).toBeCloseTo(STAND.rowH / STAND_STEPS, 5);
+    for (let k = 1; k < STAND.rows * STAND_STEPS; k++) expect(standStep(STAND.v0 + (k + 0.5) * STAND_TREAD) - standStep(STAND.v0 + (k - 0.5) * STAND_TREAD)).toBeCloseTo(STAND.rowH / STAND_STEPS, 5);
   });
 });
 
@@ -38,7 +38,7 @@ describe("NPC karts", () => {
       }
     }
     expect(touch).toBeLessThan(10);
-    expect(top).toBeGreaterThan(25);
+    expect(top).toBeGreaterThan(15);
     const o = order(ks);
     expect(o.every((k) => k.finished !== null)).toBe(true);
     expect(o[o.length - 1]!.finished! - o[0]!.finished!).toBeGreaterThan(2);

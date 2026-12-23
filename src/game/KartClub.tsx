@@ -364,9 +364,8 @@ export function KartClub({ state }: { state: GameState }) {
       </group>)}
       <mesh position={[(STAND.u0 - STAND.stairW + STAND.u1) / 2, (STAND.rows * STAND.rowH + 1.1) / 2, sv1 + 0.125]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[STAND.u1 - STAND.u0 + STAND.stairW, STAND.rows * STAND.rowH + 1.1, 0.25]} /></mesh>
       <mesh position={[STAND.u1 + 0.1, (STAND.rows * STAND.rowH + 1) / 2, (STAND.v0 + sv1) / 2]} material={m.concrete} castShadow><boxGeometry args={[0.2, STAND.rows * STAND.rowH + 1, sv1 - STAND.v0]} /></mesh>
-      {/* (The stairs' west wall follows the steps up, a handrail along its top.) */}
+      {/* (The steps' west wall follows them up.) */}
       {Array.from({ length: STAND.rows * STAND_STEPS }, (_, k) => { const h = (k + 1) * STAND_RISER + 0.9; return <mesh key={`sw${k}`} position={[STAND.u0 - STAND.stairW - 0.06, h / 2, STAND.v0 + (k + 0.5) * STAND_TREAD]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[0.12, h, STAND_TREAD + 0.002]} /></mesh>; })}
-      <mesh position={[STAND.u0 - STAND.stairW + 0.04, (STAND.rows * STAND.rowH) / 2 + 0.95, (STAND.v0 + sv1) / 2]} rotation={[-Math.atan2(STAND.rows * STAND.rowH, sv1 - STAND.v0), 0, 0]} material={m.steel}><cylinderGeometry args={[0.025, 0.025, Math.hypot(STAND.rows * STAND.rowH, sv1 - STAND.v0), 8]} /></mesh>
 
       {/* The starter's platform and its ladder (on its south side). */}
       <group position={[PLATFORM.u, 0, PLATFORM.v]}>
