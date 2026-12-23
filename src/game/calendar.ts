@@ -1,11 +1,12 @@
 // The phone's calendar (pure): every event on a day — your own, the shifts of jobs you've been hired for (once the
-// manager's message has been read: the next five of each), and the bills that fall due (charged at 6 AM).
+// manager's message has been read: every one on the days the calendar shows), and the bills that fall due (charged at 6 AM).
 import { FINE_DAYS, GYM_PRICE, HEALTH_PLAN, type Life } from "./life";
 import { PATTERN_NAME, WORKPLACE, nextShifts, type CalEvent } from "./work";
 
 export type DayEvent = { id: string; kind: "mine" | "shift" | "bill"; start: number; end?: number; title: string; info?: string };
-/** How many of each job's coming shifts show. */
-export const SHIFTS_SHOWN = 5;
+/** How many of each job's coming shifts are looked through: more than the calendar's 21 days can hold (one at most a
+ * day), so every day shown has its shifts. */
+export const SHIFTS_SHOWN = 40;
 const money = (n: number) => `$${n.toFixed(2)}`;
 
 export function eventsOn(life: Life, day: number, now: number): DayEvent[] {

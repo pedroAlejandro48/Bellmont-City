@@ -567,7 +567,10 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
     const busy = !!checkout.current || ((me.kind === "pay" || me.kind === "handPay") && !!me.plan);
     // Working the till: everyone waiting stands in one line along the counter, first come first served.
     const lineOrder = myShift ? [...(host && shopper.current ? [shopper.current] : []), ...extras.current].filter((q) => q.stage === "queue").sort((a, b) => (a.qAt ?? 0) - (b.qAt ?? 0)) : [];
-    const tillFree = !busy && !state.groceryScan && !arm.current.hand;
+    // (Someone already on their way to pay counts too: their checkout only starts once their basket is down, and the
+    // next in line used to set off at the same time — its basket never got a checkout, and it stood frozen.)
+    const paying = [...(shopper.current ? [shopper.current] : []), ...extras.current].some((q) => q.stage === "pay");
+    const tillFree = !busy && !paying && !state.groceryScan && !arm.current.hand;
     /** One shopper's frame; false once they're out of the store (gone). */
     const stepShopper = (sh: Shopper, rig: BodyRig | null): boolean => {
       const t = now - sh.t0, mine = !!sh.extra || host;
