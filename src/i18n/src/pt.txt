@@ -1590,3 +1590,4 @@
 1637|Abra as Mensagens no seu celular.
 1638|{0} respondeu
 1639|Sobre sua candidatura no {0}.
+1640|Não responde mais.

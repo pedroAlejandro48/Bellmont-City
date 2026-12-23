@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HOUR_S, atClock, type Mail, type WorkJob } from "@/game/work";
-import { ASK_LATE, BAN_DAYS, CHECK_AFTER, WARN_LATE, bannedAt, chatOf, coworkerReply, newChat, readMessage, sendToCoworker, stepWorkTalk, type WorkLife } from "@/game/workTalk";
+import { ASK_LATE, BAN_DAYS, CHECK_AFTER, WARN_LATE, bannedAt, chatOf, coworkerReply, chooseOption, makeOptions, newChat, readMessage, sendToCoworker, stepWorkTalk, type WorkLife } from "@/game/workTalk";
 
 const rng = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const job = (): WorkJob => ({ place: "burger", pattern: "odd", hours: 2, start: 12, applied: 0, anchor: 1, hired: true, read: true, first: 1 });
@@ -56,6 +56,35 @@ describe("the coworker's chat", () => {
     expect(say("sorry, I didn't mean it, thank you")).toBeNull();
     const theirs = c.msgs.filter((m) => !m.me).map((m) => m.text);
     expect(new Set(theirs).size).toBe(theirs.length);
+  });
+  it("offers four answers (2 nice, 1 dry, 1 mean) that follow the conversation to an invitation", () => {
+    const L = life(), job = L.work[0]!;
+    const shift = atClock(1, 12);
+    // Late 30 minutes, then the check-in an hour after the shift.
+    stepWorkTalk(L, shift + WARN_LATE + 1, 0);
+    stepWorkTalk(L, shift + 2 * HOUR_S + CHECK_AFTER + 1, 0);
+    const c = L.cowork[job.place]!;
+    let now = 1000;
+    for (let turn = 0; turn < 12; turn++) {
+      const o = c.options!;
+      expect(o).toHaveLength(4);
+      expect(o.map((x) => x.tone).sort()).toEqual(["dry", "mean", "nice", "nice"]);
+      expect(new Set(o.map((x) => x.text)).size).toBe(4);
+      if (turn === 0) expect(o.filter((x) => x.tone === "nice").every((x) => x.reason)).toBe(true);
+      chooseOption(c, o.findIndex((x) => x.tone === "nice"), shift, now);
+      expect(c.options).toBeUndefined();
+      now += 20000;
+      stepWorkTalk(L, shift + 4 * HOUR_S, now);
+      if (c.invited) break;
+    }
+    expect(c.trust).toBe(100);
+    expect(c.invited).toBeTruthy();
+    expect(c.topic?.k).toBe("invite");
+    // A mean answer to the invitation, then another: no more answers offered.
+    for (let k = 0; k < 2; k++) { chooseOption(c, c.options!.findIndex((x) => x.tone === "mean"), shift, now); now += 20000; stepWorkTalk(L, shift + 4 * HOUR_S, now); }
+    expect(c.mean).toBe(2);
+    expect(c.options).toBeUndefined();
+    expect(makeOptions({ ...newChat(), topic: { k: "q", q: 3 } }).filter((x) => x.tone === "nice").every((x) => x.likes.includes("gaming"))).toBe(true);
   });
   it("chatOf makes one per place", () => { const L = life(); expect(chatOf(L, "pizza")).toBe(chatOf(L, "pizza")); });
 });

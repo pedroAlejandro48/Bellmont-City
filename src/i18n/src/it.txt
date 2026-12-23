@@ -1590,3 +1590,4 @@
 1637|Apri Messaggi sul telefono.
 1638|{0} ha risposto
 1639|Sulla tua candidatura da {0}.
+1640|Non risponde più.

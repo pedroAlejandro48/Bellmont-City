@@ -5,7 +5,7 @@ import { ArrowLeft, Banknote, Briefcase, CalendarDays, Check, ChevronLeft, ListC
 import { MapApp } from "@/components/MapApp";
 import { CalendarApp } from "@/components/CalendarApp";
 import { PATTERN_NAME, WORKPLACE, WORK_PLACES, managerName, nextShifts, shiftTime, type WorkPlace } from "@/game/work";
-import { chatOf, coworkerName, sendToCoworker } from "@/game/workTalk";
+import { chatOf, coworkerName, chooseOption } from "@/game/workTalk";
 import { Chat } from "@/components/Chat";
 import { ChatBadge, ChatPopup, phoneScreen, useFriends } from "@/components/Friends";
 import { acceptRequest, discardRequest } from "@/platform/friends";
@@ -189,19 +189,18 @@ function MailThread({ state, place, onBack }: { state: GameState; place: WorkPla
   </div>;
 }
 /**
- * A coworker's chat: their messages and yours, a text box, and the trust bar under their name. Your message is read
- * at once (trust moves); their answer comes a few seconds later, "typing…" meanwhile.
+ * A coworker's chat: their messages and yours, four answers to pick from, and the trust bar under their name. Your
+ * answer counts at once (trust moves); theirs comes a few seconds later, "typing…" meanwhile.
  */
 function CoworkerChat({ state, place, onBack }: { state: GameState; place: WorkPlace; onBack: () => void }) {
   const c = chatOf(state.life, place);
   c.unread = 0;
-  const [text, setText] = useState("");
+  const [, bump] = useState(0);
   const log = useRef<HTMLDivElement>(null);
   const typing = c.waiting.length > 0 && c.mean < 2 && Date.now() > c.replyAt - 1600;
-  useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [c.msgs.length, typing]);
-  const ok = text.trim().length > 0;
-  const send = (e?: React.FormEvent) => { e?.preventDefault(); if (!ok) return; sendToCoworker(c, text, state.elapsed, Date.now()); setText(""); };
-  const key = (e: React.KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); send(); } };
+  const opts = c.mean < 2 && !c.waiting.length ? c.options ?? [] : [];
+  useEffect(() => { log.current?.scrollTo(0, log.current.scrollHeight); }, [c.msgs.length, typing, opts.length]);
+  const choose = (i: number) => { chooseOption(c, i, state.elapsed, Date.now()); bump((n) => n + 1); };
   let lastDay = -1;
   return <div className="chat co-chat">
     <div className="chat-head">
@@ -223,10 +222,10 @@ function CoworkerChat({ state, place, onBack }: { state: GameState; place: WorkP
       </Fragment>; })}
       {typing && <div className="chat-bubble theirs co-typing"><span>typing…</span></div>}
     </div>
-    <form className="chat-send" onSubmit={send}>
-      <textarea rows={1} aria-label="Message" placeholder="Message" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={key} />
-      <button type="submit" aria-label="Send" disabled={!ok} onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}><Send size={19} strokeWidth={2.3} /></button>
-    </form>
+    {c.mean >= 2 ? <p className="co-gone">They don't answer any more.</p>
+      : opts.length > 0 && <div className="co-options">
+        {opts.map((o, i) => <button type="button" key={`${i}:${o.text}`} onClick={() => choose(i)}><span data-no-translate>{o.text}</span><Send size={15} strokeWidth={2.3} /></button>)}
+      </div>}
   </div>;
 }
 function Messages({ state, account, redraw, mailRows }: { state: GameState; account: Account; redraw: () => void; mailRows: React.ReactNode[] }) {
