@@ -34,3 +34,10 @@ describe("restores", () => {
     expect(DEALS.map((d) => [d.restores, d.price])).toEqual([[5, 0.99], [10, 1.99], [15, 2.99], [20, 3.99], [25, 4.99], [50, 9.99]]);
   });
 });
+
+describe("restored time", () => {
+  it("keeps the day and time of day as they were", () => {
+    const save = { ...DEFAULT_SAVE, worldSeed: 42, elapsed: 2400 * 5 + 777, health: 0 };
+    expect(restoredSave(save).elapsed).toBe(save.elapsed);
+  });
+});
