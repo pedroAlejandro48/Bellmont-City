@@ -322,8 +322,6 @@ export function clubSolids(): ClubBox[] {
     out.push(box(STAND.u0, STAND.u1, v0, v0 + STAND.rowD, y, "standrow"));
     out.push(box(STAND.u0 + 0.05, STAND.u1 - 0.05, v0 + SEAT_FRONT, v0 + STAND.rowD, y + 0.95, "seats", y));
   }
-  // (Its front, along the track: the catch fence.)
-  out.push(box(-22.5, -4, 19.45, 19.7, 2.6, "fence"));
   // The starter's platform (its whole footprint, up to its railing) and the ladder up its south side.
   out.push(box(PLATFORM.u - PLATFORM.half, PLATFORM.u + PLATFORM.half, PLATFORM.v - PLATFORM.half, PLATFORM.v + PLATFORM.half, PLATFORM.h + 1.1, "platform"));
   out.push(box(PLATFORM.u - 0.34, PLATFORM.u + 0.34, PLATFORM.v + PLATFORM.half, PLATFORM.v + PLATFORM.half + 0.16, PLATFORM.h + 1.0, "ladder"));

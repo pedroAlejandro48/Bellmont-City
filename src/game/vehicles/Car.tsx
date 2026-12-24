@@ -28,7 +28,9 @@ import { inKeys, outsideSpot as doorSpot, posePath, seatedPose as carSeated, sta
 import { BUGGY_IN, buggyOutside, buggyPose, buggySeated } from "./buggyMoves";
 // (The buggy has no doors: its own spot beside each seat, its own move in and out, its own seated poses.)
 // (Nor has a kart: the driver steps in from the left over the side pod, and sits with the feet on the pedals.)
-const outsideSpot = (b: BuiltCar, i: number) => (b.spec.kart ? kartOutside() : b.spec.buggy ? buggyOutside(i) : doorSpot(b, i));
+/** Which side of a kart its driver got in from (1 left, −1 right): out the same side. */
+const kartSide = new WeakMap<object, number>();
+const outsideSpot = (b: BuiltCar, i: number, side = 1) => (b.spec.kart ? kartOutside(side) : b.spec.buggy ? buggyOutside(i) : doorSpot(b, i));
 const seatedPose = (b: BuiltCar, i: number, turn = 0, worn: readonly number[] = []) => (b.spec.kart ? kartSeated(turn, worn) : b.spec.buggy ? buggySeated(b, i, turn) : carSeated(b, i, turn));
 import { KART_IN, kartInPose, kartOutside } from "./kartMoves";
 import { kartSeated } from "./kart";
@@ -161,13 +163,15 @@ const busy = (s: GameState) => !!(s.accident || s.health <= 0 || s.bench || s.sc
 /** What's worn now, for a kart's pedals (the helmet while strapped in for a race doesn't change the feet). */
 const wornNow = (s: GameState) => (strappedIn(s) ? withHelmet(s.life.wearing, 0) : s.life.wearing);
 /** The door you'd use: the nearest seat whose spot behind its door is within reach. */
-function doorAt(s: GameState, run: CarRun): { seat: number; d: number } | null {
+function doorAt(s: GameState, run: CarRun): { seat: number; d: number; side: number } | null {
   if (!run.view) return null;
-  let best: { seat: number; d: number } | null = null;
-  for (let i = 0; i < run.view.built.seats.length; i++) {
-    const o = outsideSpot(run.view.built, i), w = carToWorld(run, o.x, 0, o.z);
+  let best: { seat: number; d: number; side: number } | null = null;
+  // (A kart has no doors: either side of its seat.)
+  const sides = run.view.built.spec.kart ? [1, -1] : [1];
+  for (let i = 0; i < run.view.built.seats.length; i++) for (const side of sides) {
+    const o = outsideSpot(run.view.built, i, side), w = carToWorld(run, o.x, 0, o.z);
     const d = Math.hypot(w.x - s.pos.x, w.z - s.pos.z);
-    if (d < REACH && (!best || d < best.d)) best = { seat: i, d };
+    if (d < REACH && (!best || d < best.d)) best = { seat: i, d, side };
   }
   return best;
 }
@@ -402,7 +406,8 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           else {
             if (door.seat === 0) state.heldSlot = null;
             if (state.phone.open) state.phone.open = false;
-            const o = outsideSpot(built, door.seat), w = carToWorld(run, o.x, 0, o.z);
+            kartSide.set(run, door.side);
+            const o = outsideSpot(built, door.seat, door.side), w = carToWorld(run, o.x, 0, o.z);
             run.act = { kind: "in", seat: door.seat, at: now, origin: state.pos.clone(), yaw: state.rotY, walk: 0.35 + Math.hypot(w.x - state.pos.x, w.z - state.pos.z) / 1.5 };
             state.inAuto = index; state.keys.clear(); state.jumpQueued = false;
           }
@@ -414,7 +419,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     if (mine && run.act) {
       const a = run.act, t = now - a.at, turn = (run.show ?? run.steer) * 2.2, buggy = !!built.spec.buggy, keys = buggy || built.spec.kart ? null : inKeys(built, a.seat, turn);
       const kart = !!built.spec.kart;
-      const dur = kart ? KART_IN : buggy ? BUGGY_IN : IN_SECONDS, moveAt = (tt: number) => (kart ? kartInPose(tt, wornNow(state), turn) : keys ? posePath(keys, tt) : buggyPose(built, a.seat, tt, turn));
+      const dur = kart ? KART_IN : buggy ? BUGGY_IN : IN_SECONDS, side = kartSide.get(run) ?? 1, moveAt = (tt: number) => (kart ? kartInPose(tt, wornNow(state), turn, side) : keys ? posePath(keys, tt) : buggyPose(built, a.seat, tt, turn));
       const doorAt0 = (tt: number) => (keys ? doorDrive(tt) : 0);
       if (a.kind === "in") {
         if (t < a.walk) {
@@ -446,7 +451,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         run.pose = moveAt(Math.max(0, tt)); run.doors[a.seat] = doorAt0(Math.max(0, tt));
         if (tt <= 0) {
           // Out, standing just behind the door facing the way the car faces.
-          const o = outsideSpot(built, a.seat), w = carToWorld(run, o.x, 0, o.z);
+          const o = outsideSpot(built, a.seat, side), w = carToWorld(run, o.x, 0, o.z);
           state.pos.set(w.x, garageGround(w.x, w.z, run.pos.y) ?? floorHeight(w.x, w.z), w.z); state.rotY = run.yaw;
           run.act = null; run.doors[a.seat] = 0; state.inAuto = null; run.pose = null;
           // Out of the driver's seat with the engine running: the key stays in the ignition (out of your inventory);
@@ -461,7 +466,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     }
     stepTrunk(state, tcar, built, `own${index}`);
     if (mine && run.seat !== null && !run.act) run.pose = seatedPose(built, run.seat, (run.show ?? run.steer) * 2.2, wornNow(state));
-    if (mine && run.seat !== null) { const o = outsideSpot(built, run.seat), w = carToWorld(run, o.x, 0, o.z); state.carOut = [w.x, garageGround(w.x, w.z, run.pos.y) ?? floorHeight(w.x, w.z), w.z]; }
+    if (mine && run.seat !== null) { const o = outsideSpot(built, run.seat, kartSide.get(run) ?? 1), w = carToWorld(run, o.x, 0, o.z); state.carOut = [w.x, garageGround(w.x, w.z, run.pos.y) ?? floorHeight(w.x, w.z), w.z]; }
     // ----- driving -----
     const driving = mine && run.seat === 0 && !run.act && !state.accident && state.health > 0;
     const prev = run.speed;
