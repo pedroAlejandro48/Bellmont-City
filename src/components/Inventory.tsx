@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { keyVehicleName } from "@/game/life";
-import { ITEMS, itemInfo, trashShape } from "@/game/inventory";
+import { ITEMS, addItem, itemInfo, trashShape, type ItemKind } from "@/game/inventory";
+import { toast } from "@/game/state";
 import { ItemIcon } from "@/components/ItemIcon";
 import { heldSlotOf, pressInventorySlot } from "@/game/invRuntime";
 import type { GameState } from "@/game/state";
@@ -28,13 +29,21 @@ export function InventoryButton({ state }: { state: GameState }) {
     {/* All nine slots in a row above the health bars (no panel behind them). */}
     <div className={`inventory-grid pointer-events-auto ${state.inventoryOpen ? "open" : ""}`} role="dialog" aria-label="Inventory" aria-hidden={!state.inventoryOpen}>
       <div className="inventory-slots">
-        {state.life.inventory.map((k, i) => <button key={i} ref={(el) => { slotRefs.current[i] = el; }} type="button" className={`inventory-slot ${held === i ? "held" : ""} ${k ? "" : "empty"}`} aria-label={k ? `${i + 1}: ${itemInfo(k).name}` : `${i + 1}: empty`}
+        {/* The nine, and above them a worn bag's and a suitcase's slots: rows of nine, the first just above. */}
+        {slotOrder(state.life.inventory.length).map((i) => { const k = state.life.inventory[i] ?? null; return <button key={i} ref={(el) => { slotRefs.current[i] = el; }} type="button" className={`inventory-slot ${i >= 9 ? "extra" : ""} ${held === i ? "held" : ""} ${k ? "" : "empty"}`} aria-label={k ? `${i + 1}: ${itemInfo(k).name}` : `${i + 1}: empty`}
+          style={i % 9 === 0 ? { gridColumnStart: 1 } : undefined}
           onClick={() => { pressInventorySlot(state, i); state.inventoryOpen = false; tick((n) => n + 1); }}>
-          <span className="inventory-num">{i + 1}</span>
+          {i < 9 && <span className="inventory-num">{i + 1}</span>}
           {k && <span className="inventory-icon" aria-hidden><ItemIcon kind={k} /></span>}
           {k && <span className="inventory-name">{itemInfo(k).name}</span>}
-        </button>)}
+        </button>; })}
       </div>
+      {/* A watch on the wrist (Bell Mall): taken off into a free slot. */}
+      {state.life.watch && <button type="button" className="phone-btn inventory-watch" onClick={() => {
+        const w = state.life.watch!;
+        if (addItem(state.life.inventory, `mall:${w}` as ItemKind) < 0) { toast(state, "Your inventory is full", "warn"); return; }
+        state.life.watch = null; tick((n) => n + 1);
+      }}>Take off watch</button>}
       {(state.heldTrash ?? state.heldTrashL) && <p className="inventory-note">{trashShape((state.heldTrash ?? state.heldTrashL)!) === "can" ? "Holding an empty can: Q puts it down, an empty slot keeps it." : "Holding an empty bottle: Q puts it down, an empty slot keeps it."}</p>}
     </div>
   </div>;
@@ -57,4 +66,11 @@ function KeyLabel({ name, anchor }: { name: string; anchor: HTMLElement | null }
 
 function GridIcon() {
   return <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden>{[3, 10, 17].flatMap((x) => [3, 10, 17].map((y) => <rect key={`${x}-${y}`} x={x} y={y} width="5" height="5" rx="1.2" fill="currentColor" />))}</svg>;
+}
+
+/** Slots in the order drawn: the extra rows from the top one down, then the nine. */
+function slotOrder(n: number) {
+  const rows: number[][] = [];
+  for (let i = 9; i < n; i += 9) rows.push(Array.from({ length: Math.min(9, n - i) }, (_, j) => i + j));
+  return [...rows.reverse().flat(), ...Array.from({ length: Math.min(9, n) }, (_, j) => j)];
 }

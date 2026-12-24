@@ -4,6 +4,8 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { ModelPart } from "./Model";
+import { bagWire, myBagLook } from "./bagRuntime";
+import { MallModel } from "./MallModels";
 import { useModelParts } from "./models";
 import { handWorld } from "./arms";
 import { canInteractScooter, floorHeight, nearestBenchSeat } from "./config";
@@ -84,6 +86,8 @@ export type Looks = ReturnType<typeof useLooks>;
 
 /** One thing, modelled at life size with its origin where a hand holds it (or where it rests on the ground). */
 export function ItemModel({ kind, looks, empty = false }: { kind: Thing; looks: Looks; empty?: boolean }) {
+  // (Bell Mall's things: mall.glb, one node per item.)
+  if (typeof kind === "string" && kind.startsWith("mall:")) return <MallModel id={kind.slice(5)} />;
   switch (kind) {
     // (items.glb, blender/items.py: one bottle, one can… in the slots' own looks.)
     case "phone": return <ModelPart file="items" node="phone" shadow={false} mats={{ phone: looks.phone, screen: looks.screen }} />;
@@ -126,7 +130,7 @@ export function ItemModel({ kind, looks, empty = false }: { kind: Thing; looks: 
  * and the store basket (with what's in it). Restaurant food is shared by the restaurant itself; kitchenware up on
  * an apartment floor by the kitchen.
  */
-export type HeldWire = { r: string | null; l: string | null; bag: number; bk: [string, number, number, number, number][] | null; /** Drinking from that hand right now. */ dr?: "l" | "r" };
+export type HeldWire = { r: string | null; l: string | null; bag: number; bk: [string, number, number, number, number][] | null; /** Drinking from that hand right now. */ dr?: "l" | "r"; /** Bell Mall (bagWire): in the right hand, the left, the worn bag, the suitcase, the watch. */ ml?: (string | null)[] };
 
 /** How far a drink is tipped up to the mouth `t` seconds into drinking it (0..1): lifted upright first, tipped while
  * sipping, upright again before it comes down — as in the restaurants. */
@@ -172,6 +176,7 @@ export function heldWire(state: GameState): HeldWire {
     bag: state.groceryBag ? state.groceryBag.length : -1,
     bk: state.basketShown ? state.basketShown.map((i) => [i.kind, r2(i.x), r2(i.y), r2(i.z), r2(i.rot)]) : null,
     ...(state.invAct?.kind === "drink" ? { dr: state.invAct.fromHand === "left" ? "l" as const : "r" as const } : {}),
+    ...(() => { const w = bagWire(myBagLook(state)); return w.some((x) => x) ? { ml: w } : {}; })(),
   };
 }
 export function InventoryWorld({ state }: { state: GameState }) {
@@ -201,7 +206,7 @@ export function InventoryWorld({ state }: { state: GameState }) {
     void atHome;
     // (The kitchen's own Q — pour, to the sink, to the table — came first; if it did nothing, Q puts it down.)
     const kitchenEmpty = !!((kh.right && !kh.right.food) || (kh.left && !kh.left.food));
-    if (state.dropQueued && (state.heldTrash || state.heldTrashL || state.heldSlot !== null || kitchenEmpty || state.storeHands.left?.paid || state.storeHands.right?.paid || (state.groceryBag && !state.groceryBasket))) { if (dropHeld(state)) state.dropQueued = false; }
+    if (state.dropQueued && (state.heldTrash || state.heldTrashL || !!state.life.carried || !!state.life.suitcase || state.heldSlot !== null || kitchenEmpty || state.storeHands.left?.paid || state.storeHands.right?.paid || (state.groceryBag && !state.groceryBasket))) { if (dropHeld(state)) state.dropQueued = false; }
     if (state.interactQueued && !state.scooter.riding && pickUpNear(state)) state.interactQueued = false;
     stepInventory(state);
   }, -0.8);

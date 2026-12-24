@@ -230,7 +230,7 @@ function GroceryStore({ state, layout }: { state: GameState; layout: VenueLayout
     // Out of the store with a basket somehow (no way out but the door, which takes it back): it's gone.
     if (!there && state.groceryBasket && !me.plan && state.interior?.key !== layout.key) { state.groceryBasket = null; items.current = []; bump(); }
     // Out of the store with things not paid for in the hands: they stay in the store.
-    if (!there && state.interior?.key !== layout.key && !me.plan) for (const side of ["left", "right"] as const) { const h = state.storeHands[side]; if (h && !h.paid) state.storeHands[side] = null; }
+    if (!there && state.interior?.key !== layout.key && !me.plan) for (const side of ["left", "right"] as const) { const h = state.storeHands[side]; if (h && !h.paid && !h.kind.startsWith("mall:")) state.storeHands[side] = null; }
 
     // ---- working the till (a player at the register instead of the clerk) ----
     const link0 = state.groceryLink;

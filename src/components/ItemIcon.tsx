@@ -2,6 +2,7 @@
 // is — a full bottle with its drink in it, an empty one clear; a can, an empty one crushed and scratched. Empties
 // (trash now) carry a little bin in the corner.
 import type { ReactElement, ReactNode } from "react";
+import { mallItem, type MallItem } from "@/game/mallShop";
 import { CANDY_INFO, CAN_INFO, type CandyKind, type CanKind } from "@/game/pantry";
 import { emptyBase, isBikeKey, isCarKey, isTrashKind, itemInfo, type ItemKind, type TrashKind } from "@/game/inventory";
 
@@ -114,6 +115,24 @@ export function ItemIcon({ kind }: { kind: ItemKind | TrashKind }) {
   if (k === "key") return <Svg>{key()}</Svg>;
   if (isCarKey(k)) return <Svg>{carKey()}</Svg>;
   if (isBikeKey(k)) return <Svg><rect x="6" y="11" width="18" height="24" rx="7" fill="#b3261e" stroke="#5e1410" strokeWidth="1.5" /><circle cx="15" cy="19" r="3" fill="#f3d6d3" /><path d="M24 21h18v5h-3v3h-3v-3h-12z" fill="#c9ced3" /></Svg>;
+  if (k.startsWith("mall:")) { const it = mallItem(k.slice(5)); if (it) return <Svg>{mallIcon(it)}</Svg>; }
   if (k.startsWith("meal:")) return <Svg>{itemInfo(kind as ItemKind).use === "drink" ? mealDrink() : mealFood()}</Svg>;
   return <Svg><circle cx="24" cy="24" r="14" fill="#8d949b" /></Svg>;
+}
+
+/** Bell Mall's things, drawn in their own colour. */
+function mallIcon(it: MallItem): ReactElement {
+  const c = it.color, d = "#1d1f24";
+  switch (it.kind) {
+    case "backpack": return <g><path d="M17 12a7 7 0 0 1 14 0" fill="none" stroke={d} strokeWidth="2.5" /><rect x="11" y="12" width="26" height="30" rx="8" fill={c} stroke={d} strokeWidth="1.5" /><rect x="16" y="27" width="16" height="11" rx="3" fill="#0003" /></g>;
+    case "purseS": case "purseB": { const w = it.kind === "purseB" ? 30 : 22; return <g><path d={`M${24 - w / 3} 20q${w / 3} -14 ${w * 2 / 3} 0`} fill="none" stroke={d} strokeWidth="2" /><rect x={24 - w / 2} y="20" width={w} height={it.kind === "purseB" ? 20 : 15} rx="4" fill={c} stroke={d} strokeWidth="1.5" /><path d={`M${24 - w / 2} 26h${w}`} stroke="#0004" strokeWidth="1.5" /></g>; }
+    case "caseS": case "caseB": { const h = it.kind === "caseB" ? 30 : 24; return <g><path d={`M19 ${44 - h}v-6h10v6`} fill="none" stroke="#777" strokeWidth="2" /><rect x="13" y={44 - h} width="22" height={h - 3} rx="4" fill={c} stroke={d} strokeWidth="1.5" /><path d={`M20 ${46 - h}v${h - 6}M28 ${46 - h}v${h - 6}`} stroke="#0003" strokeWidth="1.5" /><circle cx="17" cy="44" r="2" fill={d} /><circle cx="31" cy="44" r="2" fill={d} /></g>; }
+    case "watch": return <g><rect x="19" y="4" width="10" height="40" rx="3" fill={c} stroke={d} strokeWidth="1.2" /><circle cx="24" cy="24" r="10" fill="#eee" stroke={d} strokeWidth="2.5" /><path d="M24 24v-6M24 24l4 2" stroke={d} strokeWidth="1.6" /></g>;
+    case "phone": return <g><rect x="15" y="6" width="18" height="36" rx="4" fill={c} /><rect x="17" y="9" width="14" height="28" rx="2" fill="#4a78c9" /></g>;
+    case "laptop": return <g><rect x="10" y="10" width="28" height="20" rx="2" fill={c} /><rect x="12" y="12" width="24" height="16" fill="#4a78c9" /><path d="M5 33h38l-3 5H8z" fill={c} stroke={d} strokeWidth="1" /></g>;
+    case "buds": return <g>{[15, 33].map((x) => <g key={x}><circle cx={x} cy="20" r="6" fill={c} stroke={d} strokeWidth="1.2" /><rect x={x - 2} y="22" width="4" height="14" rx="2" fill={c} stroke={d} strokeWidth="1.2" /></g>)}</g>;
+    case "headset": return <g><path d="M10 30v-6a14 14 0 0 1 28 0v6" fill="none" stroke={c} strokeWidth="4" /><path d="M10 30v-6a14 14 0 0 1 28 0v6" fill="none" stroke={d} strokeWidth="1" /><rect x="6" y="26" width="9" height="14" rx="4" fill={c} stroke={d} strokeWidth="1.2" /><rect x="33" y="26" width="9" height="14" rx="4" fill={c} stroke={d} strokeWidth="1.2" /></g>;
+    case "speaker": return <g><rect x="9" y="14" width="30" height="22" rx="10" fill={c} stroke={d} strokeWidth="1.5" /><circle cx="24" cy="25" r="6" fill="#0004" /></g>;
+    case "clock": return <g><circle cx="24" cy="24" r="18" fill="#fff" stroke={c} strokeWidth="4" /><path d="M24 24v-11M24 24l7 4" stroke={d} strokeWidth="2" /></g>;
+  }
 }

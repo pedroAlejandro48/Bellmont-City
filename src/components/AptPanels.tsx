@@ -28,7 +28,7 @@ export function AptPanels({ state }: { state: GameState }) {
     tick((n) => n + 1);
   };
   return <>
-    <div className={`elevator-panel ${lock === "elevator" && v ? "open" : ""}`} role="dialog" aria-label="Elevator" aria-hidden={lock !== "elevator"}>
+    <div className={`elevator-panel ${v?.floors ? "two" : ""} ${lock === "elevator" && v ? "open" : ""}`} role="dialog" aria-label="Elevator" aria-hidden={lock !== "elevator"}>
       <button type="button" className="phone-close" aria-label="Close" onClick={() => { state.uiLock = null; tick((n) => n + 1); }}><X size={18} /></button>
       <div className="elevator-display"><span>{v ? (v.floors ? String(v.floor) : floorName(v.floor)) : ""}</span><small>{v?.dir ? (v.dir > 0 ? "▲" : "▼") : ""}</small></div>
       <div className="elevator-buttons">

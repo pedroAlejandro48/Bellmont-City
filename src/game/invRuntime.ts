@@ -11,6 +11,9 @@ import { localKey, worldKey } from "./life";
 import { canConsume, consume } from "./needs";
 import { foodValue } from "./shops";
 import { toast, type GameState } from "./state";
+import { isSuitcase, isWearableBag, mallItem } from "./mallShop";
+import { letGoCase, movedSlot } from "./bags";
+import { takeCase } from "./bagRuntime";
 
 /** Eating or drinking one thing from the hand takes this long (the bites or the sip are timed within it). */
 export const USE_SECONDS = 2.4;
@@ -20,6 +23,8 @@ import { MAX_GROUND } from "./saves";
 
 /** The phone counts as out while it's open; otherwise whatever slot was taken out. */
 export const heldSlotOf = (state: GameState) => (state.phone.open ? 0 : state.heldSlot);
+/** A Bell Mall bag lying on the ground: worn kind (backpack, purse) or a suitcase. */
+function bagOf(k: string): "wear" | "case" | null { const it = k.startsWith("mall:") ? mallItem(k.slice(5)) : null; return !it ? null : isSuitcase(it.kind) ? "case" : isWearableBag(it.kind) ? "wear" : null; }
 export const heldKind = (state: GameState): ItemKind | null => { const s = heldSlotOf(state); return s === null ? null : state.life.inventory[s] ?? null; };
 const busy = (state: GameState) => !!state.invAct || !!state.accident || state.health <= 0 || !!state.script || !!state.bench || state.scooter.riding || !!state.scooter.action;
 
@@ -178,10 +183,23 @@ export function dropHeld(state: GameState) {
   if (!state.heldTrash && state.heldSlot === null && !kSide && (kh.left || kh.right)) return false;
   // (Things from the grocery store not paid for yet can't be put down: only back where they came from.)
   const sh = state.storeHands, hSide = !state.heldTrash && state.heldSlot === null ? (sh.right?.paid ? "right" : sh.left?.paid ? "left" : null) : null;
+  // (Bell Mall: a carried bag first when the right hand holds nothing else; the suitcase when nothing else is held.)
+  const life = state.life;
+  if (life.carried && !state.heldTrash && state.heldSlot === null && !sh.right && !kh.right) {
+    const f = new THREE.Vector3(Math.sin(state.rotY), 0, Math.cos(state.rotY)), l = new THREE.Vector3(Math.cos(state.rotY), 0, -Math.sin(state.rotY));
+    state.invAct = { kind: "drop", at: state.simulationTime, item: `mall:${life.carried.id}` as ItemKind, target: state.pos.clone().addScaledVector(f, 0.36).addScaledVector(l, -0.24), done: false, bag: "carried" };
+    return true;
+  }
   let kind: NonNullable<GameState["invAct"]>["item"] | null = state.heldTrash ?? (state.heldSlot !== null ? state.life.inventory[state.heldSlot] : null) ?? (hSide ? sh[hSide]!.kind : null) ?? (kSide ? kh[kSide]!.ware : null) ?? (state.groceryBag && !state.groceryBasket ? "groceryBag" : null);
   // (An empty in the left hand, nothing else to put down: that.)
   const leftTrash = !kind && !!state.heldTrashL;
   if (leftTrash) kind = state.heldTrashL;
+  if (!kind && life.suitcase) {
+    // (Let go of where it stands, beside the left leg.)
+    const l = new THREE.Vector3(Math.cos(state.rotY), 0, -Math.sin(state.rotY));
+    state.invAct = { kind: "drop", at: state.simulationTime, item: `mall:${life.suitcase.id}` as ItemKind, target: state.pos.clone().addScaledVector(l, 0.27), done: false, bag: "case" };
+    return true;
+  }
   if (!kind) return false;
   const f = new THREE.Vector3(Math.sin(state.rotY), 0, Math.cos(state.rotY)), l = new THREE.Vector3(Math.cos(state.rotY), 0, -Math.sin(state.rotY));
   let at = state.pos.clone().addScaledVector(f, 0.36).addScaledVector(l, kind === "groceryBag" || leftTrash ? 0.26 : -0.24), topY: number | undefined;
@@ -211,6 +229,9 @@ function tableNear(state: GameState): { x: number; z: number; y: number } | null
 /** A thing on the ground as a box (its whole shape, for the first-person dot). */
 export function groundAimBox(g: GameState["groundItems"][number]): AimBox {
   const y0 = g.y ?? floorHeight(g.x, g.z), bag = g.kind === "groceryBag";
+  // (Bell Mall's bags: a suitcase stands tall, a backpack or purse lies about as big as the grocery bag.)
+  const mb = bagOf(g.kind);
+  if (mb) return aimBox(g.x, y0, g.z, mb === "case" ? 0.45 : 0.4, mb === "case" ? 0.8 : 0.45, 0.35, g.yaw);
   return aimBox(g.x, y0, g.z, bag ? 0.36 : 0.16, bag ? 0.42 : 0.24, bag ? 0.3 : 0.16);
 }
 /** What E picks up: in first person the thing the dot is on (within reach); else the nearest within 1 m. */
@@ -234,7 +255,8 @@ export function pickUpNear(state: GameState) {
   const trash = isTrashKind(best.kind);
   // (An empty bottle or can: in the right hand, or the left if the right's full.)
   const intoLeft = trash && !handFree(state, "right") && handFree(state, "left");
-  const blocked = best.kind === "groceryBag" ? !handFree(state, "left") : trash ? !handFree(state, "right") && !intoLeft : best.kind === "phone" ? state.life.inventory[0] !== null : !state.life.inventory.some((x, i) => i > 0 && x === null);
+  const bk = bagOf(best.kind);
+  const blocked = bk === "wear" ? !handFree(state, "right") || !!state.life.carried : bk === "case" ? !!state.life.suitcase || !handFree(state, "left") : best.kind === "groceryBag" ? !handFree(state, "left") : trash ? !handFree(state, "right") && !intoLeft : best.kind === "phone" ? state.life.inventory[0] !== null : !state.life.inventory.some((x, i) => i > 0 && x === null);
   if (blocked) {
     if (state.heldSlot === null) { toast(state, best.kind === "groceryBag" || trash ? "Your hands are full" : "Your inventory is full", "warn"); return true; }
     return false;
@@ -287,9 +309,13 @@ export function stepInventory(state: GameState) {
         if (state.heldSlot === a.slot) state.heldSlot = null;
       }
       else {
-      const contents = a.item === "groceryBag" ? state.groceryBag ?? [] : undefined;
+      let contents: ItemKind[] | undefined = a.item === "groceryBag" ? state.groceryBag ?? [] : undefined;
+      // (A bag goes down with what's in it: its slots leave the inventory.)
+      if (a.bag === "carried" && state.life.carried) { contents = state.life.carried.items; state.life.carried = null; }
+      if (a.bag === "case" && state.life.suitcase) { const c = letGoCase(state.life)!; contents = c.items; state.heldSlot = movedSlot(state.heldSlot, c.at, -c.n); }
       state.groundItems.push({ id: Math.max(nextGround++, ...state.groundItems.map((g) => g.id + 1)), kind: isVehicleKey(a.item) ? worldKey(a.item as ItemKind, state.myUid) : a.item, x: a.target.x, z: a.target.z, ...(a.topY !== undefined ? { y: a.topY } : state.level ? { y: state.level.y } : {}), yaw: state.rotY, at: state.simulationTime, ...(contents ? { contents } : {}) });
-      if (a.fromHand) state.storeHands[a.fromHand] = null;
+      if (a.bag) { /* (done above) */ }
+      else if (a.fromHand) state.storeHands[a.fromHand] = null;
       else if (a.kitchenHand) state.life.kitchen.hands[a.kitchenHand] = null;
       else if (a.left) state.heldTrashL = null;
       else if (isTrashKind(a.item) && state.heldTrash === a.item) state.heldTrash = null;
@@ -312,6 +338,8 @@ export function stepInventory(state: GameState) {
         state.groundItems = state.groundItems.filter((x) => x !== g);
         if (isTrashKind(g.kind)) { if (a.left) state.heldTrashL = g.kind; else state.heldTrash = g.kind; }
         else if (g.kind === "groceryBag") state.groceryBag = g.contents ?? [];
+        else if (bagOf(g.kind) === "wear") state.life.carried = { id: g.kind.slice(5), items: g.contents ?? [] };
+        else if (bagOf(g.kind) === "case") takeCase(state, g.kind.slice(5), g.contents ?? []);
         else addItem(state.life.inventory, isVehicleKey(g.kind) ? localKey(g.kind as ItemKind, state.myUid) : g.kind);
       }
     }

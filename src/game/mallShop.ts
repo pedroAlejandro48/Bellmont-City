@@ -2,7 +2,8 @@
 // suitcases), watches, a phone, a laptop, earbuds, headphones, speakers and wall clocks — what each costs and adds
 // (bags: extra inventory slots), and where each stands on floor 2 (the room frame, like threads.ts). Every model is
 // a node of public/models/mall.glb (blender/mall.py), named by the item's id.
-import { SHAFT } from "./venueRoom";
+/** The elevator shaft's width (venueRoom SHAFT; not imported: inventory.ts reads this file). */
+const SHAFT = 2.6;
 
 export type MallKind = "backpack" | "purseS" | "purseB" | "caseS" | "caseB" | "watch" | "phone" | "laptop" | "buds" | "headset" | "speaker" | "clock";
 export type MallItem = { id: string; name: string; kind: MallKind; price: number; color: string; men?: boolean };
@@ -46,31 +47,32 @@ export type MallSlot = { id: string; x: number; z: number; y: number; yaw: numbe
 export type MallFixture = { type: "mallTable" | "mallShelf" | "mallCounter" | "mallCaseRow" | "mallWallBoard" | "mallStand"; x: number; z: number; rot: number; w: number; d: number; h: number; solid: boolean };
 export const UP_TABLE = { top: 0.8, d: 1.0 };
 /** Floor 2's counter (by the elevator's front, on the side away from the stairs) and the clerk behind it. */
-export function mallUpLayout(b: { minX: number; maxX: number; minZ: number; maxZ: number }, coreFront: number) {
+export function mallUpLayout(b: { minX: number; maxX: number; minZ: number; maxZ: number }, coreFront: number, stairEnd: number) {
   const fx: MallFixture[] = [], slots: MallSlot[] = [];
   const hw = Math.min(-b.minX, b.maxX), add = (f: MallFixture) => fx.push(f);
   const byKind = (k: MallKind) => MALL_ITEMS.filter((i) => i.kind === k);
   // ---- The bags' side (−x) ----
-  // Backpacks hang on a board along the side wall; purses stand on two tables (small, big); suitcases stand in a
-  // row on a low platform along the back wall (small ones in front of the big ones' row).
-  const bw = 3.4, bz = -2.4 - bw / 2;
-  add({ type: "mallWallBoard", x: -(hw - 0.05), z: bz, rot: Math.PI / 2, w: bw, d: 0.1, h: 2.2, solid: false });
-  byKind("backpack").forEach((it, i) => slots.push({ id: it.id, x: -(hw - 0.27), z: bz + bw / 2 - 0.42 - i * ((bw - 0.84) / 4), y: 0.95, yaw: Math.PI / 2 }));
+  // Everything hung goes on the back wall (the side walls may have windows): the backpacks on a board beside the
+  // elevator, the suitcases on a low platform along the rest of it (big ones at the back, small ones in front);
+  // purses stand on two tables (small, big) in the room.
+  const backZ = b.minZ, bx0 = -(SHAFT / 2 + 0.6), bw = 3.6;
+  add({ type: "mallWallBoard", x: bx0 - bw / 2, z: backZ + 0.05, rot: 0, w: bw, d: 0.1, h: 2.2, solid: false });
+  byKind("backpack").forEach((it, i) => slots.push({ id: it.id, x: bx0 - 0.42 - i * ((bw - 0.84) / 4), z: backZ + 0.27, y: 0.95, yaw: 0 }));
+  const cx0 = bx0 - bw - 0.5, cx1 = -(hw - 0.4);
+  add({ type: "mallCaseRow", x: (cx0 + cx1) / 2, z: backZ + 0.85, rot: 0, w: cx0 - cx1, d: 1.6, h: 0.06, solid: true });
+  [...byKind("caseB"), ...byKind("caseS")].forEach((it, i) => {
+    const row = i < 5 ? 0 : 1, k = i % 5, pitch = (cx0 - cx1 - 0.8) / 4;
+    slots.push({ id: it.id, x: cx1 + 0.4 + k * pitch, z: backZ + (row ? 1.3 : 0.45), y: 0.06, yaw: 0 });
+  });
   for (const [k, z] of [["purseS", -3.0], ["purseB", -6.0]] as const) {
     const tx = -(hw - 3.6), w = 3.2;
     add({ type: "mallTable", x: tx, z, rot: 0, w, d: UP_TABLE.d, h: UP_TABLE.top, solid: true });
     byKind(k).forEach((it, i) => slots.push({ id: it.id, x: tx - w / 2 + 0.36 + i * ((w - 0.72) / 4), z, y: UP_TABLE.top + 0.002, yaw: 0 }));
   }
-  const cx0 = -(SHAFT / 2 + 0.5), cx1 = -(hw - 0.4), backZ = b.minZ + 0.45;
-  add({ type: "mallCaseRow", x: (cx0 + cx1) / 2, z: backZ + 0.25, rot: 0, w: cx0 - cx1, d: 1.6, h: 0.06, solid: true });
-  [...byKind("caseB"), ...byKind("caseS")].forEach((it, i) => {
-    const row = i < 5 ? 0 : 1, k = i % 5, pitch = (cx0 - cx1 - 0.6) / 4;
-    slots.push({ id: it.id, x: cx1 + 0.3 + k * pitch, z: backZ + (row ? 0.75 : 0.05), y: 0.06, yaw: 0 });
-  });
   // ---- The gadgets' side (+x) ----
   // Watches on a long table (two rows of five, the front row facing the front, the back row the back — like the
-  // hats downstairs); the phones, laptop, earbuds and headphones on a second table; speakers on a shelf by the side
-  // wall; wall clocks on the side wall above it.
+  // hats downstairs); the phone, laptop, earbuds and headphones on a second table; the speakers on a shelf against
+  // the back wall past the stairs, the wall clocks hung above it.
   const wt = { x: hw - 4.4, z: -3.2, w: 5.2 };
   add({ type: "mallTable", x: wt.x, z: wt.z, rot: 0, w: wt.w, d: UP_TABLE.d, h: UP_TABLE.top, solid: true });
   byKind("watch").forEach((it, i) => {
@@ -82,10 +84,10 @@ export function mallUpLayout(b: { minX: number; maxX: number; minZ: number; maxZ
   const front = ["phoneM", "laptop", "buds_white", "buds_black", "buds_blue", "buds_pink"], back = ["headset_white", "headset_black", "headset_blue", "headset_pink"];
   front.forEach((id, i) => slots.push({ id, x: gt.x - gt.w / 2 + 0.45 + i * ((gt.w - 0.9) / 5), z: gt.z + 0.25, y: UP_TABLE.top + 0.002, yaw: 0 }));
   back.forEach((id, i) => slots.push({ id, x: gt.x - gt.w / 2 + 0.75 + i * ((gt.w - 1.5) / 3), z: gt.z - 0.25, y: UP_TABLE.top + 0.002, yaw: Math.PI }));
-  const sz = Math.max(coreFront + 1.0, -9.6), sw = 2.4;
-  add({ type: "mallShelf", x: hw - 0.25, z: sz, rot: -Math.PI / 2, w: sw, d: 0.45, h: 1.0, solid: true });
-  byKind("speaker").forEach((it, i) => slots.push({ id: it.id, x: hw - 0.25, z: sz + sw / 2 - 0.35 - i * ((sw - 0.7) / 3), y: 1.0, yaw: -Math.PI / 2 }));
-  byKind("clock").forEach((it, i) => slots.push({ id: it.id, x: hw - 0.04, z: sz + sw / 2 - 0.35 - i * ((sw - 0.7) / 3), y: 1.9, yaw: -Math.PI / 2 }));
+  const sx0 = stairEnd + 0.5, sw = Math.min(2.6, hw - 0.4 - sx0), sx = sx0 + sw / 2;
+  add({ type: "mallShelf", x: sx, z: backZ + 0.25, rot: 0, w: sw, d: 0.45, h: 1.0, solid: true });
+  byKind("speaker").forEach((it, i) => slots.push({ id: it.id, x: sx - sw / 2 + 0.35 + i * ((sw - 0.7) / 3), z: backZ + 0.25, y: 1.0, yaw: 0 }));
+  byKind("clock").forEach((it, i) => slots.push({ id: it.id, x: sx - sw / 2 + 0.35 + i * ((sw - 0.7) / 3), z: backZ + 0.045, y: 1.95, yaw: 0 }));
   // ---- The counter: in front of the elevator, off to the bags' side; the clerk behind it facing the room ----
   const counter = { x: -4.2, z: Math.min(-2.6, coreFront + 3.4), w: 2.2, d: 0.62, top: 0.92 };
   add({ type: "mallCounter", x: counter.x, z: counter.z, rot: Math.PI, w: counter.w, d: counter.d, h: counter.top, solid: true });

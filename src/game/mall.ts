@@ -7,6 +7,7 @@ import { BUILDING_ENTRANCE, type Building } from "./config";
 import { floorY } from "./apartments";
 import { roomKey, type Box, type Room } from "./restaurantRoom";
 import { lobbyStairWall, landingOpening, stairPlan, stairWalls, SW, type StairPlan } from "./stairs";
+import { mallUpLayout, type MallUpLayout } from "./mallShop";
 import { SHAFT, shaftSolids, type VenueLayout } from "./venueRoom";
 
 /** The store's name (shown on its sign, panels and the map). */
@@ -48,16 +49,18 @@ export function mallGroundSolids(bounds: { minX: number; minZ: number }) {
   return { solids: [...c.shaft.walls, c.shaft.door, c.shaft.back, ...sw, stairGate], liftDoor: c.shaft.door, stairGate, walls: [...c.shaft.walls, c.shaft.back, ...sw].map((w) => ({ ...w })), core: c };
 }
 
-export type MallUpper = Room & VenueLayout & { upper: 2; y: number; stairs: StairPlan; liftDoor: Box; core: MallCore; walls: Box[] };
+export type MallUpper = Room & VenueLayout & { shop: MallUpLayout; upper: 2; y: number; stairs: StairPlan; liftDoor: Box; core: MallCore; walls: Box[] };
 
 /** The upstairs floor as a Room (made once per building: mallUpperOf). */
 function mallUpper(L: VenueLayout): MallUpper {
   const c = mallCore(L.bounds), sw = stairWalls(c.plan, true, true);
   const door = { ...c.shaft.door };
-  const solids: Box[] = [...c.shaft.walls, door, c.shaft.back, ...sw];
+  const shop = mallUpLayout(L.bounds, c.front, c.plan.xe + 0.15);
+  // (Every fixture up there stands square to the walls: its box is its width × depth.)
+  const solids: Box[] = [...c.shaft.walls, door, c.shaft.back, ...sw, ...shop.fixtures.filter((f) => f.solid).map((f) => ({ x: f.x, z: f.z, hx: f.w / 2, hz: f.d / 2 }))];
   return {
     ...L, key: `${L.key}#2`, upper: 2, y: floorY(2), fixtures: [], plants: [], frontWindows: [], sideWindows: [],
-    items: [], doors: { left: 0, right: 0 }, solids, liftDoor: door, stairs: c.plan, core: c,
+    items: [], doors: { left: 0, right: 0 }, solids, liftDoor: door, stairs: c.plan, core: c, shop,
     walls: [...c.shaft.walls, c.shaft.back, ...sw].map((w) => ({ ...w })),
   } as MallUpper;
 }

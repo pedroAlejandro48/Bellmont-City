@@ -1715,3 +1715,61 @@
 1762|Sie verlängert sich jede Woche von selbst über deine Bank, wie die Miete, bis du sie kündigst.
 1763|Drei Runden, neun Karts. Sei vor dem Start im Club.
 1764|Rennen aufgeben
+1765|Klassischer Rucksack
+1766|Sportrucksack
+1767|Tarnrucksack
+1768|Rolltop-Rucksack
+1769|Mini-Rucksack mit Punkten
+1770|Schwarze Klappentasche
+1771|Hellbraune Satteltasche
+1772|Gesteppte Kettentasche
+1773|Gestreifte Tasche
+1774|Leoparden-Tasche
+1775|Ledertote
+1776|Karierter Shopper
+1777|Canvas-Tote
+1778|Smaragdgrüne Schultertasche
+1779|Karierte Schultertasche
+1780|Silberner Handgepäckkoffer
+1781|Roter Handgepäckkoffer
+1782|Marineblauer Weichkoffer (Handgepäck)
+1783|Mintfarbener Handgepäckkoffer
+1784|Karierter Weichkoffer (Handgepäck)
+1785|Graphitkoffer
+1786|Orangefarbener Koffer
+1787|Olivgrüner Weichkoffer
+1788|Fliederfarbener Koffer
+1789|Vintage-Überseekoffer
+1790|Taucheruhr
+1791|Klassische Uhr
+1792|Felduhr
+1793|Chronograph
+1794|Digitaluhr
+1795|Kleine Uhr
+1796|Schmale Uhr
+1797|Rosa Uhr
+1798|Tank-Uhr
+1799|Smartwatch
+1800|Nur ein Koffer auf einmal
+1801|Du trägst schon eine Tasche
+1802|Uhr abnehmen
+1803|Bell Mall · Kasse
+1804|{0} bezahlen
+1805|Smartphone
+1806|Laptop
+1807|Weiße Ohrhörer
+1808|Weiße Kopfhörer
+1809|Weißer Lautsprecher
+1810|Schwarze Ohrhörer
+1811|Schwarze Kopfhörer
+1812|Schwarzer Lautsprecher
+1813|Blaue Ohrhörer
+1814|Blaue Kopfhörer
+1815|Blauer Lautsprecher
+1816|Rosa Ohrhörer
+1817|Rosa Kopfhörer
+1818|Rosa Lautsprecher
+1819|Rote Wanduhr
+1820|Blaue Wanduhr
+1821|Schwarze Wanduhr
+1822|Holzwanduhr
