@@ -24,7 +24,7 @@ const PACK_TOP = [0.54, 0.54, 0.54, 0.54, 0.5], PACK_H = [0.42, 0.42, 0.42, 0.42
 export const CASE_GRAB = 0.9, BAG_MOVE = 1.5;
 /** What a body carries (mall ids): in each hand, the worn bag, the suitcase (and how long it's been held, s), the
  * watch, and a bag move under way (`on`: putting it on; t: seconds in). */
-export type BagLook = { r: string | null; l: string | null; bag: string | null; cs: string | null; csT: number; watch: string | null; move: { on: boolean; t: number; id: string } | null };
+export type BagLook = { r: string | null; l: string | null; bag: string | null; cs: string | null; csT: number; watch: string | null; move: { on: boolean; t: number; id: string } | null; /** The right hand's laptop is open (yours, out of the inventory). */ open?: boolean };
 export const NO_BAGS: BagLook = { r: null, l: null, bag: null, cs: null, csT: 9, watch: null, move: null };
 
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -53,7 +53,7 @@ export function BagRig({ rig, look, hidden }: { rig: BodyRig; look: () => BagLoo
   const [, setShown] = useState("");
   useFrame(() => {
     const L = look(); cur.current = L;
-    const key = `${L.r}|${L.l}|${L.bag}|${L.cs}|${L.watch}|${L.move?.id}`;
+    const key = `${L.r}|${L.l}|${L.bag}|${L.cs}|${L.watch}|${L.move?.id}|${L.open}`;
     if (key !== shownKey.current) { shownKey.current = key; setShown(key); }
     const torso = rig.torso.current, root = rig.root.current, armL = rig.armL.current, armR = rig.armR.current, foreL = rig.foreL.current, foreR = rig.foreR.current;
     const off = hidden?.() ?? false;
@@ -107,9 +107,19 @@ export function BagRig({ rig, look, hidden }: { rig: BodyRig; look: () => BagLoo
       if (!show || !id) return;
       fore.updateWorldMatrix(true, false); handWorld(fore, g.position);
       const k = mallItem(id)!.kind;
-      g.position.y -= HANG[k] ?? 0.04;
       root.getWorldQuaternion(v.q); v.e.setFromQuaternion(v.q, "YXZ");
-      g.rotation.set(0, v.e.y + (k === "backpack" ? Math.PI / 2 : 0), 0, "YXZ");
+      if (k === "laptop" && L.open && g === rG.current) {
+        // Your own laptop, open: held up in front like the phone, its screen turned to face you.
+        g.position.y -= 0.02;
+        g.rotation.set(-0.35, v.e.y + Math.PI, 0, "YXZ");
+      } else if (k === "laptop") {
+        // Closed, carried at the side like a folder: the hand on its top edge, the laptop hanging down along the leg.
+        g.position.y -= 0.135;
+        g.rotation.set(0, v.e.y, Math.PI / 2, "YXZ");
+      } else {
+        g.position.y -= HANG[k] ?? 0.04;
+        g.rotation.set(0, v.e.y + (k === "backpack" ? Math.PI / 2 : 0), 0, "YXZ");
+      }
     };
     const inR = mv ? (mv.on ? (half < 0.5 ? mv.id : null) : (half >= 0.5 ? mv.id : null)) : L.r;
     hand(rG.current, foreR, inR);
@@ -140,8 +150,8 @@ export function BagRig({ rig, look, hidden }: { rig: BodyRig; look: () => BagLoo
     <group ref={worn}>{(L.bag ?? L.move?.id) && <WornBag id={(L.move?.id ?? L.bag)!} />}</group>
     <group ref={wornStraps} />
     <group ref={caseG}>{L.cs && <><ModelPart file="mall" node={L.cs} shadow /><group ref={handle}><ModelPart file="mall" node={`${L.cs}Handle`} shadow /></group></>}{!L.cs && <group ref={handle} />}</group>
-    <group ref={rG}>{(L.r ?? L.move?.id) && <MallModel id={(L.move?.id ?? L.r)!} />}</group>
-    <group ref={lG}>{L.l && <MallModel id={L.l} />}</group>
+    <group ref={rG}>{(L.r ?? L.move?.id) && <MallModel id={(L.move?.id ?? L.r)!} lid={L.open ? -1.85 : 0} />}</group>
+    <group ref={lG}>{L.l && <MallModel id={L.l} lid={0} />}</group>
     <group ref={watchG} position={[0, -0.215, 0]}>{L.watch && <ModelPart file="mall" node={L.watch} shadow={false} />}</group>
   </>;
 }

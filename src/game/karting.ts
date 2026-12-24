@@ -294,6 +294,8 @@ export type CabinKind = keyof typeof CABINS;
 export const PAINT_BAY: Rect = { u0: 19.5, u1: 28.5, v0: 28.6, v1: 38.6 };
 /** The kart parking: ten bays in a row, karts nose north toward the track. */
 export const PARKING = { u0: -37.2, bayW: 2.6, v0: 34.4, v1: 38.6, count: 10 } as const;
+/** The kart parking's sign: behind the bays (between them and the fence), facing the lot — never in a kart's way. */
+export const PARK_SIGN = { u: PARKING.u0 + PARKING.count * PARKING.bayW / 2, v: PARKING.v1 + 0.9 } as const;
 export const parkingBay = (k: number) => ({ u: PARKING.u0 + (k + 0.5) * PARKING.bayW, v: (PARKING.v0 + PARKING.v1) / 2 - 0.2, yaw: Math.PI / 2 });
 /** The club's own karts in the parking (the other bays are free for members' karts). */
 export const CLUB_KARTS = [{ bay: 0, color: 1, number: 7 }, { bay: 1, color: 0, number: 12 }, { bay: 2, color: 2, number: 23 }, { bay: 4, color: 3, number: 31 }, { bay: 5, color: 4, number: 44 }, { bay: 7, color: 5, number: 58 }];
@@ -342,7 +344,9 @@ export function clubSolids(): ClubBox[] {
     out.push(box(STAND.u0 + 0.05, STAND.u1 - 0.05, v0 + SEAT_FRONT, v0 + STAND.rowD, y + 0.95, "seats", y));
   }
   // The starter's platform (its whole footprint, up to its railing) and the ladder up its south side.
-  out.push(box(PLATFORM.u - PLATFORM.half, PLATFORM.u + PLATFORM.half, PLATFORM.v - PLATFORM.half, PLATFORM.v + PLATFORM.half, PLATFORM.h + 1.1, "platform"));
+  // Only its four legs reach the ground (walked under, between them); the deck and its railing from its underside up.
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { const lu = PLATFORM.u + a * (PLATFORM.half - 0.08), lv = PLATFORM.v + b * (PLATFORM.half - 0.08); out.push(box(lu - 0.06, lu + 0.06, lv - 0.06, lv + 0.06, PLATFORM.h, "platform")); }
+  out.push(box(PLATFORM.u - PLATFORM.half, PLATFORM.u + PLATFORM.half, PLATFORM.v - PLATFORM.half, PLATFORM.v + PLATFORM.half, PLATFORM.h + 1.1, "platform", PLATFORM.h - 0.1));
   out.push(box(PLATFORM.u - 0.34, PLATFORM.u + 0.34, PLATFORM.v + PLATFORM.half, PLATFORM.v + PLATFORM.half + 0.16, PLATFORM.h + 1.0, "ladder"));
   // The bunting's pole by the grandstand's east end (KartClub BUNT_POLE).
   out.push(box(-4.3 - 0.07, -4.3 + 0.07, 20.45 - 0.07, 20.45 + 0.07, 3.75, "pole"));
@@ -350,7 +354,7 @@ export function clubSolids(): ClubBox[] {
   for (const u of [PAINT_BAY.u0, PAINT_BAY.u1]) for (const v of [PAINT_BAY.v0, PAINT_BAY.v1]) out.push(box(u - 0.1, u + 0.1, v - 0.1, v + 0.1, 3.4, "canopy"));
   for (const l of LIGHT_POLES) out.push(box(l.u - 0.18, l.u + 0.18, l.v - 0.18, l.v + 0.18, l.h, "pole"));
   // The kart parking's sign: its two posts and the board between them (walked under).
-  const pu = PARKING.u0 + PARKING.count * PARKING.bayW / 2, pv = PARKING.v0 - 2.2;
+  const pu = PARK_SIGN.u, pv = PARK_SIGN.v;
   for (const dx of [-1.4, 1.4]) out.push(box(pu + dx - 0.07, pu + dx + 0.07, pv - 0.07, pv + 0.07, 2.8, "pole"));
   out.push(box(pu - 1.5, pu + 1.5, pv - 0.05, pv + 0.06, 2.8, "sign", 2.2));
   for (const s of [-1, 1]) out.push(box(s * (KART_CLUB.gate + 0.4) - 0.3, s * (KART_CLUB.gate + 0.4) + 0.3, ENTRANCE.v - 0.3, ENTRANCE.v + 0.3, ENTRANCE.postH, "post"));

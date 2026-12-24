@@ -146,6 +146,8 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
   const standOrigin = useRef(new THREE.Vector3());
   const riseYaw = useRef(0);
   const stillSince = useRef<number | null>(null), nudgedAt = useRef(-Infinity);
+  // (Where it began, and how long the pelvis has been under the ground or inside something solid.)
+  const startAt = useRef(new THREE.Vector3()), stuckFor = useRef(0);
   const mat = useMemo(() => skinMaterial(color), [color]);
   const rotation = useMemo(() => new THREE.Quaternion(), []);
   const temp = useMemo(() => new THREE.Vector3(), []);
@@ -166,7 +168,7 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
   };
   useEffect(() => () => { dispose(); mat.dispose(); }, [world]);
 
-  useFrame(() => {
+  useFrame((_, frameDt) => {
     const accident = subject.accident();
     if (!accident) {
       if (active.current) dispose();
@@ -176,6 +178,7 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
     }
     if (active.current !== accident) {
       dispose(); active.current = accident; stillSince.current = null; nudgedAt.current = -Infinity;
+      startAt.current.copy(subject.pos); stuckFor.current = 0;
       const random = rng(accident.seed);
       rotation.setFromAxisAngle(new THREE.Vector3(0, 1, 0), subject.yaw());
       // Up in a building: a floor for the body to land on.
@@ -321,6 +324,27 @@ export function RagdollBody({ subject, color, onMeshes }: { subject: RagdollSubj
       headBody.setRotation({ x: want.x, y: want.y, z: want.z, w: want.w }, true);
       const tv = torsoBody.linvel(), ta = torsoBody.angvel();
       headBody.setLinvel(tv, true); headBody.setAngvel(ta, true);
+    }
+    // Never lost under the world or inside a wall: a hard knock into a building can push the body out through the
+    // floor (or leave it inside the building's solid), where nothing can push it back. Below the ground, or with the
+    // pelvis inside something fixed, for a moment: the whole body is put back where the accident began (a little back
+    // from what was hit), lying on the ground, still.
+    if (accident.phase === "down") {
+      const gy = ground(position.x, position.z);
+      let inside = false;
+      if (position.y > gy - 0.3) world.intersectionsWithShape(position, { x: 0, y: 0, z: 0, w: 1 }, new rapier.Ball(0.05), (c) => {
+        const owner = c.parent();
+        if (!owner || !owner.isFixed() || owner.userData === "ground" || owner.userData === "ragdoll") return true;
+        inside = true; return false;
+      });
+      stuckFor.current = position.y < gy - 0.3 || inside ? stuckFor.current + Math.min(frameDt, 0.1) : 0;
+      if (stuckFor.current > 0.25) {
+        stuckFor.current = 0;
+        const sx = startAt.current.x + accident.direction[0] * 0.5, sz = startAt.current.z + accident.direction[1] * 0.5;
+        const sy = ground(sx, sz, startAt.current.y) + 0.3, dx = sx - position.x, dy = sy - position.y, dz = sz - position.z;
+        for (const body of bodies.current) { const p = body.translation(); body.setTranslation({ x: p.x + dx, y: p.y + dy, z: p.z + dz }, true); body.setLinvel({ x: 0, y: 0, z: 0 }, true); body.setAngvel({ x: 0, y: 0, z: 0 }, true); }
+        position.x = sx; position.y = sy; position.z = sz;
+      }
     }
     if (accident.phase === "down") {
       subject.pos.set(position.x, ground(position.x, position.z), position.z);

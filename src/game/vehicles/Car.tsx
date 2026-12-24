@@ -37,7 +37,9 @@ import { kartSeated } from "./kart";
 import { isKartModel } from "./kartBuild";
 import { dressMessage } from "../kartRules";
 import { inKartRace, strappedIn, trackClosed } from "../kartState";
-import { barrierSlide, inKartClub, toClub, KART_CLUB } from "../karting";
+import { barrierSlide, inKartClub, toClub, fromClub, KART_CLUB, nearestOnTrack, pointAt } from "../karting";
+/** How quickly a kart over the finish line slows to a stop by itself (m/s²). */
+const COAST_DECEL = 4.5;
 import { withHelmet } from "../helmet";
 import { walkUp } from "./bikeMount";
 import { headGlowOpacity } from "./lampGlow";
@@ -498,7 +500,19 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       // (W / ▲ / the stick pushed is the gas; S / ▼ / the stick pulled back the brake. Which way it goes is the gear's.)
       const inp = { gas: drive ? drive.forward : keyF, brake: drive ? drive.reverse : keyB, steer: drive ? drive.steer : Number(keyL) - Number(keyR), throttle: drive ? drive.throttle : 1 };
       // (On the grid and through the countdown the kart is held: nothing moves it until GO.)
-      if (racing && (state.kartRace!.phase === "grid" || state.kartRace!.phase === "count" || state.kartRace!.done)) { inp.gas = false; inp.brake = !!state.kartRace!.done; inp.steer = 0; }
+      if (racing && (state.kartRace!.phase === "grid" || state.kartRace!.phase === "count")) { inp.gas = false; inp.brake = false; inp.steer = 0; }
+      // Over the line it drives on by itself like the NPCs: off the gas, slowing gently to a stop, steered along the
+      // track ahead (kartRuntime's coastFinish then takes it away in a white flash).
+      else if (racing && state.kartRace!.done) {
+        const kr = state.kartRace!, [u, v] = toClub(run.pos.x, run.pos.z), n = nearestOnTrack(u, v, kr.coastHint ?? -1, 60, run.pos.y - KART_CLUB.base);
+        kr.coastHint = n.i;
+        const p = pointAt(n.s + Math.max(5, run.speed * 0.8)), [tx, tz] = fromClub(p.u, p.v);
+        const dx = tx - run.pos.x, dz = tz - run.pos.z, d = Math.hypot(dx, dz) || 1, side = (dx * -Math.cos(run.yaw) + dz * Math.sin(run.yaw)) / d;
+        inp.gas = false; inp.brake = false; inp.steer = Math.max(-1, Math.min(1, -side * 2.5));
+        run.gear = NEUTRAL; run.kRev = false;
+        run.speed = Math.sign(run.speed) * Math.max(0, Math.abs(run.speed) - COAST_DECEL * dt);
+        kr.coastV = run.speed;
+      }
       // In a race there's no gear selector: the brake brakes, and once stopped, held on, it drives backward (a
       // reverse pedal); the gas drives forward — going backward it brakes to a stop first, then drives on forward.
       // (Outside a race a kart is driven like any car: gears, and the brake only brakes.)

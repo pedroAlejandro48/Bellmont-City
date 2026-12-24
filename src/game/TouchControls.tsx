@@ -97,8 +97,8 @@ function CarPedals({ state }: { state: GameState }) {
   useEffect(() => () => { for (const k of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) state.keys.delete(k); }, [state]);
   return <>
     <div className="car-pedals left pointer-events-none fixed z-20" aria-label="Steer">
-      <Pedal state={state} code="ArrowLeft" label="◀" title="Left" />
-      <Pedal state={state} code="ArrowRight" label="▶" title="Right" />
+      <Pedal state={state} code="ArrowLeft" label="◀" title="Left" steer="l" />
+      <Pedal state={state} code="ArrowRight" label="▶" title="Right" steer="r" />
     </div>
     <div className="car-pedals right pointer-events-none fixed z-20" aria-label="Accelerate and brake">
       <Pedal state={state} code="ArrowDown" label="Brake" title="Brake" foot="brake" />
@@ -106,10 +106,14 @@ function CarPedals({ state }: { state: GameState }) {
     </div>
   </>;
 }
-function Pedal({ state, code, label, title, foot }: { state: GameState; code: string; label: string; title: string; foot?: "gas" | "brake" }) {
+function Pedal({ state, code, label, title, foot, steer }: { state: GameState; code: string; label: string; title: string; foot?: "gas" | "brake"; steer?: "l" | "r" }) {
   const [down, setDown] = useState(false);
   const up = () => { setDown(false); state.keys.delete(code); };
   // (The brake and the gas are drawn as pedals — a grey pad on its little stick — tipping down when pressed.)
+  // (◀ ▶: the button is a bigger, invisible touch area with the arrow drawn at its inner edge — see .car-steer.)
+  if (steer) return <button type="button" aria-label={title} className={`car-steer ${steer} pointer-events-auto ${down ? "down" : ""}`}
+    onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); setDown(true); state.keys.add(code); }}
+    onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()}><span className="car-pedal">{label}</span></button>;
   return <button type="button" aria-label={title} className={`${foot ? `car-foot ${foot}` : "car-pedal"} pointer-events-auto ${down ? "down" : ""}`}
     onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); setDown(true); state.keys.add(code); }}
     onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()}>{foot ? <span className="car-foot-pad">{label}</span> : label}</button>;

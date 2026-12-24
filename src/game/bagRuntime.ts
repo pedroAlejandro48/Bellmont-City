@@ -17,7 +17,8 @@ export function myBagLook(state: GameState): BagLook {
   const slCase = sl && isSuitcase(mallItem(sl)!.kind) ? sl : null;
   const mv = state.bagMove;
   return {
-    r: sr ?? state.life.carried?.id ?? mallId(heldKind(state)),
+    r: sr ?? state.life.carried?.id ?? (heldKind(state) === "mall:phoneM" ? null : mallId(heldKind(state))),
+    open: !sr && !state.life.carried && state.phone.open && heldKind(state) === "mall:laptop",
     l: slCase ? null : sl,
     bag: state.life.bag?.id ?? null,
     cs: state.life.suitcase?.id ?? slCase,
@@ -27,7 +28,7 @@ export function myBagLook(state: GameState): BagLook {
   };
 }
 /** The same, as sent to a room (presence `held` field `ml`): ids only. */
-export const bagWire = (l: BagLook): [string | null, string | null, string | null, string | null, string | null] => [l.r, l.l, l.bag, l.cs, l.watch];
+export const bagWire = (l: BagLook): [string | null, string | null, string | null, string | null, string | null] => [l.r && l.open ? `${l.r}+` : l.r, l.l, l.bag, l.cs, l.watch];
 
 /** E with nothing else to do: a watch out → on the wrist; a carried bag → put on; a worn one with the right hand
  * free → taken off. True when it did something. */

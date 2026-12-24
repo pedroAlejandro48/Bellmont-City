@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { Baked } from "./Baked";
 import { canvas, cityAsphalt, makeNoise, tex } from "./textures";
 import {
-  BARRIERS, BARRIER, BRIDGE, CABINS, CLUB_SOLIDS, CROSS_S, ENTRANCE, GRID_COL, KART_CLUB, LIGHT_POLES, PAINT_BAY, PARKING, PAVED, PIT_GAP, PLATFORM, RACE_HOURS,
+  BARRIERS, BARRIER, BRIDGE, PARK_SIGN, CABINS, CLUB_SOLIDS, CROSS_S, ENTRANCE, GRID_COL, KART_CLUB, LIGHT_POLES, PAINT_BAY, PARKING, PAVED, PIT_GAP, PLATFORM, RACE_HOURS,
   STAND, STAND_STEPS, STAND_TREAD, standStairBoxes, CABIN_WALL, CABIN_WIN, COUNTER, START_S, TRACK, TRACK_W, gridSpot, pointAt, standSeats, type TrackPoint, KART_PRICES, PRIZES, TRACK_LENGTH, LAPS,
 } from "./karting";
 import { DRESS_RULES } from "./kartRules";
@@ -318,7 +318,8 @@ export function KartClub({ state }: { state: GameState }) {
     const asphaltW = new THREE.MeshStandardMaterial({ map: (() => { const t = cityAsphalt(); t.repeat.set(1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })(), color: "#5a5c60", roughness: 0.92 });
     const pavingW = new THREE.MeshStandardMaterial({ map: (() => { const t = makeNoise("#b8b3a8", "#86827a", 1, "#8f8a80"); t.repeat.set(1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })(), roughness: 0.95 });
     const cutSide = new THREE.MeshStandardMaterial({ color: "#a8a49b", roughness: 0.95, side: THREE.DoubleSide });
-    return { asphaltW, pavingW, cutSide, asphalt, concrete, grass, paving, curb, barrier, steel, dark, white, yellow, wood, seatRed, seatBlue, cabinWall, roof, glass, line, sign, start, tyre, lampOn, small, posters, pm };
+    const flags = ["#d8352a", "#f2c230", "#2d5fc4", "#f4f1ea"].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, side: THREE.DoubleSide }));
+    return { flags, asphaltW, pavingW, cutSide, asphalt, concrete, grass, paving, curb, barrier, steel, dark, white, yellow, wood, seatRed, seatBlue, cabinWall, roof, glass, line, sign, start, tyre, lampOn, small, posters, pm };
   }, []);
 
   // The track's surfaces.
@@ -415,7 +416,6 @@ export function KartClub({ state }: { state: GameState }) {
       {Array.from({ length: 9 }, (_, k) => { const g = gridSpot(k); return <mesh key={`g${k}`} position={[g.u, 0.034, g.v]} rotation={[-Math.PI / 2, 0, g.yaw]} material={m.line}><planeGeometry args={[0.12, GRID_COL * 0.7]} /></mesh>; })}
       <primitive object={barrierMesh} />
       {/* Tyre stacks on the outside of the tightest bends. */}
-      {TRACK.filter((p, i) => i % 24 === 0 && Math.abs(p.k) > 1 / 14 && p.h < 0.01).map((p) => { const side = p.k > 0 ? -1 : 1, off = BARRIER.off + 0.9; return <group key={`t${p.s}`} position={[p.u - p.tv * side * off, 0, p.v + p.tu * side * off]}>{[0, 1, 2].map((k) => <mesh key={k} position={[0, 0.13 + k * 0.24, 0]} material={m.tyre} castShadow><torusGeometry args={[0.28, 0.12, 8, 16]} /></mesh>)}</group>; })}
 
       {/* The perimeter and catch fences: poles close together, a rail along their tops and one near the ground. */}
       <primitive object={posts} />
@@ -494,11 +494,12 @@ export function KartClub({ state }: { state: GameState }) {
         <mesh position={[(c.u0 + c.u1) / 2, c.h - 0.01, (c.v0 + c.v1) / 2]} rotation={[Math.PI / 2, 0, 0]} material={m.white}><planeGeometry args={[c.u1 - c.u0 - 0.2, c.v1 - c.v0 - 0.2]} /></mesh>
         <mesh position={[(c.u0 + c.u1) / 2, c.h - 0.04, (c.v0 + c.v1) / 2]} material={m.small}><boxGeometry args={[0.9, 0.05, 0.9]} /></mesh>
         {/* The counter outside, the sill and the worker's desk inside under the window, a register and a stool. */}
-        <mesh position={[c.u0 - COUNTER.d / 2, COUNTER.h - 0.03, (c.v0 + c.v1) / 2]} material={m.wood} castShadow receiveShadow><boxGeometry args={[COUNTER.d, 0.06, COUNTER.half * 2]} /></mesh>
+        <mesh position={[c.u0 - COUNTER.d / 2, COUNTER.h - 0.01, (c.v0 + c.v1) / 2]} material={m.wood} castShadow receiveShadow><boxGeometry args={[COUNTER.d, 0.06, COUNTER.half * 2]} /></mesh>
+        <mesh position={[c.u0 + (CABIN_WALL + 0.6) / 2, COUNTER.h - 0.01, (c.v0 + c.v1) / 2]} material={m.wood} castShadow receiveShadow><boxGeometry args={[CABIN_WALL + 0.6, 0.06, CABIN_WIN.half * 2 - 0.004]} /></mesh>
         <mesh position={[c.u0 - COUNTER.d / 2, COUNTER.h / 2 - 0.03, (c.v0 + c.v1) / 2]} material={m.dark} castShadow receiveShadow><boxGeometry args={[COUNTER.d - 0.08, COUNTER.h - 0.06, COUNTER.half * 2 - 0.1]} /></mesh>
-        <mesh position={[c.u0 + CABIN_WALL + 0.3, 0.98, (c.v0 + c.v1) / 2]} material={m.wood} castShadow receiveShadow><boxGeometry args={[0.6, 0.06, CABIN_WIN.half * 2 + 0.4]} /></mesh>
-        <mesh position={[c.u0 + CABIN_WALL + 0.3, 0.48, (c.v0 + c.v1) / 2]} material={m.dark}><boxGeometry args={[0.56, 0.96, CABIN_WIN.half * 2 + 0.3]} /></mesh>
-        <group position={[c.u0 + CABIN_WALL + 0.32, 1.01, (c.v0 + c.v1) / 2 - 0.7]}>
+        {[-1, 1].map((sd) => <mesh key={`dw${sd}`} position={[c.u0 + CABIN_WALL + 0.3, COUNTER.h - 0.01, (c.v0 + c.v1) / 2 + sd * (CABIN_WIN.half + 0.1)]} material={m.wood} castShadow receiveShadow><boxGeometry args={[0.6, 0.06, 0.2]} /></mesh>)}
+        <mesh position={[c.u0 + CABIN_WALL + 0.3, (COUNTER.h - 0.04) / 2, (c.v0 + c.v1) / 2]} material={m.dark}><boxGeometry args={[0.56, COUNTER.h - 0.04, CABIN_WIN.half * 2 + 0.3]} /></mesh>
+        <group position={[c.u0 + CABIN_WALL + 0.32, COUNTER.h + 0.02, (c.v0 + c.v1) / 2 - 0.7]}>
           <mesh position={[0, 0.06, 0]} material={m.dark}><boxGeometry args={[0.32, 0.12, 0.36]} /></mesh>
           <mesh position={[0.05, 0.22, 0]} rotation={[0, 0, 0.5]} material={m.dark}><boxGeometry args={[0.04, 0.22, 0.3]} /></mesh>
           <mesh position={[0.03, 0.22, 0]} rotation={[0, 0, 0.5]} material={m.glass}><boxGeometry args={[0.01, 0.18, 0.26]} /></mesh>
@@ -512,7 +513,7 @@ export function KartClub({ state }: { state: GameState }) {
       <mesh position={[(PAINT_BAY.u0 + PAINT_BAY.u1) / 2, 3.45, (PAINT_BAY.v0 + PAINT_BAY.v1) / 2]} material={m.roof} castShadow><boxGeometry args={[PAINT_BAY.u1 - PAINT_BAY.u0 + 0.6, 0.12, PAINT_BAY.v1 - PAINT_BAY.v0 + 0.6]} /></mesh>
       <mesh position={[(PAINT_BAY.u0 + PAINT_BAY.u1) / 2, 3.0, PAINT_BAY.v0 - 0.32]} rotation={[0, Math.PI, 0]} material={m.pm(m.posters.bay)}><planeGeometry args={[3, 0.6]} /></mesh>
       <mesh position={[(PAINT_BAY.u0 + PAINT_BAY.u1) / 2, 3.0, PAINT_BAY.v0 - 0.3]} material={m.pm(m.posters.bay)}><planeGeometry args={[3, 0.6]} /></mesh>
-      <group position={[PARKING.u0 + PARKING.count * PARKING.bayW / 2, 0, PARKING.v0 - 2.2]}>
+      <group position={[PARK_SIGN.u, 0, PARK_SIGN.v]}>
         {[-1.4, 1.4].map((dx) => <mesh key={dx} position={[dx, 1.2, 0]} material={m.steel}><boxGeometry args={[0.08, 2.4, 0.08]} /></mesh>)}
         <mesh position={[0, 2.5, 0]} rotation={[0, Math.PI, 0]} material={m.pm(m.posters.park)}><planeGeometry args={[3, 0.6]} /></mesh>
         <mesh position={[0, 2.5, 0.01]} material={m.pm(m.posters.park)}><planeGeometry args={[3, 0.6]} /></mesh>
@@ -522,7 +523,7 @@ export function KartClub({ state }: { state: GameState }) {
       <mesh geometry={bunting.rope} material={m.dark} castShadow />
       <mesh position={[BUNT_POLE.u, BUNT_POLE.h / 2, BUNT_POLE.v]} material={m.steel} castShadow><cylinderGeometry args={[0.05, 0.07, BUNT_POLE.h, 8]} /></mesh>
       <mesh position={[BUNT_POLE.u, BUNT_POLE.h + 0.04, BUNT_POLE.v]} material={m.steel}><sphereGeometry args={[0.08, 8, 6]} /></mesh>
-      {bunting.flags.map((f, k) => <mesh key={`fl${k}`} position={[f.u, f.y, f.v]} rotation={[0, f.yaw, -Math.PI / 2]} material={[m.seatRed, m.yellow, m.seatBlue, m.white][k % 4]!}><circleGeometry args={[0.2, 3]} /></mesh>)}
+      {bunting.flags.map((f, k) => <mesh key={`fl${k}`} position={[f.u, f.y, f.v]} rotation={[0, f.yaw, -Math.PI / 2]} material={m.flags[k % 4]!}><circleGeometry args={[0.2, 3]} /></mesh>)}
 
       {/* The light poles and their heads. */}
       {heads.map((l, i) => <group key={`lp${i}`} position={[l.u, 0, l.v]}>

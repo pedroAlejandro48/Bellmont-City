@@ -178,7 +178,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       if (hood !== lastHood.current) { lastHood.current = hood; void channel.presence({ hood }).catch(() => {}); }
       // Going into a kart race, or moved off the track as one starts: when they're moved (server ms), so others flash
       // them out where they were and in where they're put.
-      const warp = state.raceWarp?.at ?? 0;
+      const warp = Math.max(state.raceWarp?.at ?? 0, state.warpFlash?.T ?? 0);
       if (warp && warp !== lastWarp.current) { lastWarp.current = warp; void channel.presence({ warp }).catch(() => {}); }
     }
     // The horn: sounding or not (sent as soon as it changes, so others hear it with you).
@@ -432,7 +432,7 @@ function remoteBagLook(raw: unknown): BagLook {
   const got = bagLooks.get(raw);
   if (got) return got;
   let look = NO_BAGS;
-  try { const m = (JSON.parse(raw) as HeldWire).ml; if (m) look = { r: m[0] ?? null, l: m[1] ?? null, bag: m[2] ?? null, cs: m[3] ?? null, csT: 9, watch: m[4] ?? null, move: null }; } catch { /* */ }
+  try { const m = (JSON.parse(raw) as HeldWire).ml; if (m) { const r = m[0] ?? null, open = !!r && r.endsWith("+"); look = { r: open ? r!.slice(0, -1) : r, l: m[1] ?? null, bag: m[2] ?? null, cs: m[3] ?? null, csT: 9, watch: m[4] ?? null, move: null, open }; } } catch { /* */ }
   if (bagLooks.size > 64) bagLooks.clear();
   bagLooks.set(raw, look);
   return look;

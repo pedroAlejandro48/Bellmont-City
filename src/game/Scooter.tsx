@@ -226,7 +226,7 @@ export function Scooter({ state }: { state: GameState }) {
 
   const bodyRef = useRef<ReturnType<typeof world.createRigidBody> | null>(null);
   const turnRate = useRef(0), lean = useRef(0), rideLean = useRef(0);
-  const tumble = useRef<{ body: ReturnType<typeof world.createRigidBody>; still: number; age: number } | null>(null);
+  const tumble = useRef<{ body: ReturnType<typeof world.createRigidBody>; still: number; age: number; safe: THREE.Vector3 } | null>(null);
   const tumbleQ = useMemo(() => new THREE.Quaternion(), []), tumbleV = useMemo(() => new THREE.Vector3(), []), tumbleV2 = useMemo(() => new THREE.Vector3(), []);
   useEffect(() => () => { const t = tumble.current; if (t) { try { if (t.body.isValid()) world.removeRigidBody(t.body); } catch { /* world gone */ } tumble.current = null; } }, [world]);
   useEffect(() => {
@@ -362,9 +362,9 @@ export function Scooter({ state }: { state: GameState }) {
       const [hx, hz] = headingVelocity(bike.yaw, 1);
       const impactSpeed = bike.speed, fast = bikeImpactCrashes(impactSpeed);
       const probeX = bike.pos.x + hx * Math.sign(bike.speed) * 0.08, probeZ = bike.pos.z + hz * Math.sign(bike.speed) * 0.08;
-      const crash = (id: string | null = null) => {
+      const crash = (id: string | null = null, wall = false) => {
         const direction: [number, number] = [hx * Math.sign(impactSpeed), hz * Math.sign(impactSpeed)];
-        if (crashBike(state, direction, impactSpeed, Math.floor(Math.random() * 1e8)) && id) {
+        if (crashBike(state, direction, impactSpeed, Math.floor(Math.random() * 1e8), wall) && id) {
           state.impacts.push({ kind: "player", id, direction, speed: Math.abs(impactSpeed) });
         }
       };
@@ -413,7 +413,7 @@ export function Scooter({ state }: { state: GameState }) {
       const next = bike.pos.clone().add(new THREE.Vector3(vx * dt, 0, vz * dt));
       const blocked = world.intersectionWithShape({ x: next.x, y: next.y + 0.55, z: next.z }, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), bike.yaw), new rapier.Cuboid(0.26, 0.35, 0.8), undefined, undefined, undefined, bodyRef.current ?? undefined,
         (collider) => { const owner = collider.parent(); return owner?.userData !== "ragdoll" && owner?.userData !== "ground" && owner?.userData !== "barrier" && owner?.userData !== "vehicle" && owner?.userData !== "scooter" && (collider.shape.type !== rapier.ShapeType.Cuboid || collider.halfExtents().y > 0.2 && collider.halfExtents().y < 100); });
-      if (blocked && fast && bike.riding) crash();
+      if (blocked && fast && bike.riding) crash(null, true);
       else if (blocked) bike.speed = 0;
       else bike.pos.copy(next);
       // The go-kart track's barriers: the bike slides along them like a kart (moved clear, the motion into the
@@ -478,7 +478,7 @@ export function Scooter({ state }: { state: GameState }) {
       // side, upside down, on its bars…)
       world.createCollider(rapier.ColliderDesc.cuboid(0.16, 0.3, 0.85).setTranslation(0, -0.2, 0).setFriction(0.7).setRestitution(0.25).setMass(SCOOTER_MASS * 0.8), tb);
       world.createCollider(rapier.ColliderDesc.cuboid(0.36, 0.08, 0.08).setTranslation(0, 0.4, 0.5).setFriction(0.7).setRestitution(0.2).setMass(SCOOTER_MASS * 0.2), tb);
-      tumble.current = { body: tb, still: 0, age: 0 };
+      tumble.current = { body: tb, still: 0, age: 0, safe: bike.pos.clone() };
     }
     const tu = tumble.current;
     if (tu) {
@@ -486,6 +486,14 @@ export function Scooter({ state }: { state: GameState }) {
       tu.age += dt;
       tu.still = Math.hypot(lv.x, lv.y, lv.z) < 0.35 && Math.hypot(av.x, av.y, av.z) < 0.6 ? tu.still + dt : 0;
       tumbleQ.set(r.x, r.y, r.z, r.w);
+      // Never lost under the world: knocked below the ground (pushed out of a building through the floor), it is
+      // put back where it last was above ground, still.
+      const gy = bikeGround(Math.max(t.y, tu.safe.y) + 0.6)(t.x, t.z);
+      if (t.y < gy - 0.2) {
+        const sg = bikeGround(tu.safe.y + 0.6)(tu.safe.x, tu.safe.z);
+        tb.setTranslation({ x: tu.safe.x, y: sg + 0.65, z: tu.safe.z }, true); tb.setLinvel({ x: 0, y: 0, z: 0 }, true); tb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+        t.x = tu.safe.x; t.y = sg + 0.65; t.z = tu.safe.z;
+      } else if (t.y > gy + 0.3) tu.safe.set(t.x, t.y - 0.55, t.z);
       bike.pos.set(t.x, t.y - 0.55, t.z);
       bike.throwRemaining = 1;
       if (tu.still > 0.5 || tu.age > 7 || t.y < -60) {
@@ -494,7 +502,7 @@ export function Scooter({ state }: { state: GameState }) {
         bike.yaw = Math.atan2(f.x, f.z);
         bike.fallSide = rx.y < 0 ? 1 : -1;
         lean.current = Math.asin(Math.max(-1, Math.min(1, rx.y)));
-        bike.pos.y = bikeGround(t.y)(t.x, t.z);
+        bike.pos.y = bikeGround(Math.max(t.y, bike.pos.y) + 0.6)(t.x, t.z);
         bike.throwRemaining = 0; bike.throwVelocity.set(0, 0, 0); bike.fallenAt = now;
         try { if (tb.isValid()) world.removeRigidBody(tb); } catch { /* world gone */ }
         tumble.current = null;

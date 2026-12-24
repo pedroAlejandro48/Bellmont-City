@@ -22,7 +22,9 @@ let nextGround = 1;
 import { MAX_GROUND } from "./saves";
 
 /** The phone counts as out while it's open; otherwise whatever slot was taken out. */
-export const heldSlotOf = (state: GameState) => (state.phone.open ? 0 : state.heldSlot);
+export const heldSlotOf = (state: GameState) => (state.phone.open ? state.phone.dev ?? 0 : state.heldSlot);
+/** Things that open the phone's screen when taken out: a phone bought at Bell Mall, your own laptop. */
+export const isDevice = (k: string | null | undefined) => k === "mall:phoneM" || k === "mall:laptop";
 /** A Bell Mall bag lying on the ground: worn kind (backpack, purse) or a suitcase. */
 function bagOf(k: string): "wear" | "case" | null { const it = k.startsWith("mall:") ? mallItem(k.slice(5)) : null; return !it ? null : isSuitcase(it.kind) ? "case" : isWearableBag(it.kind) ? "wear" : null; }
 export const heldKind = (state: GameState): ItemKind | null => { const s = heldSlotOf(state); return s === null ? null : state.life.inventory[s] ?? null; };
@@ -39,10 +41,12 @@ export function pressInventorySlot(state: GameState, slot: number) {
   if (state.invAct || state.health <= 0) return;
   const inv = state.life.inventory, held = heldSlotOf(state);
   const r = pressSlot(inv, held, slot);
-  if (r.kind === "hide") { if (slot === 0) state.phone = { open: false, app: null, atm: false }; state.heldSlot = null; return; }
+  if (r.kind === "hide") { if (slot === 0 || state.phone.dev === slot) state.phone = { open: false, app: null, atm: false }; state.heldSlot = null; return; }
   if (slot === 0 && !inv[0]) { toast(state, "Your phone isn't with you", "warn", "Pick it up where you put it down."); return; }
   if (r.kind === "show") {
     if (slot === 0) { if (state.heldSlot === 0) state.heldSlot = null; state.phone = { open: true, app: null, atm: false }; state.keys.clear(); return; }
+    // (A bought phone or your laptop: out in the hand, it opens the same screen and apps as the phone.)
+    if (isDevice(inv[slot])) { state.heldSlot = null; state.phone = { open: true, app: null, atm: false, dev: slot }; state.keys.clear(); return; }
     // (Swapping one inventory thing for another is fine: it goes back in the inventory.) Something else in the right
     // hand: over to the left hand if that's free, or else put down on the floor — then this one comes out.
     if (state.heldSlot === null && !handFree(state, "right")) {
@@ -172,7 +176,8 @@ function consumeFromHand(state: GameState, only: "eat" | "drink") {
 
 /** Q (key or button): put down what's in the hands — the phone too, while it's open (it's in the hand then). */
 export function queueDrop(state: GameState) {
-  if (state.phone.open && !state.phone.atm && state.life.inventory[0] === "phone" && !state.invAct) { state.phone = { open: false, app: null, atm: false }; state.heldSlot = 0; }
+  const dev = state.phone.dev ?? 0;
+  if (state.phone.open && !state.phone.atm && (dev === 0 ? state.life.inventory[0] === "phone" : isDevice(state.life.inventory[dev])) && !state.invAct) { state.phone = { open: false, app: null, atm: false }; state.heldSlot = dev; }
   state.dropQueued = true; state.kitchenQ = true;
 }
 /** Q with something out: put it down on the ground in front. True if it did. */

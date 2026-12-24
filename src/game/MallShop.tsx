@@ -128,7 +128,7 @@ export function MallShopView({ S, state }: { S: MallUpLayout; state: GameState }
     {/* The backpacks hang on pegs from the board. */}
     {S.slots.map((s, i) => { const it = mallItem(s.id)!; return <group key={s.id} ref={(g) => { groups.current[i] = g; }} position={[s.x, s.y, s.z]} rotation-y={s.yaw}>
       {it.kind === "backpack" && <mesh position={[0, 0.5, -0.12]} rotation-x={Math.PI / 2} material={mats.peg}><cylinderGeometry args={[0.008, 0.008, 0.2, 6]} /></mesh>}
-      <MallModel id={s.id} />
+      <MallModel id={s.id} shown />
     </group>; })}
     <group><CharacterBody rig={clerk} color={color} /><Outfit rig={clerk} worn={() => clerkWorn} /></group>
   </group>;

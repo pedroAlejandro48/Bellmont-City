@@ -433,7 +433,7 @@ export type GameState = {
   /** Where the GPS is guiding the player (a job's next stop, or a place picked on the map). */
   waypoint: { x: number; z: number; label: string } | null;
   /** The phone: open or not, and which app (opened by P or the phone button, or by an ATM). */
-  phone: { open: boolean; app: string | null; atm: boolean };
+  phone: { open: boolean; app: string | null; atm: boolean; /** Opened from another device in the inventory (a bought phone or your laptop): its slot. */ dev?: number };
   /** The job under way (not saved: it ends with the session). */
   job: ActiveJob | null;
   /** The front desk you're standing at (a place you can work at), set each frame by its scene; the job application
@@ -526,6 +526,9 @@ export type GameState = {
    *  to others as presence `warp`), your grid slot (null: not racing — only your vehicle is moved off the track), what else moves while it's black
    *  (`apply`), and whether you've been put in the kart yet. */
   raceWarp?: { t0: number; at: number; slot: number | null; seated: boolean; apply?: (() => void) | null } | null;
+  /** A white flash out of somewhere and into somewhere else (server ms T is the move; a: where from, b: where to —
+   * set once moved). Also what presence `warp` sends (the race's fade uses raceWarp.at). */
+  warpFlash?: { T: number; a: [number, number, number] | null; b: [number, number, number] | null } | null;
   raceKarts: import("./kartState").RaceKartSolid[];
   /** Knocks given to race karts by a car this frame (Car.tsx → KartRace). */
   kartImpulses: { key: string; vx: number; vz: number }[];
@@ -924,11 +927,13 @@ export function knockDown(state: GameState, vehicleId: number, path: RoadPath, p
  * plane) like any accident, losing health, and the bike tumbles back from the impact. No vehicle is involved,
  * so traffic does not queue for it.
  */
-export function crashBike(state: GameState, direction: [number, number], speed: number, seed: number) {
+export function crashBike(state: GameState, direction: [number, number], speed: number, seed: number, wall = false) {
   // (Riding: the usual knock up to 40 mph, more above it — all of it at 70.)
   if (state.accident || !hitByVehicle(state, performance.now(), bikeCrashDamage(Math.abs(speed) / MPH_TO_MPS))) return false;
   state.keys.clear(); state.jumpQueued = false;
-  const launchSpeed = Math.min(THROW_LAUNCH_MAX, Math.abs(speed) * 0.55);
+  // (Into a wall or a building the rider can't fly on through it: they're knocked back off it, slowly.)
+  const launchSpeed = wall ? Math.min(2.2, Math.abs(speed) * 0.1) : Math.min(THROW_LAUNCH_MAX, Math.abs(speed) * 0.55);
+  if (wall) direction = [-direction[0], -direction[1]];
   state.accident = { phase: "down", startedAt: state.simulationTime, riseStartedAt: null, vehicleId: null, direction, launchSpeed, seed };
   const bike = state.scooter;
   if (bike.riding || bike.action === "mount") {
@@ -936,7 +941,8 @@ export function crashBike(state: GameState, direction: [number, number], speed: 
     bike.fallenAt = state.simulationTime; bike.speed = 0;
     // (Thrown back from what it hit, harder the faster it went; it tumbles from there — Scooter.)
     const back = 1.6 + Math.abs(speed) * 0.12;
-    bike.throwVelocity.set(-direction[0] * back, 2.2 + Math.abs(speed) * 0.06, -direction[1] * back);
+    const away = wall ? -1 : 1; // (direction already points back off the wall)
+    bike.throwVelocity.set(-direction[0] * back * away, 2.2 + Math.abs(speed) * 0.06, -direction[1] * back * away);
     bike.throwRemaining = 1.2;
   }
   return true;
