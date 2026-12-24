@@ -6,6 +6,9 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { makeFigure } from "./figure";
+import { fitBackpack, fitPurse, caseExtension, CASE } from "../game/bagFit";
+import { reachArm } from "../game/arms";
+const PACK_TOP = [0.54, 0.54, 0.54, 0.54, 0.5], PACK_H = [0.42, 0.42, 0.42, 0.42, 0.42 * 0.82];
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CLOTHES } from "../game/clothes";
 const look = (sec: string) => ["top", "bottom", "shoes"].map((sl) => CLOTHES.find((c) => c.section === sec && c.slot === sl)!.n);
@@ -53,6 +56,7 @@ function alone(root: THREE.Object3D, name: string): Shown {
     g.position.y = 0.25;
   } else if (name === "laptop") { g.add(part(root, "laptop")); const lid = part(root, "laptopLid"); lid.position.set(0, 0.016, -0.11); lid.rotation.x = -1.85; g.add(lid); }
   else if (name.startsWith("case")) { g.add(part(root, name)); const h = part(root, name + "Handle"); g.add(h); }
+  else if (name.startsWith("purse")) { g.add(part(root, name)); g.add(part(root, name + "Strap")); }
     else g.add(part(root, name));
   g.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(g);
@@ -66,20 +70,40 @@ function worn(root: THREE.Object3D, name: string, women: boolean, handleOut: boo
   const fig = makeFigure(look(women ? "women" : "men"), women ? "#f5b3cc" : "#7da7e0", true), g = new THREE.Group();
   g.add(fig.root);
   let target = new THREE.Vector3(0, 1.05, 0), dist = 3.4;
-  if (name.startsWith("backpack")) { fig.seg.torso.add(part(root, name)); fig.seg.torso.add(part(root, name + "Straps")); target.set(0, 1.25, 0); dist = 2.2; }
-  else if (name.startsWith("purse")) {
-    // (Over the right shoulder: the strap's top on it, the bag hanging at the hip, outside the arm, which is held a
-    // little out.)
-    const p = part(root, name); p.position.set(-0.16, 0.63, -0.01); p.rotation.set(0, 0, -0.3); fig.seg.torso.add(p);
-    fig.seg.armR.rotation.z = -0.22; target.set(0, 1.15, 0); dist = 2.2;
+  const matOf = (n: string) => { let m: THREE.Material | null = null; root.getObjectByName(n)?.traverse((o) => { if (!m && (o as THREE.Mesh).isMesh) m = (o as THREE.Mesh).material as THREE.Material; }); return m ?? new THREE.MeshStandardMaterial({ color: "#333" }); };
+  const strapMesh = (geo: THREE.BufferGeometry, m: THREE.Material) => { const s = new THREE.Mesh(geo, m); s.castShadow = true; s.receiveShadow = true; return s; };
+  fig.root.updateMatrixWorld(true);
+  const arms = [fig.seg.armL, fig.seg.armR, fig.seg.head];
+  (globalThis as { __fig?: unknown }).__fig = fig;
+  if (name.startsWith("backpack")) {
+    const i = Number(name.slice(8)) - 1, top = PACK_TOP[i]!, bottom = top - PACK_H[i]!;
+    const fit = fitBackpack(fig.seg.torso, arms, top, bottom);
+    const b = part(root, name); b.position.z = fit.dz; fig.seg.torso.add(b);
+    for (const s of fit.straps) fig.seg.torso.add(strapMesh(s, matOf(name + "Straps")));
+    target.set(0, 1.25, 0); dist = 2.2;
+  } else if (name.startsWith("purse")) {
+    // (Flat against the right side under the arm, the strap over the right shoulder; the arm hangs over it.)
+    const size = name[5] === "S" ? "S" : "B", fit = fitPurse(fig.seg.torso, arms, size);
+    const p = part(root, name); p.position.copy(fit.pos); fig.seg.torso.add(p);
+    fig.seg.torso.add(strapMesh(fit.strap, matOf(name + "Strap")));
+    fig.seg.armR.rotation.z = -fit.arm; target.set(-0.1, 1.15, 0); dist = 2.0;
   } else if (name.startsWith("watch")) {
     const w = part(root, name); w.position.set(0, -0.215, 0); fig.seg.foreL.add(w); fig.seg.foreL.rotation.x = -1.2; fig.seg.armL.rotation.x = -0.3;
     target.set(0.2, 1.15, 0.2); dist = 0.9;
   } else if (name.startsWith("case")) {
-    const big = name.startsWith("caseB"), c = new THREE.Group(), body = part(root, name), h = part(root, name + "Handle");
-    if (handleOut) h.position.y = big ? CASE_EXT.B : CASE_EXT.S;
-    c.add(body, h); c.position.set(0.42, 0, -0.18); c.rotation.set(handleOut ? 0.55 : 0, Math.PI, 0); g.add(c);
-    target.set(0.2, 0.75, 0); dist = 3.2;
+    // (Upright beside the left leg, the handle out to where the left hand reaches with the elbow a little bent; the
+    // hand locked on its grip.)
+    const size = name[4] === "S" ? "S" : "B", c = new THREE.Group(), body = part(root, name), h = part(root, name + "Handle");
+    const sh = fig.seg.armL.getWorldPosition(new THREE.Vector3());
+    const ext = handleOut ? caseExtension(size, sh.y) : 0;
+    h.position.y = ext;
+    c.add(body, h); c.position.set(CASE.side - CASE.inset, 0, 0); c.rotation.set(0, Math.PI / 2, 0); g.add(c);
+    if (handleOut) {
+      g.updateMatrixWorld(true);
+      const grip = c.localToWorld(new THREE.Vector3(0, CASE[size].grip + ext + 0.035, 0.03));
+      reachArm(fig.seg.armL, fig.seg.foreL, grip, new THREE.Vector3(0.1, 0, -1), 1);
+    }
+    target.set(0.15, 0.8, 0); dist = 2.8;
   } else if (name.startsWith("headset")) { const h = part(root, name); h.position.set(0, 0.02, 0); fig.seg.head.add(h); target.set(0, 1.75, 0); dist = 1.0; }
   else { const p = part(root, name); p.position.set(0.25, 0.2, 0.25); g.add(p); }
   return { obj: g, target, dist, dispose: () => fig.dispose() };
@@ -109,6 +133,7 @@ export function viewMall(canvas: HTMLCanvasElement, url: string): MV {
   const { renderer, scene, camera } = stage(canvas, b.width, b.height);
   camera.aspect = b.width / b.height; camera.updateProjectionMatrix();
   const controls = new OrbitControls(camera, canvas); controls.enableDamping = true;
+  (globalThis as { __mallCam?: unknown }).__mallCam = { camera, controls };
   let cur: Shown | null = null, raf = 0;
   const tick = () => {
     raf = requestAnimationFrame(tick);

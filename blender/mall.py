@@ -216,11 +216,18 @@ PURSE_B = [
     ("emerald", "solid", "#1d6a4a", None, "#124432"),
     ("plaid", "plaid", "#8e1d22", "#1b1b1b", "#1b1b1b"),
 ]
+def split_strap(name, parts, drop, strap_names):
+    """The bag (origin: the middle of its top) and its strap loop (name + "Strap": ends on the bag's top, its top at
+    y = drop) as two nodes: worn, the game lays its own strap over the clothes; loose or in the hand it shows this one."""
+    for o in parts: o.location.z += drop
+    strap = [o for o in parts if o.name.split(".")[0] in strap_names]
+    node(name, [o for o in parts if o not in strap]); node(name + "Strap", strap)
+
 def purse_small(i, spec, M):
     name, kind, a, b, strapc, hw = spec
     body = pmat(f"ps{i}_body", kind, a, b or "#000000", 0.55)
     sm = mat(f"ps{i}_strap", srgb(strapc), 0.6)
-    W, H, D = 0.22, 0.15, 0.065           # (width along z, height, thickness along x)
+    W, H, D = 0.22, 0.15, 0.055           # (width along z, height, thickness along x)
     drop = 0.4                              # (from the strap's top to the bag's top)
     bt = -drop
     if name == "saddle":
@@ -257,13 +264,13 @@ def purse_small(i, spec, M):
         parts.append(strap("psStrap", ends, 0.02, 0.005, sm))
     for k in (-1, 1):
         parts.append(bc("psRing", (0, bt + 0.006, k * (W / 2 - 0.02)), (0.012, 0.014, 0.014), M["gold"] if hw != "steel" else M["steel"], 0.003))
-    node(f"purseS{i}", parts)
+    split_strap(f"purseS{i}", parts, drop, ("psStrap", "psLink"))
 
 def purse_big(i, spec, M):
     name, kind, a, b, hc = spec
     body = pmat(f"pb{i}_body", kind, a, b or "#000000", 0.6)
     hm = mat(f"pb{i}_handle", srgb(hc), 0.55)
-    W, H, D = 0.38, 0.29, 0.13
+    W, H, D = 0.38, 0.29, 0.09
     drop = 0.24; bt = -drop
     parts = [soft("pbBody", (D, H, W), (0, bt - H / 2, 0), body, 0.02, 0.06, 0.18 if kind != "solid" else 0.25, -0.12)]
     if name == "emerald":
@@ -276,7 +283,7 @@ def purse_big(i, spec, M):
                (s * 0.006, -0.008, 0.025), (s * D * 0.12, bt * 0.45, 0.07), (s * D * 0.25, bt + 0.004, W * 0.28)]
         parts.append(strap("pbHandle", pts, 0.024, 0.007, hm))
         for k in (-1, 1): parts.append(bc("pbTab", (s * D * 0.25, bt - 0.02, k * W * 0.28), (0.006, 0.05, 0.03), hm, 0.002))
-    node(f"purseB{i}", parts)
+    split_strap(f"purseB{i}", parts, drop, ("pbHandle",))
 
 # ---------------------------------------------------------------- suitcases
 CASE_S = [
@@ -320,8 +327,6 @@ def suitcase(tag, i, spec, M, big):
         for k in (-1, 1):
             parts.append(bc("caseStrap", (k * W * 0.27, yc, cz), (0.035, H * 1.02, D * 1.03), strapm, 0.006))
             parts.append(bc("caseBuckle", (k * W * 0.27, yc + H * 0.18, cz + D / 2 + 0.012), (0.045, 0.035, 0.008), M["gold"], 0.003))
-        for k in (-1, 1):
-            for j in (-1, 1): parts.append(sphere("caseCorner", 0.03, G(k * (W / 2 - 0.02), yc + j * (H / 2 - 0.02), cz + D / 2 - 0.02), M["gold"]))
     # side carry handle, feet, the wheels (two at the back; four spinners on big ones), the handle's housing
     parts.append(tube("caseSideGrip", smooth_path([(W / 2 + 0.002, yc - 0.04, cz - 0.06), (W / 2 + 0.03, yc - 0.03, cz - 0.04), (W / 2 + 0.03, yc - 0.03, cz + 0.04), (W / 2 + 0.002, yc - 0.04, cz + 0.06)], 4), 0.01, M["black"]))
     wheels = [(-W / 2 + 0.05, 0.0), (W / 2 - 0.05, 0.0)] + ([(-W / 2 + 0.05, D + 0.0), (W / 2 - 0.05, D + 0.0)] if big else [])
