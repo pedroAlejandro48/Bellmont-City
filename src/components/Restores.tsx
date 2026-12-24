@@ -1,0 +1,89 @@
+// Restores on the pages before the game: the choice for a world left after dying (Restore progress / Create new
+// world), the home page's restore count button and its full-screen shop (six deals, then how to pay).
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { ChevronLeft, CreditCard, Loader2, RotateCcw, Wallet, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useBack } from "@/lib/useBack";
+import type { Account } from "@/platform/account";
+import { useRestores } from "@/platform/restores";
+import { DEALS, ONE_PRICE, buyRestores, type Deal, type PayMethod } from "@/platform/payments";
+
+/** Your world, opened after dying there and choosing Continue: restore it, or start a new world. */
+export function DeadWorldChoice({ restores, onRestore, onNew, onBack }: { restores: number; onRestore: () => void; onNew: () => void; onBack: () => void }) {
+  return <div className="auth-bg fit-screen flex items-center justify-center p-4 text-foreground">
+    <div className="hud-panel restore-choice">
+      <h1 className="font-display text-3xl">You died in this world</h1>
+      <p className="text-sm text-muted-foreground">Restore it to carry on where you died with everything you had, or start a new world.</p>
+      <button type="button" className="death-restore" disabled={restores <= 0} onClick={onRestore}><RotateCcw size={20} strokeWidth={2.4} /> <span>Restore progress</span> <span className="death-count" data-no-translate>{restores}</span></button>
+      {restores <= 0 && <p className="death-out">You're out of restores. The only way to move forward is a new world.</p>}
+      <Button type="button" variant="outline" className="w-full" onClick={onNew}>Create new world</Button>
+      <button type="button" className="restore-back" onClick={onBack}>Back</button>
+    </div>
+  </div>;
+}
+
+const money = (n: number) => `$${n.toFixed(2)}`;
+/** The home page's restore button: the count, opening the shop. */
+export function RestoreButton({ account }: { account: Account }) {
+  const n = useRestores(account);
+  const [open, setOpen] = useState(false);
+  return <>
+    <Button type="button" variant="outline" className="restore-pill" aria-label="Restores" onClick={() => setOpen(true)}><RotateCcw className="h-4 w-4" /> <span data-no-translate>{n}</span></Button>
+    {open && createPortal(<RestoreShop account={account} count={n} onClose={() => setOpen(false)} />, document.body)}
+  </>;
+}
+
+const METHODS: { id: PayMethod; name: string }[] = [
+  { id: "card", name: "Credit or debit card" }, { id: "google", name: "Google Pay" }, { id: "apple", name: "Apple Pay" },
+  { id: "paypal", name: "PayPal" }, { id: "cashapp", name: "Cash App Pay" },
+];
+
+/** Full screen: six deals in two columns of three, each with its price, what it would cost one by one and the
+ *  saving; a deal → how to pay; paying waits for the payment to be authorized before the restores are added. */
+function RestoreShop({ account, count, onClose }: { account: Account; count: number; onClose: () => void }) {
+  const [deal, setDeal] = useState<Deal | null>(null);
+  const [busy, setBusy] = useState<PayMethod | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  useBack(true, () => { if (deal) { setDeal(null); setResult(null); } else onClose(); });
+  const pay = async (m: PayMethod) => {
+    if (!deal || busy) return;
+    setBusy(m); setResult(null);
+    const r = await buyRestores(account, deal, m);
+    setBusy(null);
+    setResult(r.ok ? { ok: true, text: `Payment authorized. ${deal.restores} restores were added to your account.` } : { ok: false, text: r.error });
+  };
+  return <div className="restore-shop" role="dialog" aria-label="Restores">
+    <div className="restore-shop-head">
+      {deal ? <button type="button" className="restore-icon-btn" aria-label="Back" onClick={() => { setDeal(null); setResult(null); }}><ChevronLeft size={22} /></button> : <span />}
+      <b>Restores</b>
+      <button type="button" className="restore-icon-btn x-red" aria-label="Close" onClick={onClose}><X size={18} /></button>
+    </div>
+    <p className="restore-have"><RotateCcw size={16} /> <span>You have</span> <b data-no-translate>{count}</b></p>
+    {!deal ? <>
+      <p className="restore-note">A restore brings back a world where you died: everything you had, and full health, hunger, thirst and energy.</p>
+      <div className="restore-deals">
+        {DEALS.map((d) => {
+          const full = d.restores * ONE_PRICE, save = Math.round((1 - d.price / full) * 100);
+          return <button key={d.restores} type="button" className="restore-deal" onClick={() => setDeal(d)}>
+            <span className="restore-deal-n" data-no-translate>{d.restores}</span>
+            <span className="restore-deal-label">restores</span>
+            <span className="restore-deal-price" data-no-translate>{money(d.price)}</span>
+            <s className="restore-deal-was" data-no-translate>{money(full)}</s>
+            <span className="restore-deal-save"><span>Save</span> <span data-no-translate>{`${save}%`}</span></span>
+            <small className="restore-deal-each"><span data-no-translate>{money(d.price / d.restores)}</span> <span>each</span></small>
+          </button>;
+        })}
+      </div>
+    </> : <div className="restore-pay">
+      <p className="restore-pay-deal"><b data-no-translate>{deal.restores}</b> <span>restores</span> · <b data-no-translate>{money(deal.price)}</b></p>
+      <p className="restore-note">Choose how to pay. The restores are added as soon as the payment is authorized.</p>
+      {METHODS.map((m) => <button key={m.id} type="button" className="restore-method" disabled={!!busy || result?.ok === true} onClick={() => void pay(m.id)}>
+        {m.id === "card" ? <CreditCard size={20} /> : <Wallet size={20} />} <span>{m.name}</span>
+        {busy === m.id && <Loader2 size={18} className="restore-spin" />}
+      </button>)}
+      {busy && <p className="restore-wait">Waiting for the payment to be authorized…</p>}
+      {result && <p className={`restore-result ${result.ok ? "ok" : "bad"}`}>{result.text}</p>}
+    </div>}
+  </div>;
+}

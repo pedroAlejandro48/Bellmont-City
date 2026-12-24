@@ -1695,3 +1695,45 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 .chat-race-sure-row { display: flex; gap: 0.35rem; }
 .chat-race-sure-row button { padding: 0.32rem 0.9rem; border: none; border-radius: 999px; background: #ffd23f; color: #222; font-weight: 800; cursor: pointer; }
 .chat-race-sure-row button.no { background: rgba(0,0,0,0.18); color: inherit; }
+
+/* Restores: the death screen's choices, a world left after dying, the home page's button and shop. */
+.death-box { display: flex; flex-direction: column; align-items: center; gap: 1.4rem; padding: 1rem; }
+.death-choices { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; width: min(20rem, 86vw); animation: deathIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes deathIn { from { opacity: 0; transform: translateY(18px) scale(0.96); } to { opacity: 1; transform: none; } }
+.death-restore { width: 100%; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.8rem 1rem; border: none; border-radius: 0.8rem; background: #ffd23f; color: #1d1d1d; font-weight: 800; font-size: 1.05rem; cursor: pointer; box-shadow: 0 6px 20px rgba(0,0,0,0.3); transition: transform 0.15s ease; }
+.death-restore:active:not(:disabled) { transform: scale(0.97); }
+.death-restore:disabled { opacity: 0.45; cursor: default; }
+.death-count { min-width: 1.7rem; height: 1.7rem; padding: 0 0.4rem; border-radius: 999px; display: inline-grid; place-items: center; background: rgba(0,0,0,0.18); font-size: 0.9rem; }
+.death-out { margin: -0.2rem 0 0; text-align: center; font-size: 0.8rem; color: #ffb4b4; }
+.death-continue { width: 100%; padding: 0.7rem 1rem; border-radius: 0.8rem; border: 1px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.35); color: #fff; font-weight: 700; cursor: pointer; animation: deathIn 0.5s 0.12s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.restore-choice { width: min(24rem, 100%); display: flex; flex-direction: column; align-items: stretch; gap: 0.8rem; padding: 1.5rem; text-align: center; animation: deathIn 0.4s ease both; }
+.restore-choice .death-out { color: #ff8a8a; }
+.restore-back { align-self: center; background: none; border: none; color: inherit; opacity: 0.7; font-size: 0.85rem; cursor: pointer; }
+.restore-pill { flex: none; gap: 0.35rem; font-weight: 800; padding: 0 0.9rem; }
+.restore-shop { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; gap: 0.6rem; padding: max(0.8rem, env(safe-area-inset-top)) 1rem 1rem; background: #14161c; color: #fff; overflow-y: auto; animation: deathIn 0.3s ease both; }
+.restore-shop-head { display: grid; grid-template-columns: 2.4rem 1fr 2.4rem; align-items: center; text-align: center; font-size: 1.2rem; }
+.restore-icon-btn { width: 2.2rem; height: 2.2rem; border-radius: 999px; display: grid; place-items: center; border: none; background: rgba(255,255,255,0.1); color: #fff; cursor: pointer; }
+.restore-have { display: flex; align-items: center; justify-content: center; gap: 0.35rem; margin: 0; font-size: 0.95rem; }
+.restore-have b { color: #ffd23f; font-size: 1.15rem; }
+.restore-note { margin: 0 auto; max-width: 30rem; text-align: center; font-size: 0.82rem; opacity: 0.7; }
+.restore-deals { width: min(100%, 34rem); margin: 0.4rem auto 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
+.restore-deal { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.1rem; padding: 1rem 0.5rem 0.8rem; border-radius: 1rem; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); color: #fff; cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease; }
+.restore-deal:hover { border-color: #ffd23f; }
+.restore-deal:active { transform: scale(0.97); }
+.restore-deal-n { font-size: 2rem; font-weight: 900; line-height: 1; color: #ffd23f; }
+.restore-deal-label { font-size: 0.75rem; opacity: 0.7; }
+.restore-deal-price { margin-top: 0.35rem; font-size: 1.2rem; font-weight: 800; }
+.restore-deal-was { font-size: 0.78rem; opacity: 0.5; }
+.restore-deal-save { position: absolute; top: 0.45rem; right: 0.45rem; padding: 0.12rem 0.45rem; border-radius: 999px; background: #34c759; color: #062b10; font-size: 0.68rem; font-weight: 900; }
+.restore-deal-each { font-size: 0.7rem; opacity: 0.6; }
+.restore-pay { width: min(100%, 26rem); margin: 0 auto; display: flex; flex-direction: column; gap: 0.55rem; }
+.restore-pay-deal { margin: 0.2rem 0 0; text-align: center; font-size: 1.1rem; }
+.restore-method { display: flex; align-items: center; gap: 0.7rem; padding: 0.85rem 1rem; border-radius: 0.8rem; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #fff; font-weight: 700; cursor: pointer; text-align: left; }
+.restore-method span { flex: 1; }
+.restore-method:disabled { opacity: 0.5; cursor: default; }
+.restore-spin { animation: restoreSpin 0.9s linear infinite; }
+@keyframes restoreSpin { to { transform: rotate(360deg); } }
+.restore-wait { margin: 0; text-align: center; font-size: 0.85rem; opacity: 0.75; }
+.restore-result { margin: 0; padding: 0.7rem 0.8rem; border-radius: 0.7rem; font-size: 0.88rem; font-weight: 600; text-align: center; }
+.restore-result.ok { background: rgba(52,199,89,0.18); color: #8ff0a8; }
+.restore-result.bad { background: rgba(255,69,58,0.16); color: #ff9a92; }

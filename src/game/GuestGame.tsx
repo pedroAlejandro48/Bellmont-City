@@ -1,9 +1,12 @@
 // Guest play: no account, progress kept in this browser only.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resetProgress, type SaveData } from "@/game/config";
 import { createState, toSave, type GameState } from "@/game/state";
 import { mergeSave, readSave, saveRecord } from "@/game/saves";
 import { GameCanvas } from "@/game/GameCanvas";
+import { restoredSave } from "@/game/restore";
+import { spendRestore, useRestores } from "@/platform/restores";
+import { DeadWorldChoice } from "@/components/Restores";
 
 const KEY = "bellmont-preview-save";
 
@@ -47,14 +50,28 @@ export function GuestGame({ onExit }: { onExit: () => void }) {
     persist(fresh);
   }, [persist]);
 
+  const restores = useRestores(null);
+  const loadedDead = useMemo(() => state.health === 0, [state]);
+  const restore = useCallback(() => {
+    const prev = active.current;
+    if (!prev || !spendRestore(null)) return;
+    const back = restoredSave(toSave(prev));
+    setState(createState(back));
+    setRound((n) => n + 1);
+    persist(back);
+  }, [persist]);
+  if (loadedDead) return <DeadWorldChoice restores={restores} onRestore={restore} onNew={reset} onBack={onExit} />;
+
   return (
     <GameCanvas
+      restores={restores}
+      onRestore={restore}
       key={round}
       state={state}
       saving={false}
       exitLabel="Exit"
       onDeath={save}
-      onReset={reset}
+      onReset={() => { save(); onExit(); }}
       onResetWorld={() => {
         // Reset world: the browser's copy is wiped, so the next game starts a brand-new city and life.
         wiped.current = true;

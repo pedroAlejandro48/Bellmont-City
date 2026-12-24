@@ -119,6 +119,17 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
+    // Restores (platform/restores.ts): the owner reads them, starts with the free 5 and may only use one at a time;
+    // bought ones are added by the payment server (service account), never by the game.
+    match /restores/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['count']) && request.resource.data.count == 5;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['count'])
+        && resource.data.count > 0 && request.resource.data.count == resource.data.count - 1;
+    }
+
     // Saves: only their owner reads or writes them.
     match /saves/{uid}/slots/{slot} {
       allow read, write: if signedIn() && request.auth.uid == uid;
