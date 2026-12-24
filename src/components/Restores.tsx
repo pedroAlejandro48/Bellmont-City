@@ -11,13 +11,19 @@ import { DEALS, ONE_PRICE, buyRestores, type Deal, type PayMethod } from "@/plat
 
 /** Your world, opened after dying there and choosing Continue: restore it, or start a new world. */
 export function DeadWorldChoice({ restores, onRestore, onNew, onBack }: { restores: number; onRestore: () => void; onNew: () => void; onBack: () => void }) {
+  const [sure, setSure] = useState(false);
   return <div className="auth-bg fit-screen flex items-center justify-center p-4 text-foreground">
     <div className="hud-panel restore-choice">
       <h1 className="font-display text-3xl">You died in this world</h1>
       <p className="text-sm text-muted-foreground">Restore it to carry on where you died with everything you had, or start a new world.</p>
       <button type="button" className="death-restore" disabled={restores <= 0} onClick={onRestore}><RotateCcw size={20} strokeWidth={2.4} /> <span>Restore progress</span> <span className="death-count" data-no-translate>{restores}</span></button>
       {restores <= 0 && <p className="death-out">You're out of restores. The only way to move forward is a new world.</p>}
-      <Button type="button" variant="outline" className="w-full" onClick={onNew}>Create new world</Button>
+      {/* Asks first (a new world can't be undone): the question, then No (grey) / Yes (red) side by side. */}
+      {sure ? <div className="friend-actions restore-sure">
+        <span>Are you sure?</span>
+        <span className="sure-row"><button type="button" className="pill grey" onClick={() => setSure(false)}>No</button>
+        <button type="button" className="pill red" onClick={() => { setSure(false); onNew(); }}>Yes</button></span>
+      </div> : <Button type="button" variant="outline" className="w-full" onClick={() => setSure(true)}>Create new world</Button>}
       <button type="button" className="restore-back" onClick={onBack}>Back</button>
     </div>
   </div>;
