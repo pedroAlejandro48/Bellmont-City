@@ -33,6 +33,10 @@ export async function buyRestores(account: Account, deal: Deal, method: PayMetho
 const PLAY_METHOD = "https://play.google.com/billing";
 const SERVER = "https://bellmont-push.bellmont-city.workers.dev";
 export const playSku = (d: Deal) => `restores_${d.restores}`;
+/** The US prices to set in the Play Console: Google keeps 15%, so each is raised to leave the same as the website's
+ *  price after Stripe's 2.9% + 30¢ (price × 0.971 − 0.30, over 0.85, rounded up to the cent). The 5-restore deal
+ *  stays $1.98: on Google Play it already leaves more than Stripe would (Stripe's fixed 30¢ weighs on small sales). */
+export const PLAY_USD: Record<number, number> = { 5: 1.98, 10: 4.05, 15: 6.08, 20: 7.88 };
 type DGItem = { itemId: string; price: { currency: string; value: string } };
 type DGPurchase = { itemId: string; purchaseToken: string };
 type DGService = { getDetails(ids: string[]): Promise<DGItem[]>; listPurchases(): Promise<DGPurchase[]>; consume(token: string): Promise<void> };
