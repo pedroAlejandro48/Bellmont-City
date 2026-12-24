@@ -16,8 +16,8 @@ type Key = { t: number; p: KPose };
 
 /** Seconds getting in (and out). */
 export const KART_IN = 2.6;
-/** Where someone stands to get in (beside the seat, on the left), in the figure frame. */
-export const kartOutside = () => V(-0.32, 0, -1.0);
+/** Where someone stands to get in (beside the seat; side 1 the left, −1 the right), in the figure frame. */
+export const kartOutside = (side = 1) => V(-0.32, 0, -1.0 * side);
 
 const fwd = V(1, 0.15, 0), out = V(0.6, 0.2, -0.8), elbDown: Two = [V(-0.3, -1, -0.5), V(-0.3, -1, 0.5)];
 const hang = (h: THREE.Vector3): Two => [h.clone().add(V(0.03, -0.15, -0.215)), h.clone().add(V(0.03, -0.15, 0.215))];
@@ -35,6 +35,12 @@ const KEYS: Key[] = [
   { t: 2.2, p: { hip: V(-0.32, 0.3, 0), lean: 0.1, head: 0.2, ank: [V(0.3, 0.2, -0.22), V(0.3, 0.2, 0.22)], hand: [V(-0.3, 0.32, -0.3), V(-0.3, 0.32, 0.3)], elb: elbDown, kneeP: [V(0.4, 1, -0.2), V(0.4, 1, 0.2)] } },
 ];
 
+/** The same move from the right: every point across (z) flipped and left/right swapped. */
+function mirror(p: KPose): KPose {
+  const m = (v: THREE.Vector3) => V(v.x, v.y, -v.z), sw = (t: Two): Two => [m(t[1]), m(t[0])];
+  return { hip: m(p.hip), lean: p.lean, head: p.head, ank: sw(p.ank), hand: sw(p.hand), elb: sw(p.elb), kneeP: sw(p.kneeP) };
+}
+
 function flow(keys: Key[], t: number): KPose {
   const T0 = keys[0]!.t, T1 = keys[keys.length - 1]!.t, x = Math.max(0, Math.min(1, (t - T0) / (T1 - T0)));
   const e = T0 + (T1 - T0) * (0.45 * x + 0.55 * sm(x));
@@ -50,8 +56,8 @@ function flow(keys: Key[], t: number): KPose {
 
 /** The pose `t` seconds (0..KART_IN) into getting in (`worn`: what's on the feet, for the pedals). The last stretch
  * blends into sitting with the hands on the wheel and the feet on the pedals. */
-export function kartInPose(t: number, worn: readonly number[] = [], turn = 0): Pose {
-  const last = KEYS[KEYS.length - 1]!.t, f = flow(KEYS, Math.min(t, last));
+export function kartInPose(t: number, worn: readonly number[] = [], turn = 0, side = 1): Pose {
+  const last = KEYS[KEYS.length - 1]!.t, f0 = flow(KEYS, Math.min(t, last)), f = side < 0 ? mirror(f0) : f0;
   const seated = kartSeated(turn, worn), k = sm(Math.max(0, Math.min(1, (t - last) / (KART_IN - last))));
   if (k <= 0) return { hip: f.hip, lean: f.lean, head: f.head, ank: f.ank, hand: f.hand, elb: f.elb, knee: V(0.3, 1, 0), kneeP: f.kneeP, kneePW: 1 };
   const L = (a: THREE.Vector3, b: THREE.Vector3) => a.clone().lerp(b, k);

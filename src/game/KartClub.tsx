@@ -268,8 +268,6 @@ export function KartClub({ state }: { state: GameState }) {
     const run = (x0: number, z0: number, x1: number, z1: number) => { const len = Math.hypot(x1 - x0, z1 - z0); out.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, len, yaw: Math.atan2(-(z1 - z0), x1 - x0), h: H }); };
     run(-F, -F, F, -F); run(F, -F, F, F); run(-F, F, -F, -F);
     run(-F, F, -KART_CLUB.gate, F); run(KART_CLUB.gate, F, F, F);
-    // The spectators' catch fence along the main straight.
-    out.push({ x: (-22.5 + -4) / 2, z: 19.58, len: 18.5, yaw: 0, h: 2.6 });
     return out;
   }, []);
   const posts = useMemo(() => {
