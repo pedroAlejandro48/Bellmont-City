@@ -73,6 +73,16 @@ function App() {
     window.history.replaceState(null, "", window.location.pathname);
   }, [ready, pendingRoom]);
 
+  // Join on a go-kart race invitation in a chat (on the home pages) opens the room the race is in; the booking is
+  // made once the game there is up (lib/raceInvite.ts).
+  const onMenu = view.name === "menu";
+  useEffect(() => {
+    if (!ready || !onMenu) return;
+    const open = (e: Event) => { const code = normalizeRoomCode(String((e as CustomEvent).detail ?? "")); if (code) { setMenuMessage(undefined); setView({ name: "room", request: { mode: "join", code } }); } };
+    window.addEventListener("bellmont-open-room", open);
+    return () => window.removeEventListener("bellmont-open-room", open);
+  }, [ready, onMenu]);
+
   const signOut = useCallback(async () => {
     await signOutAccount();
     setPassword(null);

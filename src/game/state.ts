@@ -322,6 +322,8 @@ export type GameState = {
   gender: "female" | "male" | null;
   /** The signed-in account (null for guests): the phone's Messages app chats with its friends. */
   account: import("@/platform/account").Account | null;
+  /** The room's code while playing in one (null in a city of your own): race invitations name it. */
+  roomCode: string | null;
   /** The phone drawn over the whole screen (its ⤢ button, or a chat opened in Messages). */
   phoneFull: boolean;
   /** The friend whose chat is open in the phone's Messages (null: the list). */
@@ -545,7 +547,7 @@ export type GameState = {
   /** Other players' Go Karts Club bookings (presence `kbook`: race ids, `rent` when they rented the track; `seen`
    * keeps every race they were booked for until it's over, since each clears its booking as its race starts) and,
    * racing, how far they've gone and their finish time (presence `krun`). */
-  kartPeers: Map<string, { name: string; booked: { id: string; rent: boolean }[]; seen: Record<string, boolean>; run: { id: string; dist: number; fin: number | null } | null }>;
+  kartPeers: Map<string, { name: string; booked: { id: string; rent: boolean; code?: string }[]; seen: Record<string, boolean>; run: { id: string; dist: number; fin: number | null } | null }>;
   /** Pressed for the car (Enter: engine, P: Park, L: lock with the key in hand), taken by Car.tsx. */
   carEngineQueued: boolean; carParkQueued: boolean; carLockQueued: boolean;
   /** The horn is held down (H, or the dashboard's horn button): it sounds while a vehicle with one is driven (horn.ts). */
@@ -701,7 +703,7 @@ export function createState(save: SaveData): GameState {
     toasts: [], waypoint: null, phone: { open: false, app: null, atm: false }, job: null, home: null, busking: null,
     npcs: [], npcLink: null,
     trafficLink: null, doorLink: null, liftLink: null, groceryLink: null, bikePushes: new Map(), takenChairs: new Set(),
-    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, workTake: null, groceryScan: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, kartRace: null, raceKarts: [], kartImpulses: [], kartPanel: null, kartPeers: new Map(), carEngineQueued: false, carParkQueued: false, carLockQueued: false, hornHeld: false, carGearStep: 0, carGearTo: null, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carPush: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null, myUid: null, lent: new Map(), bikeIds: new Map(), roomMoney: null,
+    foodLink: null, hands: { left: null, right: null }, foodHandOff: null, grab: null, drop: null, dropQueued: false, drinkQueued: false, staffBodies: [], liftBodies: [], put: null, eating: null, foodScript: null, dealerAsk: null, dealerDeal: null, foodSend: null, doorUsesNow: null, npcDoorUses: [], npcAdopt: [], foodHandle: null, foodTransfer: null, pedHolders: new Set(), foodView: null, foodUi: { open: false, key: null, kind: null, note: null }, foodOrder: null, workTake: null, groceryScan: null, remoteRigs: new Map(), pillion: null, cars: [], inAuto: null, kartRace: null, raceKarts: [], kartImpulses: [], kartPanel: null, kartPeers: new Map(), carEngineQueued: false, carParkQueued: false, carLockQueued: false, hornHeld: false, carGearStep: 0, carGearTo: null, carOut: null, carHintDone: false, trunk: null, trunkView: null, trunkOps: [], trafficModels: [], trunkLoad: [], trunkHand: null, carBeds: new Map(), bedKey: null, bedOver: null, carPush: null, carSpots: [], carBoxes: [], remoteCars: new Map(), remoteCarFrames: new Map(), remoteBikes: new Map(), myPassenger: null, pillionOffAt: null, myPeer: null, myUid: null, roomCode: null, lent: new Map(), bikeIds: new Map(), roomMoney: null,
     seatOccupants: new Map(save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? [[save.benchSeat, "player"]] : []),
     bench: save.benchSeat != null && BENCH_SEATS[save.benchSeat] ? { seat: save.benchSeat, phase: "seated", startedAt: 0, origin: new THREE.Vector3(...save.pos), originYaw: save.rotY } : null,
     scooter: {

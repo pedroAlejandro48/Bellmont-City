@@ -6,14 +6,15 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { GameState } from "./state";
-import { CABINS, CABIN_WALL, CLUB_KARTS, KART_CLUB, PLATFORM, fromClub, parkingBay, pointAt } from "./karting";
+import { KART_PRICES, CABINS, CABIN_WALL, CLUB_KARTS, KART_CLUB, PLATFORM, fromClub, parkingBay, pointAt } from "./karting";
 import { timeInfo } from "./config";
 import { shiftAt } from "./staffShift";
 import { DESK_DELAY, kartGreeting } from "./deskGreet";
 import { walkPose } from "./vehicles/motoRider";
 import { standing } from "./vehicles/bikeMount";
 import { kartPlace, type RaceKart } from "./kartRace";
-import { atCabin, carYaw, stepKartRace, trackWorld } from "./kartRuntime";
+import { atCabin, carYaw, joinInvite, stepKartRace, trackWorld } from "./kartRuntime";
+import { setRaceBooker } from "@/lib/raceInvite";
 import { kartClubOpen } from "./kartState";
 import { buildCar, carSpec, type BuiltCar } from "./vehicles/carModel";
 import { kartModel } from "./vehicles/kartBuild";
@@ -31,6 +32,11 @@ function giveKart(model: string, b: BuiltCar) { const list = built.get(model) ??
 export function KartRace({ state }: { state: GameState }) {
   const shownPanel = useRef<string | null>(null);
   const [racers, setRacers] = useState<string>("");
+  // Join on a race invitation in a chat books it here when it's this room's race (lib/raceInvite.ts).
+  useEffect(() => {
+    setRaceBooker({ room: () => state.roomCode, book: (inv) => joinInvite(state, inv), price: () => (state.life.kart.member >= timeInfo(state.elapsed).day ? 0 : KART_PRICES.race) });
+    return () => setRaceBooker(null);
+  }, [state]);
   useFrame((_, raw) => {
     // (In steps of at most 1/20 s, so on a slow device the race keeps real time instead of slowing down.)
     const total = Math.min(raw, 0.25), steps = Math.max(1, Math.ceil(total / 0.05));

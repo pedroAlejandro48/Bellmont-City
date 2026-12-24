@@ -185,7 +185,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
     }
     // Go Karts Club bookings (race ids, rented or not) when they change, and how far along a race this player is
     // (~4×/s while racing, at once when they finish), so the others count spots, see rented tracks and the standings.
-    const kbook = JSON.stringify(state.life.kart.booked.map((b) => (b.rent ? [b.id, 1] : [b.id])));
+    const kbook = JSON.stringify(state.life.kart.booked.map((b) => (b.rent ? (b.code ? [b.id, 1, b.code] : [b.id, 1]) : [b.id])));
     if (kbook !== lastKbook.current) { lastKbook.current = kbook; void channel.presence({ kbook }).catch(() => {}); }
     {
       const run = state.kartRace, mk = run?.me ? run.karts.find((k) => k.key === run.me) : null;
@@ -502,10 +502,10 @@ function readKartPeers(state: GameState, peers: { peer: string; presence: Record
     const old = state.kartPeers.get(peer.peer);
     const entry = old ?? { name: state.peerNames.get(peer.peer) ?? "Player", booked: [], seen: {}, run: null };
     entry.name = state.peerNames.get(peer.peer) ?? entry.name;
-    let booked: { id: string; rent: boolean }[] = [];
+    let booked: { id: string; rent: boolean; code?: string }[] = [];
     try {
       const raw = peer.presence["kbook"], list = typeof raw === "string" && raw ? JSON.parse(raw) as unknown : [];
-      if (Array.isArray(list)) booked = list.filter((b): b is [string, number?] => Array.isArray(b) && typeof b[0] === "string" && /^\d+:[0-2]$/.test(b[0])).map((b) => ({ id: b[0], rent: b[1] === 1 }));
+      if (Array.isArray(list)) booked = list.filter((b): b is [string, number?, string?] => Array.isArray(b) && typeof b[0] === "string" && /^\d+:[0-2]$/.test(b[0])).map((b) => ({ id: b[0], rent: b[1] === 1, ...(b[1] === 1 && typeof b[2] === "string" && /^[A-Z0-9]{4}$/.test(b[2]) ? { code: b[2] } : {}) }));
     } catch { booked = []; }
     entry.booked = booked;
     for (const b of booked) entry.seen[b.id] = b.rent;

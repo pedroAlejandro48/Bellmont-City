@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, ChevronLeft, Send } from "lucide-react";
+import { Check, ChevronLeft, Flag, Globe, Lock, Send } from "lucide-react";
+import { inviteClock, inviteRace, joinPrice, joinRaceInvite, joinedInvite, type RaceInvite } from "@/lib/raceInvite";
 import type { Account } from "@/platform/account";
 import { Avatar } from "@/components/Avatar";
 import { LiveName } from "@/platform/liveNames";
@@ -123,7 +124,7 @@ export function Chat({ account, friend, friends, onBack }: { account: Account; f
           onContextMenu={(e) => { e.preventDefault(); up(); pick(m); }}
           onPointerDown={(e) => down(m, e)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}>
           {m.fwd && <span className="chat-fwd">Forwarded</span>}
-          <span data-no-translate>{m.text}</span>
+          {m.race ? <RaceCard inv={m.race} mine={m.from === account.id} /> : <span data-no-translate>{m.text}</span>}
           {/* (An invisible copy keeps room for the time at the end of the text; the time itself sits on the bubble's bottom edge.) */}
           <span className="chat-time-room" aria-hidden data-no-translate>{timeOf(m.at)}</span>
           <span className="chat-time" data-no-translate>{timeOf(m.at)}</span>
@@ -180,4 +181,25 @@ function Forward({ account, msg, friends, onDone }: { account: Account; msg: Cha
       </button>
     </div>
   </div>;
+}
+
+/** A go-kart race invitation in a chat: the race, its room, public or private; Join books it (now if you're in that
+ * room, else as soon as you are — from the home pages it opens the room). */
+function RaceCard({ inv, mine }: { inv: RaceInvite; mine: boolean }) {
+  const r = inviteRace(inv.id);
+  const [note, setNote] = useState<string | null>(() => (joinedInvite(inv) ? "Joined" : null));
+  const [sure, setSure] = useState<number | null>(null);
+  const join = () => setNote(joinRaceInvite(inv));
+  // (In that room's game, a non-member confirms the race's price first, like every purchase.)
+  const tap = () => { const p = joinPrice(inv); if (p) setSure(p); else join(); };
+  return <span className="chat-race">
+    <span className="chat-race-head"><Flag size={15} /> <b>Go-kart race</b></span>
+    <span><span>{r.name}</span> · <span>{`Day ${r.day}`}</span> · <span data-no-translate>{inviteClock(inv.id)}</span></span>
+    <span className="chat-race-room"><span>Room</span> <b data-no-translate>{inv.room}</b> · {inv.code ? <><Lock size={12} /> <span>Private</span> <b data-no-translate>{inv.code}</b></> : <><Globe size={12} /> <span>Public</span></>}</span>
+    {!mine && (note ? <span className="chat-race-note">{note === "Joined" ? <><Check size={13} /> <span>Joined</span></> : note}</span>
+      : sure ? <span className="chat-race-sure" onPointerDown={(e) => e.stopPropagation()}><span>Are you sure?</span>
+        <span className="chat-race-sure-row"><button type="button" className="no" onClick={(e) => { e.stopPropagation(); setSure(null); }}>No</button>
+          <button type="button" onClick={(e) => { e.stopPropagation(); setSure(null); join(); }}><span>Join</span> · <span data-no-translate>{`$${sure}`}</span></button></span></span>
+      : <button type="button" className="chat-race-join" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); tap(); }}>Join</button>)}
+  </span>;
 }

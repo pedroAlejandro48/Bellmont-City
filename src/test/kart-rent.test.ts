@@ -27,3 +27,25 @@ describe("kart races: rented track and times", () => {
     expect(readKartLife({}).best).toBe(0);
   });
 });
+
+import { INVITE_HOURS, INVITE_NAMES, cleanCode, inviteText, isRaceCode, newRaceCode, readInvite } from "@/lib/raceInvite";
+import { RACE_HOURS, RACE_NAMES } from "@/game/karting";
+
+describe("kart races: private codes and invitations", () => {
+  it("invitation hours and names match the club's races", () => {
+    expect([...INVITE_HOURS]).toEqual([...RACE_HOURS]);
+    expect([...INVITE_NAMES]).toEqual([...RACE_NAMES]);
+  });
+  it("codes are four capitals or digits", () => {
+    for (let i = 0; i < 50; i++) expect(isRaceCode(newRaceCode())).toBe(true);
+    expect(cleanCode("a7-q2x")).toBe("A7Q2");
+  });
+  it("reads invitations and keeps a private booking's code", () => {
+    expect(readInvite({ room: "ABC123", id: "4:2", code: "K7Q2" })).toEqual({ room: "ABC123", id: "4:2", code: "K7Q2" });
+    expect(readInvite({ room: "ABC123", id: "4:7" })).toBeNull();
+    expect(inviteText({ room: "ABC123", id: "4:0" })).toContain("room ABC123");
+    const k = readKartLife({ booked: [{ id: "4:2", ev: "", rent: true, code: "K7Q2" }, { id: "4:1", ev: "", code: "ZZZZ" }] });
+    expect(k.booked[0]!.code).toBe("K7Q2");
+    expect(k.booked[1]!.code).toBeUndefined();
+  });
+});
