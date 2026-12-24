@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { WORLD_HALF, RIVER_W, BRIDGE_X, BRIDGE_PAST, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF } from "./config";
 import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, riverSlope, WATER_Y, SNOW_LINE, outside, roadHeight, roadCenter, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP, WING_L, WING_FLARE, wingFoot, TOWER, TOWER_DX, bridgeSolids, rocksInCell, rockShape, ROCK_CELL, type Rock } from "./terrain";
 import { worldReady } from "./loading";
+import { CIRCUIT } from "./circuit";
 import type { GameState } from "./state";
 import { quality } from "./quality";
 import { mountainShade } from "./mountainShadow";
@@ -34,6 +35,12 @@ function colorAt(x: number, z: number, h: number, slope: number, out: THREE.Colo
     const k = Math.max(0, Math.min(1, (40 - o) / 40)), kk = k * k * (3 - 2 * k);
     out.lerp(TMP.setRGB(0.4, 0.3, 0.2), kk);
     if (h < WATER_Y) out.lerp(TMP.setRGB(0.3, 0.23, 0.16), Math.min(1, (WATER_Y - h) / 2));
+  }
+  // The racing circuit: dry brown dirt over its pad and along its access road, fading out into the grass.
+  const pd = Math.hypot(Math.max(0, Math.abs(x - CIRCUIT.cx) - CIRCUIT.hu), Math.max(0, Math.abs(z - CIRCUIT.cz) - CIRCUIT.hv));
+  if (pd < 60) {
+    const k = Math.max(0, Math.min(1, (60 - pd) / 50)), kk = k * k * (3 - 2 * k);
+    out.lerp(TMP.setRGB(0.52 + n * 0.03, 0.39 + n * 0.025, 0.24), kk);
   }
   // Rock on steep slopes, snow high up (less on the steepest faces).
   const rock = Math.max(0, Math.min(1, (slope - 0.55) / 0.35)) * (h > WATER_Y + 1 ? 1 : 0);

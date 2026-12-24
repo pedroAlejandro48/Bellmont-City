@@ -37,6 +37,8 @@ import { kartSeated } from "./kart";
 import { isKartModel } from "./kartBuild";
 import { dressMessage } from "../kartRules";
 import { inKartRace, strappedIn, trackClosed } from "../kartState";
+import { circuitStrapped, inCircuitRace } from "../circuitRuntime";
+import { CIRCUIT, fenceSlide, onPad } from "../circuit";
 import { barrierSlide, inKartClub, toClub, fromClub, KART_CLUB, nearestOnTrack, pointAt } from "../karting";
 /** How quickly a kart over the finish line slows to a stop by itself (m/s²). */
 const COAST_DECEL = 4.5;
@@ -145,7 +147,7 @@ function crashed(state: GameState, run: CarRun, index: number, closing: number, 
   run.susp.pv += Math.sign(along) * Math.min(2.6, Math.abs(along) * 0.12);
   run.susp.hv -= Math.min(0.8, Math.abs(along) * 0.04);
   // (Strapped into a kart in a race: helmet and seatbelt on, a crash never hurts.)
-  if (state.inAuto !== index || strappedIn(state)) return;
+  if (state.inAuto !== index || strappedIn(state) || circuitStrapped(state)) return;
   const dmg = carCrashDamage(closing / MPH_TO_MPS);
   if (dmg > 0) hitByVehicle(state, performance.now(), dmg);
 }
@@ -373,6 +375,9 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // ----- input: getting in, out, the engine, Park, the lock -----
     // (In a kart race: no getting out, the engine on and in D; the controls are the pedals and the steering.)
     const racing = mine && inKartRace(state) && state.kartRace?.car === index;
+    // (In the circuit's race: no getting out, the engine on; held still on the grid until GO.)
+    const circRacing = mine && inCircuitRace(state) && state.circuitRace?.car === index;
+    if (circRacing) { run.engine = true; run.park = false; state.interactQueued = false; state.carEngineQueued = false; state.carParkQueued = false; if (run.gear === 0) run.gear = DRIVE; }
     if (racing) { run.engine = true; run.gear = DRIVE; run.park = false; state.interactQueued = false; state.jumpQueued = false; state.carEngineQueued = false; state.carParkQueued = false; state.carGearStep = 0; state.carGearTo = null; }
     if (mine && run.act === null && run.seat !== null) {
       if (state.interactQueued || state.jumpQueued) {
@@ -502,6 +507,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       // (W / ▲ / the stick pushed is the gas; S / ▼ / the stick pulled back the brake. Which way it goes is the gear's.)
       const inp = { gas: drive ? drive.forward : keyF, brake: drive ? drive.reverse : keyB, steer: drive ? drive.steer : Number(keyL) - Number(keyR), throttle: drive ? drive.throttle : 1 };
       // (On the grid and through the countdown the kart is held: nothing moves it until GO.)
+      if (circRacing && (state.circuitRace!.phase === "grid" || state.circuitRace!.phase === "count")) { inp.gas = false; inp.brake = false; inp.steer = 0; }
       if (racing && (state.kartRace!.phase === "grid" || state.kartRace!.phase === "count")) { inp.gas = false; inp.brake = false; inp.steer = 0; }
       // Over the line it drives on by itself like the NPCs: off the gas, slowing gently to a stop, steered along the
       // track ahead (kartRuntime's coastFinish then takes it away in a white flash).
@@ -702,6 +708,17 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // A kart, car or truck against the track's barriers slides along them (they're left out of its wall test): moved just clear,
     // the part of its motion into the barrier taken away (a little speed scrubbed), and turned toward the way it now
     // goes — so it never sticks, whatever the angle it hit at.
+    // The racing circuit's catch fence: a car slides along it like a barrier — kept off the closed track always,
+    // except your car in the race, which is kept on it.
+    if (onPad(run.pos.x, run.pos.z, 4)) {
+      const inside = state.circuitRace?.car === index && inCircuitRace(state);
+      const f = fenceSlide(run.pos.x - CIRCUIT.cx, run.pos.z - CIRCUIT.cz, Math.max(spec.W, spec.L) / 2 * 0.8, inside);
+      if (f) {
+        run.pos.x += f.du; run.pos.z += f.dv;
+        const fx = Math.sin(run.yaw), fz = Math.cos(run.yaw), vn = (fx * f.nu + fz * f.nv) * run.speed;
+        if (vn < 0) { run.speed *= 0.6; delete run.kick; delete run.drift; }
+      }
+    }
     if (inKartClub(run.pos.x, run.pos.z)) for (let pass = 0; pass < 2; pass++) {
       const [u, v] = toClub(run.pos.x, run.pos.z);
       // (While a race is on, a kart that isn't racing is kept off the whole track.)

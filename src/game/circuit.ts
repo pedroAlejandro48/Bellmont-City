@@ -1,0 +1,349 @@
+// The racing circuit outside the city (pure: no drawing). It stands on a flat pad of dry dirt in the country north of
+// the West country road (terrain.ts levels the land there to circuitBase() and brings it down to the road along the
+// access road), so it isn't part of the city: its own club, "Ridgeway Racing Club".
+//
+// Frame: u = x − CIRCUIT.cx (east), v = z − CIRCUIT.cz (south, toward the country road). The pad runs ±hu × ±hv.
+// The track is one closed loop (TRACK, every STEP m in driving order from the start of the main straight), TRACK_W
+// wide on straights and up to TRACK_W + WIDEN in the sharp bends, its edges only painted (nothing raised, nothing
+// solid: a car runs off onto the dirt). Round it is the closed zone (track + RUNOFF of dirt each side) behind a catch
+// fence: nobody on foot, and no vehicle except the racers' during a race, ever gets into it.
+// Outside the zone: grandstands all round (seats with E, stairs like the go-kart club's), the ticket cabin and the
+// paint shop by the entrance, a big parking lot, and one road from the lot to the country road.
+import { addFloorDip, addTreeClear } from "./config";
+
+export const CIRCUIT = { cx: -1218, cz: -425, hu: 520, hv: 330, opens: 10, closes: 19, raceHour: 15, name: "Ridgeway Racing Club" } as const;
+/** The pad's flat part; the land blends back to the natural land over PAD_BLEND beyond it. */
+export const PAD_BLEND = 110;
+export const toCirc = (x: number, z: number): [number, number] => [x - CIRCUIT.cx, z - CIRCUIT.cz];
+export const fromCirc = (u: number, v: number): [number, number] => [u + CIRCUIT.cx, v + CIRCUIT.cz];
+/** On the pad (world). */
+export const onPad = (x: number, z: number, pad = 0) => Math.abs(x - CIRCUIT.cx) < CIRCUIT.hu + pad && Math.abs(z - CIRCUIT.cz) < CIRCUIT.hv + pad;
+
+// ─── The track ──────────────────────────────────────────────────────────────────────────────────────────────────
+/** Wide enough for five sports cars side by side on the straights; the sharp bends are wider still. */
+export const TRACK_W = 15, WIDEN = 6;
+/** Dirt run-off between the track's painted edge and the catch fence. */
+export const RUNOFF = 14;
+/** Centre line control points in driving order: the main straight east along the south, the first hairpin, a medium
+ * left, north, a sharp right, east, a long sweeper, the far hairpin, the back straight west along the north, an
+ * S-chicane, a sharp left, south, a medium right, east, the inner hairpin, west, and the long sweeping 180° back onto
+ * the main straight. */
+const CTRL: [number, number][] = [
+  [-330, 140], [-150, 140], [50, 140], [200, 140], [262, 136], [298, 112], [298, 82], [266, 62], [210, 60], [150, 60],
+  [108, 44], [86, 8], [85, -40], [86, -84], [98, -110], [130, -120], [210, -120], [300, -122], [362, -138], [405, -175],
+  [438, -206], [444, -240], [424, -266], [390, -270], [250, -268], [100, -266], [-120, -266], [-165, -264], [-198, -252],
+  [-232, -254], [-266, -272], [-300, -262], [-330, -238], [-350, -205], [-352, -160], [-350, -118], [-336, -84], [-300, -64],
+  [-230, -60], [-150, -60], [-110, -56], [-90, -34], [-100, -8], [-134, 0], [-220, 0], [-300, 4], [-360, 24], [-394, 62],
+  [-396, 104], [-372, 132],
+];
+export type CTrackPoint = { u: number; v: number; s: number; tu: number; tv: number; k: number; w: number };
+export const STEP = 1;
+function buildTrack(): { pts: CTrackPoint[]; length: number } {
+  const n = CTRL.length, fine: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = CTRL[(i - 1 + n) % n]!, p1 = CTRL[i]!, p2 = CTRL[(i + 1) % n]!, p3 = CTRL[(i + 2) % n]!;
+    const d = (a: readonly number[], b: readonly number[]) => Math.max(1e-4, Math.sqrt(Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!)));
+    const t0 = 0, t1 = t0 + d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3);
+    for (let k = 0; k < 60; k++) {
+      const t = t1 + (t2 - t1) * k / 60;
+      const L = (a: readonly number[], b: readonly number[], ta: number, tb: number) => [((tb - t) * a[0]! + (t - ta) * b[0]!) / (tb - ta), ((tb - t) * a[1]! + (t - ta) * b[1]!) / (tb - ta)];
+      const A1 = L(p0, p1, t0, t1), A2 = L(p1, p2, t1, t2), A3 = L(p2, p3, t2, t3);
+      fine.push(L(L(A1, A2, t0, t2), L(A2, A3, t1, t3), t1, t2) as [number, number]);
+    }
+  }
+  const resample = (poly: [number, number][]) => {
+    const cum = [0];
+    for (let i = 1; i <= poly.length; i++) { const a = poly[i - 1]!, b = poly[i % poly.length]!; cum.push(cum[i - 1]! + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    const total = cum[poly.length]!, count = Math.round(total / STEP), out: [number, number][] = [];
+    let j = 0;
+    for (let i = 0; i < count; i++) {
+      const s = i * total / count;
+      while (cum[j + 1]! < s) j++;
+      const a = poly[j]!, b = poly[(j + 1) % poly.length]!, f = (s - cum[j]!) / ((cum[j + 1]! - cum[j]!) || 1);
+      out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+    }
+    return { out, total };
+  };
+  let poly = resample(fine).out;
+  for (let pass = 0; pass < 40; pass++) poly = poly.map((p, i) => { const a = poly[(i - 1 + poly.length) % poly.length]!, b = poly[(i + 1) % poly.length]!; return [p[0] * 0.5 + (a[0] + b[0]) * 0.25, p[1] * 0.5 + (a[1] + b[1]) * 0.25] as [number, number]; });
+  const { out: even, total: length } = resample(poly), count = even.length;
+  const pts: CTrackPoint[] = even.map(([u, v], i) => ({ u, v, s: i * length / count, tu: 0, tv: 0, k: 0, w: TRACK_W }));
+  for (let i = 0; i < count; i++) {
+    const a = pts[(i - 2 + count) % count]!, b = pts[(i + 2) % count]!, p = pts[i]!;
+    const du = b.u - a.u, dv = b.v - a.v, l = Math.hypot(du, dv) || 1;
+    p.tu = du / l; p.tv = dv / l;
+  }
+  for (let i = 0; i < count; i++) {
+    const a = pts[(i - 3 + count) % count]!, b = pts[(i + 3) % count]!, p = pts[i]!;
+    p.k = (a.tu * b.tv - a.tv * b.tu) / (6 * STEP);
+  }
+  // Wider where it bends hard (radius under ~45 m), eased in and out over the bend's approach and exit.
+  const raw = pts.map((p) => Math.max(0, Math.min(1, (Math.abs(p.k) - 0.012) / 0.014)));
+  let wk = raw;
+  for (let pass = 0; pass < 3; pass++) wk = wk.map((_, i) => { let m = 0; for (let d = -25; d <= 25; d++) m = Math.max(m, wk[(i + d + count) % count]! * (1 - Math.abs(d) / 26)); return m; });
+  for (let i = 0; i < count; i++) { const k = wk[i]!; pts[i]!.w = TRACK_W + WIDEN * k * k * (3 - 2 * k); }
+  return { pts, length };
+}
+const T = buildTrack();
+export const TRACK = T.pts;
+export const TRACK_LENGTH = T.length;
+export const LAPS = 3;
+/** The start/finish line: on the main straight at u = 60. */
+export const START_S = TRACK.reduce((b, p, i) => (p.v > 120 && Math.abs(p.u - 60) < Math.abs(TRACK[b]!.u - 60) ? i : b), 0) * STEP * TRACK_LENGTH / (TRACK.length * STEP);
+export const pointAt = (s: number): CTrackPoint => {
+  const n = TRACK.length, f = ((s % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH / TRACK_LENGTH * n, i = Math.floor(f) % n, k = f - Math.floor(f);
+  const a = TRACK[i]!, b = TRACK[(i + 1) % n]!;
+  return { u: a.u + (b.u - a.u) * k, v: a.v + (b.v - a.v) * k, s, tu: a.tu + (b.tu - a.tu) * k, tv: a.tv + (b.tv - a.tv) * k, k: a.k + (b.k - a.k) * k, w: a.w + (b.w - a.w) * k };
+};
+export const ahead = (a: number, b: number) => (((b - a) % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
+
+/** A coarse grid of the track's points (every 4th), so the nearest is found quickly. */
+const CELL = 40;
+const GRIDMAP = (() => {
+  const m = new Map<string, number[]>();
+  TRACK.forEach((p, i) => {
+    if (i % 2) return;
+    const k = `${Math.floor(p.u / CELL)},${Math.floor(p.v / CELL)}`;
+    let l = m.get(k); if (!l) m.set(k, l = []); l.push(i);
+  });
+  return m;
+})();
+/** The nearest centre-line point to (u, v): its index, s, signed offset (+: right of the driving direction) and
+ * distance; null if nothing within ~2 cells. `hint`: search only near that index. */
+export function nearestOnTrack(u: number, v: number, hint = -1, win = 80) {
+  const n = TRACK.length;
+  let best = -1, bd = Infinity;
+  const test = (i: number) => { const p = TRACK[i]!; const d = (p.u - u) ** 2 + (p.v - v) ** 2; if (d < bd) { bd = d; best = i; } };
+  if (hint >= 0) for (let k = -win; k <= win; k++) test(((hint + k) % n + n) % n);
+  else {
+    const cu = Math.floor(u / CELL), cv = Math.floor(v / CELL);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of GRIDMAP.get(`${cu + a},${cv + b}`) ?? []) test(i);
+    // (Refined round the coarse pick: every point near it.)
+    if (best >= 0) { const c = best; for (let k = -2; k <= 2; k++) test(((c + k) % n + n) % n); }
+  }
+  if (best < 0) return null;
+  const p = TRACK[best]!, du = u - p.u, dv = v - p.v;
+  return { i: best, s: p.s, lat: du * -p.tv + dv * p.tu, d: Math.hypot(du, dv), p };
+}
+/** The closed zone's half width at a point (painted edge + run-off). */
+export const zoneHalf = (p: { w: number }) => p.w / 2 + RUNOFF;
+/** On the track's asphalt (club frame). */
+export function onAsphalt(u: number, v: number, pad = 0) {
+  const q = nearestOnTrack(u, v);
+  return !!q && Math.abs(q.lat) <= q.p.w / 2 + pad;
+}
+/** In the closed zone (club frame), with a margin r. */
+export function inZone(u: number, v: number, r = 0) {
+  const q = nearestOnTrack(u, v);
+  return !!q && q.d <= zoneHalf(q.p) + r;
+}
+/**
+ * Keeps something (radius r) on its side of the catch fence: `inside` (a racer during a race) stays in the zone,
+ * anything else stays out. Returns the move (du, dv) to just clear it and the fence's normal (nu, nv) pointing to
+ * where it belongs, or null when it's fine.
+ */
+export function fenceSlide(u: number, v: number, r: number, inside: boolean) {
+  const q = nearestOnTrack(u, v);
+  if (!q) return null;
+  const lim = zoneHalf(q.p), a = Math.abs(q.lat), side = q.lat >= 0 ? 1 : -1;
+  const ru = -q.p.tv * side, rv = q.p.tu * side;
+  if (inside) {
+    if (a <= lim - r) return null;
+    const push = lim - r - a;
+    return { du: ru * push, dv: rv * push, nu: -ru, nv: -rv };
+  }
+  if (a >= lim + r) return null;
+  const push = lim + r - a;
+  return { du: ru * push, dv: rv * push, nu: ru, nv: rv };
+}
+
+// ─── The grid: six rows of four behind the line ───────────────────────────────────────────────────────────────────
+export const GRID_ROWS = 6, GRID_COLS = 4, GRID_ROW = 9, GRID_COL = 3.5;
+export const SLOTS = GRID_ROWS * GRID_COLS;
+export function gridSpot(slot: number) {
+  const row = Math.floor(slot / GRID_COLS), col = slot % GRID_COLS;
+  const p = pointAt(START_S - 5 - row * GRID_ROW - (col % 2) * 2);
+  const lat = (col - (GRID_COLS - 1) / 2) * GRID_COL;
+  return { u: p.u - p.tv * lat, v: p.v + p.tu * lat, s: p.s, lat, tu: p.tu, tv: p.tv };
+}
+
+// ─── Grandstands ─────────────────────────────────────────────────────────────────────────────────────────────────
+/** A grandstand: its front-middle (club frame), the way its seats face (toward the track), how many seats a row and
+ * rows. Rows go back (away from the track) ROW_D deep and ROW_H up each; the stairs are at its left end as you face
+ * the track (two big steps a row, walked straight up like the go-kart club's), the step beside each row's walkway
+ * level with it. */
+export const ROW_D = 1.4, ROW_H = 0.6, SEAT_W = 0.66, STAIR_W = 1.6, STAND_STEPS = 2;
+export const STEP_RISE = ROW_H / STAND_STEPS, TREAD = ROW_D / STAND_STEPS;
+/** How high a walker steps up on the big steps (each half a row). */
+export const STAND_STEP_UP = STEP_RISE + 0.04;
+export const SEAT_AT = 1.05, SEAT_FRONT = 0.84;
+export type Stand = { u: number; v: number; fu: number; fv: number; seats: number; rows: number };
+const st = (u: number, v: number, fu: number, fv: number, seats: number, rows = 8): Stand => ({ u, v, fu, fv, seats, rows });
+/** Placed just outside the catch fence all round, facing the track. */
+export const STANDS: Stand[] = [
+  st(-200, 163, 0, -1, 70), st(-55, 163, 0, -1, 70), st(95, 163, 0, -1, 70),
+  st(330, 104, -1, 0, 60), st(-60, -292, 0, 1, 80), st(170, -292, 0, 1, 80),
+  st(478, -232, -1, 0, 70), st(-428, 86, 1, 0, 60), st(-382, -170, 1, 0, 60),
+];
+/** A stand's frame: along (a, from its middle toward its right as you face the track) and back (d, from its front,
+ * away from the track) → club (u, v). */
+export function standUV(s: Stand, a: number, d: number): [number, number] {
+  const ru = -s.fv, rv = s.fu; // (right of the way it faces)
+  return [s.u + ru * a - s.fu * d, s.v + rv * a - s.fv * d];
+}
+export function standLocal(s: Stand, u: number, v: number): [number, number] {
+  const du = u - s.u, dv = v - s.v;
+  return [du * -s.fv + dv * s.fu, -(du * s.fu + dv * s.fv)];
+}
+export const standLen = (s: Stand) => s.seats * SEAT_W;
+export const standDepth = (s: Stand) => s.rows * ROW_D;
+/** The stairs start a tread in front of the stand, beside its left end. */
+export const stairsStart = -TREAD;
+export function standStep(d: number, rows: number) {
+  const n = rows * STAND_STEPS;
+  if (d < stairsStart) return 0;
+  return Math.min(n, Math.floor(d / TREAD) + 2) * STEP_RISE;
+}
+/** The height of the stand's step (rows or stairs) under club (u, v), or null off every stand. */
+export function standHeight(u: number, v: number): number | null {
+  for (const s of STANDS) {
+    const [a, d] = standLocal(s, u, v), half = standLen(s) / 2, D = standDepth(s);
+    if (d > D || a > half || a < -half - STAIR_W || d < stairsStart - 0.01) continue;
+    if (a < -half) return standStep(d, s.rows);
+    if (d < 0) return null;
+    return (Math.min(s.rows - 1, Math.floor(d / ROW_D)) + 1) * ROW_H;
+  }
+  return null;
+}
+/** On some stand's stairs (club frame). */
+export function onStairs(u: number, v: number) {
+  return STANDS.some((s) => { const [a, d] = standLocal(s, u, v), half = standLen(s) / 2; return a >= -half - STAIR_W && a < -half && d >= stairsStart - 0.3 && d <= standDepth(s); });
+}
+/** Every seat: its middle (club), height of its row's floor, the spot in front to sit down from, which way it faces. */
+export type CSeat = { u: number; v: number; y: number; au: number; av: number; yaw: number; stand: number };
+export const SEATS: CSeat[] = STANDS.flatMap((s, si) => {
+  const out: CSeat[] = [], yaw = Math.atan2(s.fu, s.fv), half = standLen(s) / 2;
+  for (let r = 0; r < s.rows; r++) for (let k = 0; k < s.seats; k++) {
+    const a = -half + (k + 0.5) * SEAT_W, d0 = r * ROW_D;
+    const [u, v] = standUV(s, a, d0 + SEAT_AT), [au, av] = standUV(s, a, d0 + 0.42);
+    out.push({ u, v, y: (r + 1) * ROW_H, au, av, yaw, stand: si });
+  }
+  return out;
+});
+
+// ─── Buildings, parking, the road ─────────────────────────────────────────────────────────────────────────────────
+/** The entrance plaza by the road, the parking lot west of it, the ticket cabin and the paint shop east of it. */
+export const ENTRANCE = { u: 0, v: 300, gate: 9 } as const;
+/** The access road: from the pad's edge straight south to the country road (world x fixed). */
+export const ACCESS = { u: 0, half: 6 } as const;
+export const ACCESS_X = CIRCUIT.cx + ACCESS.u;
+export const LOT = { u0: -330, u1: -30, v0: 214, v1: 300, rows: 4, bayW: 3.2, bayL: 5.6 } as const;
+/** The paved ways (club frame): the parking lot, the plaza and the access road within the pad, the paint shop's bay. */
+export type Rect = { u0: number; u1: number; v0: number; v1: number };
+export const PAVED: Rect[] = [
+  { u0: LOT.u0, u1: LOT.u1, v0: LOT.v0, v1: LOT.v1 },
+  { u0: -30, u1: 120, v0: 250, v1: 300 },
+  { u0: -ACCESS.half, u1: ACCESS.half, v0: 298, v1: CIRCUIT.hv + 1 },
+];
+export const onPaved = (u: number, v: number) => PAVED.some((r) => u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1);
+/** On the circuit's asphalt (the track, the lot, the plaza, the access road) — world coordinates. */
+export function circuitPaved(x: number, z: number) {
+  if (!onPad(x, z, 4)) return Math.abs(x - ACCESS_X) < ACCESS.half + 1 && z > CIRCUIT.cz && z < CIRCUIT.cz + CIRCUIT.hv + 260;
+  const [u, v] = toCirc(x, z);
+  return onPaved(u, v) || onAsphalt(u, v, 0.6);
+}
+/** Cabins: a small room with a service window on its south side and a counter, the worker inside. */
+export type Cabin = { u0: number; u1: number; v0: number; v1: number; h: number; service: { u: number; v: number }; staff: { u: number; v: number }; title: string };
+export const CABINS = {
+  tickets: { u0: 30, u1: 38, v0: 258, v1: 264, h: 3.2, service: { u: 34, v: 265.2 }, staff: { u: 34, v: 262.6 }, title: "TICKETS" },
+  paint: { u0: 92, u1: 100, v0: 258, v1: 264, h: 3.2, service: { u: 96, v: 265.2 }, staff: { u: 96, v: 262.6 }, title: "PAINT SHOP" },
+} as const;
+export type CabinKind = keyof typeof CABINS;
+/** The paint shop's bay (under a canopy, west of its cabin): a car standing in it can be repainted. */
+export const PAINT_BAY: Rect = { u0: 62, u1: 86, v0: 266, v1: 290 };
+/** The parking lot's bays: rows across v, nosing north. */
+export function lotBays() {
+  const out: { u: number; v: number; yaw: number }[] = [];
+  const n = Math.floor((LOT.u1 - LOT.u0 - 4) / LOT.bayW);
+  for (const v of [LOT.v0 + 4 + LOT.bayL / 2, LOT.v0 + 4 + LOT.bayL * 1.5, LOT.v1 - 4 - LOT.bayL * 1.5, LOT.v1 - 4 - LOT.bayL / 2])
+    for (let k = 0; k < n; k++) out.push({ u: LOT.u0 + 2 + (k + 0.5) * LOT.bayW, v, yaw: Math.PI });
+  return out;
+}
+/** The big sign by the entrance (on two pylons, facing the road). */
+export const SIGN = { u: -18, v: 318, w: 26, h: 9, top: 14 } as const;
+/** Light poles: every ~55 m along the outside of the catch fence on both sides of the track (outer side, where it
+ * isn't inside another part of the zone), and over the parking lot. */
+export const LIGHT_POLES: { u: number; v: number; h: number }[] = (() => {
+  const out: { u: number; v: number; h: number }[] = [];
+  const n = TRACK.length;
+  for (let i = 0; i < n; i += 55) {
+    const p = TRACK[i]!;
+    for (const side of [-1, 1]) {
+      const off = zoneHalf(p) + 3, u = p.u - p.tv * side * off, v = p.v + p.tu * side * off;
+      if (inZone(u, v, 2) || standHeight(u, v) !== null) continue;
+      if (Math.abs(u) > CIRCUIT.hu - 4 || Math.abs(v) > CIRCUIT.hv - 4) continue;
+      if (out.some((o) => Math.hypot(o.u - u, o.v - v) < 30)) continue;
+      out.push({ u, v, h: 16 });
+    }
+  }
+  for (let u = LOT.u0 + 30; u < LOT.u1; u += 60) for (const v of [LOT.v0 + 1, LOT.v1 - 1]) out.push({ u, v, h: 11 });
+  out.push({ u: 20, v: 296, h: 11 }, { u: 110, v: 296, h: 11 });
+  return out;
+})();
+
+// ─── Solids ───────────────────────────────────────────────────────────────────────────────────────────────────────
+export type CBox = { u: number; v: number; hu: number; hv: number; yaw: number; y0: number; y1: number; kind: string };
+export function circuitSolids(): CBox[] {
+  const out: CBox[] = [];
+  const box = (u0: number, u1: number, v0: number, v1: number, y1: number, kind: string, y0 = 0): CBox => ({ u: (u0 + u1) / 2, v: (v0 + v1) / 2, hu: (u1 - u0) / 2, hv: (v1 - v0) / 2, yaw: 0, y0, y1, kind });
+  for (const c of Object.values(CABINS)) {
+    out.push(box(c.u0, c.u1, c.v0, c.v1, c.h, "cabin"));
+    out.push(box(c.u0 + 1.2, c.u1 - 1.2, c.v1, c.v1 + 0.42, 1.05, "counter"));
+  }
+  // The paint bay's canopy posts.
+  for (const u of [PAINT_BAY.u0, PAINT_BAY.u1]) for (const v of [PAINT_BAY.v0, PAINT_BAY.v1]) out.push(box(u - 0.15, u + 0.15, v - 0.15, v + 0.15, 4.6, "canopy"));
+  // Grandstands: back wall, the far end, the stairs' outer wall, each row's front and each row's seats.
+  for (const s of STANDS) {
+    const half = standLen(s) / 2, D = standDepth(s), top = s.rows * ROW_H, yaw = Math.atan2(-s.fv, s.fu) - Math.PI / 2;
+    const add = (a0: number, a1: number, d0: number, d1: number, y1: number, kind: string, y0 = 0) => {
+      const [u, v] = standUV(s, (a0 + a1) / 2, (d0 + d1) / 2);
+      out.push({ u, v, hu: (a1 - a0) / 2, hv: (d1 - d0) / 2, yaw, y0, y1, kind });
+    };
+    add(-half - STAIR_W, half, D, D + 0.3, top + 1.2, "stand");
+    add(half, half + 0.25, 0, D, top + 1.0, "stand");
+    add(-half - STAIR_W - 0.2, -half - STAIR_W, stairsStart, D, top + 1.0, "stand");
+    for (let r = 0; r < s.rows; r++) {
+      const d0 = r * ROW_D, y = (r + 1) * ROW_H;
+      add(-half, half, d0, d0 + ROW_D, y, "standrow");
+      add(-half + 0.05, half - 0.05, d0 + SEAT_FRONT, d0 + ROW_D, y + 0.95, "seats", y);
+    }
+  }
+  for (const l of LIGHT_POLES) out.push(box(l.u - 0.25, l.u + 0.25, l.v - 0.25, l.v + 0.25, l.h, "pole"));
+  // The sign's pylons.
+  for (const a of [-1, 1]) out.push(box(SIGN.u + a * SIGN.w / 2 - 0.6, SIGN.u + a * SIGN.w / 2 + 0.6, SIGN.v - 0.6, SIGN.v + 0.6, SIGN.top, "sign"));
+  return out;
+}
+/** A box's yaw is three's (about the up axis); a stand's boxes are turned so their hu runs along the stand. */
+export const CIRCUIT_SOLIDS = circuitSolids();
+
+// ─── The day ──────────────────────────────────────────────────────────────────────────────────────────────────────
+export const circuitOpen = (hours: number) => hours >= CIRCUIT.opens && hours < CIRCUIT.closes;
+/** Prices (dollars): a day's ticket to watch from the stands, one race without a membership, a week's membership, a
+ * new colour at the paint shop. */
+export const CIRCUIT_PRICES = { ticket: 20, race: 75, membership: 150, paint: 250 } as const;
+/** Prize money by place (1st, 2nd, 3rd, then 4th–10th). */
+export const CIRCUIT_PRIZES = [2000, 1500, 1000, 100, 100, 100, 100, 100, 100, 100] as const;
+export const circuitPrize = (place: number) => CIRCUIT_PRIZES[place - 1] ?? 0;
+
+// ─── The ground: the stands' rows and steps (the pad itself is the land, levelled by terrain.ts) ──────────────────
+let BASE = () => 0;
+/** terrain.ts tells the circuit how high its pad is (it depends on the world's land). */
+export function setCircuitBase(f: () => number) { BASE = f; }
+export const circuitY = () => BASE();
+addFloorDip((x, z) => {
+  if (!onPad(x, z)) return null;
+  const [u, v] = toCirc(x, z);
+  const h = standHeight(u, v);
+  return h === null ? null : BASE() + h;
+});
+addTreeClear((x, z) => onPad(x, z, 30) || (Math.abs(x - ACCESS_X) < ACCESS.half + 10 && z > CIRCUIT.cz && z < CIRCUIT.cz + CIRCUIT.hv + 260));

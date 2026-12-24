@@ -58,7 +58,7 @@ export function CarHud({ state }: { state: GameState }) {
       const hk = hornKind(state); setHorn(!!hk);
       if (!hk) state.hornHeld = false;
       const now = hornNow(state); voice.set(now); setHonk(!!now);
-      setOn(!!v); setPark(!!v?.park); setGear(car ? car.gear : null); setEngine(!!v?.engine); setHint(!!v && !state.carHintDone);
+      setOn(!!v); setPark(!!v?.park); setGear(car ? car.gear : null); setEngine(!!v?.engine); setHint(!!v && !v.engine && !state.carHintDone);
       if (v) {
         const mph = car ? carMph(state) : Math.abs(b.speed) * 2.23694;
         // (The needle eases, like a real one.)

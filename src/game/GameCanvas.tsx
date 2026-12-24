@@ -5,6 +5,10 @@ import { KartClub, KartClubPhysics } from "./KartClub";
 import { ClubPeople, KartRace } from "./KartRace";
 import { KartPanel } from "@/components/KartPanel";
 import { KartHud } from "@/components/KartHud";
+import { CircuitWorld, CircuitRace, CircuitStand, CircuitPhysics } from "./Circuit";
+import { CircuitPanel } from "@/components/CircuitPanel";
+import { CircuitHud } from "@/components/CircuitHud";
+import { CIRCUIT } from "./circuit";
 import { KART_CLUB } from "./karting";
 import { screenMirror, stepMirrors } from "./screenMirror";
 import { installLightKeeper, keepLightCounts } from "./lightKeeper";
@@ -586,10 +590,12 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
       <group name="perf:billboards"><Billboards state={state} /></group>
       <KartNear state={state}><group name="perf:karts"><KartClub state={state} /><ClubPeople state={state} /><KartStand state={state} /></group></KartNear>
       <group name="perf:kartrace"><KartRace state={state} /></group>
+      <CircuitNear state={state} reach={450}><group name="perf:circuit"><CircuitWorld state={state} /><CircuitStand state={state} /></group></CircuitNear>
+      <group name="perf:circuitrace"><CircuitRace state={state} /></group>
     </Later>
     <Suspense fallback={null}>
       <Physics gravity={[0, -9.81, 0]} timeStep={1 / 60} interpolate>
-        <PhysicsGround city={city} x={x} z={z} state={state} /><RestaurantWalls city={city} state={state} /><TerrainPhysics state={state} /><KartPhysicsNear state={state} />
+        <PhysicsGround city={city} x={x} z={z} state={state} /><RestaurantWalls city={city} state={state} /><TerrainPhysics state={state} /><KartPhysicsNear state={state} /><CircuitPhysicsNear state={state} />
         <Later at={3} now={indoors}><group name="perf:signals"><TrafficSignals state={state} /></group></Later>
         <Later at={14} now={indoors}><group name="perf:npcs"><Pedestrians state={state} city={city} /></group></Later>
         <RestaurantInteraction state={state} city={city} />
@@ -676,6 +682,9 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
   const [needs, setNeeds] = useState({ hunger: state.hunger, thirst: state.thirst, energy: state.energy });
   const [dead, setDead] = useState(state.health === 0);
   const [choice, setChoice] = useState(false);
+  const [sureRestore, setSureRestore] = useState(false);
+  // (Dead: only the world and the body show — every bit of the HUD is hidden, the portalled ones by this class too.)
+  useEffect(() => { document.body.classList.toggle("game-dead", dead); return () => document.body.classList.remove("game-dead"); }, [dead]);
   // The phone's back button: out of the game to the menu (saved on the way, as Exit does).
   useBack(!dead, onSignOut);
   useGameFullscreen(true);
@@ -741,6 +750,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
       setNeeds((old) => (Math.round(old.hunger * 2) === Math.round(state.hunger * 2) && Math.round(old.thirst * 2) === Math.round(state.thirst * 2) && Math.round(old.energy * 2) === Math.round(state.energy * 2) ? old : { hunger: state.hunger, thirst: state.thirst, energy: state.energy }));
       setCash(state.cash);
       setFpHint(state.firstPerson && !document.pointerLockElement && !lookSupport.lockRefused && !touchMode());
+      // (Everything about the world goes the moment health reaches 0, before the death itself is under way.)
+      if (state.health <= 0) setDead(true);
       if (state.deathStartedAt !== null && !deathSeen) {
         deathSeen = true;
         setDead(true);
@@ -821,7 +832,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
       {choosing && <div className="auth-bg fixed inset-0 z-50"><StarterOutfit state={state} onDone={() => { resetLoading(); setChoosing(false); requestAnimationFrame(() => requestAnimationFrame(() => setSceneGo(true))); }} /></div>}
       {!choosing && sceneGo && gen !== null && <GameScene key={`scene${gen}`} canvas={canvasEl} speed={sceneKey} state={state} x={focus[0] ?? 0} z={focus[1] ?? 0} Extra={extras?.Scene} />}
 
-      <div className="hud-layer pointer-events-none fixed inset-0 z-10">
+      <div className="hud-layer pointer-events-none fixed inset-0 z-10" style={dead ? { visibility: "hidden" } : undefined}>
         {/* Phones: a smaller day box, centred, the same height as the buttons beside it (placed by fitDayBox). */}
         <div ref={dayBox} className="day-phone hud-panel absolute left-1/2 top-4 flex h-8 items-center gap-2 whitespace-nowrap px-2.5 sm:hidden">
           <span className="font-display text-base leading-none tracking-wide">Day {hud.day}</span>
@@ -870,31 +881,36 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
           <InventoryButton state={state} />
         </div>
       </div>
-      {notice && <div role="status" className="hud-panel pointer-events-auto fixed left-1/2 top-16 z-30 flex max-w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-3 px-4 py-3 text-sm text-foreground sm:top-24">
+      {notice && !dead && <div role="status" className="hud-panel pointer-events-auto fixed left-1/2 top-16 z-30 flex max-w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-3 px-4 py-3 text-sm text-foreground sm:top-24">
         <p className="flex-1 leading-snug">{notice === "software"
           ? <>This browser is drawing the game <b>without your graphics card</b>, which makes it very slow, so it's on <b>Low</b>. To fix it in Chrome or Edge: <b>Settings → System</b>, turn on <b>“Use graphics acceleration when available”</b>, then restart the browser.</>
           : <>The game was running slowly here, so it switched to <b>Device speed: Low</b> for smoother play. You can change it on the home page.</>}</p>
         <button type="button" aria-label="Close" className="text-muted-foreground hover:text-foreground" onClick={() => setNotice(null)}>✕</button>
       </div>}
-      {fpHint && <div className="pointer-events-none fixed left-1/2 top-1/2 z-20 -translate-x-1/2 translate-y-10 rounded-md bg-black/55 px-3 py-1.5 text-xs font-semibold text-white">Press any key or click to look around freely</div>}
-      <AimDot state={state} />
+      {fpHint && !dead && <div className="pointer-events-none fixed left-1/2 top-1/2 z-20 -translate-x-1/2 translate-y-10 rounded-md bg-black/55 px-3 py-1.5 text-xs font-semibold text-white">Press any key or click to look around freely</div>}
+      {!dead && <AimDot state={state} />}
       {!dead && <TouchControls state={state} />}
       <ErrorNotice />
       {!dead && <DrinkPill state={state} />}
       {!dead && <CarHud state={state} />}
       <OrderMenu state={state} />
-      <MiniMap state={state} />
-      <Toasts state={state} />
-      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><KartPanel state={state} /><KartHud state={state} /><RaceFade state={state} /><ThreadsPanels state={state} /><MallCheckout state={state} /><MoonTalk state={state} /><WallPicker state={state} />
+      {!dead && <MiniMap state={state} />}
+      {!dead && <Toasts state={state} />}
+      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><KartPanel state={state} /><KartHud state={state} /><CircuitPanel state={state} /><CircuitHud state={state} /><RaceFade state={state} /><ThreadsPanels state={state} /><MallCheckout state={state} /><MoonTalk state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
       <LoadingCover key={`cover${coverKey}`} />
       {dead && (
         <div role="alert" className="death-screen pointer-events-auto fixed inset-0 z-20 flex items-center justify-center">
           <div className="death-box">
-            <h1 className="font-display text-5xl text-destructive sm:text-7xl">YOU DIED</h1>
+            <h1 className="death-title font-display text-5xl text-destructive sm:text-7xl">YOU DIED</h1>
             {choice && <div className="death-choices">
-              <button type="button" className="death-restore" disabled={restores <= 0} onClick={onRestore}><RotateCcw size={20} strokeWidth={2.4} /> <span>Restore</span> <span className="death-count" data-no-translate>{restores}</span></button>
+              {/* Restoring uses one up: it asks first (No grey, Yes yellow side by side). */}
+              {sureRestore ? <div className="death-sure">
+                <span>Are you sure?</span>
+                <span className="sure-row"><button type="button" className="death-no" onClick={() => setSureRestore(false)}>No</button>
+                <button type="button" className="death-yes" onClick={() => { setSureRestore(false); onRestore(); }}>Yes</button></span>
+              </div> : <button type="button" className="death-restore" disabled={restores <= 0} onClick={() => setSureRestore(true)}><RotateCcw size={20} strokeWidth={2.4} /> <span>Restore</span> <span className="death-count" data-no-translate>{restores}</span></button>}
               {restores <= 0 && <p className="death-out">You're out of restores. The only way to move forward is to continue.</p>}
               <button type="button" className="death-continue" onClick={onReset}>Continue</button>
             </div>}
@@ -917,6 +933,22 @@ function useNearClub(state: GameState, reach: number) {
 }
 function KartNear({ state, children }: { state: GameState; children: React.ReactNode }) {
   return useNearClub(state, 420) ? <>{children}</> : null;
+}
+/** The racing circuit: drawn (all of it, every light at once) within `reach` of its pad, solid within 150 m. */
+function useNearCircuit(state: GameState, reach: number) {
+  const [near, setNear] = useState(false), t = useRef(0);
+  useFrame((_, dt) => {
+    t.current -= dt; if (t.current > 0) return; t.current = 0.5;
+    const d = Math.max(Math.abs(state.pos.x - CIRCUIT.cx) - CIRCUIT.hu, Math.abs(state.pos.z - CIRCUIT.cz) - CIRCUIT.hv);
+    const n = d < reach; if (n !== near) setNear(n);
+  });
+  return near;
+}
+function CircuitNear({ state, reach, children }: { state: GameState; reach: number; children: React.ReactNode }) {
+  return useNearCircuit(state, reach) ? <>{children}</> : null;
+}
+function CircuitPhysicsNear({ state }: { state: GameState }) {
+  return <CircuitPhysics near={useNearCircuit(state, 150)} />;
 }
 function KartPhysicsNear({ state }: { state: GameState }) {
   return <KartClubPhysics near={useNearClub(state, 60)} />;

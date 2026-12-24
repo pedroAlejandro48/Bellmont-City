@@ -1907,3 +1907,51 @@
 1901|El pago se realizó, pero aún no pudimos añadir las restauraciones. Vuelve a abrir la tienda más tarde: se añadirán y no se te cobrará dos veces.
 1902|No se puede conectar con Google Play aquí. No se cobró nada.
 1903|Google Play no confirmó el pago. No se cobró nada.
+1904|No estabas en el circuito Ridgeway cuando empezó la carrera, así que empezó sin ti.
+1905|Necesitas un coche propio para correr. Tráelo la próxima vez.
+1906|Necesitas una entrada
+1907|Compra una entrada de tribuna en la taquilla junto a la entrada.
+1908|Bienvenido al Ridgeway Racing Club. ¿Entradas, carreras o una membresía?
+1909|Bienvenido al taller de pintura. Aparca tu coche bajo la marquesina y elige un color.
+1910|Entrada de tribuna Ridgeway
+1911|Membresía del Ridgeway Racing Club
+1912|Inscripción a carrera Ridgeway
+1913|Carrera Ridgeway cancelada (reembolso)
+1914|Taller de pintura Ridgeway
+1915|Gran Premio Ridgeway: puesto {0}
+1916|Membresía del Ridgeway Racing Club (semana)
+1917|Membresía del Ridgeway Racing Club terminada (impagada)
+1918|Gran Premio Ridgeway
+1919|Reservado · llega al circuito Ridgeway antes de que empiece
+1920|Reserva en la taquilla del circuito Ridgeway
+1921|Se renueva la membresía del Ridgeway Racing Club
+1922|Entradas, carreras y membresía
+1923|Taller de pintura
+1924|Mira desde las tribunas
+1925|Los socios miran gratis. Elige cualquier asiento.
+1926|Tienes la entrada de hoy. ¡Disfruta la carrera!
+1927|Corre el Gran Premio cada día gratis
+1928|Mira desde las tribunas gratis
+1929|a la semana ({0} días)
+1930|El Gran Premio
+1931|Cada día a las {0}: 24 coches, {1} vueltas. Trae tu propio coche y llega al circuito antes de que empiece. Sales desde la última fila.
+1932|Premios: 1.º {0}, 2.º {1}, 3.º {2}, del 4.º al 10.º {3}.
+1933|¿No eres socio? Reserva una carrera por {0} (se devuelve si la cancelas).
+1934|Reservado
+1935|Tu historial: {0} carreras, {1} victorias, {2} podios, {3} ganados.
+1936|Primero lleva tu coche al box de pintura bajo la marquesina.
+1937|Toca un color para elegirlo y luego Listo para pintar tu coche. El primer color es el suyo.
+1938|GRAN PREMIO
+1939|Cada día a las {0}
+1940|24 coches · {0} vueltas · {1} km por vuelta
+1941|PREMIOS EN DINERO
+1942|1.º {0}
+1943|2.º {0} · 3.º {1}
+1944|Del 4.º al 10.º {0}
+1945|Los socios corren gratis · {0} a la semana
+1946|Una carrera {0} · Entrada de tribuna {1}
+1947|Pintura a medida en el taller
+1948|CLUB DE CARRERAS
+1949|ENTRADAS
+1950|TALLER DE PINTURA
+1951|Circuito de carreras · Gran Premio diario a las 3 PM

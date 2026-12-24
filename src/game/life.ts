@@ -10,6 +10,7 @@ import { CAR_SPECS } from "./vehicles/carModel";
 import { newInventory, readInventory, addItem, isItemKind, type Inventory, type ItemKind } from "./inventory";
 import { FREE_DAYS, type ApartmentHome } from "./apartments";
 import { KART_PRICES } from "./karting";
+import { CIRCUIT_PRICES } from "./circuit";
 import { BAG_SLOTS, isSuitcase, isWearableBag, mallItem, type MallKind } from "./mallShop";
 /** A Go Karts Club membership week (kartRace.ts MEMBER_DAYS). */
 const KART_WEEK = 7;
@@ -101,6 +102,8 @@ export type Life = {
   gifts: number;
   /** The Go Karts Club: membership, a ticket, your kart, booked races and what you've won. */
   kart: KartLife;
+  /** The racing circuit (Ridgeway Racing Club): membership, tickets, booked races, results. */
+  circuit: CircuitLife;
   /** Go Karts Club invite codes coworkers gave you and you haven't used (25% off a membership's first week). */
   kartCodes?: string[];
   /** The haircut from the salon (null: none yet). */
@@ -151,7 +154,7 @@ export const bikeKeyOf = (id: string): ItemKind => (id ? `bikeKey:${id}` : "bike
 export function keyVehicleName(life: Life, k: ItemKind | null | undefined): string | null {
   if (!k || !(k === "carKey" || k === "bikeKey" || k.startsWith("carKey:") || k.startsWith("bikeKey:"))) return null;
   const car = life.cars.find((c) => carKeyOf(c) === k);
-  if (car) return CAR_SPECS.find((c) => c.id === car.model)?.name ?? "Car";
+  if (car) return CAR_SPECS.find((c) => c.id === car.model.split("@")[0])?.name ?? "Car";
   if (k === bikeKeyOf(life.bikeId)) return BIKE_SPECS.find((b) => b.id === life.bike)?.name ?? "Motorcycle";
   const bike = life.bikes.find((b) => bikeKeyOf(b.id) === k);
   if (bike) return BIKE_SPECS.find((b) => b.id === bike.model)?.name ?? "Motorcycle";
@@ -226,6 +229,26 @@ const GIFTS = [{ label: "Gift from Bellmont City", amount: 1000 }];
  */
 export type KartLife = { member: number; /** The membership renews by itself from the bank each week (until cancelled). */ renew: boolean; ticket: number; own: { color: number; num: number; bay: number } | null; /** `rent`: the track rented for that race (players only, no NPCs). */ booked: { id: string; ev: string; paid?: number; rent?: boolean; /** A private rented race's 4-character code (only those with it can join). */ code?: string }[]; /** Your best race time (ms, 3 laps), 0 = none yet. */ best: number; races: number; wins: number; podiums: number; prize: number; board: Record<string, number> };
 export const newKartLife = (): KartLife => ({ member: 0, renew: false, ticket: 0, own: null, booked: [], best: 0, races: 0, wins: 0, podiums: 0, prize: 0, board: {} });
+/**
+ * The racing circuit in a save: `member` (the membership's last day, 0 none) and `renew` (renews itself weekly from
+ * the bank), `ticket` (the day a grandstand ticket was bought for), `booked` (days whose afternoon race is booked;
+ * `paid` what a non-member paid for it, refunded if cancelled), results (races, wins, podiums, prize money, best time
+ * in ms over three laps).
+ */
+export type CircuitLife = { member: number; renew: boolean; ticket: number; booked: { day: number; paid?: number }[]; races: number; wins: number; podiums: number; prize: number; best: number };
+export const newCircuitLife = (): CircuitLife => ({ member: 0, renew: false, ticket: 0, booked: [], races: 0, wins: 0, podiums: 0, prize: 0, best: 0 });
+export function readCircuitLife(v: unknown): CircuitLife {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, c = newCircuitLife();
+  const n = (x: unknown, lo: number, hi: number) => (typeof x === "number" && Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : 0);
+  c.member = n(o["member"], 0, 1e6); c.ticket = n(o["ticket"], 0, 1e6); c.races = n(o["races"], 0, 1e6); c.wins = n(o["wins"], 0, 1e6);
+  c.podiums = n(o["podiums"], 0, 1e6); c.prize = n(o["prize"], 0, 1e9); c.best = n(o["best"], 0, 1e8);
+  c.renew = c.member > 0 && o["renew"] !== false;
+  if (Array.isArray(o["booked"])) c.booked = (o["booked"] as unknown[]).flatMap((b) => {
+    const r = b as { day?: unknown; paid?: unknown };
+    return r && typeof r.day === "number" && Number.isFinite(r.day) ? [{ day: Math.round(r.day), ...(typeof r.paid === "number" && r.paid > 0 ? { paid: r.paid } : {}) }] : [];
+  }).slice(0, 30);
+  return c;
+}
 export function readKartLife(v: unknown): KartLife {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, k = newKartLife();
   const n = (x: unknown, lo: number, hi: number) => (typeof x === "number" && Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : 0);
@@ -243,7 +266,7 @@ export function newLife(day = 1): Life {
     bank: 1000, loan: 0, credit: 650, xp: 0, gifts: GIFTS.length,
     skills: { fitness: 0, driving: 0, work: 0 }, goalsDone: [], goalsToday: [],
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), bag: null, suitcase: null, watch: null, carried: null, closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], work: [], mail: [], events: [], workRec: {}, cowork: {}, coCheck: [], cars: [{ ...FIRST_CAR }], kart: newKartLife(),
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), bag: null, suitcase: null, watch: null, carried: null, closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], work: [], mail: [], events: [], workRec: {}, cowork: {}, coCheck: [], cars: [{ ...FIRST_CAR }], kart: newKartLife(), circuit: newCircuitLife(),
   };
 }
 
@@ -311,6 +334,7 @@ export function readLife(value: unknown, day = 1): Life {
     cars: readCars(v["cars"]) ?? [{ ...FIRST_CAR }],
     gifts: num("gifts", 0, GIFTS.length, 0),
     kart: readKartLife(v["kart"]),
+    circuit: readCircuitLife(v["circuit"]),
     kartCodes: Array.isArray(v["kartCodes"]) ? (v["kartCodes"] as unknown[]).filter((c): c is string => typeof c === "string" && /^[A-Z0-9]{4}$/.test(c)).slice(-20) : [],
   };
   // (Gifts this save hasn't had yet go into the bank, once.)
@@ -427,6 +451,14 @@ export function dailyBills(life: Life, day: number) {
       const fee = KART_PRICES.membership;
       if (life.bank >= fee) { life.bank = round(life.bank - fee); lines.push({ day: d, label: "Go Karts Club membership (week)", amount: -fee }); kart.member += KART_WEEK; }
       else { kart.renew = false; lines.push({ day: d, label: "Go Karts Club membership ended (unpaid)", amount: 0 }); }
+    }
+    // The racing circuit's membership, the same way (weekly, from the bank).
+    const circ = life.circuit;
+    if (circ && circ.renew && d > circ.member + 1) circ.renew = false;
+    if (circ && circ.renew && circ.member > 0 && d > circ.member) {
+      const fee = CIRCUIT_PRICES.membership;
+      if (life.bank >= fee) { life.bank = round(life.bank - fee); lines.push({ day: d, label: "Ridgeway Racing Club membership (week)", amount: -fee }); circ.member += KART_WEEK; }
+      else { circ.renew = false; lines.push({ day: d, label: "Ridgeway Racing Club membership ended (unpaid)", amount: 0 }); }
     }
     // The rent, every 30 days (the first week was free) — from the bank only: if it can't be paid, you're
     // evicted, and everything in the apartment (the fridge's food, the kitchen, the closet) is lost.

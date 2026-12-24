@@ -1854,3 +1854,51 @@
 1901|Die Zahlung ist durch, aber wir konnten die Wiederherstellungen noch nicht hinzufügen. Öffne den Shop später erneut: Sie werden hinzugefügt, ohne doppelte Abbuchung.
 1902|Google Play ist hier nicht erreichbar. Es wurde nichts abgebucht.
 1903|Google Play hat die Zahlung nicht bestätigt. Es wurde nichts abgebucht.
+1904|Du warst nicht an der Ridgeway-Rennstrecke, als das Rennen begann, also ging es ohne dich los.
+1905|Du brauchst ein eigenes Auto zum Rennen. Bring nächstes Mal eins mit.
+1906|Du brauchst ein Ticket
+1907|Kauf ein Tribünenticket an der Kasse beim Eingang.
+1908|Willkommen im Ridgeway Racing Club. Tickets, Rennen oder eine Mitgliedschaft?
+1909|Willkommen in der Lackiererei. Stell dein Auto unters Dach und wähl eine Farbe.
+1910|Ridgeway-Tribünenticket
+1911|Mitgliedschaft im Ridgeway Racing Club
+1912|Ridgeway-Rennanmeldung
+1913|Ridgeway-Rennen storniert (Erstattung)
+1914|Ridgeway-Lackiererei
+1915|Ridgeway Grand Prix: Platz {0}
+1916|Mitgliedschaft im Ridgeway Racing Club (Woche)
+1917|Mitgliedschaft im Ridgeway Racing Club beendet (unbezahlt)
+1918|Ridgeway Grand Prix
+1919|Gebucht · sei vor dem Start an der Ridgeway-Rennstrecke
+1920|Buche an der Kasse der Ridgeway-Rennstrecke
+1921|Mitgliedschaft im Ridgeway Racing Club verlängert sich
+1922|Tickets, Rennen und Mitgliedschaft
+1923|Lackiererei
+1924|Von den Tribünen zuschauen
+1925|Mitglieder schauen kostenlos zu. Nimm einen beliebigen Platz.
+1926|Du hast das heutige Ticket. Viel Spaß beim Rennen!
+1927|Fahr jeden Tag kostenlos beim Grand Prix
+1928|Schau kostenlos von den Tribünen zu
+1929|pro Woche ({0} Tage)
+1930|Der Grand Prix
+1931|Jeden Tag um {0}: 24 Autos, {1} Runden. Bring dein eigenes Auto mit und sei vor dem Start an der Strecke. Du startest aus der letzten Reihe.
+1932|Preise: 1. {0}, 2. {1}, 3. {2}, 4. bis 10. {3}.
+1933|Kein Mitglied? Buche ein Rennen für {0} (wird bei Stornierung erstattet).
+1934|Gebucht
+1935|Deine Bilanz: {0} Rennen, {1} Siege, {2} Podestplätze, {3} gewonnen.
+1936|Fahr dein Auto zuerst in die Lackierbucht unter dem Dach.
+1937|Tipp eine Farbe an, um sie zu wählen, dann Fertig, um dein Auto zu lackieren. Die erste Farbe ist seine eigene.
+1938|GRAND PRIX
+1939|Jeden Tag um {0}
+1940|24 Autos · {0} Runden · {1} km pro Runde
+1941|PREISGELD
+1942|1. {0}
+1943|2. {0} · 3. {1}
+1944|4. bis 10. {0}
+1945|Mitglieder fahren kostenlos · {0} pro Woche
+1946|Ein Rennen {0} · Tribünenticket {1}
+1947|Wunschlackierung in der Lackiererei
+1948|RENNCLUB
+1949|TICKETS
+1950|LACKIEREREI
+1951|Rennstrecke · Grand Prix täglich um 15 Uhr

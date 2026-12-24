@@ -43,7 +43,14 @@ export const CAR_SPECS: CarSpec[] = [
   { id: "apex", name: "Apex SR", cls: "Super sedan", color: "#1f5fff", price: 189000, mph: 205, z60: 2.6, hp: 760, acc: 10, L: 5.05, W: 2.04, wb: 3.0, r: 0.37, sill: 0.18, nose: 0.52, hood: 0.74, belt: 0.86, roof: 1.38, deck: 0.88, tail: 0.76, wsB: 1.25, rf: 0.32, rr: -0.75, rgB: -2.08, df: 1.08, dm: -0.02, dr: -1.08, sh: 0.16, wing: 1, lip: 1, drift: 1, noBoot: 1 },
   { id: "buggy", name: "Sandviper", cls: "Dune buggy", color: "#e2652a", price: 34900, mph: 120, z60: 4.5, hp: 260, acc: 8, L: 3.45, W: 1.9, wb: 2.3, r: 0.38, sill: 0.42, nose: 0.75, hood: 0.85, belt: 0.95, roof: 1.74, deck: 0.9, tail: 0.85, wsB: 0.9, rf: 0.4, rr: -1.0, rgB: -1.35, df: 0.9, dm: 0, dr: -0.9, lightbar: 1, offroad: 1, climb: 1, grip: 1, drift: 1, buggy: 1 },
 ];
-export const carSpec = (id: string) => (isKartModel(id) ? kartSpec(id) : CAR_SPECS.find((c) => c.id === id) ?? CAR_SPECS[0]!);
+export const carSpec = (id: string): CarSpec => {
+  if (isKartModel(id)) return kartSpec(id);
+  // (A repainted car is its model's id + "@" + the colour: the circuit's paint shop.)
+  const at = id.indexOf("@"), base = at < 0 ? id : id.slice(0, at), spec = CAR_SPECS.find((c) => c.id === base) ?? CAR_SPECS[0]!;
+  return at < 0 ? spec : { ...spec, color: id.slice(at + 1) };
+};
+/** A model id repainted (or back to its own colour with null). */
+export const paintedModel = (id: string, color: string | null) => (color ? `${id.split("@")[0]}@${color}` : id.split("@")[0]!);
 
 /**
  * The car's solid shape for physics, in its figure frame (x forward, y up from the ground, z right): the body as one

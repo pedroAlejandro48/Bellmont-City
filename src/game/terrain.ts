@@ -8,6 +8,7 @@
 // never meets another road. Its water is at WATER_Y; its bed deepens irregularly to about RIVER_DEPTH in the middle.
 
 import * as THREE from "three";
+import { CIRCUIT, PAD_BLEND, ACCESS, ACCESS_X, setCircuitBase } from "./circuit";
 import { BRIDGE_PAST, BRIDGE_X, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF, RIVER_W, WORLD_HALF, outsideChanged, setOutsideHeight, wildernessCenter, type SolidBox } from "./config";
 export { RIVER_W, RIVER_OFF, BRIDGE_PAST };
 
@@ -241,6 +242,12 @@ export function landHeight(x: number, z: number) {
   let h = naturalHeight(x, z);
   // Beside a road the land meets it: flat across the road and its shoulders, blending out over 30 m.
   const fit = (d: number, rh: number) => { const k = sstep(MAIN_ROAD_WIDTH / 2 + 34, MAIN_ROAD_WIDTH / 2 + 4, d); h = h + (rh - h) * k; };
+  // The racing circuit's pad (circuit.ts): levelled flat at the height of the country road where its access road
+  // joins it, blending back to the natural land over PAD_BLEND; its access road runs level from the pad to the road.
+  const pd = padDist(x, z);
+  if (pd < PAD_BLEND) { const k = sstep(PAD_BLEND, 0, pd); h = h + (circuitBase() - h) * k; }
+  const ax = Math.abs(x - ACCESS_X);
+  if (ax < ACCESS.half + 24 && z > CIRCUIT.cz && z < roadCenter("x", ACCESS_X) + 4) h = h + (circuitBase() - h) * sstep(ACCESS.half + 24, ACCESS.half + 3, ax);
   if (Math.abs(x) > WORLD_HALF) {
     const d = Math.abs(z - roadCenter("x", x));
     if (d < MAIN_ROAD_WIDTH / 2 + 34) {
@@ -257,6 +264,14 @@ export function landHeight(x: number, z: number) {
   }
   return h;
 }
+/** How far (x, z) is outside the circuit's pad (0 on it). */
+function padDist(x: number, z: number) {
+  const dx = Math.max(0, Math.abs(x - CIRCUIT.cx) - CIRCUIT.hu), dz = Math.max(0, Math.abs(z - CIRCUIT.cz) - CIRCUIT.hv);
+  return Math.hypot(dx, dz);
+}
+/** The circuit's pad height: the West country road's height where the access road meets it. */
+export const circuitBase = () => roadHeight("x", ACCESS_X);
+setCircuitBase(circuitBase);
 /** How far under the deck's surface the land stays, and the embankment's slope (rise per metre) at the bridge's ends. */
 export const DECK_UNDER = 1.6, EMBANK = 0.6;
 /** Height of the ground at (x, z) outside the city: the land, or the bridge deck over the river. */
