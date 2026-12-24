@@ -13,6 +13,8 @@ export const PURSE = {
 export const PACK_BACK = -0.0995;
 /** Where a backpack strap turns from straight down the chest toward the side (torso frame height). */
 export const PACK_TURN = 0.36;
+/** Purse straps land on the shoulder from this height (torso frame) up. */
+const SHOULDER_TOP = 0.585;
 /** Suitcases (mall.glb, origin on the floor under the back wheels' axle): the grip's height with the handle in, how far
  * it can come out, and where it hangs from the left hand (the case stands upright beside the left leg). */
 export const CASE = {
@@ -171,19 +173,30 @@ export function fitPurse(torso: THREE.Object3D, arms: THREE.Object3D[], size: "S
   const pos = V(xs - P.d / 2 - 0.004, P.top, 0);
   // (The strap runs over the top of the shoulder on whatever is there, and from where it leaves it, in one straight
   // line to each end of the bag's top, front and back.)
-  // (Over the shoulder straight above the bag, so seen from the front or the back the strap is one straight line.)
-  const zf = P.w / 2 - 0.03, x = pos.x + 0.015, lift = 0.008;
+  // (It lands on the top of the shoulder; from there to each end of the bag it is one straight line — a diagonal
+  // seen from the front or back.)
+  const zf = P.w / 2 - 0.03, x = -0.11, lift = 0.008;
   const arc = lay(torso, meshes, shoulderArc(x), lift, sleeves);
   const mid = Math.floor(arc.pts.length / 2), pts: THREE.Vector3[] = [], nrm: THREE.Vector3[] = [];
   const leg = (sz: number) => {
-    // (The straight run from the bag's end leaves the shoulder's curve where it touches it: of the arc's points on this
-    // side, the one the line from the bag leans furthest out to — seen from the side a tangent, so no kink.)
+    // (The straight run from the bag's end meets the shoulder's curve where it touches it: of the arc's points on this
+    // side, the one the line from the bag leans furthest out to — seen from the side a tangent, so no kink…)
     const A = V(pos.x, P.top + 0.004, sz * zf);
     const idx = sz > 0 ? [...Array(arc.pts.length - mid).keys()].map((k) => mid + k) : [...Array(mid + 1).keys()].map((k) => mid - k);
     let j = 0, best = -Infinity;
     idx.forEach((i, k) => { const C = arc.pts[i]!, ang = Math.atan2(sz * (C.z - A.z), C.y - A.y); if (ang > best) { best = ang; j = k; } });
+    // (…but never below the top of the shoulder, so the curve over it doesn't show a second, upright piece from the
+    // front: the straight run goes right up onto the shoulder.)
+    idx.forEach((i, k) => { if (k < j && arc.pts[i]!.y >= SHOULDER_TOP && (k === j - 1 || arc.pts[idx[k + 1]!]!.y < SHOULDER_TOP)) j = k; });
     const C = arc.pts[idx[j]!]!, run: THREE.Vector3[] = [];
-    for (let i = 0; i < 10; i++) run.push(new THREE.Vector3().lerpVectors(A, C, i / 10));
+    for (let i = 0; i < 10; i++) {
+      const L = new THREE.Vector3().lerpVectors(A, C, i / 10);
+      // (Where a puffed sleeve or the chest stands out past the line, the strap goes over it — pushed straight out
+      // front or back, so from the front it stays one straight line.)
+      const S = i > 0 ? surfaceAt(torso, [...meshes, ...sleeves] as THREE.Mesh[], V(L.x, L.y, sz * 0.5), V(0, 0, -sz)) : null;
+      if (S && sz * (S.z - L.z) > -lift) L.z = S.z + sz * lift;
+      run.push(L);
+    }
     const up = idx.slice(0, j + 1).reverse();
     return { pts: [...run, ...up.map((i) => arc.pts[i]!)], nrm: [...run.map(() => arc.nrm[idx[j]!]!.clone()), ...up.map((i) => arc.nrm[i]!)] };
   };
