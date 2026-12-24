@@ -86,12 +86,15 @@ export function paintKart(state: GameState, color: number, num: number) {
 export const bookedByOthers = (state: GameState, id: string) => [...state.kartPeers.values()].filter((p) => p.booked.some((b) => b.id === id)).length;
 /** Who in the room rented the track for race `id` (players only), if anyone. */
 export const rentedBy = (state: GameState, id: string) => [...state.kartPeers.values()].find((p) => p.booked.some((b) => b.id === id && b.rent))?.name ?? null;
+/** A rented race's code if it's private (from anyone in the room booked into it), else null. */
+export const rentCode = (state: GameState, id: string) => [...state.kartPeers.values()].flatMap((p) => p.booked).find((b) => b.id === id && b.rent && b.code)?.code ?? null;
 /** Whether others in the room booked race `id` to race with the club's NPCs (then it can't be rented). */
 export const npcBookedByOthers = (state: GameState, id: string) => [...state.kartPeers.values()].some((p) => p.booked.some((b) => b.id === id && !b.rent));
 /** Books (or cancels) a race; a booked race goes in the Calendar app. Members book for free; anyone else pays
  * KART_PRICES.race for that one race (`pay`), given back to the bank if they cancel it. `rent`: the track is rented
- * for that race — players only, no NPCs (joining someone's rented race books it the same way). */
-export function toggleBooking(state: GameState, id: string, d: number, hour: number, pay = false, rent = false) {
+ * for that race — players only, no NPCs (joining someone's rented race books it the same way); `code`: it's private,
+ * only those with the code can join (shared in presence `kbook`, so whoever's in it can invite others). */
+export function toggleBooking(state: GameState, id: string, d: number, hour: number, pay = false, rent = false, code?: string) {
   const k = state.life.kart, i = k.booked.findIndex((b) => b.id === id);
   if (i >= 0) {
     const ev = k.booked[i]!.ev, paid = k.booked[i]!.paid ?? 0;
@@ -102,8 +105,21 @@ export function toggleBooking(state: GameState, id: string, d: number, hour: num
   }
   if (pay && !payNow(state, KART_PRICES.race, rent ? "Go-kart track rental" : "Go-kart race")) return false;
   void d; void hour; // (the Calendar shows booked races itself: calendar.ts eventsOn)
-  k.booked.push({ id, ev: "", ...(pay ? { paid: KART_PRICES.race } : {}), ...(rent ? { rent: true } : {}) });
+  k.booked.push({ id, ev: "", ...(pay ? { paid: KART_PRICES.race } : {}), ...(rent ? { rent: true } : {}), ...(rent && code ? { code } : {}) });
   return true;
+}
+
+/** Join on a race invitation from a chat, in the room the race is in: books it (rented — the inviter's race —
+ * with its code if private; non-members pay KART_PRICES.race). `done`: nothing more to do with the invitation. */
+export function joinInvite(state: GameState, inv: { id: string; code?: string }): { done: boolean; msg: string } {
+  const k = state.life.kart, d = day(state);
+  if (k.booked.some((b) => b.id === inv.id)) return { done: true, msg: "You're already booked for that race." };
+  if (state.elapsed >= raceAt(inv.id)) return { done: true, msg: "That race has already started." };
+  const [rd, slot] = inv.id.split(":").map(Number);
+  const member = k.member >= d;
+  if (!toggleBooking(state, inv.id, rd!, RACE_HOURS[slot!] ?? RACE_HOURS[0], !member, true, inv.code)) return { done: true, msg: "You don't have enough money to join that race." };
+  toast(state, "You're booked for the race", "info", `Be at the Go Karts Club before ${formatClock(RACE_HOURS[slot!] ?? RACE_HOURS[0])} on day ${rd}.`);
+  return { done: true, msg: "You're booked for that race." };
 }
 
 // ─── Running a race here ────────────────────────────────────────────────────────────────────────────────────────

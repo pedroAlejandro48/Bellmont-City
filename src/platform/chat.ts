@@ -8,17 +8,18 @@ import { firestore } from "./firebase";
 import type { Account } from "./account";
 import { notifyMessage, notifyUnsend } from "./push";
 import { serverNow } from "@/lib/serverTime";
+import { inviteText, readInvite, type RaceInvite } from "@/lib/raceInvite";
 
 /** The longest message (WhatsApp's limit). */
 export const MAX_MESSAGE = 65536;
 /** How many of the latest messages a chat shows. */
 const SHOWN = 300;
 
-export type ChatMessage = { id: string; from: string; to: string; text: string; at: number; fwd: boolean };
+export type ChatMessage = { id: string; from: string; to: string; text: string; at: number; fwd: boolean; /** A go-kart race invitation (drawn as a card with Join). */ race?: RaceInvite };
 
 export const chatId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 const messages = (me: string, friend: string) => collection(firestore, "chats", chatId(me, friend), "messages");
-const read = (id: string, v: Record<string, unknown>): ChatMessage => ({ id, from: String(v["from"] ?? ""), to: String(v["to"] ?? ""), text: String(v["text"] ?? ""), at: Number(v["at"] ?? 0), fwd: v["fwd"] === true });
+const read = (id: string, v: Record<string, unknown>): ChatMessage => { const race = readInvite(v["race"]); return { id, from: String(v["from"] ?? ""), to: String(v["to"] ?? ""), text: String(v["text"] ?? ""), at: Number(v["at"] ?? 0), fwd: v["fwd"] === true, ...(race ? { race } : {}) }; };
 
 // Chats kept on this device (localStorage, per account and pair): a chat opens with its messages already there and
 // the Messages list shows each friend's latest line at once; the server's copy replaces them as it arrives.
@@ -112,6 +113,13 @@ export async function sendMessage(me: Account, friend: string, text: string, fwd
   const t = text.slice(0, MAX_MESSAGE);
   if (!t.trim()) return;
   const ref = await addDoc(messages(me.id, friend), { from: me.id, to: friend, text: t, at: serverNow(), ...(fwd ? { fwd: true } : {}) });
+  notifyMessage(friend, ref.id);
+}
+
+/** Invites `friend` to a go-kart race (a chat message with the race in it, notified like any message). */
+export async function sendRaceInvite(me: Account, friend: string, inv: RaceInvite) {
+  const race = { room: inv.room, id: inv.id, ...(inv.code ? { code: inv.code } : {}) };
+  const ref = await addDoc(messages(me.id, friend), { from: me.id, to: friend, text: inviteText(inv), at: serverNow(), race });
   notifyMessage(friend, ref.id);
 }
 

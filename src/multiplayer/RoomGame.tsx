@@ -10,6 +10,7 @@ import { FriendActions, useFriends } from "@/components/Friends";
 import { CloudGame, type GameExtras, type WorldSlot } from "@/game/CloudGame";
 import { DEFAULT_SAVE } from "@/game/config";
 import type { GameState } from "@/game/state";
+import { retryRaceJoins } from "@/lib/raceInvite";
 import { playerOf, type Account } from "@/platform/account";
 import type { NamedRoom, Peer } from "@/platform/realtime";
 import { addMember, createRoom, deleteRoom, findRoom, joinRoomChannel, kickMember, ROOM_CAPACITY, touchRoom, watchAdmin, watchMembers, watchMyMembership, watchRoom, type Member, type RoomInfo } from "@/platform/rooms";
@@ -148,6 +149,7 @@ function RoomGame({ account, session, onExit }: { account: Account; session: Ses
       <RoomThumb uid={account.id} code={room.code} />
       <RoomWorldSync state={state} code={room.code} uid={account.id} />
       <RoomClockSync state={state} channel={live} code={room.code} />
+      <RoomIdentity state={state} code={room.code} account={account} />
       <RoomMoney state={state} code={room.code} uid={account.id} name={account.username ?? ""} channel={live} />
     </>,
     Overlay: () => <OnlinePanel account={account} channel={live} meta={meta} code={room.code} />,
@@ -303,4 +305,14 @@ function OnlinePanel({ account, channel, meta, code }: { account: Account; chann
       </>}
     </div>}
   </div>;
+}
+
+/** The room's code and the account on the game's state (race invitations, the phone's Messages, names in races). */
+function RoomIdentity({ state, code, account }: { state: GameState; code: string; account: Account }) {
+  useEffect(() => {
+    state.roomCode = code; state.account = account;
+    retryRaceJoins();
+    return () => { if (state.roomCode === code) state.roomCode = null; };
+  }, [state, code, account]);
+  return null;
 }

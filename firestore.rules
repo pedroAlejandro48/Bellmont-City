@@ -88,7 +88,7 @@ service cloud.firestore {
     match /chats/{chat}/messages/{id} {
       allow read: if signedIn() && chat.split('_').hasAny([request.auth.uid]);
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['from', 'to', 'text', 'at', 'fwd'])
+        && request.resource.data.keys().hasOnly(['from', 'to', 'text', 'at', 'fwd', 'race'])
         && request.resource.data.from == request.auth.uid
         && request.resource.data.to is string && request.resource.data.to != request.auth.uid
         && (chat == request.auth.uid + '_' + request.resource.data.to || chat == request.resource.data.to + '_' + request.auth.uid)
@@ -97,6 +97,11 @@ service cloud.firestore {
         && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 65536
         && request.resource.data.at is number
         && (!('fwd' in request.resource.data) || request.resource.data.fwd == true)
+        && (!('race' in request.resource.data) || (request.resource.data.race is map
+          && request.resource.data.race.keys().hasOnly(['room', 'id', 'code'])
+          && request.resource.data.race.room is string && request.resource.data.race.room.size() <= 12
+          && request.resource.data.race.id is string && request.resource.data.race.id.size() <= 12
+          && (!('code' in request.resource.data.race) || (request.resource.data.race.code is string && request.resource.data.race.code.size() == 4))))
         && exists(/databases/$(database)/documents/friends/$(request.auth.uid)/list/$(request.resource.data.to));
       allow delete: if signedIn() && resource.data.from == request.auth.uid;
     }

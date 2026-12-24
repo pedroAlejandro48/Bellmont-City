@@ -1814,3 +1814,17 @@
 1861|Piste louée (joueurs seulement) · soyez au Go Karts Club avant le départ
 1862|Location de piste de karting
 1863|Des prix pour le podium
+1864|Publique
+1865|Privée
+1866|Code
+1867|Code incorrect
+1868|Rejoint
+1869|Qui peut rejoindre
+1870|Vous êtes inscrit à cette course.
+1871|Vous êtes déjà inscrit à cette course.
+1872|Cette course a déjà commencé.
+1873|Vous n'avez pas assez d'argent pour rejoindre cette course.
+1874|Vous êtes sur la liste. Allez dans le salon {0} pour courir.
+1875|Ouverture du salon {0}…
+1876|Vous êtes inscrit à la course
+1877|Soyez au Go Karts Club avant {0} le jour {1}.

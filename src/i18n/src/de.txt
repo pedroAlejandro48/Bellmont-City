@@ -1814,3 +1814,17 @@
 1861|Strecke gemietet (nur Spieler) · sei vor dem Start im Go Karts Club
 1862|Kartbahn-Miete
 1863|Preise fürs Podium
+1864|Öffentlich
+1865|Privat
+1866|Code
+1867|Falscher Code
+1868|Beigetreten
+1869|Wer mitmachen darf
+1870|Du bist für dieses Rennen angemeldet.
+1871|Du bist schon für dieses Rennen angemeldet.
+1872|Dieses Rennen hat schon begonnen.
+1873|Du hast nicht genug Geld, um bei diesem Rennen mitzumachen.
+1874|Du stehst auf der Liste. Geh in Raum {0}, um zu fahren.
+1875|Raum {0} wird geöffnet…
+1876|Du bist für das Rennen angemeldet
+1877|Sei vor {0} an Tag {1} im Go Karts Club.

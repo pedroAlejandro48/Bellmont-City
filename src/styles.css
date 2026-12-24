@@ -1640,7 +1640,7 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 .kart-podium li.mine::before { content: ""; position: absolute; left: 1rem; right: 1rem; top: -0.4rem; border-top: 1px dashed rgba(255,255,255,0.25); }
 .kart-podium li.mine .medal { background: rgba(255,255,255,0.85); }
 .kart-podium li.me { background: rgba(255,214,10,0.2); box-shadow: inset 0 0 0 1.5px rgba(255,214,10,0.7); }
-.kart-podium .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kart-podium .who { flex: 1; min-width: 0; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kart-podium .you { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.1rem 0.4rem; border-radius: 999px; background: #ffd60a; color: #111; }
 .kart-pod-time { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 5.2rem; text-align: right; }
 .kart-podium small { opacity: 0.7; min-width: 2rem; text-align: right; }
@@ -1659,3 +1659,39 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
   .kart-podium li, .kart-time-row { padding: 0.3rem 0.7rem; }
 }
 .phone-note.kart-check { display: flex; align-items: center; gap: 0.35rem; }
+
+/* Kart races: public / private, invites, joining with a code (KartPanel RaceRow). */
+.kart-code { letter-spacing: 0.12em; color: #fff; }
+.kart-race-acts { grid-column: 2; grid-row: 1 / span 3; display: flex; gap: 0.35rem; align-items: center; justify-self: end; flex-wrap: wrap; justify-content: flex-end; }
+.kart-invite { display: inline-flex; align-items: center; gap: 0.25rem; }
+.kart-invite .kart-chev { transition: transform 0.25s ease; }
+.kart-invite.on .kart-chev { transform: rotate(180deg); }
+.kart-invite-list { list-style: none; margin: 0.4rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; max-height: 12rem; overflow-y: auto; }
+.kart-invite-list li { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.45rem; border-radius: 0.6rem; background: rgba(255,255,255,0.07); }
+.kart-invite-list li b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
+.kart-invite-list .phone-btn { padding: 0.3rem 0.7rem; font-size: 0.78rem; }
+.kart-invited { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.78rem; font-weight: 700; color: #7be08a; }
+.kart-invite-none { margin: 0.4rem 0 0; }
+.kart-join { grid-column: 2; grid-row: 1 / span 3; display: flex; align-items: center; gap: 0.35rem; justify-self: end; position: relative; }
+.kart-join-kind { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: rgba(255,255,255,0.1); color: #cfe3f5; }
+.kart-code-box { width: 4.6rem; padding: 0.38rem 0.5rem; border-radius: 0.55rem; border: 1px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.25); color: #fff; font-weight: 800; letter-spacing: 0.18em; text-align: center; text-transform: uppercase; font-size: 0.9rem; animation: kartCodeIn 0.22s ease; }
+.kart-code-box::placeholder { letter-spacing: normal; font-weight: 600; color: rgba(255,255,255,0.45); text-transform: none; }
+.kart-code-box:focus { outline: none; border-color: #ffd23f; }
+.kart-code-box.wrong { border-color: #ff5a5a; animation: kartShake 0.3s ease; }
+.kart-wrong { position: absolute; right: 0; top: 100%; margin-top: 0.15rem; color: #ff7a7a; font-weight: 700; font-size: 0.7rem; white-space: nowrap; }
+.kart-modes-in { animation: kartCodeIn 0.25s ease; }
+@keyframes kartCodeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes kartShake { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+/* A race invitation in a chat (Chat RaceCard). */
+.chat-race { display: flex; flex-direction: column; gap: 0.2rem; min-width: 12rem; }
+.chat-race-head { display: inline-flex; align-items: center; gap: 0.3rem; }
+.chat-race-room { display: inline-flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; font-size: 0.85em; opacity: 0.9; }
+.chat-race-join { margin-top: 0.3rem; align-self: flex-start; padding: 0.35rem 1.1rem; border: none; border-radius: 999px; background: #ffd23f; color: #222; font-weight: 800; cursor: pointer; }
+.chat-race-join:active { transform: scale(0.96); }
+.chat-race-note { margin-top: 0.25rem; display: inline-flex; align-items: center; gap: 0.25rem; font-weight: 700; font-size: 0.85em; color: #7be08a; }
+[data-backdrop="day"] .chat-race-note { color: #1d7a32; }
+.kart-race-acts .phone-btn, .kart-join .phone-btn, .kart-invite-list .phone-btn { grid-row: auto; grid-column: auto; }
+.chat-race-sure { margin-top: 0.3rem; display: flex; flex-direction: column; gap: 0.25rem; font-weight: 700; font-size: 0.85em; }
+.chat-race-sure-row { display: flex; gap: 0.35rem; }
+.chat-race-sure-row button { padding: 0.32rem 0.9rem; border: none; border-radius: 999px; background: #ffd23f; color: #222; font-weight: 800; cursor: pointer; }
+.chat-race-sure-row button.no { background: rgba(0,0,0,0.18); color: inherit; }

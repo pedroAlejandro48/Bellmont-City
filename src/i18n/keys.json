@@ -1862,5 +1862,19 @@
   "Race time",
   "Track rented (players only) · be at the Go Karts Club before it starts",
   "Go-kart track rental",
-  "Prizes for the podium"
+  "Prizes for the podium",
+  "Public",
+  "Private",
+  "Code",
+  "Wrong code",
+  "Joined",
+  "Who can join",
+  "You're booked for that race.",
+  "You're already booked for that race.",
+  "That race has already started.",
+  "You don't have enough money to join that race.",
+  "You're on the list. Go to room {0} to race.",
+  "Opening room {0}…",
+  "You're booked for the race",
+  "Be at the Go Karts Club before {0} on day {1}."
 ]

@@ -1867,3 +1867,17 @@
 1861|Pista alquilada (solo jugadores) · llega al Go Karts Club antes de que empiece
 1862|Alquiler de pista de karts
 1863|Premios para el podio
+1864|Pública
+1865|Privada
+1866|Código
+1867|Código incorrecto
+1868|Te uniste
+1869|Quién puede unirse
+1870|Estás inscrito en esa carrera.
+1871|Ya estás inscrito en esa carrera.
+1872|Esa carrera ya empezó.
+1873|No tienes suficiente dinero para unirte a esa carrera.
+1874|Estás en la lista. Ve a la sala {0} para correr.
+1875|Abriendo la sala {0}…
+1876|Estás inscrito en la carrera
+1877|Llega al Go Karts Club antes de las {0} del día {1}.

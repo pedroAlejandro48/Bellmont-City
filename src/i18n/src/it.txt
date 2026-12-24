@@ -1814,3 +1814,17 @@
 1861|Pista affittata (solo giocatori) · sii al Go Karts Club prima della partenza
 1862|Affitto pista go-kart
 1863|Premi per il podio
+1864|Pubblica
+1865|Privata
+1866|Codice
+1867|Codice errato
+1868|Ti sei unito
+1869|Chi può partecipare
+1870|Sei iscritto a quella gara.
+1871|Sei già iscritto a quella gara.
+1872|Quella gara è già iniziata.
+1873|Non hai abbastanza soldi per partecipare a quella gara.
+1874|Sei nella lista. Vai nella stanza {0} per correre.
+1875|Apro la stanza {0}…
+1876|Sei iscritto alla gara
+1877|Sii al Go Karts Club prima delle {0} del giorno {1}.
