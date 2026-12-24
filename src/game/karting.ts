@@ -214,8 +214,8 @@ export type Rect = { u0: number; u1: number; v0: number; v1: number };
 /** A solid upright box (club frame): its middle, half sizes along u and v, turned `yaw` (about the up axis, from u
  * toward −v as three's yaw), from y0 to y1 above the club's ground. */
 export type ClubBox = { u: number; v: number; hu: number; hv: number; yaw: number; y0: number; y1: number; kind: string };
-/** The barriers as short straight pieces along both edges (and up the ramps, on the bridge). Gaps: the pit lane. */
-export const PIT_GAP = { u0: -28, u1: -23.5 } as const;
+/** The barriers as short straight pieces along both edges (and up the ramps, on the bridge). Gaps: the way in from the pit lane (10 m wide, so people walk and drive onto the track whenever no race is on). */
+export const PIT_GAP = { u0: -28, u1: -18 } as const;
 function barriers(): ClubBox[] {
   const out: ClubBox[] = [], n = TRACK.length, every = 4; // (a piece every 2 m)
   for (const side of [-1, 1]) {

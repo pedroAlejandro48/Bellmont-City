@@ -373,7 +373,27 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     if (mine && run.act === null && run.seat !== null) {
       if (state.interactQueued || state.jumpQueued) {
         state.interactQueued = false; state.jumpQueued = false;
-        if (Math.abs(run.speed) < OUT_SPEED) { run.act = { kind: "out", seat: run.seat, at: now, origin: state.pos.clone(), yaw: state.rotY, walk: 0 }; run.seat = null; }
+        if (Math.abs(run.speed) < OUT_SPEED) {
+          // Room to get out: a kart on whichever side is free (the side got in from first, like a bike's rider); a car
+          // only through its own door, and only if that door has room to swing open and someone to stand there.
+          const spaceAt = (x: number, z: number, along: number, across: number) => {
+            const w = carToWorld(run, x, 0, z), q = tmp.q.setFromEuler(pitched.set(0, run.yaw - Math.PI / 2, 0, "YXZ"));
+            return !world.intersectionWithShape({ x: w.x, y: run.pos.y + 0.9, z: w.z }, q, new rapier.Cuboid(along, 0.55, across), undefined, undefined, undefined, bodyRef.current ?? undefined,
+              (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "ground" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.12 && c.halfExtents().y < 100); });
+          };
+          let ok = true;
+          if (built.spec.kart) {
+            const first = kartSide.get(run) ?? 1, free = (sd: number) => { const o = kartOutside(sd); return spaceAt(o.x, o.z * 0.95, 0.35, 0.3); };
+            const sd = free(first) ? first : free(-first) ? -first : 0;
+            if (sd) kartSide.set(run, sd); else ok = false;
+          } else if (built.spec.buggy) { const o = buggyOutside(run.seat); ok = spaceAt(o.x, o.z * 0.95, 0.35, 0.3); }
+          else {
+            const d = built.doors[run.seat];
+            if (d) ok = spaceAt((d.back + d.front) / 2, d.side * (spec.W / 2 + 0.42), Math.max(0.3, Math.abs(d.front - d.back) / 2), 0.36);
+          }
+          if (ok) { run.act = { kind: "out", seat: run.seat, at: now, origin: state.pos.clone(), yaw: state.rotY, walk: 0 }; run.seat = null; }
+          else toast(state, "No room to get out", "warn", built.spec.kart ? "There's something on both sides of the kart." : "There's no room to open the door on that side.");
+        }
       }
       if (run.seat === 0 || run.act?.seat === 0) {
         if (state.carEngineQueued) { run.engine = !run.engine; state.carHintDone = true; try { localStorage.setItem("bellmont-engine-hint", "1"); } catch { /* private mode */ } }
