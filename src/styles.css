@@ -1543,15 +1543,24 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .kart-tag.npc { color: #ffd479; }
 .kart-tag b { font-weight: 800; }
 /* Book → how to race: the robot (the club's racers) and the two people (the track rented for players), side by side. */
-.kart-race.picking { position: relative; }
-.kart-modes { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; align-items: stretch; margin-top: 0.35rem; }
+.kart-race.picker { position: relative; }
+/* Book → the two choices: the panel under the race opens and closes smoothly (grid rows 0fr ↔ 1fr), Book fades out
+   and the ✕ fades in at the top right, and back. */
+.kart-pick { grid-column: 1 / -1; display: grid; grid-template-rows: 0fr; opacity: 0; transform: translateY(-4px); transition: grid-template-rows 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.22s ease, transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); pointer-events: none; }
+.kart-pick.open { grid-template-rows: 1fr; opacity: 1; transform: none; pointer-events: auto; }
+.kart-pick-in { min-height: 0; overflow: hidden; display: flex; justify-content: center; }
+.kart-pick-sure { margin-top: 0.45rem; align-items: center; }
+.kart-race .phone-btn.kart-book { transition: opacity 0.2s ease, transform 0.2s ease; }
+.kart-race .phone-btn.kart-book.away { opacity: 0; transform: scale(0.9); pointer-events: none; }
+.kart-modes { width: min(100%, 22rem); display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem; align-items: stretch; margin-top: 0.35rem; }
 .kart-mode { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.25rem; padding: 0.6rem 0.4rem; border-radius: 0.7rem;
   background: rgba(255,255,255,0.1); border: 1.5px solid rgba(255,255,255,0.22); color: inherit; font-size: 0.76rem; font-weight: 700; text-align: center; line-height: 1.15; cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.1s; }
 .kart-mode:hover:not(:disabled) { background: rgba(255,255,255,0.17); border-color: #ffd23f; }
 .kart-mode:active:not(:disabled) { transform: scale(0.97); }
 .kart-mode:disabled { opacity: 0.4; cursor: default; }
 .kart-mode small { font-size: 0.66rem; font-weight: 600; opacity: 0.7; }
-.kart-mode-back { position: absolute; top: 0.45rem; right: 0.45rem; width: 1.7rem; height: 1.7rem; border-radius: 999px; display: grid; place-items: center; border: none; cursor: pointer; }
+.kart-mode-back { position: absolute; top: 0.3rem; right: 0.45rem; width: 1.7rem; height: 1.7rem; border-radius: 999px; display: grid; place-items: center; border: none; cursor: pointer; opacity: 0 !important; transform: scale(0.6); pointer-events: none; transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.kart-mode-back.shown { opacity: 1 !important; transform: none; pointer-events: auto; }
 /* Bell Mall's car: two buttons, 2 over 1, on a 9:16 plate. */
 .elevator-panel.two { width: 9.5rem; height: auto; aspect-ratio: 9 / 16; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4rem; }
 .elevator-panel.two .elevator-buttons { grid-template-columns: 1fr; gap: 1.1rem; }
@@ -1627,6 +1636,9 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
   .kart-chrono { top: 1.25rem; height: 3.1rem; line-height: 3.1rem; padding: 0 1.4rem; font-size: 2rem; }
 }
 /* Race results: each podium place with its time, you marked; your time apart when off the podium, and your best. */
+.kart-podium li.mine { margin-top: 0.35rem; position: relative; }
+.kart-podium li.mine::before { content: ""; position: absolute; left: 1rem; right: 1rem; top: -0.4rem; border-top: 1px dashed rgba(255,255,255,0.25); }
+.kart-podium li.mine .medal { background: rgba(255,255,255,0.85); }
 .kart-podium li.me { background: rgba(255,214,10,0.2); box-shadow: inset 0 0 0 1.5px rgba(255,214,10,0.7); }
 .kart-podium .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kart-podium .you { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.1rem 0.4rem; border-radius: 999px; background: #ffd60a; color: #111; }
@@ -1646,3 +1658,4 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
   .kart-results-place b { font-size: 2.6rem; }
   .kart-podium li, .kart-time-row { padding: 0.3rem 0.7rem; }
 }
+.phone-note.kart-check { display: flex; align-items: center; gap: 0.35rem; }

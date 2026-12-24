@@ -34,9 +34,8 @@ export function KartHud({ state }: { state: GameState }) {
       <div className="kart-results-box">
         <p className="kart-results-title">{done.place <= 3 ? "Congratulations!" : "Race finished"}</p>
         <p className="kart-results-place"><span>You finished</span> <b>{ord(done.place)}</b></p>
-        <Standings run={run} me={run.me} over={run.phase === "done"} rent={run.rent} />
-        <div className={`kart-times ${done.place <= 3 ? "" : "apart"}`}>
-          {done.place > 3 && <span className="kart-time-row"><span>Your time</span><b data-no-translate>{done.ms !== null ? fmt(done.ms) : "—"}</b>{done.ms === null && <small>Didn't finish</small>}</span>}
+        <Standings run={run} me={run.me} over={run.phase === "done"} rent={run.rent} place={done.place} />
+        <div className="kart-times">
           <span className="kart-time-row best"><span>Your best</span><b data-no-translate>{done.best > 0 ? fmt(done.best) : "—"}</b>{done.newBest && <em>New best!</em>}</span>
         </div>
         {run.rent ? <p className="kart-earned"><span>Track rental · no prizes</span></p>
@@ -62,17 +61,24 @@ function Chrono({ ms, stopped, state }: { ms: number; stopped: boolean; state: G
     <span className="kc-min">{m}</span><span className="kc-sep">:</span><span className="kc-sec">{String(sec).padStart(2, "0")}</span><span className="kc-dot">.</span><span className="kc-ms">{String(milli).padStart(3, "0")}</span>
   </div>;
 }
-/** The first three, each with their time (still racing: dots; out of time: DNF), you marked. */
-function Standings({ run, me, over, rent }: { run: { karts: RaceKart[]; go: number }; me: string | null; over: boolean; rent: boolean }) {
-  const top = order(run.karts).slice(0, 3);
+/** The first three, each with their time (still racing: dots; out of time: a dash), your row highlighted. */
+function Standings({ run, me, over, rent, place }: { run: { karts: RaceKart[]; go: number }; me: string | null; over: boolean; rent: boolean; place: number }) {
+  const all = order(run.karts), top = all.slice(0, 3), mine = place > 3 ? all.find((k) => k.key === me) ?? null : null;
+  const time = (k: RaceKart) => (k.finished !== null ? fmt((k.finished - run.go) * 1000) : over ? "–" : "\u00b7\u00b7\u00b7");
   return <ol className="kart-podium">
     {top.map((k, i) => <li key={k.key} className={`p${i + 1} ${k.key === me ? "me" : ""}`}>
       <span className="medal">{i + 1}</span>
       <span className="who" data-no-translate>{k.name}</span>
-      {k.key === me && <span className="you">You</span>}
-      <span className="kart-pod-time" data-no-translate>{k.finished !== null ? fmt((k.finished - run.go) * 1000) : over ? "DNF" : "···"}</span>
+      <span className="kart-pod-time" data-no-translate>{time(k)}</span>
       {!rent && <small data-no-translate>{`$${[80, 60, 40][i]}`}</small>}
     </li>)}
+    {/* Off the podium: your own place, right under the third. */}
+    {mine && <li key="mine" className="me mine">
+      <span className="medal">{place}</span>
+      <span className="who" data-no-translate>{mine.name}</span>
+      <span className="kart-pod-time" data-no-translate>{time(mine)}</span>
+      {!rent && <small data-no-translate>$0</small>}
+    </li>}
   </ol>;
 }
 

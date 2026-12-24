@@ -121,7 +121,7 @@ function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) 
     <p className="phone-label">Book a race</p>
     <p className="phone-note">Three laps, up to nine karts. Be inside the club before it starts.</p>
     <p className="phone-note">Race the club's regulars for prizes, or rent the track: only players race (alone, or with the friends who join).</p>
-    {member ? <p className="phone-note"><Check size={14} /> Members book races for free.</p>
+    {member ? <p className="phone-note kart-check"><Check size={14} /> <span>Members book races for free.</span></p>
       : <p className="phone-note">{`Not a member? Book just one race for ${money(KART_PRICES.race)} (given back if you cancel it).`}</p>}
     <div className="kart-races">
       {races.map((r) => <RaceRow key={r.id} state={state} r={r} member={member} refresh={refresh} />)}
@@ -148,22 +148,30 @@ function RaceRow({ state, r, member, refresh }: { state: GameState; r: { id: str
   const choose = (m: "npc" | "rent") => { if (member) book(m === "rent"); else setMode(m); };
   const tag = b ? (b.rent ? <span className="kart-tag rent"><Users size={12} /> <span>Track rented</span></span> : <span className="kart-tag npc"><Bot size={12} /> <span>With the club's racers</span></span>)
     : renter ? <span className="kart-tag rent"><Users size={12} /> <span>Rented by</span> <b data-no-translate>{renter}</b></span> : null;
-  return <div className={`kart-race ${b ? "on" : ""} ${pick ? "picking" : ""}`}>
+  return <div className={`kart-race picker ${b ? "on" : ""} ${pick ? "picking" : ""}`}>
     <span><b>{`Day ${r.day}`}</b> <span>{RACE_NAMES[r.slot]}</span> · <span data-no-translate>{formatClock(r.hour)}</span></span>
     <small>{full ? "Full" : `${left} of ${SLOTS} spots left`}</small>
     {tag}
     {b ? <Sure danger onYes={() => { toggleBooking(state, r.id, r.day, r.hour); refresh(); }}>Cancel</Sure>
       : renter ? (member ? <button type="button" className="phone-btn" disabled={full} onClick={() => book(true)}>Join</button>
         : <Sure disabled={full} cant={!can} onYes={() => book(true)}><span>Join</span> · <span data-no-translate>{money(KART_PRICES.race)}</span></Sure>)
-      : !pick ? <button type="button" className={`phone-btn ${!member && !can ? "cant" : ""}`} disabled={full || (!member && !can)} onClick={() => setPick(true)}>{member ? "Book" : <><span>Book</span> · <span data-no-translate>{money(KART_PRICES.race)}</span></>}</button>
-        : mode ? <span className="phone-sure sure-ask"><span>Are you sure?</span>
-          <span className="sure-row"><button type="button" className="phone-btn ghost" onClick={() => setMode(null)}>No</button>
-            <button type="button" className="phone-btn" onClick={() => book(mode === "rent")}>Yes</button></span></span>
-          : <div className="kart-modes" role="group" aria-label="How to race">
-            <button type="button" className="kart-mode" onClick={() => choose("npc")}><Bot size={26} strokeWidth={1.8} /><span>Race the club's racers</span></button>
-            <button type="button" className="kart-mode" disabled={npcTaken} onClick={() => choose("rent")}><Users size={26} strokeWidth={1.8} /><span>Rent the track</span></button>
-            <button type="button" className="kart-mode-back x-red" aria-label="Back" onClick={() => setPick(false)}><X size={14} /></button>
-          </div>}
+      : <>
+        {/* (Book stays in place, fading out while the choices are open, so nothing jumps.) */}
+        <button type="button" className={`phone-btn kart-book ${pick ? "away" : ""} ${!member && !can ? "cant" : ""}`} disabled={pick || full || (!member && !can)} tabIndex={pick ? -1 : 0} onClick={() => setPick(true)}>{member ? "Book" : <><span>Book</span> · <span data-no-translate>{money(KART_PRICES.race)}</span></>}</button>
+        <button type="button" className={`kart-mode-back x-red ${pick ? "shown" : ""}`} aria-label="Back" tabIndex={pick ? 0 : -1} onClick={() => { setPick(false); setMode(null); }}><X size={14} /></button>
+        {/* The two choices slide open under the race and fold away again. */}
+        <div className={`kart-pick ${pick ? "open" : ""}`} aria-hidden={!pick}>
+          <div className="kart-pick-in">
+            {mode ? <span className="phone-sure sure-ask kart-pick-sure"><span>Are you sure?</span>
+              <span className="sure-row"><button type="button" className="phone-btn ghost" onClick={() => setMode(null)}>No</button>
+                <button type="button" className="phone-btn" onClick={() => book(mode === "rent")}>Yes</button></span></span>
+              : <div className="kart-modes" role="group" aria-label="How to race">
+                <button type="button" className="kart-mode" tabIndex={pick ? 0 : -1} onClick={() => choose("npc")}><Bot size={26} strokeWidth={1.8} /><span>Race the club's racers</span></button>
+                <button type="button" className="kart-mode" tabIndex={pick ? 0 : -1} disabled={npcTaken} onClick={() => choose("rent")}><Users size={26} strokeWidth={1.8} /><span>Rent the track</span></button>
+              </div>}
+          </div>
+        </div>
+      </>}
   </div>;
 }
 
