@@ -24,8 +24,27 @@ export function CarHud({ state }: { state: GameState }) {
   useEffect(() => () => { voice.stop(); state.hornHeld = false; }, [voice, state]);
   useEffect(() => watchTouchMode(setTouch), []);
   // (A phone on its side: the gears and the horn move to the right edge, over the E button.)
-  const [side, setSide] = useState(false);
+  const [side, setSide] = useState(false), [flat, setFlat] = useState(false);
   useEffect(() => { const q = window.matchMedia("(orientation: landscape) and (max-height: 560px)"); const f = () => setSide(q.matches); f(); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, []);
+  // (Any touch screen on its side: the engine button goes beside the E button on the right.)
+  useEffect(() => { const q = window.matchMedia("(orientation: landscape)"); const f = () => setFlat(q.matches); f(); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, []);
+  const engDock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!(flat && touch)) return;
+    let id = 0;
+    const place = () => {
+      const e = document.querySelector(".touch-buttons"), d = engDock.current;
+      if (e && d) {
+        const r = e.getBoundingClientRect(), size = Math.max(r.height * 1.25, 44), gap = 10;
+        d.style.width = d.style.height = `${size}px`;
+        d.style.left = `${r.left - gap - size}px`; d.style.top = `${r.top + r.height / 2 - size / 2}px`;
+        d.style.visibility = r.width > 0 ? "visible" : "hidden";
+      }
+      id = requestAnimationFrame(place);
+    };
+    id = requestAnimationFrame(place);
+    return () => cancelAnimationFrame(id);
+  }, [flat, touch]);
   const dial = useRef<HTMLDivElement>(null);
   const needle = useRef<SVGGElement>(null), digits = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -101,7 +120,7 @@ export function CarHud({ state }: { state: GameState }) {
       </div>
       {/* The engine button in the middle, as big as the dial; the gear selector (or the bike's P) on the far right.
           On a computer each key's name hangs below its button, so the row stays centred. */}
-      {!race && <div className="car-key-col">
+      {!race && !(flat && touch) && <div className="car-key-col">
         <button type="button" className={`car-engine big ${engine ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Engine (Enter)"
           onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carEngineQueued = true; }}>
           <EngineIcon />
@@ -111,7 +130,13 @@ export function CarHud({ state }: { state: GameState }) {
       {!(side && touch) && controls}
     </div>
   </div>
-  {side && touch && on && <div className="car-dock pointer-events-none fixed z-20">{controls}</div>}</>;
+  {side && touch && on && <div className="car-dock pointer-events-none fixed z-20">{controls}</div>}
+  {flat && touch && on && !race && <div ref={engDock} className="car-engine-dock" style={{ visibility: "hidden" }}>
+    <button type="button" className={`car-engine big ${engine ? "on" : ""} pointer-events-auto`} aria-label="Engine (Enter)"
+      onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carEngineQueued = true; }}>
+      <EngineIcon />
+    </button>
+  </div>}</>;
 }
 
 /**

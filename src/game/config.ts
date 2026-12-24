@@ -558,6 +558,27 @@ export function cityRoadDashes(x: number, z: number) {
   return dashes;
 }
 
+/** Whether block (i, j) is a park in this world (the same rule as generateCity, kept per seed). */
+const PARK_MEMO = new Map<string, boolean>();
+export function isParkBlock(seed: number, i: number, j: number): boolean {
+  if (Math.abs(i) > HALF || Math.abs(j) > HALF) return false;
+  const key = `${seed}|${i},${j}`;
+  let v = PARK_MEMO.get(key);
+  if (v === undefined) {
+    const green = blockRandom(seed, i, j)() < GREEN_BLOCK_CHANCE;
+    v = !isKartBlock(i, j) && ((i === 0 && j === 0) || (green && !restaurantSpots(seed).has(`${i},${j}`) && !BUILT_BLOCKS.has(`${i},${j}`)));
+    if (PARK_MEMO.size > 4000) PARK_MEMO.clear();
+    PARK_MEMO.set(key, v);
+  }
+  return v;
+}
+/** On a park's lawn in the city (the grass inside its 3.5 m paved margin; City.tsx grassMatrices). */
+export function onParkLawn(x: number, z: number, seed: number): boolean {
+  const i = blockIndex(x), j = blockIndex(z);
+  if (!isParkBlock(seed, i, j)) return false;
+  const [x0, x1] = blockSpan(i), [z0, z1] = blockSpan(j);
+  return x > x0 + 3.5 && x < x1 - 3.5 && z > z0 + 3.5 && z < z1 - 3.5;
+}
 /** The streamed neighbourhood: every block within `radius` blocks of the focus (3 → 7 × 7 blocks). */
 export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): City {
   const fi = blockIndex(focusX);
