@@ -584,6 +584,37 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && o !== "barrier" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); });
         if (wall) break;
       }
+      // A kart's move turned a little at a time either way (0.3 rad steps up to ~1.5 rad) until one is clear: it
+      // goes that way, losing the share of its speed that pointed into the thing, and turns toward where it slides.
+      const slideKart = (tx: number, tz: number, ty: number) => {
+        const mx = tx - run.pos.x, mz = tz - run.pos.z, len = Math.hypot(mx, mz);
+        if (len < 1e-5) return false;
+        const clear = (x: number, z: number, yw: number) => {
+          const b: SolidBox = { x, z, hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: yw };
+          const near = (o: { x: number; z: number }) => Math.hypot(x - o.x, z - o.z) < Math.hypot(run.pos.x - o.x, run.pos.z - o.z) - 1e-4;
+          const bl = (o: SolidBox) => footprintBlocked(b, [], [o]) && (!footprintBlocked(cur, [], [o]) || near(o));
+          if (others.some((o) => footprintBlocked(b, [o], []) && (!footprintBlocked(cur, [o], []) || near(o))) || bikes.some(bl)
+            || state.vehicles.some((v) => bl(v.box)) || state.carBoxes.some((c, i) => i !== index && bl(c))) return false;
+          tmp.q.setFromEuler(pitched.set(0, yw - Math.PI / 2, run.susp.p, "YXZ"));
+          const gy = garageGround(x, z, run.pos.y) ?? floorHeight(x, z);
+          for (const sh of wallShapes) if (world.intersectionWithShape({ x, y: gy, z }, tmp.q, sh, undefined, undefined, undefined, bodyRef.current ?? undefined,
+            (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && o !== "barrier" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); })) return false;
+          return true;
+        };
+        for (let k = 1; k <= 5; k++) for (const sgn of [1, -1]) {
+          const a = sgn * k * 0.3, c = Math.cos(a), sn = Math.sin(a), f = Math.max(0.15, c);
+          const dx = (mx * c + mz * sn) * f, dz = (-mx * sn + mz * c) * f;
+          if (!clear(run.pos.x + dx, run.pos.z + dz, ty)) continue;
+          run.pos.x += dx; run.pos.z += dz;
+          const back = run.speed < 0, want = Math.atan2(back ? -dx : dx, back ? -dz : dz);
+          let d = want - ty; d = Math.atan2(Math.sin(d), Math.cos(d));
+          run.yaw = ty + d * Math.min(1, 6 * dt);
+          run.speed *= f * 0.98;
+          delete run.drift;
+          return true;
+        }
+        return false;
+      };
       if (import.meta.env['VITE_TRAFFIC_AUDIT'] && (solid || wall || hitPerson || hitVeh || hitCar >= 0)) (window as unknown as { __carBlock: unknown }).__carBlock = { solid, hitVeh: hitVeh?.index, hitCar, wall: wall ? { t: wall.parent()?.userData } : null, hitPerson, at: [nx, nz, g] };
       const who = hitCar >= 0 ? boxWho[hitCar] : null;
       const other = hitVeh ? vehicleBody(hitVeh) : who ? whoBody(state, who) : null;
@@ -598,6 +629,8 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           crashed(state, run, index, r.rel, r.dv1[0] * Math.sin(run.yaw) + r.dv1[1] * Math.cos(run.yaw));
         } else { run.susp.pv += -Math.sign(run.speed) * Math.min(0.6, Math.abs(run.speed) * 0.05); run.speed = 0; }
         delete run.drift;
+      } else if (spec.kart && !hitPerson && (solid || wall) && slideKart(nx, nz, yaw)) {
+        // (A kart against a wall, post or sign glides along it, like along the track's barriers.)
       } else if (solid || wall || hitPerson || hitVeh || hitCar >= 0) {
         // Something that doesn't move (a wall, a post, a tree, a parked display car): it stops dead, the body
         // pitching forward onto its front wheels (or back onto its rear ones) by how fast it hit, and bounces off a little.

@@ -275,11 +275,12 @@ function clearGrounds(state: GameState, raceId: string) {
   const own = state.life.kart.own;
   const taken = state.life.cars.flatMap((c) => (isKartModel(c.model) ? [bayAt(c.x, c.z)] : [])).filter((b) => b >= 0);
   state.life.cars.forEach((c, i) => {
-    if (!isKartModel(c.model) || c.race || c.from || racing || !onTrack(c.x, c.y, c.z, 0.6)) return;
+    if (!isKartModel(c.model) || c.race || (c.from && state.inAuto !== i) || racing || !onTrack(c.x, c.y, c.z, 0.6)) return;
     const free = freeBays(taken);
-    const bay = own && !taken.includes(own.bay) ? own.bay : free[0] ?? own?.bay ?? 0;
+    const mine = !c.from && own;
+    const bay = mine && !taken.includes(own.bay) ? own.bay : free[0] ?? own?.bay ?? 0;
     taken.push(bay);
-    if (own) own.bay = bay;
+    if (mine) own.bay = bay;
     if (state.inAuto === i) mineMoves = true;
     moves.push(() => {
       const p = parkingBay(bay), [x, z] = fromClub(p.u, p.v), yaw = Math.PI, r = state.cars[i];
