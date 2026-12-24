@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useBack } from "@/lib/useBack";
 import type { Account } from "@/platform/account";
 import { useRestores } from "@/platform/restores";
-import { DEALS, ONE_PRICE, buyRestores, buyWithPlay, finishPlayPurchases, playPrices, type Deal, type PayMethod } from "@/platform/payments";
+import { DEALS, ONE_PRICE, PLAY_USD, buyRestores, buyWithPlay, finishPlayPurchases, playPrices, type Deal, type PayMethod } from "@/platform/payments";
 import { playStoreApp } from "@/lib/appKind";
 
 /** Your world, opened after dying there and choosing Continue: restore it, or start a new world. */
@@ -93,16 +93,17 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
         {DEALS.map((d) => {
           // (In the Play copy: Google's price in the player's money, the rest worked out from it at the same rate.)
           const local = play ? prices.get(d.restores) : undefined;
-          const rate = local ? local.value / d.price : 1;
+          const price = play ? PLAY_USD[d.restores] ?? d.price : d.price;
+          const rate = local ? local.value / price : 1;
           const show = (v: number) => (local ? fmt(v * rate, local.currency) : money(v));
-          const full = d.restores * ONE_PRICE, save = full - d.price;
+          const full = d.restores * ONE_PRICE, save = full - price;
           return <button key={d.restores} type="button" className="restore-deal" disabled={playBusy !== null} onClick={() => (play ? buyPlay(d) : setDeal(d))}>
             <span className="restore-deal-n" data-no-translate>{d.restores}</span>
             <span className="restore-deal-label">restores</span>
-            <span className="restore-deal-price" data-no-translate>{local ? local.text : money(d.price)}</span>
+            <span className="restore-deal-price" data-no-translate>{local ? local.text : money(price)}</span>
             <s className="restore-deal-was" data-no-translate>{show(full)}</s>
             <span className="restore-deal-save"><span>Save</span> <span data-no-translate>{show(save)}</span></span>
-            <small className="restore-deal-each"><span data-no-translate>{show(d.price / d.restores)}</span> <span>each</span></small>
+            <small className="restore-deal-each"><span data-no-translate>{show(price / d.restores)}</span> <span>each</span></small>
             {playBusy === d.restores && <Loader2 size={18} className="restore-spin restore-deal-spin" />}
           </button>;
         })}
