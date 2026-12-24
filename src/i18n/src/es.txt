@@ -1901,3 +1901,9 @@
 1895|El pago fue rechazado.
 1896|Tu mundo
 1897|Cargando tu mundo…
+1898|Se añadieron a tu cuenta las restauraciones que ya habías pagado.
+1899|Vuelve a iniciar sesión e inténtalo de nuevo. No se te cobrará dos veces.
+1900|Google Play indica que este pago aún no está completo. Las restauraciones se añadirán en cuanto lo esté.
+1901|El pago se realizó, pero aún no pudimos añadir las restauraciones. Vuelve a abrir la tienda más tarde: se añadirán y no se te cobrará dos veces.
+1902|No se puede conectar con Google Play aquí. No se cobró nada.
+1903|Google Play no confirmó el pago. No se cobró nada.

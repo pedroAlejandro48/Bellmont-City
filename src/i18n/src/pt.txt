@@ -1848,3 +1848,9 @@
 1895|O pagamento foi recusado.
 1896|O teu mundo
 1897|A carregar o teu mundo…
+1898|As restaurações que já tinhas pago foram adicionadas à tua conta.
+1899|Inicia sessão de novo e tenta outra vez. Não serás cobrado duas vezes.
+1900|O Google Play diz que este pagamento ainda não está concluído. As restaurações são adicionadas assim que estiver.
+1901|O pagamento foi feito, mas ainda não conseguimos adicionar as restaurações. Abre a loja mais tarde: serão adicionadas e não serás cobrado duas vezes.
+1902|Não é possível contactar o Google Play aqui. Nada foi cobrado.
+1903|O Google Play não confirmou o pagamento. Nada foi cobrado.

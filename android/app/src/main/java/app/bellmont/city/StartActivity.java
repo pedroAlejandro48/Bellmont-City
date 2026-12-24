@@ -65,6 +65,9 @@ public class StartActivity extends Activity {
         Uri.Builder url = Uri.parse(HOST + link).buildUpon().appendQueryParameter("app", "android");
         String token = getSharedPreferences(PREFS, MODE_PRIVATE).getString("fcm", null);
         if (token != null) url.appendQueryParameter("fcm", token);
+        // The copy from Google Play (package bellmont.city) buys restores through Google Play Billing; the one downloaded
+        // from the website (app.bellmont.city) doesn't.
+        if ("bellmont.city".equals(getPackageName())) url.appendQueryParameter("store", "play");
         // The phone's navigation bar: buttons (back · home · recents) or a gesture line, and its height in dp. In the
         // full-screen app it shows under the keyboard but isn't counted in the keyboard's height the page is given,
         // so the chat lifts its text box by it.

@@ -1734,6 +1734,8 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 .restore-method span { flex: 1; }
 .restore-method:disabled { opacity: 0.5; cursor: default; }
 .restore-spin { animation: restoreSpin 0.9s linear infinite; }
+.restore-deal-spin { position: absolute; top: 0.5rem; left: 0.5rem; }
+.restore-deal:disabled { cursor: default; }
 @keyframes restoreSpin { to { transform: rotate(360deg); } }
 .restore-wait { margin: 0; text-align: center; font-size: 0.85rem; opacity: 0.75; }
 .restore-result { margin: 0; padding: 0.7rem 0.8rem; border-radius: 0.7rem; font-size: 0.88rem; font-weight: 600; text-align: center; }

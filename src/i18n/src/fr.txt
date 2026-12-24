@@ -1848,3 +1848,9 @@
 1895|Le paiement a été refusé.
 1896|Votre monde
 1897|Chargement de votre monde…
+1898|Les restaurations que vous aviez déjà payées ont été ajoutées à votre compte.
+1899|Reconnectez-vous, puis réessayez. Vous ne serez pas débité deux fois.
+1900|Google Play indique que ce paiement n'est pas encore terminé. Les restaurations seront ajoutées dès qu'il le sera.
+1901|Le paiement est passé mais nous n'avons pas encore pu ajouter les restaurations. Rouvrez la boutique plus tard : elles seront ajoutées, sans double débit.
+1902|Impossible de joindre Google Play ici. Rien n'a été débité.
+1903|Google Play n'a pas confirmé le paiement. Rien n'a été débité.

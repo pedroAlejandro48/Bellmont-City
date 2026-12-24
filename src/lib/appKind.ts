@@ -42,3 +42,13 @@ function detectNav(): number {
 }
 const NAV = typeof window === "undefined" ? 0 : detectNav();
 export const keyboardNavExtra = () => NAV;
+/** The Android app installed from Google Play (it adds ?store=play): restores are bought there through Google Play
+ *  Billing, never anything else (Google's rules), and the page never points to buying elsewhere. */
+function detectPlay(): boolean {
+  try {
+    if (new URLSearchParams(location.search).get("store") === "play") sessionStorage.setItem("bellmont-store", "play");
+    return sessionStorage.getItem("bellmont-store") === "play";
+  } catch { return false; }
+}
+const PLAY = typeof window === "undefined" ? false : detectPlay();
+export const playStoreApp = () => PLAY;

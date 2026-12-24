@@ -1848,3 +1848,9 @@
 1895|Die Zahlung wurde abgelehnt.
 1896|Deine Welt
 1897|Deine Welt wird geladen…
+1898|Bereits bezahlte Wiederherstellungen wurden deinem Konto hinzugefügt.
+1899|Melde dich erneut an und versuch es noch einmal. Dir wird nichts doppelt berechnet.
+1900|Laut Google Play ist diese Zahlung noch nicht abgeschlossen. Die Wiederherstellungen kommen dazu, sobald sie es ist.
+1901|Die Zahlung ist durch, aber wir konnten die Wiederherstellungen noch nicht hinzufügen. Öffne den Shop später erneut: Sie werden hinzugefügt, ohne doppelte Abbuchung.
+1902|Google Play ist hier nicht erreichbar. Es wurde nichts abgebucht.
+1903|Google Play hat die Zahlung nicht bestätigt. Es wurde nichts abgebucht.
