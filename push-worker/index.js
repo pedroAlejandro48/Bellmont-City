@@ -25,6 +25,10 @@
 // POST /subscribe-fcm { token, lang }  (the Android app's Firebase Cloud Messaging token, passed in by the app)
 // Android phones get notifications only through FCM (shown by the app itself); browser Web Push only reaches
 // browsers on Windows (os: "windows").
+// POST /play-buy { token, sku }  (a restores purchase made in the Google Play copy of the app: checked with Google
+//   Play's Developer API as the service account, then the restores are added to restores/<uid> once per purchase —
+//   KV play:<sha256 of the token> = the uid it went to. The service account needs access to the app in the Play
+//   Console, and the Google Play Android Developer API turned on.)
 // Secrets: VAPID_PUBLIC, VAPID_PRIVATE_JWK, FCM_SERVICE_ACCOUNT (the Firebase project's service-account key JSON,
 // added by hand in Cloudflare: it lets this worker send through FCM).
 
@@ -288,6 +292,43 @@ async function adminAdd(env, path, data) {
   if (!res.ok) return null;
   return String((await res.json()).name ?? "").split("/").pop() || null;
 }
+// ---------- Restores bought through Google Play ----------
+const PLAY_PACKAGE = "bellmont.city";
+const PLAY_SKUS = { restores_5: 5, restores_10: 10, restores_15: 15, restores_20: 20 };
+const SCOPE_PLAY = "https://www.googleapis.com/auth/androidpublisher";
+const FREE_RESTORES = 5;
+async function sha256(text) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+/** Adds n restores to the player's count (an account without one yet starts from the free ones). */
+async function addRestores(env, uid, n) {
+  const name = `projects/${PROJECT}/databases/(default)/documents/restores/${uid}`;
+  const cur = await adminGet(env, `restores/${uid}`);
+  const write = cur
+    ? { transform: { document: name, fieldTransforms: [{ fieldPath: "count", increment: { integerValue: String(n) } }] }, currentDocument: { exists: true } }
+    : { update: { name, fields: { count: { integerValue: String(FREE_RESTORES + n) } } }, currentDocument: { exists: false } };
+  const res = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents:commit`, {
+    method: "POST", headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_FS)}`, "Content-Type": "application/json" }, body: JSON.stringify({ writes: [write] }),
+  });
+  return res.ok;
+}
+async function playBuy(env, uid, body) {
+  const sku = body?.sku, token = body?.token, n = PLAY_SKUS[sku];
+  if (!n || typeof token !== "string" || token.length < 10 || token.length > 4000) return { error: "bad request", status: 400 };
+  if (!env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
+  const key = `play:${await sha256(token)}`;
+  const done = await env.SUBS.get(key);
+  if (done) return done === uid ? { ok: true, already: true, status: 200 } : { error: "used", status: 409 };
+  const res = await fetch(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PLAY_PACKAGE}/purchases/products/${sku}/tokens/${encodeURIComponent(token)}`, {
+    headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_PLAY)}` },
+  });
+  if (!res.ok) return { error: `google ${res.status}`, status: 502 };
+  const p = await res.json();
+  if ((p.purchaseState ?? 0) !== 0) return { error: "not paid", status: 402 };
+  // (Ours consume a purchase only after it's added here: one already consumed but never added isn't ours to add.)
+  if (p.consumptionState === 1) return { error: "used", status: 409 };
+  await env.SUBS.put(key, uid);
+  if (!(await addRestores(env, uid, n))) { await env.SUBS.delete(key); return { error: "save failed", status: 500 }; }
+  return { ok: true, status: 200 };
+}
 /** An answer typed into a message notification on an Android phone. */
 async function replyFromNotification(env, body) {
   if (!env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
@@ -337,7 +378,7 @@ export default {
       const check = async (scope) => { try { await fcmAccessToken(env, scope); return "ok"; } catch (e) { return String(e?.message ?? e).slice(0, 200); } };
       let keyShape = "missing";
       if (env.FCM_SERVICE_ACCOUNT) { try { const k = JSON.parse(env.FCM_SERVICE_ACCOUNT); keyShape = k.private_key && k.client_email ? `json, project ${k.project_id}` : "json without key fields"; } catch { keyShape = "not valid JSON"; } }
-      return json({ key: keyShape, fcm: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_FCM) : "-", firestore: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_FS) : "-" }, 200, origin);
+      return json({ key: keyShape, fcm: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_FCM) : "-", firestore: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_FS) : "-", play: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_PLAY) : "-" }, 200, origin);
     }
     if (request.method === "GET" && url.pathname === "/broadcast") {
       const b = await currentBroadcast(env);
@@ -349,7 +390,7 @@ export default {
       const r = await replyFromNotification(env, body).catch((e) => ({ error: String(e?.message ?? e), status: 500 }));
       return json(r, r.status, origin);
     }
-    if (request.method !== "POST" || !["/notify", "/subscribe", "/subscribe-fcm", "/unsubscribe", "/forget", "/app", "/status"].includes(url.pathname)) return json({ error: "not found" }, 404, origin);
+    if (request.method !== "POST" || !["/notify", "/subscribe", "/subscribe-fcm", "/unsubscribe", "/forget", "/app", "/status", "/play-buy"].includes(url.pathname)) return json({ error: "not found" }, 404, origin);
     const idToken = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     let from;
     try { from = await verifyIdToken(idToken); } catch { return json({ error: "unauthorized" }, 401, origin); }
@@ -402,6 +443,10 @@ export default {
     }
     if (url.pathname === "/app") { await markApp(env, from, body?.app); return json({ ok: true }, 200, origin); }
     if (url.pathname === "/status") return json({ hasApp: await hasApp(env, from) }, 200, origin);
+    if (url.pathname === "/play-buy") {
+      const r = await playBuy(env, from, body).catch((e) => ({ error: String(e?.message ?? e), status: 500 }));
+      return json(r, r.status, origin);
+    }
     try {
       const m = await message(idToken, from, body);
       if (!m) return json({ sent: 0 }, 200, origin);

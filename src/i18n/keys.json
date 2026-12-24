@@ -1896,5 +1896,11 @@
   "Payments aren't available yet, so nothing was charged. Please try again later.",
   "The payment was declined.",
   "Your world",
-  "Loading your world…"
+  "Loading your world…",
+  "Restores you'd already paid for were added to your account.",
+  "Sign in again, then try again. You won't be charged twice.",
+  "Google Play says this payment isn't complete yet. The restores are added as soon as it is.",
+  "The payment went through but we couldn't add the restores yet. Open the shop again later: they'll be added, and you won't be charged twice.",
+  "Google Play can't be reached here. Nothing was charged.",
+  "Google Play didn't confirm the payment. Nothing was charged."
 ]

@@ -1,13 +1,14 @@
 // Restores on the pages before the game: the choice for a world left after dying (Restore progress / Create new
 // world), the home page's restore count button and its full-screen shop (six deals, then how to pay).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, CreditCard, Loader2, RotateCcw, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useBack } from "@/lib/useBack";
 import type { Account } from "@/platform/account";
 import { useRestores } from "@/platform/restores";
-import { DEALS, ONE_PRICE, buyRestores, type Deal, type PayMethod } from "@/platform/payments";
+import { DEALS, ONE_PRICE, buyRestores, buyWithPlay, finishPlayPurchases, playPrices, type Deal, type PayMethod } from "@/platform/payments";
+import { playStoreApp } from "@/lib/appKind";
 
 /** Your world, opened after dying there and choosing Continue: restore it, or start a new world. */
 export function DeadWorldChoice({ restores, onRestore, onNew, onBack }: { restores: number; onRestore: () => void; onNew: () => void; onBack: () => void }) {
@@ -52,6 +53,26 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
   const [busy, setBusy] = useState<PayMethod | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   useBack(true, () => { if (deal) { setDeal(null); setResult(null); } else onClose(); });
+  // The Play copy of the app: Google Play's own prices (in the player's money), tapping a deal opens Google Play's
+  // purchase sheet straight away, and purchases left unfinished last time are added on opening.
+  const play = playStoreApp();
+  const [prices, setPrices] = useState<Map<number, { text: string; value: number; currency: string }>>(new Map());
+  const [playBusy, setPlayBusy] = useState<number | null>(null);
+  useEffect(() => {
+    if (!play) return;
+    void playPrices().then(setPrices);
+    void finishPlayPurchases().then((n) => { if (n) setResult({ ok: true, text: "Restores you'd already paid for were added to your account." }); });
+  }, [play]);
+  const fmt = (v: number, currency: string) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(v); } catch { return `${currency} ${v.toFixed(2)}`; } };
+  const buyPlay = (d: Deal) => {
+    if (playBusy !== null) return;
+    setPlayBusy(d.restores); setResult(null);
+    void buyWithPlay(d).then((r) => {
+      setPlayBusy(null);
+      if (r.ok) setResult({ ok: true, text: `Payment authorized. ${d.restores} restores were added to your account.` });
+      else if (!("cancelled" in r && r.cancelled)) setResult({ ok: false, text: r.error });
+    });
+  };
   const pay = async (m: PayMethod) => {
     if (!deal || busy) return;
     setBusy(m); setResult(null);
@@ -70,17 +91,24 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
       <p className="restore-note">A restore brings back a world where you died: everything you had, and full health, hunger, thirst and energy.</p>
       <div className="restore-deals">
         {DEALS.map((d) => {
+          // (In the Play copy: Google's price in the player's money, the rest worked out from it at the same rate.)
+          const local = play ? prices.get(d.restores) : undefined;
+          const rate = local ? local.value / d.price : 1;
+          const show = (v: number) => (local ? fmt(v * rate, local.currency) : money(v));
           const full = d.restores * ONE_PRICE, save = full - d.price;
-          return <button key={d.restores} type="button" className="restore-deal" onClick={() => setDeal(d)}>
+          return <button key={d.restores} type="button" className="restore-deal" disabled={playBusy !== null} onClick={() => (play ? buyPlay(d) : setDeal(d))}>
             <span className="restore-deal-n" data-no-translate>{d.restores}</span>
             <span className="restore-deal-label">restores</span>
-            <span className="restore-deal-price" data-no-translate>{money(d.price)}</span>
-            <s className="restore-deal-was" data-no-translate>{money(full)}</s>
-            <span className="restore-deal-save"><span>Save</span> <span data-no-translate>{money(save)}</span></span>
-            <small className="restore-deal-each"><span data-no-translate>{money(d.price / d.restores)}</span> <span>each</span></small>
+            <span className="restore-deal-price" data-no-translate>{local ? local.text : money(d.price)}</span>
+            <s className="restore-deal-was" data-no-translate>{show(full)}</s>
+            <span className="restore-deal-save"><span>Save</span> <span data-no-translate>{show(save)}</span></span>
+            <small className="restore-deal-each"><span data-no-translate>{show(d.price / d.restores)}</span> <span>each</span></small>
+            {playBusy === d.restores && <Loader2 size={18} className="restore-spin restore-deal-spin" />}
           </button>;
         })}
       </div>
+      {play && playBusy !== null && <p className="restore-wait">Waiting for the payment to be authorized…</p>}
+      {play && result && <p className={`restore-result ${result.ok ? "ok" : "bad"}`}>{result.text}</p>}
     </> : <div className="restore-pay">
       <p className="restore-pay-deal"><b data-no-translate>{deal.restores}</b> <span>restores</span> · <b data-no-translate>{money(deal.price)}</b></p>
       <p className="restore-note">Choose how to pay. The restores are added as soon as the payment is authorized.</p>

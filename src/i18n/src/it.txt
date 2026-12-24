@@ -1848,3 +1848,9 @@
 1895|Il pagamento è stato rifiutato.
 1896|Il tuo mondo
 1897|Caricamento del tuo mondo…
+1898|I ripristini che avevi già pagato sono stati aggiunti al tuo account.
+1899|Accedi di nuovo e riprova. Non ti verrà addebitato due volte.
+1900|Google Play dice che questo pagamento non è ancora completato. I ripristini verranno aggiunti appena lo sarà.
+1901|Il pagamento è andato a buon fine ma non abbiamo ancora potuto aggiungere i ripristini. Riapri il negozio più tardi: verranno aggiunti, senza doppio addebito.
+1902|Google Play non è raggiungibile qui. Non è stato addebitato nulla.
+1903|Google Play non ha confermato il pagamento. Non è stato addebitato nulla.
