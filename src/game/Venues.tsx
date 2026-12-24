@@ -768,7 +768,12 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
           const shaft = { x0: ex0 - 0.01, x1: bounds.minX + SHAFT, z0: -depth - 0.01, z1: bounds.minZ + SHAFT };
           return rectMinus({ x0: ex0, x1: ex1, z0: -depth, z1: well.z0 }, [shaft]).map(({ x0: a0, x1: a1, z0: b0, z1: b1 }, i) =>
           <mesh key={`fl${i}`} position={[(a0 + a1) / 2, 0.004, (b0 + b1) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow geometry={roomPlane(a1 - a0, b1 - b0, (a0 + a1) / 2 - ex0, (b0 + b1) / 2 + depth, width, depth)} />); })()}
-      </> : <mesh position={[0, 0.004, -depth / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[width, depth]} /></mesh>}
+      </> : layout.core ? (() => {
+        // (Bell Mall: no shop floor over the elevator's shaft, so the car's own floor always shows there.)
+        const c = layout.core, shaft = { x0: c.minX - 0.01, x1: c.minX + SHAFT + 0.01, z0: -depth - 0.01, z1: c.front };
+        return rectMinus({ x0: ex0, x1: ex1, z0: -depth, z1: 0 }, [shaft]).map(({ x0: a0, x1: a1, z0: b0, z1: b1 }, i) =>
+          <mesh key={`fm${i}`} position={[(a0 + a1) / 2, 0.004, (b0 + b1) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow geometry={roomPlane(a1 - a0, b1 - b0, (a0 + a1) / 2 - ex0, (b0 + b1) / 2 + depth, width, depth)} />);
+      })() : <mesh position={[0, 0.004, -depth / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[width, depth]} /></mesh>}
       {(() => {
         // (An apartment lobby's ceiling is open over the elevator's shaft: the car goes up through it.)
         const sh = fixtures.find((f) => f.type === "shaft"), core = layout.core;
