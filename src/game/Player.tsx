@@ -49,6 +49,8 @@ function groundTilt(state: GameState, p: THREE.Vector3, yaw: number) {
 }
 
 import { HoodMove } from "./HoodMove";
+import { BagRig } from "./BagWorld";
+import { myBagLook } from "./bagRuntime";
 import { POLES, carryElbow, reachArm } from "./arms";
 import { poseRig, partAt } from "./vehicles/rigIK";
 import { bikeSeats } from "./vehicles/bikeModel";
@@ -1457,5 +1459,5 @@ export function Player({ state, city }: { state: GameState; city: City }) {
   // game: it's reported on screen (frameError) and the next frame tries again.)
   useFrame((st, raw) => { try { playerFrame(st, raw); } catch (e) { frameError("player", e); } });
 
-  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => withHelmet(withUniform(withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height), state.shift?.uniform ? uniformKind(state) : null), strappedIn(state) ? state.life.kart.own?.color ?? 9 : null)} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /></>;
+  return <><CharacterBody rig={rig} color={color} /><Outfit rig={rig} worn={() => withHelmet(withUniform(withHeight(withHair(state.life.wearing, state.hairPreview ?? state.life.hair), state.life.height), state.shift?.uniform ? uniformKind(state) : null), strappedIn(state) ? state.life.kart.own?.color ?? 9 : null)} ragdoll={() => state.avatar.ragdoll} /><HoodMove state={state} rig={rig} /><BagRig rig={rig} look={() => myBagLook(state)} hidden={() => !!state.accident || state.health <= 0} /></>;
 }

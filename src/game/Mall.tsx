@@ -23,6 +23,7 @@ import { LIFT_DOOR, SHAFT, SHAFT_WALL, setLiftDoor, venueLayout, type VenueLayou
 import { rectMinus } from "./garage";
 import { INTERIOR_REACH } from "./Restaurants";
 import { quality } from "./quality";
+import { MallShopView, stepMallShop } from "./MallShop";
 
 const B = (a: [number, number, number]) => <boxGeometry args={a} />;
 const NAME = (f: number) => String(f);
@@ -41,6 +42,9 @@ export function Mall({ state, city }: { state: GameState; city: City }) {
   const [shown, setShown] = useState<Building | null>(null);
   const prompt = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string | undefined; box?: AimBox | null; always?: boolean }>({ visible: false, x: 0, y: 0, z: 0 });
 
+  // Floor 2's shop (its things and counter), after the elevator's E.
+  const shopPrompt = useRef<{ visible: boolean; x: number; y: number; z: number; box?: AimBox | null }>({ visible: false, x: 0, y: 0, z: 0 });
+  useFrame(() => { const b = mallIn(state, by); stepMallShop(state, b ? mallUpperOf(lay(b)) : null, shopPrompt.current); }, -0.664);
   // E (before the shops' and the benches'): the call buttons, the floor buttons in the car; which floor you're on.
   useFrame(() => {
     const pr = prompt.current; pr.visible = false; pr.box = null; pr.always = false; pr.label = undefined;
@@ -127,6 +131,7 @@ export function Mall({ state, city }: { state: GameState; city: City }) {
   return <>
     {shown && <MallView key={roomKey(shown)} b={shown} state={state} />}
     <InteractionPrompt state={state} sample={() => ({ ...prompt.current, time: state.simulationTime })} />
+    <InteractionPrompt state={state} sample={() => ({ ...shopPrompt.current, time: state.simulationTime })} />
   </>;
 }
 
@@ -231,6 +236,7 @@ function MallView({ b, state }: { b: Building; state: GameState }) {
     <mesh position={[-ws * (x1 + 0.05), H / 2, (z0 + z1) / 2]} material={own.upWall}>{B([0.1, H, z1 - z0])}</mesh>
     {win.front.map(([a, c]) => <mesh key={`g${a}`} position={[(a + c) / 2, (win.y0 + win.y1) / 2, z1 + 0.05]} material={m.glass}><planeGeometry args={[c - a, win.y1 - win.y0]} /></mesh>)}
     {win.side.map(([a, c]) => <mesh key={`h${a}`} position={[ws * (x1 + 0.05), (win.y0 + win.y1) / 2, (a + c) / 2]} rotation-y={Math.PI / 2} material={m.glass}><planeGeometry args={[c - a, win.y1 - win.y0]} /></mesh>)}
+    <MallShopView S={mallUpperOf(L).shop} state={state} />
     {upperLamps(L).map(([x, z], i) => <mesh key={`l${i}`} position={[x, H - 0.02, z]} rotation-x={Math.PI / 2} material={m.lamp}><planeGeometry args={[1.4, 0.35]} /></mesh>)}
   </group>;
   void width; void depth;

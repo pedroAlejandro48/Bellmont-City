@@ -1715,3 +1715,61 @@
 1762|Ela renova sozinha toda semana pelo seu banco, como o aluguel, até você cancelar.
 1763|Três voltas, nove karts. Esteja dentro do clube antes de começar.
 1764|Abandonar corrida
+1765|Mochila clássica
+1766|Mochila esportiva
+1767|Mochila camuflada
+1768|Mochila roll-top
+1769|Mini mochila de bolinhas
+1770|Bolsa preta com aba
+1771|Bolsa carteiro caramelo
+1772|Bolsa matelassê com corrente
+1773|Bolsa listrada
+1774|Bolsa de oncinha
+1775|Bolsa tote de couro
+1776|Bolsa shopper xadrez
+1777|Tote de lona
+1778|Bolsa de ombro esmeralda
+1779|Bolsa de ombro xadrez
+1780|Mala de bordo prata
+1781|Mala de bordo vermelha
+1782|Mala de bordo macia azul-marinho
+1783|Mala de bordo menta
+1784|Mala de bordo macia xadrez
+1785|Mala grafite
+1786|Mala laranja
+1787|Mala macia oliva
+1788|Mala lilás
+1789|Baú vintage
+1790|Relógio de mergulho
+1791|Relógio clássico
+1792|Relógio de campo
+1793|Cronógrafo
+1794|Relógio digital
+1795|Relógio pequeno
+1796|Relógio fino
+1797|Relógio rosado
+1798|Relógio Tank
+1799|Relógio inteligente
+1800|Uma mala de cada vez
+1801|Você já está usando uma bolsa
+1802|Tirar o relógio
+1803|Bell Mall · Caixa
+1804|Pagar {0}
+1805|Smartphone
+1806|Notebook
+1807|Fones de ouvido brancos
+1808|Headphone branco
+1809|Caixa de som branca
+1810|Fones de ouvido pretos
+1811|Headphone preto
+1812|Caixa de som preta
+1813|Fones de ouvido azuis
+1814|Headphone azul
+1815|Caixa de som azul
+1816|Fones de ouvido rosa
+1817|Headphone rosa
+1818|Caixa de som rosa
+1819|Relógio de parede vermelho
+1820|Relógio de parede azul
+1821|Relógio de parede preto
+1822|Relógio de parede de madeira

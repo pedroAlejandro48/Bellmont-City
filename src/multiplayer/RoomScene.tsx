@@ -1,3 +1,4 @@
+import { BagRig, NO_BAGS, type BagLook } from "@/game/BagWorld";
 import { readBikes, type ParkedBike } from "@/game/life";
 import { withHelmet } from "@/game/helmet";
 import { strappedIn } from "@/game/kartState";
@@ -397,6 +398,7 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
     <CharacterBody rig={body} color={color} />
     {name && <NameLabel name={name} crown={creator} follow={() => body.root.current} />}
     <RemoteHeld id={id} remotes={remotes} body={body} />
+    <BagRig rig={body} look={() => remoteBagLook(remotes.get(id)?.presence?.["held"])} />
     <RagdollMeshes mat={ragdollMat} groupRef={(i, el) => { rig.current.ragdoll[i] = el; }} />
     <Outfit rig={body} worn={() => wornOf(remotes.get(id)?.presence?.["wear"])} ragdoll={() => rig.current.ragdoll} />
     <RemoteHood rig={body} worn={() => wornOf(remotes.get(id)?.presence?.["wear"])} wire={() => { const h = remotes.get(id)?.presence?.["hood"]; return typeof h === "string" ? h : undefined; }} />
@@ -408,6 +410,18 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
 });
 
 /** What another player holds, in their hands as they move: the thing in each hand, the grocery bag, the store basket. */
+/** Another player's Bell Mall things from their `held` wire (no bag move: the bag just changes over). */
+const bagLooks = new Map<string, BagLook>();
+function remoteBagLook(raw: unknown): BagLook {
+  if (typeof raw !== "string") return NO_BAGS;
+  const got = bagLooks.get(raw);
+  if (got) return got;
+  let look = NO_BAGS;
+  try { const m = (JSON.parse(raw) as HeldWire).ml; if (m) look = { r: m[0] ?? null, l: m[1] ?? null, bag: m[2] ?? null, cs: m[3] ?? null, csT: 9, watch: m[4] ?? null, move: null }; } catch { /* */ }
+  if (bagLooks.size > 64) bagLooks.clear();
+  bagLooks.set(raw, look);
+  return look;
+}
 function RemoteHeld({ id, remotes, body }: { id: string; remotes: RemotePlayers; body: ReturnType<typeof useBodyRig> }) {
   const looks0 = useLooks();
   const looks = useMemo(() => Object.assign({}, looks0, { basket: new THREE.MeshStandardMaterial({ color: "#d62f3a", roughness: 0.55 }) }), [looks0]);

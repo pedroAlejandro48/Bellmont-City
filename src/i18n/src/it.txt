@@ -1715,3 +1715,61 @@
 1762|Si rinnova da solo ogni settimana dalla tua banca, come l'affitto, finché non lo annulli.
 1763|Tre giri, nove kart. Sii dentro il club prima della partenza.
 1764|Abbandona la gara
+1765|Zaino classico
+1766|Zaino sportivo
+1767|Zaino mimetico
+1768|Zaino roll-top
+1769|Mini zaino a pois
+1770|Borsa nera con patta
+1771|Borsa a sella cuoio
+1772|Borsa trapuntata con catena
+1773|Borsa a righe
+1774|Borsa leopardata
+1775|Tote in pelle
+1776|Shopper a quadri
+1777|Tote in tela
+1778|Borsa a spalla smeraldo
+1779|Borsa a spalla scozzese
+1780|Trolley da cabina argento
+1781|Trolley da cabina rosso
+1782|Trolley da cabina morbido blu navy
+1783|Trolley da cabina menta
+1784|Trolley da cabina morbido scozzese
+1785|Valigia grafite
+1786|Valigia arancione
+1787|Valigia morbida oliva
+1788|Valigia lilla
+1789|Baule vintage
+1790|Orologio subacqueo
+1791|Orologio classico
+1792|Orologio da campo
+1793|Cronografo
+1794|Orologio digitale
+1795|Orologio piccolo
+1796|Orologio sottile
+1797|Orologio rosa
+1798|Orologio Tank
+1799|Smartwatch
+1800|Una valigia alla volta
+1801|Indossi già una borsa
+1802|Togli l'orologio
+1803|Bell Mall · Cassa
+1804|Paga {0}
+1805|Smartphone
+1806|Portatile
+1807|Auricolari bianchi
+1808|Cuffie bianche
+1809|Cassa bianca
+1810|Auricolari neri
+1811|Cuffie nere
+1812|Cassa nera
+1813|Auricolari blu
+1814|Cuffie blu
+1815|Cassa blu
+1816|Auricolari rosa
+1817|Cuffie rosa
+1818|Cassa rosa
+1819|Orologio da parete rosso
+1820|Orologio da parete blu
+1821|Orologio da parete nero
+1822|Orologio da parete in legno

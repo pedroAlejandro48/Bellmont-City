@@ -190,7 +190,7 @@ export type GameState = {
   /** A thing to take out of the inventory once the hands are ready (after passing or putting down what was in the right). */
   invNext: number | null;
   /** Doing something with a thing from the inventory: eating or drinking it, putting it down, picking one up. */
-  invAct: { kind: "eat" | "drink" | "drop" | "pickup" | "pass"; at: number; /** Picked up into (or put down from) the left hand. */ left?: boolean; /** Eaten or put down from a hand (bought, not in the inventory). */ fromHand?: "left" | "right"; item: ItemKind | "bottle" | "can" | "groceryBag"; target: THREE.Vector3 | null; done: boolean; ground?: number; /** Put down from a kitchen hand (an empty pot, plate…), not the inventory. */ kitchenHand?: "left" | "right"; /** Onto a table: the top's height (world). */ topY?: number; /** Restaurant food put down (its pack id): the food code puts it on the floor. */ food?: number; /** From this inventory slot (not the thing out). */ slot?: number; /** Onto the apartment's desk (drop), or off it (pickup: which one). */ desk?: { index?: number } } | null;
+  invAct: { kind: "eat" | "drink" | "drop" | "pickup" | "pass"; at: number; /** Picked up into (or put down from) the left hand. */ left?: boolean; /** Eaten or put down from a hand (bought, not in the inventory). */ fromHand?: "left" | "right"; item: ItemKind | "bottle" | "can" | "groceryBag"; target: THREE.Vector3 | null; done: boolean; ground?: number; /** Put down from a kitchen hand (an empty pot, plate…), not the inventory. */ kitchenHand?: "left" | "right"; /** Onto a table: the top's height (world). */ topY?: number; /** Restaurant food put down (its pack id): the food code puts it on the floor. */ food?: number; /** From this inventory slot (not the thing out). */ slot?: number; /** Onto the apartment's desk (drop), or off it (pickup: which one). */ desk?: { index?: number }; /** Bell Mall: a carried bag (right hand) or the suitcase (left) put down with what's in it. */ bag?: "carried" | "case" } | null;
   /** Things from inventories lying on the ground (this player's world only); a grocery bag keeps what's in it. */
   groundItems: { id: number; kind: ItemKind | "bottle" | "can" | "groceryBag"; x: number; z: number; y?: number; yaw: number; at: number; contents?: ItemKind[] }[];
   /** A shopping basket in the right hand (what's in it), or null. */
@@ -311,6 +311,8 @@ export type GameState = {
   interactQueued: boolean;
   /** A hoodie's hood: up over the head or not, and the pull (E with nothing else to do) while it's moving. */
   hoodUp: boolean; hoodMove: { t0: number; up: boolean; at: number } | null;
+  /** Bell Mall: a bag being put on (or taken off) by the right hand; when a suitcase was taken hold of (sim s). */
+  bagMove: { t0: number; on: boolean; id: string } | null; caseT0: number;
   /** At the salon: the haircut being tried (shown on the body until Done or the panel closes). */
   hairPreview: import("./hair").Hair | null;
   avatar: AvatarRig;
@@ -665,7 +667,7 @@ export function createState(save: SaveData): GameState {
     simulationTime: 0,
     accident: save.accident ? { phase: save.accident.phase, startedAt: -(KNOCKDOWN_SECONDS - save.accident.remaining), riseStartedAt: save.accident.phase === "rising" ? -(GET_UP_SECONDS - save.accident.remaining) : null, vehicleId: null, direction: save.accident.direction, launchSpeed: 0, seed: save.accident.seed } : null,
     incidents: [],
-    interactQueued: false, hoodUp: false, hairPreview: null, hoodMove: null,
+    interactQueued: false, hoodUp: false, hairPreview: null, hoodMove: null, bagMove: null, caseT0: -99,
     avatar: { body: [], ragdoll: [], scooter: [] },
     // (Guests stay white; their gender — for the clothes — comes from the starter outfit they chose.)
     bodyColor: "#ffffff", gender: guestGender(save.life), account: null, phoneFull: false, phoneChat: null, mapFocus: null, moonDir: new THREE.Vector3(0, 1, 0), moonFace: null,

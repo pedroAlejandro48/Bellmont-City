@@ -1715,3 +1715,61 @@
 1762|Il se renouvelle tout seul chaque semaine depuis ta banque, comme le loyer, jusqu'à ce que tu l'annules.
 1763|Trois tours, neuf karts. Sois dans le club avant le départ.
 1764|Abandonner la course
+1765|Sac à dos classique
+1766|Sac à dos de sport
+1767|Sac à dos camouflage
+1768|Sac à dos roll-top
+1769|Mini sac à dos à pois
+1770|Sac noir à rabat
+1771|Sac besace camel
+1772|Sac matelassé à chaîne
+1773|Sac rayé
+1774|Sac léopard
+1775|Cabas en cuir
+1776|Cabas à carreaux
+1777|Cabas en toile
+1778|Sac porté épaule émeraude
+1779|Sac porté épaule écossais
+1780|Valise cabine argentée
+1781|Valise cabine rouge
+1782|Valise cabine souple marine
+1783|Valise cabine menthe
+1784|Valise cabine souple écossaise
+1785|Valise graphite
+1786|Valise orange
+1787|Valise souple olive
+1788|Valise lilas
+1789|Malle vintage
+1790|Montre de plongée
+1791|Montre classique
+1792|Montre de terrain
+1793|Chronographe
+1794|Montre numérique
+1795|Petite montre
+1796|Montre fine
+1797|Montre rose
+1798|Montre Tank
+1799|Montre connectée
+1800|Une valise à la fois
+1801|Tu portes déjà un sac
+1802|Enlever la montre
+1803|Bell Mall · Caisse
+1804|Payer {0}
+1805|Smartphone
+1806|Ordinateur portable
+1807|Écouteurs blancs
+1808|Casque blanc
+1809|Enceinte blanche
+1810|Écouteurs noirs
+1811|Casque noir
+1812|Enceinte noire
+1813|Écouteurs bleus
+1814|Casque bleu
+1815|Enceinte bleue
+1816|Écouteurs roses
+1817|Casque rose
+1818|Enceinte rose
+1819|Horloge murale rouge
+1820|Horloge murale bleue
+1821|Horloge murale noire
+1822|Horloge murale en bois

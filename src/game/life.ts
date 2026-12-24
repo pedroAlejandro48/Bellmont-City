@@ -10,6 +10,7 @@ import { CAR_SPECS } from "./vehicles/carModel";
 import { newInventory, readInventory, addItem, isItemKind, type Inventory, type ItemKind } from "./inventory";
 import { FREE_DAYS, type ApartmentHome } from "./apartments";
 import { KART_PRICES } from "./karting";
+import { BAG_SLOTS, isSuitcase, isWearableBag, mallItem, type MallKind } from "./mallShop";
 /** A Go Karts Club membership week (kartRace.ts MEMBER_DAYS). */
 const KART_WEEK = 7;
 
@@ -106,8 +107,15 @@ export type Life = {
   hair: Hair | null;
   /** The last game day of a gym workout (one a day). */
   workoutDay: number;
-  /** Nine slots, the phone always first. */
+  /** Nine slots, the phone always first — then the worn bag's slots, then the suitcase's (Bell Mall). */
   inventory: Inventory;
+  /** Bell Mall: the backpack or purse worn (its `n` slots follow the nine), the suitcase in the left hand (its
+   * slots follow those), the watch on the left wrist (mallShop ids). */
+  bag: { id: string; n: number } | null;
+  suitcase: { id: string; n: number } | null;
+  watch: string | null;
+  /** A backpack or purse carried in the right hand (not worn), with what's in it. */
+  carried: { id: string; items: ItemKind[] } | null;
   /** Clothes hung in the apartment's closet (up to CLOSET_MAX): tops and bottoms. */
   closet: Clothing[];
   /** The apartment's kitchen: the pots, plates and the rest, what's cooking, what's on the table and in hand. */
@@ -234,7 +242,7 @@ export function newLife(day = 1): Life {
     bank: 1000, loan: 0, credit: 650, xp: 0, gifts: GIFTS.length,
     skills: { fitness: 0, driving: 0, work: 0 }, goalsDone: [], goalsToday: [],
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
-    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], work: [], mail: [], events: [], workRec: {}, cowork: {}, coCheck: [], cars: [{ ...FIRST_CAR }], kart: newKartLife(),
+    earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), bag: null, suitcase: null, watch: null, carried: null, closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], work: [], mail: [], events: [], workRec: {}, cowork: {}, coCheck: [], cars: [{ ...FIRST_CAR }], kart: newKartLife(),
   };
 }
 
@@ -283,7 +291,14 @@ export function readLife(value: unknown, day = 1): Life {
     desk: Array.isArray(v["desk"]) ? (v["desk"] as unknown[]).filter(isItemKind).slice(0, DESK_MAX) : [],
     ...(v["keyNames"] && typeof v["keyNames"] === "object" ? { keyNames: Object.fromEntries(Object.entries(v["keyNames"] as Record<string, unknown>).filter(([k, n]) => typeof n === "string" && k.length < 80).slice(0, 40)) as Record<string, string> } : {}),
     workoutDay: num("workoutDay", 0, 1e9, 0),
-    inventory: readInventory(v["inventory"]),
+    ...(() => {
+      // A worn bag's and a suitcase's slots are kept in the inventory after the nine.
+      const rb = (x: unknown, ok: (k: MallKind) => boolean) => { const r = x as { id?: unknown } | null; const it = r && typeof r.id === "string" ? mallItem(r.id) : null; return it && ok(it.kind) ? { id: it.id, n: BAG_SLOTS[it.kind]! } : null; };
+      const bag = rb(v["bag"], isWearableBag), suitcase = rb(v["suitcase"], isSuitcase);
+      return { bag, suitcase, inventory: readInventory(v["inventory"], (bag?.n ?? 0) + (suitcase?.n ?? 0)) };
+    })(),
+    carried: (() => { const c = v["carried"] as { id?: unknown; items?: unknown } | null; const it = c && typeof c.id === "string" ? mallItem(c.id) : null; return it && isWearableBag(it.kind) ? { id: it.id, items: Array.isArray(c!.items) ? (c!.items as unknown[]).filter(isItemKind).slice(0, BAG_SLOTS[it.kind]!) : [] } : null; })(),
+    watch: typeof v["watch"] === "string" && mallItem(v["watch"])?.kind === "watch" ? v["watch"] : null,
     closet: Array.isArray(v["closet"]) ? (v["closet"] as Clothing[]).filter((c) => c && typeof c.name === "string" && (c.part === "upper" || c.part === "lower") && typeof c.color === "string" && /^#[0-9a-f]{6}$/i.test(c.color)).slice(0, CLOSET_MAX) : [],
     kitchen: readKitchen(v["kitchen"]),
     moon: readMoonBond(v["moon"]),

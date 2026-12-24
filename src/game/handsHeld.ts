@@ -7,6 +7,9 @@ import { toast, type GameState } from "./state";
 /** What's in a hand (a word for it), or null when it's free. */
 export function holding(s: GameState, side: "left" | "right"): string | null {
   const k = s.life.kitchen.hands[side];
+  // (Bell Mall: a carried backpack or purse in the right hand, a suitcase rolling by the left.)
+  if (side === "right" && s.life.carried) return "a bag";
+  if (side === "left" && s.life.suitcase) return "a suitcase";
   if (s.storeHands[side]) return "something from the store";
   // (Threads' shopping bags: the first in the right hand, the second in the left; and a cart takes both hands.)
   if (s.thr.cart?.held || s.thr.take || s.thr.regrip) return "a shopping cart";

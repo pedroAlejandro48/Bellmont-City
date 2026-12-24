@@ -24,7 +24,7 @@ export function ThreadsPanels({ state }: { state: GameState }) {
   const ask = (a: NonNullable<GameState["thr"]["ask"]>) => { thr.ask = a; tick((n) => n + 1); };
   const total = cart ? cart.items.reduce((a, n) => a + (pieceByN(n)?.price ?? 0), 0) : 0;
   // Fresh Market: the basket's things, or what the hands hold unpaid.
-  const basket = state.groceryBasket as string[] | null, handsUnpaid = (["right", "left"] as const).filter((sd) => state.storeHands[sd] && !state.storeHands[sd]!.paid);
+  const basket = state.groceryBasket as string[] | null, handsUnpaid = (["right", "left"] as const).filter((sd) => state.storeHands[sd] && !state.storeHands[sd]!.paid && !state.storeHands[sd]!.kind.startsWith("mall:"));
   const groceries: string[] = basket ? basket : handsUnpaid.map((sd) => state.storeHands[sd]!.kind);
   // (Held pieces, and held ones on right now in the fitting room: still yours to try or put back.)
   const carried = (["right", "left"] as const).flatMap((side) => { const n = thr.carry[side] ?? thr.fit?.worn?.[side]; return n !== null && n !== undefined ? [{ side, n }] : []; });

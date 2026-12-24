@@ -22,6 +22,8 @@ import { Stairs } from "./Stairs";
 import { Hospital } from "./Hospital";
 import { Gym } from "./Gym";
 import { ThreadsPanels } from "@/components/ThreadsPanels";
+import { MallCheckout } from "@/components/MallCheckout";
+import { MallGround } from "./BagWorld";
 import { Threads } from "./Threads";
 import { VenueSeats } from "./VenueSeats";
 import { useGameFullscreen } from "@/lib/gameFullscreen";
@@ -594,7 +596,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
         <CameraRig state={state} />
         {Extra && <group name="perf:room"><Extra state={state} /></group>}
         <Later at={10} now={indoors}><group name="perf:food"><Food state={state} /><RestaurantShift state={state} /></group></Later>
-        <group name="perf:inventory"><InventoryWorld state={state} /><DeskStorage state={state} /></group>
+        <group name="perf:inventory"><InventoryWorld state={state} /><MallGround state={state} /><DeskStorage state={state} /></group>
         <Later at={18} now={indoors}><group name="perf:life"><LifeWorld state={state} /><DeliveryBag state={state} /><VenueSeats state={state} /><Hospital state={state} city={city} /><Gym state={state} city={city} /><Threads state={state} city={city} /><Grocery state={state} city={city} /><Apartments state={state} city={city} /><Stairs state={state} city={city} /><Mall state={state} city={city} /><RoofAccess state={state} city={city} /><Dealer state={state} city={city} /></group></Later>
       </Physics>
     </Suspense>
@@ -874,7 +876,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
       <OrderMenu state={state} />
       <MiniMap state={state} />
       <Toasts state={state} />
-      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><KartPanel state={state} /><KartHud state={state} /><RaceFade state={state} /><ThreadsPanels state={state} /><MoonTalk state={state} /><WallPicker state={state} />
+      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><KartPanel state={state} /><KartHud state={state} /><RaceFade state={state} /><ThreadsPanels state={state} /><MallCheckout state={state} /><MoonTalk state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
       <LoadingCover key={`cover${coverKey}`} />

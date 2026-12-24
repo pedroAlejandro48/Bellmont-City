@@ -1768,3 +1768,61 @@
 1762|Se renueva sola cada semana desde tu banco, como el alquiler, hasta que la canceles.
 1763|Tres vueltas, nueve karts. Estate dentro del club antes de que empiece.
 1764|Abandonar carrera
+1765|Mochila clásica
+1766|Mochila deportiva
+1767|Mochila de camuflaje
+1768|Mochila enrollable
+1769|Mini mochila de lunares
+1770|Bolso negro con solapa
+1771|Bolso tipo silla canela
+1772|Bolso acolchado con cadena
+1773|Bolso de rayas
+1774|Bolso de leopardo
+1775|Bolso tote de cuero
+1776|Bolso shopper de cuadros
+1777|Tote de lona
+1778|Bolso de hombro esmeralda
+1779|Bolso de hombro escocés
+1780|Maleta de cabina plateada
+1781|Maleta de cabina roja
+1782|Maleta de cabina blanda azul marino
+1783|Maleta de cabina menta
+1784|Maleta de cabina blanda escocesa
+1785|Maleta grafito
+1786|Maleta naranja
+1787|Maleta blanda oliva
+1788|Maleta lila
+1789|Baúl vintage
+1790|Reloj de buceo
+1791|Reloj clásico
+1792|Reloj de campo
+1793|Cronógrafo
+1794|Reloj digital
+1795|Reloj pequeño
+1796|Reloj delgado
+1797|Reloj rosado
+1798|Reloj Tank
+1799|Reloj inteligente
+1800|Una maleta a la vez
+1801|Ya llevas un bolso puesto
+1802|Quitarse el reloj
+1803|Bell Mall · Caja
+1804|Pagar {0}
+1805|Smartphone
+1806|Portátil
+1807|Auriculares blancos
+1808|Cascos blancos
+1809|Altavoz blanco
+1810|Auriculares negros
+1811|Cascos negros
+1812|Altavoz negro
+1813|Auriculares azules
+1814|Cascos azules
+1815|Altavoz azul
+1816|Auriculares rosas
+1817|Cascos rosas
+1818|Altavoz rosa
+1819|Reloj de pared rojo
+1820|Reloj de pared azul
+1821|Reloj de pared negro
+1822|Reloj de pared de madera
