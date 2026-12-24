@@ -11,6 +11,8 @@ export const PURSE = {
 };
 /** The backpack's back panel (its face toward the body) in the model's frame, and the classic's height. */
 export const PACK_BACK = -0.0995;
+/** Where a backpack strap turns from straight down the chest toward the side (torso frame height). */
+export const PACK_TURN = 0.36;
 /** Suitcases (mall.glb, origin on the floor under the back wheels' axle): the grip's height with the handle in, how far
  * it can come out, and where it hangs from the left hand (the case stands upright beside the left leg). */
 export const CASE = {
@@ -65,6 +67,13 @@ function lay(torso: THREE.Object3D, meshes: THREE.Mesh[], guides: Guide[], lift:
   // (Fixed points take their neighbours' normals.)
   for (let i = 0; i < nrm.length; i++) if (nrm[i]!.lengthSq() === 0) nrm[i]!.copy(nrm[i > 0 ? i - 1 : i + 1] ?? new THREE.Vector3(0, 0, 1));
   return { pts, nrm };
+}
+/** Where a ray from o along d (torso frame) first meets the dressed torso (with the sleeves if `over`), or null. */
+function surfaceAt(torso: THREE.Object3D, meshes: THREE.Mesh[], o: THREE.Vector3, d: THREE.Vector3) {
+  const q = new THREE.Quaternion(); torso.getWorldQuaternion(q);
+  ray.set(o.clone().applyMatrix4(torso.matrixWorld), d.clone().applyQuaternion(q).normalize()); ray.far = 1;
+  const hit = ray.intersectObjects(meshes, false)[0];
+  return hit ? hit.point.applyMatrix4(torso.matrixWorld.clone().invert()) : null;
 }
 /** A flat band (w wide, t thick) along points, lying on the surface whose outward normals are `nrm`. */
 function band(pts: THREE.Vector3[], nrm: THREE.Vector3[], w: number, t: number) {
@@ -133,13 +142,18 @@ export function fitBackpack(torso: THREE.Object3D, arms: THREE.Object3D[], top: 
   const dz = zs - PACK_BACK - 0.004;
   const straps = [1, -1].map((k) => {
     const x = k * 0.085;
-    const g: Guide[] = [{ at: V(k * 0.065, top - 0.03, PACK_BACK + dz - 0.012) }, ...overShoulder(x, top - 0.02, 0.24)];
-    // (Down the chest, round the ribs under the arm, to the bag's bottom corner.)
-    for (let j = 1; j <= 6; j++) {
-      const a = (j / 7) * Math.PI * 0.9, y = 0.24 - (j / 7) * (0.24 - bottom - 0.04);
-      const out = V(k * Math.sin(a), 0, Math.cos(a));
-      g.push({ o: V(0, y, 0).addScaledVector(out, 0.5), d: out.clone().negate() });
-    }
+    const g: Guide[] = [{ at: V(k * 0.065, top - 0.03, PACK_BACK + dz - 0.012) }, ...overShoulder(x, top - 0.02, 0.44)];
+    // (Down the chest, a round turn at TURN_Y, then one straight diagonal round the side to the bag's bottom corner —
+    // drawn flat in "unwrapped" coordinates: u = angle round the body × R, against height.)
+    const R = 0.13, u0 = Math.atan2(0.085, 0.1) * R, u1 = 2.2 * R, y1 = bottom + 0.06, yc = PACK_TURN, r = 0.07;
+    const dl = Math.hypot(u1 - u0, y1 - yc), du = (u1 - u0) / dl, dy = (y1 - yc) / dl;
+    const P0 = [u0, yc + r], P2 = [u0 + du * r, yc + dy * r];
+    const path: [number, number][] = [];
+    for (let y = 0.42; y > yc + r; y -= 0.025) path.push([u0, y]);
+    for (let i = 0; i <= 6; i++) { const t = i / 6, m = 1 - t; path.push([m * m * P0[0]! + 2 * m * t * u0 + t * t * P2[0]!, m * m * P0[1]! + 2 * m * t * yc + t * t * P2[1]!]); }
+    const n = Math.ceil((dl - r) / 0.025);
+    for (let i = 1; i <= n; i++) { const t = i / n; path.push([P2[0]! + (u1 - P2[0]!) * t, P2[1]! + (y1 - P2[1]!) * t]); }
+    for (const [u, y] of path) { const a = u / R, out = V(k * Math.sin(a), 0, Math.cos(a)); g.push({ o: V(0, y, 0).addScaledVector(out, 0.5), d: out.clone().negate() }); }
     g.push({ at: V(k * 0.12, bottom + 0.03, PACK_BACK + dz - 0.012) });
     const l = lay(torso, meshes, g, 0.008, sleeves);
     return band(l.pts, l.nrm, 0.05, 0.01);
@@ -155,19 +169,27 @@ export function fitPurse(torso: THREE.Object3D, arms: THREE.Object3D[], size: "S
   const side = lay(torso, meshes, [0, -0.5, -1].map((f) => ({ o: V(-0.5, P.top - P.h * 0.5 * -f, 0), d: V(1, 0, 0) })), 0);
   const xs = Math.min(...side.pts.map((p) => p.x));
   const pos = V(xs - P.d / 2 - 0.004, P.top, 0);
-  // (The strap runs straight from each end of the bag's top up to the top of the shoulder, front and back, lying on
-  // whatever it passes over, then over the shoulder.)
-  const zf = P.w / 2 - 0.03, x = -0.12, n = 9;
-  const leg = (sz: number): Guide[] => {
-    const a = V(pos.x, P.top + 0.004, sz * zf), b = V(x, 0.46, sz * 0.1), out: Guide[] = [];
-    for (let i = 1; i < n; i++) {
-      const f = new THREE.Vector3().lerpVectors(a, b, i / n);
-      out.push({ o: V(f.x, f.y, sz * 0.5), d: V(0, 0, -sz), over: f.y > 0.38, fb: f });
-    }
-    return out;
+  // (The strap runs over the top of the shoulder on whatever is there, and from where it leaves it, in one straight
+  // line to each end of the bag's top, front and back.)
+  // (Over the shoulder straight above the bag, so seen from the front or the back the strap is one straight line.)
+  const zf = P.w / 2 - 0.03, x = pos.x + 0.015, lift = 0.008;
+  const arc = lay(torso, meshes, shoulderArc(x), lift, sleeves);
+  const mid = Math.floor(arc.pts.length / 2), pts: THREE.Vector3[] = [], nrm: THREE.Vector3[] = [];
+  const leg = (sz: number) => {
+    // (The straight run from the bag's end leaves the shoulder's curve where it touches it: of the arc's points on this
+    // side, the one the line from the bag leans furthest out to — seen from the side a tangent, so no kink.)
+    const A = V(pos.x, P.top + 0.004, sz * zf);
+    const idx = sz > 0 ? [...Array(arc.pts.length - mid).keys()].map((k) => mid + k) : [...Array(mid + 1).keys()].map((k) => mid - k);
+    let j = 0, best = -Infinity;
+    idx.forEach((i, k) => { const C = arc.pts[i]!, ang = Math.atan2(sz * (C.z - A.z), C.y - A.y); if (ang > best) { best = ang; j = k; } });
+    const C = arc.pts[idx[j]!]!, run: THREE.Vector3[] = [];
+    for (let i = 0; i < 10; i++) run.push(new THREE.Vector3().lerpVectors(A, C, i / 10));
+    const up = idx.slice(0, j + 1).reverse();
+    return { pts: [...run, ...up.map((i) => arc.pts[i]!)], nrm: [...run.map(() => arc.nrm[idx[j]!]!.clone()), ...up.map((i) => arc.nrm[i]!)] };
   };
-  const g: Guide[] = [{ at: V(pos.x, P.top + 0.004, -zf) }, ...leg(-1), ...shoulderArc(x), ...leg(1).reverse(), { at: V(pos.x, P.top + 0.004, zf) }];
-  const l = lay(torso, meshes, g, 0.008, sleeves);
+  const back = leg(-1), front = leg(1);
+  pts.push(...back.pts, ...front.pts.slice(0, -1).reverse()); nrm.push(...back.nrm, ...front.nrm.slice(0, -1).reverse());
+  const l = { pts, nrm };
   return { pos, strap: band(l.pts, l.nrm, size === "S" ? 0.02 : 0.03, 0.006), arm: purseArm(-pos.x + P.d / 2, P.top, P.h) };
 }
 /** The arm's outward swing (rad) that keeps an arm (a soft bag gives a little: r 0.045) hanging from the shoulder (x 0.18,
