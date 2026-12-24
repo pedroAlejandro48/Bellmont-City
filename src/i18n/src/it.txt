@@ -1777,3 +1777,20 @@
 1824|Non c'è spazio per scendere
 1825|C'è qualcosa su entrambi i lati del kart.
 1826|Non c'è spazio per aprire la portiera da quel lato.
+1827|STATISTICHE DELLA PISTA
+1828|Lunghezza della pista
+1829|Curve
+1830|Ponte
+1831|{0} m di altezza
+1832|Velocità massima
+1833|Da 0 a 45 mph
+1834|Giri per gara
+1835|Kart per gara
+1836|Gare al giorno
+1837|SENTI LA VELOCITÀ
+1838|Corri al Go Karts Club
+1839|Premi fino a ${0}
+1840|ENTRA NEL CLUB
+1841|I soci corrono gratis · ${0} a settimana
+1842|Il tuo kart: ${0}
+1843|Clacson (H)

@@ -1777,3 +1777,20 @@
 1824|Pas la place de sortir
 1825|Il y a quelque chose des deux côtés du kart.
 1826|Pas la place d'ouvrir la portière de ce côté.
+1827|STATISTIQUES DU CIRCUIT
+1828|Longueur du circuit
+1829|Virages
+1830|Pont
+1831|{0} m de haut
+1832|Vitesse max
+1833|0 à 45 mph
+1834|Tours par course
+1835|Karts par course
+1836|Courses par jour
+1837|SENS LA VITESSE
+1838|Cours au Go Karts Club
+1839|Prix jusqu'à ${0}
+1840|REJOINS LE CLUB
+1841|Les membres courent gratuitement · ${0} par semaine
+1842|Ton propre kart : ${0}
+1843|Klaxon (H)

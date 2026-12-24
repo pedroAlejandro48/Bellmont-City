@@ -255,21 +255,28 @@ export const standSeats = () => {
   }
   return out;
 };
-/** The stairs' step under v (0 before them, STAND.rows × STAND_STEPS at the top): its height. `ramp`: the slope through
- * the treads' middles instead (where a climbing body is carried). */
+/** The stairs' step under v (0 before them, STAND.rows × STAND_STEPS at the top): its height. The stairs start half a
+ * row (a tread) in front of the stand, so the step beside each row's walkway (the front half of the row, in front of
+ * its seats) is level with it — you walk straight off the stairs along the row. `ramp`: the slope through the treads'
+ * middles instead (where a climbing body is carried). */
+export const STAIRS_V0 = STAND.v0 - STAND_TREAD;
 export function standStep(v: number, ramp = false) {
   const n = STAND.rows * STAND_STEPS, along = v - STAND.v0;
-  if (ramp) return Math.max(0, Math.min(n, (along + STAND_TREAD / 2) / STAND_TREAD)) * STAND_RISER;
-  if (along < 0) return 0;
-  return Math.min(n, Math.floor(along / STAND_TREAD) + 1) * STAND_RISER;
+  if (ramp) return Math.max(0, Math.min(n, (along + 1.5 * STAND_TREAD) / STAND_TREAD)) * STAND_RISER;
+  if (along < -STAND_TREAD) return 0;
+  return Math.min(n, Math.floor(along / STAND_TREAD) + 2) * STAND_RISER;
 }
+/** The stairs as boxes (club frame): each tread's v range and height (the last, beside the top row's seats, as high
+ * as the top step). */
+export const standStairBoxes = () => Array.from({ length: STAND.rows * STAND_STEPS + 1 }, (_, k) => ({ v0: STAIRS_V0 + k * STAND_TREAD, v1: STAIRS_V0 + (k + 1) * STAND_TREAD, h: Math.min(k + 1, STAND.rows * STAND_STEPS) * STAND_RISER }));
 /** On the grandstand's stairs (club frame). */
-export const onStandStairs = (u: number, v: number) => u >= STAND.u0 - STAND.stairW && u < STAND.u0 && v >= STAND.v0 - 0.3 && v <= STAND.v0 + STAND.rows * STAND.rowD;
+export const onStandStairs = (u: number, v: number) => u >= STAND.u0 - STAND.stairW && u < STAND.u0 && v >= STAIRS_V0 - 0.3 && v <= STAND.v0 + STAND.rows * STAND.rowD;
 /** The top of the grandstand's step under club (u, v) (people walk up its stairs and along its rows), or null. */
 export function standHeight(u: number, v: number): number | null {
   const sx0 = STAND.u0 - STAND.stairW;
-  if (u < sx0 || u > STAND.u1 || v < STAND.v0 || v > STAND.v0 + STAND.rows * STAND.rowD) return null;
-  if (u < STAND.u0) return standStep(v);
+  if (u < sx0 || u > STAND.u1 || v > STAND.v0 + STAND.rows * STAND.rowD) return null;
+  if (u < STAND.u0) return v < STAIRS_V0 ? null : standStep(v);
+  if (v < STAND.v0) return null;
   return (Math.min(STAND.rows - 1, Math.floor((v - STAND.v0) / STAND.rowD)) + 1) * STAND.rowH;
 }
 /** The starter's platform beside the start line, outside the track (a ladder up its south side). */
@@ -295,10 +302,22 @@ export const freeBays = (taken: number[]) => Array.from({ length: PARKING.count 
 export const LIGHT_POLES = [[-39.4, -39.4], [0, -39.6], [39.4, -39.4], [39.6, -6], [39.4, 24], [-39.6, 24], [-39.6, -6], [12, 22.5]].map(([u, v]) => ({ u: u!, v: v!, h: 10, face: Math.atan2(-u!, -v!) }));
 /** The main entrance's sign over the gap, and the driveway out to the street (a kerb ramp). */
 export const ENTRANCE = { u: 0, v: KART_CLUB.fence, postH: 5.6 } as const;
+/** The driveway: from the gate out to the kerb it slopes gently down to the road (asphalt, level with the road at the
+ * kerb — no step). */
 export const kartRamp = (): CurbRamp => {
-  const z0 = KART_CLUB.cz + KART_CLUB.half - 1.5, z1 = KART_CLUB.cz + KART_CLUB.half;
+  const z0 = KART_CLUB.cz + KART_CLUB.fence, z1 = KART_CLUB.cz + KART_CLUB.half;
   return { x0: KART_CLUB.cx - KART_CLUB.gate, x1: KART_CLUB.cx + KART_CLUB.gate, z0, z1, top: z0, foot: z1, axis: "z" };
 };
+/** The paved ways (asphalt, club frame): the pit lane from the parking up to the main straight (under the track's
+ * edge, so no grass shows between them), the kart parking, a lane joining the parking, the main entrance and the paint
+ * bay, and the entrance up to the gate. One surface (same height, world-space texture), so nothing shows where they
+ * meet. */
+export const PAVED: Rect[] = [
+  { u0: -28, u1: -18, v0: 17.6, v1: 34.6 },
+  { u0: -37.2, u1: -11.2, v0: 32.15, v1: 38.85 },
+  { u0: -11.4, u1: 19.7, v0: 35.5, v1: 39.5 },
+  { u0: -3.2, u1: 3.2, v0: 29, v1: 40.8 },
+];
 
 /** Every solid upright box on the grounds (club frame): barriers, the cabins, the grandstand's back and sides, the
  * platform's legs, the bridge's piers, the canopy's and the light poles' posts, the entrance posts and the fence. */
@@ -316,7 +335,7 @@ export function clubSolids(): ClubBox[] {
   const sv1 = STAND.v0 + STAND.rows * STAND.rowD, top = STAND.rows * STAND.rowH;
   out.push(box(STAND.u0 - STAND.stairW, STAND.u1, sv1, sv1 + 0.25, top + 1.1, "stand"));
   out.push(box(STAND.u1, STAND.u1 + 0.2, STAND.v0, sv1, top + 1.0, "stand"));
-  out.push(box(STAND.u0 - STAND.stairW - 0.12, STAND.u0 - STAND.stairW, STAND.v0, sv1, top + 1.0, "stand"));
+  out.push(box(STAND.u0 - STAND.stairW - 0.12, STAND.u0 - STAND.stairW, STAIRS_V0, sv1, top + 1.0, "stand"));
   for (let r = 0; r < STAND.rows; r++) {
     const v0 = STAND.v0 + r * STAND.rowD, y = (r + 1) * STAND.rowH;
     out.push(box(STAND.u0, STAND.u1, v0, v0 + STAND.rowD, y, "standrow"));
@@ -325,6 +344,8 @@ export function clubSolids(): ClubBox[] {
   // The starter's platform (its whole footprint, up to its railing) and the ladder up its south side.
   out.push(box(PLATFORM.u - PLATFORM.half, PLATFORM.u + PLATFORM.half, PLATFORM.v - PLATFORM.half, PLATFORM.v + PLATFORM.half, PLATFORM.h + 1.1, "platform"));
   out.push(box(PLATFORM.u - 0.34, PLATFORM.u + 0.34, PLATFORM.v + PLATFORM.half, PLATFORM.v + PLATFORM.half + 0.16, PLATFORM.h + 1.0, "ladder"));
+  // The bunting's pole by the grandstand's east end (KartClub BUNT_POLE).
+  out.push(box(-4.3 - 0.07, -4.3 + 0.07, 20.45 - 0.07, 20.45 + 0.07, 3.75, "pole"));
   // The paint bay's canopy posts, the light poles, the entrance's posts.
   for (const u of [PAINT_BAY.u0, PAINT_BAY.u1]) for (const v of [PAINT_BAY.v0, PAINT_BAY.v1]) out.push(box(u - 0.1, u + 0.1, v - 0.1, v + 0.1, 3.4, "canopy"));
   for (const l of LIGHT_POLES) out.push(box(l.u - 0.18, l.u + 0.18, l.v - 0.18, l.v + 0.18, l.h, "pole"));
@@ -368,7 +389,7 @@ export function gridSpot(slot: number) {
 addFloorDip((x, z) => {
   if (!inKartClub(x, z)) return null;
   const [u, v] = toClub(x, z);
-  if (v > KART_CLUB.half - 1.5 && Math.abs(u) < KART_CLUB.gate) return null; // (the kerb ramp)
+  if (v > KART_CLUB.fence && Math.abs(u) < KART_CLUB.gate) return null; // (the driveway's ramp down to the road)
   return KART_CLUB.base + (bridgeHeight(u, v) ?? standHeight(u, v) ?? 0);
 });
 addCurbRamp(kartRamp());

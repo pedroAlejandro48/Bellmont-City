@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { inKartRace } from "./kartState";
 import type { GameState } from "./state";
 import { watchTouchMode } from "./touchMode";
 import { carMph, drivingCar } from "./vehicles/Car";
 import { GEARS } from "./vehicles/carDrive";
+import { HornVoice, hornKind, hornNow, primeHorn } from "./horn";
 
 /** The dial's sweep: 0 mph at −120° (from straight up), 120 mph at +120°. */
 const MAX_MPH = 120, SWEEP = 240;
@@ -18,7 +19,9 @@ const polar = (deg: number, r: number) => [70 + Math.sin(deg * Math.PI / 180) * 
  */
 export function CarHud({ state }: { state: GameState }) {
   const [on, setOn] = useState(false), [park, setPark] = useState(false), [engine, setEngine] = useState(false), [hint, setHint] = useState(false);
-  const [touch, setTouch] = useState(false), [gear, setGear] = useState<number | null>(null), [race, setRace] = useState(false);
+  const [touch, setTouch] = useState(false), [gear, setGear] = useState<number | null>(null), [race, setRace] = useState(false), [horn, setHorn] = useState(false), [honk, setHonk] = useState(false);
+  const voice = useMemo(() => new HornVoice(), []);
+  useEffect(() => () => { voice.stop(); state.hornHeld = false; }, [voice, state]);
   useEffect(() => watchTouchMode(setTouch), []);
   const needle = useRef<SVGGElement>(null), digits = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -28,6 +31,10 @@ export function CarHud({ state }: { state: GameState }) {
       const car = drivingCar(state), b = state.scooter, bike = !car && b.riding && !b.action ? b : null, v = car ?? bike;
       // (In a kart race only the pedals and the steering: no engine button, no gears.)
       setRace(inKartRace(state));
+      // The horn (none on a go-kart): sounds while held.
+      const hk = hornKind(state); setHorn(!!hk);
+      if (!hk) state.hornHeld = false;
+      const now = hornNow(state); voice.set(now); setHonk(!!now);
       setOn(!!v); setPark(!!v?.park); setGear(car ? car.gear : null); setEngine(!!v?.engine); setHint(!!v && !state.carHintDone);
       if (v) {
         const mph = car ? carMph(state) : Math.abs(b.speed) * 2.23694;
@@ -72,6 +79,14 @@ export function CarHud({ state }: { state: GameState }) {
           <EngineIcon />
         </button>
         {!touch && <kbd className="car-key-name">Enter</kbd>}
+      </div>}
+      {horn && <div className="car-key-col">
+        <button type="button" className={`car-horn ${honk ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Horn (H)"
+          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); primeHorn(); state.hornHeld = true; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); }}
+          onPointerUp={() => { state.hornHeld = false; }} onPointerCancel={() => { state.hornHeld = false; }} onLostPointerCapture={() => { state.hornHeld = false; }}>
+          <HornIcon />
+        </button>
+        {!touch && <kbd className="car-key-name">H</kbd>}
       </div>}
       {race ? null : gear === null ? <div className="car-key-col">
         <button type="button" className={`car-p ${park ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Park (P)"
@@ -120,5 +135,13 @@ function EngineIcon() {
     <path d="M8.5 4.5H14.5M11.5 4.5V7" />
     <path d="M2.8 9.2V16.3M2.8 12.7H5.9" />
     <path d="M5.9 9.8L8.6 7H15.4L17.2 8.8V10.3H18.9V8.6H21.2V17.3H18.9V14.9H17.4L14.6 17.9H9.4L5.9 15Z" />
+  </svg>;
+}
+
+/** A horn: a trumpet bell with sound waves. */
+function HornIcon() {
+  return <svg viewBox="0 0 24 24" width="62%" height="62%" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 10v4h3l7 4V6L6 10H3z" fill="currentColor" fillOpacity="0.25" />
+    <path d="M16.5 9a4 4 0 0 1 0 6" /><path d="M19 6.5a7.5 7.5 0 0 1 0 11" />
   </svg>;
 }

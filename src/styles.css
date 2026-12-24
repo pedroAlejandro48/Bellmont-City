@@ -1549,3 +1549,8 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 /* In-game ⚙: Reset world is red, its "Are you sure?" under it like Delete room's. */
 .reset-world { color: #ff6b6b !important; font-weight: 700; }
 .friend-actions.reset-sure { margin: 0.1rem 0.75rem 0.5rem; }
+
+/* The horn button on the dashboard (cars and motorcycles; not go-karts): lights up while it sounds. */
+.car-horn { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 2px solid #4a535d; background: rgba(14,18,22,.82); color: #b9c3cc; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; transition: color .15s, border-color .15s, box-shadow .15s; }
+.car-horn.on { color: #ffd34d; border-color: #ffc21a; box-shadow: 0 0 12px rgba(255,194,26,.75); }
+@media (min-width: 640px) and (min-height: 561px) { .car-horn { width: 3.2rem; height: 3.2rem; } }

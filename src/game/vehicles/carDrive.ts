@@ -92,7 +92,7 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
   if (inp.gas) {
     // (Rolling the other way: the engine pulls it to a stop first.)
     if (dir * v < -0.05) return { v: toward(v, 0, CAR_BRAKE * 0.6 * grip), braking: false };
-    return { v: dir > 0 ? Math.min(top, v + a0 * inp.throttle * Math.max(0.05, 1 - (v / top) ** 2) * (dir * grade > 0 ? grip : 1) * dt) : Math.max(-CAR_REVERSE, v - a0 * 0.6 * inp.throttle * (dir * grade > 0 ? grip : 1) * dt), braking: false };
+    return { v: dir > 0 ? Math.min(top, v + a0 * inp.throttle * Math.max(0.05, 1 - (v / top) ** (spec.kart ? 4 : 2)) * (dir * grade > 0 ? grip : 1) * dt) : Math.max(-CAR_REVERSE, v - a0 * 0.6 * inp.throttle * (dir * grade > 0 ? grip : 1) * dt), braking: false };
   }
   // Creeping: up to 2 mph that way (faster, it rolls down to it).
   if (dir * v < CREEP) return { v: toward(v, dir * CREEP, CREEP_PULL), braking: false };

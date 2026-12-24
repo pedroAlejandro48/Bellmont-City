@@ -11,11 +11,11 @@ import * as THREE from "three";
 import { Baked } from "./Baked";
 import { canvas, cityAsphalt, makeNoise, tex } from "./textures";
 import {
-  BARRIERS, BARRIER, BRIDGE, CABINS, CLUB_SOLIDS, CROSS_S, ENTRANCE, GRID_COL, KART_CLUB, LIGHT_POLES, PAINT_BAY, PARKING, PIT_GAP, PLATFORM, RACE_HOURS,
-  STAND, STAND_RISER, STAND_STEPS, STAND_TREAD, CABIN_WALL, CABIN_WIN, COUNTER, START_S, TRACK, TRACK_W, gridSpot, pointAt, standSeats, type TrackPoint, KART_PRICES, PRIZES,
+  BARRIERS, BARRIER, BRIDGE, CABINS, CLUB_SOLIDS, CROSS_S, ENTRANCE, GRID_COL, KART_CLUB, LIGHT_POLES, PAINT_BAY, PARKING, PAVED, PIT_GAP, PLATFORM, RACE_HOURS,
+  STAND, STAND_STEPS, STAND_TREAD, standStairBoxes, CABIN_WALL, CABIN_WIN, COUNTER, START_S, TRACK, TRACK_W, gridSpot, pointAt, standSeats, type TrackPoint, KART_PRICES, PRIZES, TRACK_LENGTH, LAPS,
 } from "./karting";
 import { DRESS_RULES } from "./kartRules";
-import { clockHour, timeInfo } from "./config";
+import { clockHour, floorHeight, timeInfo } from "./config";
 import type { GameState } from "./state";
 import { bestRacer, kartClubLit, kartRacing } from "./kartState";
 
@@ -162,6 +162,49 @@ function championPoster(name: string, wins: number) {
     line(g, "Can you beat the champion?", 620, 24, "#cfe1ff");
   } });
 }
+/** The grandstand's back wall faces the main entrance: the track's numbers on one board, the club's advert on the
+ * other, and an advert for joining along its east side. */
+function cornerCount() {
+  let n = 0, inBend = false;
+  for (const p of TRACK) { const b = Math.abs(p.k) > 1 / 22; if (b && !inBend) n++; inBend = b; }
+  return n;
+}
+function statsPoster() {
+  return poster({ w: 3.6, h: 2.6, draw: (g, W, H) => {
+    g.fillStyle = "#14171d"; g.fillRect(0, 0, W, H); flagStripe(g, 0, W); flagStripe(g, H - 32, W);
+    title(g, "TRACK STATS", 66, 44, "#f2c418");
+    const rows: [string, string][] = [["Track length", `${Math.round(TRACK_LENGTH)} m`], ["Corners", `${cornerCount()}`], ["Bridge", `${BRIDGE.h} m high`],
+      ["Top speed", "45 mph"], ["0 to 45 mph", "3 s"], ["Laps a race", `${LAPS}`], ["Karts a race", "9"], ["Races a day", `${RACE_HOURS.length}`]];
+    rows.forEach(([a, b], i) => {
+      const y = 118 + i * 37;
+      if (i % 2 === 0) { g.fillStyle = "rgba(255,255,255,0.06)"; g.fillRect(28, y - 17, W - 56, 34); }
+      g.font = "700 22px Arial, sans-serif"; g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = "#cfd6e2"; g.fillText(a, 44, y);
+      g.textAlign = "right"; g.fillStyle = "#ffffff"; g.font = "900 24px Arial, sans-serif"; g.fillText(b, W - 44, y);
+    });
+  } });
+}
+function clubAdPoster() {
+  return poster({ w: 3.6, h: 2.6, draw: (g, W, H) => {
+    const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, "#e23b2e"); gr.addColorStop(1, "#8e1a12"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // Speed lines behind the words.
+    g.strokeStyle = "rgba(255,255,255,0.14)"; g.lineWidth = 6; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(-40 + i * 70, H); g.lineTo(80 + i * 70, 0); g.stroke(); }
+    flagStripe(g, H - 32, W);
+    fitFont(g, "FEEL THE SPEED", "900", 58, W - 50); g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff"; g.fillText("FEEL THE SPEED", W / 2, 70);
+    line(g, "Race at the Go Karts Club", 124, 28, "#ffe9b0");
+    line(g, RACE_HOURS.map(clockHour).join(" · "), 168, 30);
+    line(g, `Prizes up to $${PRIZES[0]}`, 214, 28, "#f2c418");
+    line(g, "Book at the ticket cabin", 258, 24);
+    line(g, `Open ${clockHour(KART_CLUB.opens)} – ${clockHour(KART_CLUB.closes)}`, 300, 24, "#ffe9b0");
+  } });
+}
+function joinPoster() {
+  return poster({ w: 6, h: 1.8, draw: (g, W, H) => {
+    g.fillStyle = "#1f3f9a"; g.fillRect(0, 0, W, H); flagStripe(g, 0, W); flagStripe(g, H - 32, W);
+    fitFont(g, "JOIN THE CLUB", "900", 52, W - 40); g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#f2c418"; g.fillText("JOIN THE CLUB", W / 2, 62);
+    line(g, `Members race for free · $${KART_PRICES.membership} a week`, 104, 22);
+    line(g, `Your own kart: $${KART_PRICES.kart.toLocaleString("en-US")}`, 132, 20, "#cfe1ff");
+  } });
+}
 /** Text at most `max` px wide (the size shrunk until it fits: the translated words may be longer). */
 function fitFont(g: CanvasRenderingContext2D, s: string, weight: string, size: number, max: number) {
   let px = size;
@@ -176,6 +219,48 @@ function cabinSign(text: string, bg: string) {
   } });
 }
 
+/** A flat quad (club frame, `y` above the club's ground) with world-space UVs every `tile` metres, so pieces of one
+ * material meet without a seam. */
+function pad(u0: number, u1: number, v0: number, v1: number, y: number, tile: number) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([u0, y, v0, u0, y, v1, u1, y, v1, u1, y, v0], 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute([u0 / tile, v0 / tile, u0 / tile, v1 / tile, u1 / tile, v1 / tile, u1 / tile, v0 / tile], 2));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+}
+const ASPHALT_TILE = 4, PAVING_TILE = (KART_CLUB.half * 2) / 24;
+/** The driveway from the gate to the kerb: asphalt following the ground's slope (floorHeight) down to the road, and
+ * the sidewalk's cut faces either side of it. */
+function driveway() {
+  const g = KART_CLUB.gate, v0 = KART_CLUB.fence, v1 = KART_CLUB.half, N = 16;
+  const yAt = (u: number, v: number) => floorHeight(C.cx + u, C.cz + v) - B;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [], side: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const v = v0 + (v1 - v0) * i / N;
+    for (const u of [-g, g]) { pos.push(u, yAt(u * 0.999, Math.min(v, v1 - 0.001)) + 0.004, v); uv.push(u / ASPHALT_TILE, v / ASPHALT_TILE); }
+    if (i) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 3, a, a + 3, a + 1); }
+    if (i) for (const u of [-g, g]) { const pv = v0 + (v1 - v0) * (i - 1) / N, ya = yAt(u * 0.999, pv), yb = yAt(u * 0.999, Math.min(v, v1 - 0.001)); side.push(u, ya, pv, u, 0, pv, u, 0, v, u, ya, pv, u, 0, v, u, yb, v); }
+  }
+  const top = new THREE.BufferGeometry();
+  top.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); top.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); top.setIndex(idx); top.computeVertexNormals();
+  const cut = new THREE.BufferGeometry(); cut.setAttribute("position", new THREE.Float32BufferAttribute(side, 3)); cut.computeVertexNormals();
+  return { top, cut };
+}
+/** The bunting's rope: from the platform's railing (its north-east corner post's top) to BUNT_POLE's top, sagging
+ * BUNT_SAG in the middle; a flag every ~0.7 m, its top edge on the rope (each flag a triangle pointing down). */
+const BUNT_POLE = { u: -4.3, v: 20.45, h: 3.75 } as const, BUNT_SAG = 0.45;
+function buntingLine() {
+  const a = new THREE.Vector3(PLATFORM.u + PLATFORM.half - 0.03, PLATFORM.h + 1.0, PLATFORM.v - PLATFORM.half + 0.03);
+  const b = new THREE.Vector3(BUNT_POLE.u, BUNT_POLE.h, BUNT_POLE.v);
+  const at = (t: number) => a.clone().lerp(b, t).add(new THREE.Vector3(0, -BUNT_SAG * 4 * t * (1 - t), 0));
+  const pts = Array.from({ length: 33 }, (_, i) => at(i / 32));
+  const rope = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 0.012, 5, false);
+  const len = a.distanceTo(b), n = Math.max(2, Math.floor(len / 0.7)), yaw = Math.atan2(-(b.z - a.z), b.x - a.x);
+  // (A triangle of circleGeometry(0.2, 3) turned −90° has its top edge 0.1 above its middle.)
+  const flags = Array.from({ length: n - 1 }, (_, k) => { const p = at((k + 1) / n); return { u: p.x, v: p.z, y: p.y - 0.1, yaw }; });
+  return { rope, flags };
+}
 /** The fence's poles: this far apart (centre to centre). */
 const FENCE_GAP = 0.13;
 /** The starter's platform's little fence (the platform's frame): each run's middle, length and turn; the south side
@@ -228,9 +313,12 @@ export function KartClub({ state }: { state: GameState }) {
     const tyre = new THREE.MeshStandardMaterial({ color: "#1d1e20", roughness: 0.95 });
     const lampOn = new THREE.MeshStandardMaterial({ color: "#fffbe8", emissive: "#fff6d8", emissiveIntensity: 0, roughness: 0.3 });
     const small = new THREE.MeshStandardMaterial({ color: "#ffe9b0", emissive: "#ffd27a", emissiveIntensity: 0, roughness: 0.4 });
-    const posters = { schedule: schedulePoster(), rules: rulesPoster(), themes: [0, 1, 2, 3].map(themePoster), tickets: cabinSign("TICKETS · MEMBERS", "#1f3f9a"), paint: cabinSign("KART PAINT SHOP", "#e23b2e"), bay: cabinSign("PAINT BAY", "#22a55b"), park: cabinSign("KART PARKING", "#2b2e33") };
+    const posters = { stats: statsPoster(), ad: clubAdPoster(), join: joinPoster(), schedule: schedulePoster(), rules: rulesPoster(), themes: [0, 1, 2, 3].map(themePoster), tickets: cabinSign("TICKETS · MEMBERS", "#1f3f9a"), paint: cabinSign("KART PAINT SHOP", "#e23b2e"), bay: cabinSign("PAINT BAY", "#22a55b"), park: cabinSign("KART PARKING", "#2b2e33") };
     const pm = (t: THREE.Texture) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 });
-    return { asphalt, concrete, grass, paving, curb, barrier, steel, dark, white, yellow, wood, seatRed, seatBlue, cabinWall, roof, glass, line, sign, start, tyre, lampOn, small, posters, pm };
+    const asphaltW = new THREE.MeshStandardMaterial({ map: (() => { const t = cityAsphalt(); t.repeat.set(1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })(), color: "#5a5c60", roughness: 0.92 });
+    const pavingW = new THREE.MeshStandardMaterial({ map: (() => { const t = makeNoise("#b8b3a8", "#86827a", 1, "#8f8a80"); t.repeat.set(1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })(), roughness: 0.95 });
+    const cutSide = new THREE.MeshStandardMaterial({ color: "#a8a49b", roughness: 0.95, side: THREE.DoubleSide });
+    return { asphaltW, pavingW, cutSide, asphalt, concrete, grass, paving, curb, barrier, steel, dark, white, yellow, wood, seatRed, seatBlue, cabinWall, roof, glass, line, sign, start, tyre, lampOn, small, posters, pm };
   }, []);
 
   // The track's surfaces.
@@ -240,16 +328,16 @@ export function KartClub({ state }: { state: GameState }) {
     const bend = (p: TrackPoint) => Math.abs(p.k) > 1 / 32;
     const curbCol = (p: TrackPoint) => (Math.floor(p.s / 1.2) % 2 ? red : wht);
     return {
-      track: strip(-TRACK_W / 2, TRACK_W / 2, (p) => top(p) + 0.012, () => true),
-      deck: strip(-DECK_HALF, DECK_HALF, (p) => top(p) + 0.006, raised),
+      track: strip(-TRACK_W / 2, TRACK_W / 2, (p) => top(p) + 0.024, () => true),
+      deck: strip(-DECK_HALF, DECK_HALF, (p) => top(p) + 0.012, raised),
       under: strip(-DECK_HALF, DECK_HALF, (p) => top(p) - BRIDGE.deck, (p) => raised(p) && onSpan(p), false),
-      curbL: strip(-TRACK_W / 2 - 0.55, -TRACK_W / 2 + 0.05, (p) => top(p) + 0.018, bend, true, curbCol),
-      curbR: strip(TRACK_W / 2 - 0.05, TRACK_W / 2 + 0.55, (p) => top(p) + 0.018, bend, true, curbCol),
+      curbL: strip(-TRACK_W / 2 - 0.55, -TRACK_W / 2 + 0.05, (p) => top(p) + 0.03, bend, true, curbCol),
+      curbR: strip(TRACK_W / 2 - 0.05, TRACK_W / 2 + 0.55, (p) => top(p) + 0.03, bend, true, curbCol),
       // The embankments' sides (ground up to the deck, off the open span) and the span's edges.
-      sideL: wall(-DECK_HALF, () => 0, (p) => top(p) + 0.006, (p) => raised(p) && !onSpan(p), -1),
-      sideR: wall(DECK_HALF, () => 0, (p) => top(p) + 0.006, (p) => raised(p) && !onSpan(p), 1),
-      spanL: wall(-DECK_HALF, (p) => top(p) - BRIDGE.deck, (p) => top(p) + 0.006, (p) => raised(p) && onSpan(p), -1),
-      spanR: wall(DECK_HALF, (p) => top(p) - BRIDGE.deck, (p) => top(p) + 0.006, (p) => raised(p) && onSpan(p), 1),
+      sideL: wall(-DECK_HALF, () => 0, (p) => top(p) + 0.012, (p) => raised(p) && !onSpan(p), -1),
+      sideR: wall(DECK_HALF, () => 0, (p) => top(p) + 0.012, (p) => raised(p) && !onSpan(p), 1),
+      spanL: wall(-DECK_HALF, (p) => top(p) - BRIDGE.deck, (p) => top(p) + 0.012, (p) => raised(p) && onSpan(p), -1),
+      spanR: wall(DECK_HALF, (p) => top(p) - BRIDGE.deck, (p) => top(p) + 0.012, (p) => raised(p) && onSpan(p), 1),
     };
   }, []);
   // The abutments: the embankment's end faces either side of the open span.
@@ -279,6 +367,13 @@ export function KartClub({ state }: { state: GameState }) {
     return im;
   }, [fence, m]);
   const seats = useMemo(() => standSeats(), []);
+  const bunting = useMemo(() => buntingLine(), []);
+  const ground = useMemo(() => {
+    const H = KART_CLUB.half, g = KART_CLUB.gate, F = KART_CLUB.fence;
+    // (The square's ground as three blocks, leaving the driveway's strip from the gate to the kerb open.)
+    const blocks: [number, number, number, number][] = [[-H, -g, -H, H], [g, H, -H, H], [-g, g, -H, F]];
+    return { blocks, paving: blocks.map(([a, b, c, d]) => pad(a, b, c, d, 0, PAVING_TILE)), asphalt: PAVED.map((r) => pad(r.u0, r.u1, r.v0, r.v1, 0.018, ASPHALT_TILE)), drive: driveway() };
+  }, []);
   const lights = useRef<THREE.SpotLight[]>([]);
   const heads = useMemo(() => LIGHT_POLES.map((l) => ({ ...l, aim: (() => { let b = TRACK[0]!, bd = Infinity; for (const p of TRACK) { const d = Math.hypot(p.u - l.u, p.v - l.v); if (d < bd) { bd = d; b = p; } } return [b.u + (0 - b.u) * 0.35, b.v + (-10 - b.v) * 0.35] as const; })() })), []);
   const champ = useMemo(() => { const c = bestRacer(state); return { key: `${c.name}|${c.wins}`, mat: m.pm(championPoster(c.name, c.wins)) }; }, [m, state]);
@@ -298,14 +393,15 @@ export function KartClub({ state }: { state: GameState }) {
   return <group name="kartclub" position={[C.cx, B, C.cz]}>
     <Baked deps={[m, geo, champ.key]}>
       {/* The ground: grass inside the fence, paving round it and over the facilities strip. */}
-      <mesh position={[0, -B / 2, 0]} material={m.paving} receiveShadow><boxGeometry args={[KART_CLUB.half * 2, B, KART_CLUB.half * 2]} /></mesh>
-      <mesh position={[0, 0.004, -7]} rotation={[-Math.PI / 2, 0, 0]} material={m.grass} receiveShadow><planeGeometry args={[KART_CLUB.fence * 2, KART_CLUB.fence * 2 - 14]} /></mesh>
-      {/* The pit lane from the parking to the main straight, the parking's and the paint bay's asphalt. */}
-      <mesh position={[(PIT_GAP.u0 + PIT_GAP.u1) / 2, 0.008, 26.5]} rotation={[-Math.PI / 2, 0, 0]} material={m.asphalt} receiveShadow><planeGeometry args={[PIT_GAP.u1 - PIT_GAP.u0, 16]} /></mesh>
-      <mesh position={[(PARKING.u0 + PARKING.u0 + PARKING.count * PARKING.bayW) / 2, 0.009, (PARKING.v0 + PARKING.v1) / 2 - 1]} rotation={[-Math.PI / 2, 0, 0]} material={m.asphalt} receiveShadow><planeGeometry args={[PARKING.count * PARKING.bayW, PARKING.v1 - PARKING.v0 + 2.5]} /></mesh>
-      <mesh position={[0, 0.008, 35]} rotation={[-Math.PI / 2, 0, 0]} material={m.asphalt} receiveShadow><planeGeometry args={[2 * KART_CLUB.gate, 12]} /></mesh>
-      <mesh position={[(PAINT_BAY.u0 + PAINT_BAY.u1) / 2, 0.01, (PAINT_BAY.v0 + PAINT_BAY.v1) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m.concrete} receiveShadow><planeGeometry args={[PAINT_BAY.u1 - PAINT_BAY.u0, PAINT_BAY.v1 - PAINT_BAY.v0]} /></mesh>
-      {Array.from({ length: PARKING.count + 1 }, (_, k) => <mesh key={`pl${k}`} position={[PARKING.u0 + k * PARKING.bayW, 0.014, (PARKING.v0 + PARKING.v1) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m.line}><planeGeometry args={[0.1, PARKING.v1 - PARKING.v0]} /></mesh>)}
+      {ground.blocks.map(([a, b, c, d], i) => <mesh key={`gb${i}`} position={[(a + b) / 2, -B / 2 - 0.006, (c + d) / 2]} material={m.paving} receiveShadow><boxGeometry args={[b - a, B, d - c]} /></mesh>)}
+      {ground.paving.map((g, i) => <mesh key={`gp${i}`} geometry={g} material={m.pavingW} receiveShadow />)}
+      <mesh geometry={ground.drive.top} material={m.asphaltW} receiveShadow />
+      <mesh geometry={ground.drive.cut} material={m.cutSide} receiveShadow />
+      <mesh position={[0, 0.01, -7]} rotation={[-Math.PI / 2, 0, 0]} material={m.grass} receiveShadow><planeGeometry args={[KART_CLUB.fence * 2, KART_CLUB.fence * 2 - 14]} /></mesh>
+      {/* The paved ways (pit lane, parking, the lane to the entrance and the paint bay, the entrance): one surface. */}
+      {ground.asphalt.map((g, i) => <mesh key={`as${i}`} geometry={g} material={m.asphaltW} receiveShadow />)}
+      <mesh position={[(PAINT_BAY.u0 + PAINT_BAY.u1) / 2, 0.024, (PAINT_BAY.v0 + PAINT_BAY.v1) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m.concrete} receiveShadow><planeGeometry args={[PAINT_BAY.u1 - PAINT_BAY.u0, PAINT_BAY.v1 - PAINT_BAY.v0]} /></mesh>
+      {Array.from({ length: PARKING.count + 1 }, (_, k) => <mesh key={`pl${k}`} position={[PARKING.u0 + k * PARKING.bayW, 0.03, (PARKING.v0 + PARKING.v1) / 2]} rotation={[-Math.PI / 2, 0, 0]} material={m.line}><planeGeometry args={[0.1, PARKING.v1 - PARKING.v0]} /></mesh>)}
 
       {/* The track. */}
       <mesh geometry={geo.deck} material={m.concrete} receiveShadow castShadow />
@@ -315,8 +411,8 @@ export function KartClub({ state }: { state: GameState }) {
       {abut.map((a) => <mesh key={a.d} position={[a.p.u, (a.p.h - BRIDGE.deck) / 2, a.p.v]} rotation={[0, a.yaw, 0]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[0.4, a.p.h - BRIDGE.deck, DECK_HALF * 2]} /></mesh>)}
       <mesh geometry={geo.track} material={m.asphalt} receiveShadow />
       <mesh geometry={geo.curbL} material={m.curb} receiveShadow /><mesh geometry={geo.curbR} material={m.curb} receiveShadow />
-      <mesh position={[startP.u, 0.02, startP.v]} rotation={[-Math.PI / 2, 0, -startYaw + Math.PI / 2]} material={m.start}><planeGeometry args={[TRACK_W, 1]} /></mesh>
-      {Array.from({ length: 9 }, (_, k) => { const g = gridSpot(k); return <mesh key={`g${k}`} position={[g.u, 0.02, g.v]} rotation={[-Math.PI / 2, 0, g.yaw]} material={m.line}><planeGeometry args={[0.12, GRID_COL * 0.7]} /></mesh>; })}
+      <mesh position={[startP.u, 0.034, startP.v]} rotation={[-Math.PI / 2, 0, -startYaw + Math.PI / 2]} material={m.start}><planeGeometry args={[TRACK_W, 1]} /></mesh>
+      {Array.from({ length: 9 }, (_, k) => { const g = gridSpot(k); return <mesh key={`g${k}`} position={[g.u, 0.034, g.v]} rotation={[-Math.PI / 2, 0, g.yaw]} material={m.line}><planeGeometry args={[0.12, GRID_COL * 0.7]} /></mesh>; })}
       <primitive object={barrierMesh} />
       {/* Tyre stacks on the outside of the tightest bends. */}
       {TRACK.filter((p, i) => i % 24 === 0 && Math.abs(p.k) > 1 / 14 && p.h < 0.01).map((p) => { const side = p.k > 0 ? -1 : 1, off = BARRIER.off + 0.9; return <group key={`t${p.s}`} position={[p.u - p.tv * side * off, 0, p.v + p.tu * side * off]}>{[0, 1, 2].map((k) => <mesh key={k} position={[0, 0.13 + k * 0.24, 0]} material={m.tyre} castShadow><torusGeometry args={[0.28, 0.12, 8, 16]} /></mesh>)}</group>; })}
@@ -352,10 +448,10 @@ export function KartClub({ state }: { state: GameState }) {
       {/* The grandstand: the rows (each a step up, deep enough to walk along in front of the seats), the seats, the
           stairs on its west side (one box a step, a yellow nosing on each), back and side walls, the stairs' wall and rail. */}
       {Array.from({ length: STAND.rows }, (_, r) => <mesh key={`row${r}`} position={[(STAND.u0 + STAND.u1) / 2, (r + 1) * STAND.rowH / 2, STAND.v0 + (r + 0.5) * STAND.rowD]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[STAND.u1 - STAND.u0, (r + 1) * STAND.rowH, STAND.rowD]} /></mesh>)}
-      {Array.from({ length: STAND.rows * STAND_STEPS }, (_, k) => { const h = (k + 1) * STAND_RISER; return <group key={`st${k}`}>
-        <mesh position={[STAND.u0 - STAND.stairW / 2, h / 2, STAND.v0 + (k + 0.5) * STAND_TREAD]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[STAND.stairW, h, STAND_TREAD]} /></mesh>
-        <mesh position={[STAND.u0 - STAND.stairW / 2, h + 0.003, STAND.v0 + k * STAND_TREAD + 0.03]} material={m.yellow}><boxGeometry args={[STAND.stairW - 0.04, 0.006, 0.05]} /></mesh>
-      </group>; })}
+      {standStairBoxes().map((b, k) => <group key={`st${k}`}>
+        <mesh position={[STAND.u0 - STAND.stairW / 2, b.h / 2, (b.v0 + b.v1) / 2]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[STAND.stairW, b.h, STAND_TREAD]} /></mesh>
+        <mesh position={[STAND.u0 - STAND.stairW / 2, b.h + 0.003, b.v0 + 0.03]} material={m.yellow}><boxGeometry args={[STAND.stairW - 0.04, 0.006, 0.05]} /></mesh>
+      </group>)}
       {seats.map((s, i) => <group key={`s${i}`} position={[s.u, s.y, s.v]}>
         <mesh position={[0, 0.44, 0]} material={(s.row + s.seat) % 2 ? m.seatRed : m.seatBlue} castShadow><boxGeometry args={[sx * 0.82, 0.06, 0.42]} /></mesh>
         <mesh position={[0, 0.72, 0.23]} rotation={[0.12, 0, 0]} material={(s.row + s.seat) % 2 ? m.seatRed : m.seatBlue} castShadow><boxGeometry args={[sx * 0.82, 0.5, 0.05]} /></mesh>
@@ -363,8 +459,17 @@ export function KartClub({ state }: { state: GameState }) {
       </group>)}
       <mesh position={[(STAND.u0 - STAND.stairW + STAND.u1) / 2, (STAND.rows * STAND.rowH + 1.1) / 2, sv1 + 0.125]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[STAND.u1 - STAND.u0 + STAND.stairW, STAND.rows * STAND.rowH + 1.1, 0.25]} /></mesh>
       <mesh position={[STAND.u1 + 0.1, (STAND.rows * STAND.rowH + 1) / 2, (STAND.v0 + sv1) / 2]} material={m.concrete} castShadow><boxGeometry args={[0.2, STAND.rows * STAND.rowH + 1, sv1 - STAND.v0]} /></mesh>
+      {/* The back wall's boards (facing the main entrance) and the advert along the east side. */}
+      {([[-10.6, m.posters.stats], [-6.6, m.posters.ad]] as const).map(([u, t]) => <group key={`bw${u}`} position={[u, 2.15, sv1 + 0.26]}>
+        <mesh position={[0, 0, -0.01]} material={m.dark}><boxGeometry args={[3.72, 2.72, 0.04]} /></mesh>
+        <mesh position={[0, 0, 0.012]} material={m.pm(t)}><planeGeometry args={[3.6, 2.6]} /></mesh>
+      </group>)}
+      <group position={[STAND.u1 + 0.21, 2.0, (STAND.v0 + sv1) / 2]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh position={[0, 0, -0.01]} material={m.dark}><boxGeometry args={[6.12, 1.92, 0.04]} /></mesh>
+        <mesh position={[0, 0, 0.012]} material={m.pm(m.posters.join)}><planeGeometry args={[6, 1.8]} /></mesh>
+      </group>
       {/* (The steps' west wall follows them up.) */}
-      {Array.from({ length: STAND.rows * STAND_STEPS }, (_, k) => { const h = (k + 1) * STAND_RISER + 0.9; return <mesh key={`sw${k}`} position={[STAND.u0 - STAND.stairW - 0.06, h / 2, STAND.v0 + (k + 0.5) * STAND_TREAD]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[0.12, h, STAND_TREAD + 0.002]} /></mesh>; })}
+      {standStairBoxes().map((b, k) => <mesh key={`sw${k}`} position={[STAND.u0 - STAND.stairW - 0.06, (b.h + 0.9) / 2, (b.v0 + b.v1) / 2]} material={m.concrete} castShadow receiveShadow><boxGeometry args={[0.12, b.h + 0.9, STAND_TREAD + 0.002]} /></mesh>)}
 
       {/* The starter's platform and its ladder (on its south side). */}
       <group position={[PLATFORM.u, 0, PLATFORM.v]}>
@@ -412,8 +517,12 @@ export function KartClub({ state }: { state: GameState }) {
         <mesh position={[0, 2.5, 0]} rotation={[0, Math.PI, 0]} material={m.pm(m.posters.park)}><planeGeometry args={[3, 0.6]} /></mesh>
         <mesh position={[0, 2.5, 0.01]} material={m.pm(m.posters.park)}><planeGeometry args={[3, 0.6]} /></mesh>
       </group>
-      {/* Bunting: a string of little flags over the main straight's grandstand. */}
-      {Array.from({ length: 26 }, (_, k) => <mesh key={`fl${k}`} position={[-22 + k * 0.72, 3.25 - Math.sin(k / 25 * Math.PI) * 0.35, 19.6]} rotation={[0, 0, Math.PI]} material={[m.seatRed, m.yellow, m.seatBlue, m.white][k % 4]!}><circleGeometry args={[0.2, 3]} /></mesh>)}
+      {/* Bunting: a rope tied to the starter platform's railing at one end and to a pole by the grandstand's east end
+          at the other, sagging between them, the little flags hanging from it (BUNTING). */}
+      <mesh geometry={bunting.rope} material={m.dark} castShadow />
+      <mesh position={[BUNT_POLE.u, BUNT_POLE.h / 2, BUNT_POLE.v]} material={m.steel} castShadow><cylinderGeometry args={[0.05, 0.07, BUNT_POLE.h, 8]} /></mesh>
+      <mesh position={[BUNT_POLE.u, BUNT_POLE.h + 0.04, BUNT_POLE.v]} material={m.steel}><sphereGeometry args={[0.08, 8, 6]} /></mesh>
+      {bunting.flags.map((f, k) => <mesh key={`fl${k}`} position={[f.u, f.y, f.v]} rotation={[0, f.yaw, -Math.PI / 2]} material={[m.seatRed, m.yellow, m.seatBlue, m.white][k % 4]!}><circleGeometry args={[0.2, 3]} /></mesh>)}
 
       {/* The light poles and their heads. */}
       {heads.map((l, i) => <group key={`lp${i}`} position={[l.u, 0, l.v]}>
@@ -456,7 +565,10 @@ export function KartClubPhysics({ near }: { near: boolean }) {
   }, []);
   if (!near) return null;
   return <><RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "ground"; }}>
-    <CuboidCollider args={[KART_CLUB.half, B / 2, KART_CLUB.half]} position={[C.cx, B / 2, C.cz]} />
+    {/* (The square's ground in three blocks round the driveway's strip, and the driveway as a tilted slab down to
+        the road.) */}
+    {([[-KART_CLUB.half, -KART_CLUB.gate, -KART_CLUB.half, KART_CLUB.half], [KART_CLUB.gate, KART_CLUB.half, -KART_CLUB.half, KART_CLUB.half], [-KART_CLUB.gate, KART_CLUB.gate, -KART_CLUB.half, KART_CLUB.fence]] as const).map(([a, b, c, d], i) => <CuboidCollider key={`g${i}`} args={[(b - a) / 2, B / 2, (d - c) / 2]} position={[C.cx + (a + b) / 2, B / 2, C.cz + (c + d) / 2]} />)}
+    <CuboidCollider args={[KART_CLUB.gate, 0.1, Math.hypot(KART_CLUB.half - KART_CLUB.fence, B) / 2]} position={[C.cx, B / 2 - 0.1, C.cz + (KART_CLUB.fence + KART_CLUB.half) / 2]} rotation={[Math.atan2(B, KART_CLUB.half - KART_CLUB.fence), 0, 0]} />
     {ramps.map((r, i) => <CuboidCollider key={`r${i}`} args={[r.hx, r.hy, r.hz]} position={[r.x, r.y, r.z]} quaternion={[r.q.x, r.q.y, r.q.z, r.q.w]} />)}
   </RigidBody>
   {/* (The barriers are their own body, "barrier": karts slide along them by the track's shape — karting.barrierSlide —
@@ -467,6 +579,6 @@ export function KartClubPhysics({ near }: { near: boolean }) {
   <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "kartclub"; }}>
     {CLUB_SOLIDS.filter((b) => b.kind !== "barrier").map((b, i) => <CuboidCollider key={i} args={[b.hu, (b.y1 - b.y0) / 2, b.hv]} position={[b.u + C.cx, B + (b.y0 + b.y1) / 2, b.v + C.cz]} rotation={[0, b.yaw, 0]} />)}
     {/* The grandstand's stairs, a box a step (its rows are among the solid boxes). */}
-    {Array.from({ length: STAND.rows * STAND_STEPS }, (_, k) => { const h = (k + 1) * STAND_RISER; return <CuboidCollider key={`st${k}`} args={[STAND.stairW / 2, h / 2, STAND_TREAD / 2]} position={[C.cx + STAND.u0 - STAND.stairW / 2, B + h / 2, C.cz + STAND.v0 + (k + 0.5) * STAND_TREAD]} />; })}
+    {standStairBoxes().map((b, k) => <CuboidCollider key={`st${k}`} args={[STAND.stairW / 2, b.h / 2, STAND_TREAD / 2]} position={[C.cx + STAND.u0 - STAND.stairW / 2, B + b.h / 2, C.cz + (b.v0 + b.v1) / 2]} />)}
   </RigidBody></>;
 }
