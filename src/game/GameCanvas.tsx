@@ -43,6 +43,10 @@ import { Ragdoll } from "./Ragdoll";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { DEATH_SCREEN_SECONDS, farCity, floorHeight, formatClock, generateCity, lampsAround, timeInfo, wholeCity } from "./config";
+import { RotateCcw } from "lucide-react";
+/** When the Restore and Continue buttons come in after dying. */
+const DEATH_CHOICE_MS = 1600;
+void DEATH_SCREEN_SECONDS;
 import { City, LampLights } from "./City";
 import { ParkLights } from "./ParkLights";
 import { TrafficSignals } from "./TrafficSignals";
@@ -604,7 +608,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
   </>;
 }
 
-export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, saving, exitLabel = "Save & sign out", extras }: { state: GameState; onSignOut: () => void; onDeath: () => void; onReset: () => void; onResetWorld?: (() => void) | undefined; saving: boolean; exitLabel?: string; extras?: GameExtras | undefined }) {
+export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, saving, exitLabel = "Save & sign out", extras, restores, onRestore }: { state: GameState; onSignOut: () => void; onDeath: () => void; /** Continue (after dying): a new life (rooms) or back to the home page (your own world). */ onReset: () => void; onResetWorld?: (() => void) | undefined; saving: boolean; exitLabel?: string; extras?: GameExtras | undefined; /** Restores left, and using one. */ restores: number; onRestore: () => void }) {
   const Overlay = extras?.Overlay, Actions = extras?.Actions;
   // (A new game, or the same one restarted after a death: the world loads again behind the sign.)
   useState(() => { resetLoading(); return 0; });
@@ -671,6 +675,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
   const [health, setHealth] = useState(state.health);
   const [needs, setNeeds] = useState({ hunger: state.hunger, thirst: state.thirst, energy: state.energy });
   const [dead, setDead] = useState(state.health === 0);
+  const [choice, setChoice] = useState(false);
   // The phone's back button: out of the game to the menu (saved on the way, as Exit does).
   useBack(!dead, onSignOut);
   useGameFullscreen(true);
@@ -740,8 +745,9 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
         deathSeen = true;
         setDead(true);
         onDeath();
-        const remaining = Math.max(0, DEATH_SCREEN_SECONDS * 1000 - (performance.now() - state.deathStartedAt));
-        resetTimer = window.setTimeout(onReset, remaining);
+        // (The Restore and Continue buttons come in a moment after YOU DIED.)
+        const remaining = Math.max(0, DEATH_CHOICE_MS - (performance.now() - state.deathStartedAt));
+        resetTimer = window.setTimeout(() => setChoice(true), remaining);
       }
     }, 50);
     return () => {
@@ -885,7 +891,14 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
       <LoadingCover key={`cover${coverKey}`} />
       {dead && (
         <div role="alert" className="death-screen pointer-events-auto fixed inset-0 z-20 flex items-center justify-center">
-          <h1 className="font-display text-5xl text-destructive sm:text-7xl">YOU DIED</h1>
+          <div className="death-box">
+            <h1 className="font-display text-5xl text-destructive sm:text-7xl">YOU DIED</h1>
+            {choice && <div className="death-choices">
+              <button type="button" className="death-restore" disabled={restores <= 0} onClick={onRestore}><RotateCcw size={20} strokeWidth={2.4} /> <span>Restore</span> <span className="death-count" data-no-translate>{restores}</span></button>
+              {restores <= 0 && <p className="death-out">You're out of restores. The only way to move forward is to continue.</p>}
+              <button type="button" className="death-continue" onClick={onReset}>Continue</button>
+            </div>}
+          </div>
         </div>
       )}
     </div>

@@ -1828,3 +1828,23 @@
 1875|Apro la stanza {0}…
 1876|Sei iscritto alla gara
 1877|Sii al Go Karts Club prima delle {0} del giorno {1}.
+1878|Ripristina
+1879|Hai finito i ripristini. L'unico modo per andare avanti è continuare.
+1880|Sei morto in questo mondo
+1881|Ripristinalo per ricominciare dove sei morto con tutto ciò che avevi, o inizia un nuovo mondo.
+1882|Ripristina i progressi
+1883|Hai finito i ripristini. L'unico modo per andare avanti è un nuovo mondo.
+1884|Crea un nuovo mondo
+1885|Ripristini
+1886|Hai
+1887|Un ripristino riporta un mondo in cui sei morto: tutto ciò che avevi, con salute, fame, sete ed energia al massimo.
+1888|ripristini
+1889|l'uno
+1890|Scegli come pagare. I ripristini vengono aggiunti appena il pagamento è autorizzato.
+1891|Carta di credito o di debito
+1892|In attesa dell'autorizzazione del pagamento…
+1893|Pagamento autorizzato. {0} ripristini sono stati aggiunti al tuo account.
+1894|I pagamenti non sono ancora disponibili, quindi non è stato addebitato nulla. Riprova più tardi.
+1895|Il pagamento è stato rifiutato.
+1896|Il tuo mondo
+1897|Caricamento del tuo mondo…

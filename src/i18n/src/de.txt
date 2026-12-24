@@ -1828,3 +1828,23 @@
 1875|Raum {0} wird geöffnet…
 1876|Du bist für das Rennen angemeldet
 1877|Sei vor {0} an Tag {1} im Go Karts Club.
+1878|Wiederherstellen
+1879|Du hast keine Wiederherstellungen mehr. Weiter geht es nur mit Fortfahren.
+1880|Du bist in dieser Welt gestorben
+1881|Stell sie wieder her, um mit allem, was du hattest, dort weiterzumachen, wo du gestorben bist, oder starte eine neue Welt.
+1882|Fortschritt wiederherstellen
+1883|Du hast keine Wiederherstellungen mehr. Weiter geht es nur mit einer neuen Welt.
+1884|Neue Welt erstellen
+1885|Wiederherstellungen
+1886|Du hast
+1887|Eine Wiederherstellung holt eine Welt zurück, in der du gestorben bist: alles, was du hattest, mit voller Gesundheit, Hunger, Durst und Energie.
+1888|Wiederherstellungen
+1889|pro Stück
+1890|Wähle, wie du zahlst. Die Wiederherstellungen kommen dazu, sobald die Zahlung autorisiert ist.
+1891|Kredit- oder Debitkarte
+1892|Warte auf die Autorisierung der Zahlung…
+1893|Zahlung autorisiert. {0} Wiederherstellungen wurden deinem Konto hinzugefügt.
+1894|Zahlungen sind noch nicht verfügbar, es wurde also nichts abgebucht. Bitte versuch es später.
+1895|Die Zahlung wurde abgelehnt.
+1896|Deine Welt
+1897|Deine Welt wird geladen…

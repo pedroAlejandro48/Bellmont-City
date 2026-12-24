@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { resetProgress, type SaveData } from "@/game/config";
 import { createState, toSave, toast, type GameState } from "@/game/state";
 import { mergeSave, newerBackup, readSave, saveRecord } from "@/game/saves";
 import { bodyColor, readCloudSave, writeCloudSave, type Account } from "@/platform/account";
 import { GameCanvas } from "@/game/GameCanvas";
 import { Button } from "@/components/ui/button";
+import { restoredSave } from "@/game/restore";
+import { spendRestore, useRestores } from "@/platform/restores";
+import { DeadWorldChoice } from "@/components/Restores";
 
 /** A shared world (a multiplayer room) instead of the player's own city. */
 export type WorldSlot = {
@@ -154,6 +157,19 @@ function useCloudGame(account: Account, world?: WorldSlot) {
     void persist(fresh).catch(() => {});
   }, [persist, world, account.gender]);
 
+  /** Uses a restore: the same game where you died — everything kept — alive with full bars, somewhere safe close by. */
+  const restore = useCallback(() => {
+    const prev = activeState.current;
+    if (!prev || !spendRestore(account)) return;
+    const back = restoredSave(toSave(prev));
+    const next = createState(back);
+    next.bodyColor = bodyColor(account.gender); next.gender = account.gender ?? null; next.account = account;
+    activeState.current = next;
+    setState(next);
+    setRound((value) => value + 1);
+    void persist(back).catch(() => {});
+  }, [persist, account]);
+
   /** Reset world (the city's ⚙): a brand-new city and a fresh life — new world, nothing kept — saved on this device
    *  and to the cloud; the caller then goes back to the home page. */
   const resetWorld = useCallback(() => {
@@ -181,14 +197,17 @@ function useCloudGame(account: Account, world?: WorldSlot) {
   }, [state, save]);
 
   return {
-    state, saving, round, loadError, saveError, setSaveError, save, reset, resetWorld,
+    state, saving, round, loadError, saveError, setSaveError, save, reset, resetWorld, restore,
     retryLoad: () => setLoadAttempt((n) => n + 1),
   };
 }
 
 /** The signed-in game screen; `onExit` leaves the game after its final save. */
 export function CloudGame({ account, onExit, world, extras }: { account: Account; onExit: () => void; world?: WorldSlot; extras?: GameExtras }) {
-  const { state, saving, round, loadError, saveError, setSaveError, save, reset, resetWorld, retryLoad } = useCloudGame(account, world);
+  const { state, saving, round, loadError, saveError, setSaveError, save, reset, resetWorld, restore, retryLoad } = useCloudGame(account, world);
+  const restores = useRestores(account);
+  // (Only a game that was already over when it loaded asks first; dying while playing shows the death screen.)
+  const loadedDead = useMemo(() => !!state && state.health === 0, [state]);
   if (loadError) return <div className="auth-bg fit-screen flex flex-col items-center justify-center gap-4 text-foreground">
     <p>Could not load your progress. Your saved game has not been changed.</p>
     <Button onClick={() => retryLoad()}>Retry loading</Button>
@@ -197,9 +216,12 @@ export function CloudGame({ account, onExit, world, extras }: { account: Account
   if (!state)
     return (
       <div className="auth-bg fit-screen flex items-center justify-center font-display text-2xl text-foreground">
-        Loading your city…
+        Loading your world…
       </div>
     );
+
+  // Your own world, left after dying (Continue): Restore progress or Create new world, before anything else.
+  if (!world && loadedDead) return <DeadWorldChoice restores={restores} onRestore={restore} onNew={reset} onBack={onExit} />;
 
   return (
     <><GameCanvas
@@ -209,7 +231,11 @@ export function CloudGame({ account, onExit, world, extras }: { account: Account
       exitLabel="Exit"
       extras={extras}
       onDeath={() => { void save().catch(() => {}); }}
-      onReset={reset}
+      restores={restores}
+      onRestore={restore}
+      // Continue: in a room, a new life there; in your own world, back to the home page with the world kept as it
+      // was (Your world then offers to restore it or start a new one).
+      onReset={world ? reset : () => { void save().catch(() => {}); onExit(); }}
       onResetWorld={world ? undefined : () => { resetWorld(); onExit(); }}
       onSignOut={() => {
         // Straight back to the menu: the game is saved on the way out (on this device at once, to the cloud in

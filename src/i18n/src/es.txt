@@ -1881,3 +1881,23 @@
 1875|Abriendo la sala {0}…
 1876|Estás inscrito en la carrera
 1877|Llega al Go Karts Club antes de las {0} del día {1}.
+1878|Restaurar
+1879|Te quedaste sin restauraciones. La única forma de seguir es continuar.
+1880|Moriste en este mundo
+1881|Restáuralo para seguir donde moriste con todo lo que tenías, o empieza un mundo nuevo.
+1882|Restaurar progreso
+1883|Te quedaste sin restauraciones. La única forma de seguir es un mundo nuevo.
+1884|Crear mundo nuevo
+1885|Restauraciones
+1886|Tienes
+1887|Una restauración recupera un mundo donde moriste: todo lo que tenías, con salud, hambre, sed y energía al máximo.
+1888|restauraciones
+1889|cada una
+1890|Elige cómo pagar. Las restauraciones se añaden en cuanto se autoriza el pago.
+1891|Tarjeta de crédito o débito
+1892|Esperando a que se autorice el pago…
+1893|Pago autorizado. Se añadieron {0} restauraciones a tu cuenta.
+1894|Los pagos aún no están disponibles, así que no se cobró nada. Inténtalo más tarde.
+1895|El pago fue rechazado.
+1896|Tu mundo
+1897|Cargando tu mundo…

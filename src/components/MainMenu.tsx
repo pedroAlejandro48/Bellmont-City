@@ -14,6 +14,7 @@ import { FriendsMenu, RoomInvites, useFriends } from "@/components/Friends";
 import { PushPrompt } from "@/components/PushPrompt";
 import { AvatarPicker } from "@/components/Avatar";
 import { AccountMenu } from "@/components/AccountMenu";
+import { RestoreButton } from "@/components/Restores";
 import { chooseAvatar } from "@/platform/account";
 
 /** After signing in: your own city, or a shared room (new, or joined by its code). */
@@ -104,7 +105,7 @@ export function MainMenu({ account, username, message, onCity, onRoom, onSignOut
         </div>
         <div className="auth-box-slot" style={slotH ? { height: slotH } : undefined}>
         <div ref={boxRef} className="auth-box hud-panel mt-8 space-y-4 p-6">
-          <Button type="button" className="w-full" onClick={onCity}>Go to my city</Button>
+          <div className="flex gap-2"><Button type="button" className="flex-1" onClick={onCity}>Your world</Button><RestoreButton account={account} /></div>
           <div className="relative">
           <div className={`flex overflow-hidden border border-input ${joining ? "rounded-t-md" : "rounded-md"}`}>
             <Button type="button" variant="outline" className="flex-1 rounded-none border-0 border-r border-input" onClick={() => onRoom({ mode: "create" })}>Create a room</Button>
