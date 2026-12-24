@@ -45,7 +45,7 @@ const METHODS: { id: PayMethod; name: string }[] = [
   { id: "paypal", name: "PayPal" }, { id: "cashapp", name: "Cash App Pay" },
 ];
 
-/** Full screen: four deals in a 2 × 2 grid, each with its price, what it would cost one by one and the
+/** Full screen: three deals (two, then one centred), each with its price, what it would cost one by one and the
  *  saving; a deal → how to pay; paying waits for the payment to be authorized before the restores are added. */
 function RestoreShop({ account, count, onClose }: { account: Account; count: number; onClose: () => void }) {
   const [deal, setDeal] = useState<Deal | null>(null);
