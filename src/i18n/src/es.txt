@@ -1847,3 +1847,5 @@
 1841|Los socios corren gratis · ${0} a la semana
 1842|Tu propio kart: ${0}
 1843|Bocina (H)
+1844|En tu carrito
+1845|El carrito está lleno

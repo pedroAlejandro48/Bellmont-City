@@ -39,6 +39,11 @@ export function mallCore(bounds: { minX: number; minZ: number }) {
   };
 }
 export type MallCore = ReturnType<typeof mallCore>;
+/** Where a cart may never go (room frame): the elevator and the stairwell, their doorways included, on either floor. */
+export function cartKeepOut(c: MallCore): Box[] {
+  const z1 = c.front + 0.05, h = c.hole;
+  return [{ x: (h.x0 + h.x1) / 2, z: (c.minZ + z1) / 2, hx: (h.x1 - h.x0) / 2 + 0.05, hz: (z1 - c.minZ) / 2 }];
+}
 
 /** The ground floor's extra solids and camera walls (venueLayout adds them): the shaft (its doorway a box moved
  * away while the doors are open), the stairwell's walls, its landing's gate (shut while you're up the stairs). */
@@ -55,7 +60,7 @@ export type MallUpper = Room & VenueLayout & { shop: MallUpLayout; upper: 2; y: 
 function mallUpper(L: VenueLayout): MallUpper {
   const c = mallCore(L.bounds), sw = stairWalls(c.plan, true, true);
   const door = { ...c.shaft.door };
-  const shop = mallUpLayout(L.bounds, c.front, c.plan.xe + 0.15);
+  const shop = mallUpLayout(L.bounds, c.front, c.opening[1], c.plan.xe + 0.15);
   // (Every fixture up there stands square to the walls: its box is its width × depth.)
   const solids: Box[] = [...c.shaft.walls, door, c.shaft.back, ...sw, ...shop.fixtures.filter((f) => f.solid).map((f) => ({ x: f.x, z: f.z, hx: f.w / 2, hz: f.d / 2 }))];
   return {

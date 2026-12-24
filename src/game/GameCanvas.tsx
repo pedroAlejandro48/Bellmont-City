@@ -17,7 +17,7 @@ import { patchInstanceCulling } from "./instanceCull";
 import { WallPicker } from "@/components/WallPicker";
 import { AimDot, AimTracker } from "./AimTracker";
 import { eAllowed } from "./aim";
-import { Mall } from "./Mall";
+import { Mall, MallShells } from "./Mall";
 import { Stairs } from "./Stairs";
 import { Hospital } from "./Hospital";
 import { Gym } from "./Gym";
@@ -598,7 +598,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
         {Extra && <group name="perf:room"><Extra state={state} /></group>}
         <Later at={10} now={indoors}><group name="perf:food"><Food state={state} /><RestaurantShift state={state} /></group></Later>
         <group name="perf:inventory"><InventoryWorld state={state} /><MallGround state={state} /><DeskStorage state={state} /></group>
-        <Later at={18} now={indoors}><group name="perf:life"><LifeWorld state={state} /><DeliveryBag state={state} /><VenueSeats state={state} /><Hospital state={state} city={city} /><Gym state={state} city={city} /><Threads state={state} city={city} /><Grocery state={state} city={city} /><Apartments state={state} city={city} /><Stairs state={state} city={city} /><Mall state={state} city={city} /><RoofAccess state={state} city={city} /><Dealer state={state} city={city} /></group></Later>
+        <Later at={18} now={indoors}><group name="perf:life"><LifeWorld state={state} /><DeliveryBag state={state} /><VenueSeats state={state} /><Hospital state={state} city={city} /><Gym state={state} city={city} /><Threads state={state} city={city} /><Grocery state={state} city={city} /><Apartments state={state} city={city} /><Stairs state={state} city={city} /><Mall state={state} city={city} /><MallShells state={state} city={city} /><RoofAccess state={state} city={city} /><Dealer state={state} city={city} /></group></Later>
       </Physics>
     </Suspense>
   </>;
@@ -790,7 +790,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
       if (e.code === "KeyF" && !e.repeat) { state.drinkQueued = true; e.preventDefault(); }
       // Seated at a restaurant table, Space stands up; during a scripted movement nothing else applies.
       // (Pushing a Threads cart is a scripted pose too, but the movement keys steer it.)
-      if (state.thr.cart?.held && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) { state.keys.add(e.code); return; }
+      if ((state.thr.cart?.held || state.mallPush?.phase === "push") && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code)) { state.keys.add(e.code); return; }
       if (state.seat || state.script) { if (e.code === "Space" && !e.repeat) state.standQueued = true; return; }
       if (state.bench) return;
       if (e.code === "Space" && !e.repeat && !state.scooter.riding && !state.scooter.action) state.jumpQueued = true;

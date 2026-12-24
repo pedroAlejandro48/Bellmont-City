@@ -1794,3 +1794,5 @@
 1841|Les membres courent gratuitement · ${0} par semaine
 1842|Ton propre kart : ${0}
 1843|Klaxon (H)
+1844|Dans ton chariot
+1845|Le chariot est plein

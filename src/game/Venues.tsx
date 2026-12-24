@@ -828,7 +828,7 @@ export function Venue({ b, mats, state }: { b: Building; mats: Materials; state:
 
 /** A wall in one piece, from x0 to x1 (its face toward +z at `face`), with doorways cut up from the floor
  * ([from, to, height] each; cut a few millimetres narrower than the openings behind, so its edges cover theirs). */
-function OneWall({ x0, x1, face, depth, height, doors, mat }: { x0: number; x1: number; face: number; depth: number; height: number; doors: [number, number, number][]; mat: THREE.Material }) {
+export function OneWall({ x0, x1, face, depth, height, doors, mat }: { x0: number; x1: number; face: number; depth: number; height: number; doors: [number, number, number][]; mat: THREE.Material }) {
   const geo = useMemo(() => {
     const sh = new THREE.Shape(), i = 0.004;
     sh.moveTo(x0, 0);
