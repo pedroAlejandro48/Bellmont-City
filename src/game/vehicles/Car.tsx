@@ -45,6 +45,7 @@ import { walkUp } from "./bikeMount";
 import { headGlowOpacity } from "./lampGlow";
 import { DRIFT_MIN, driftStep, startDrift } from "./drift";
 import { Dust, DustTrails, DUST_EVERY, puffDust } from "./Dust";
+import { TireTracks } from "./TireTracks";
 import { keepBed } from "./beds";
 import { isTrunkThing, type TrunkThing } from "./trunkThings";
 import { atBoot, stepTrunk, trunkDistance, trunkE, trunkSign, trunkUsable, TrunkItems, sendTrunkOp, type TrunkCar } from "./Trunk";
@@ -242,6 +243,7 @@ export function Cars({ state }: { state: GameState }) {
   return <>
     <Dust />
     <DustTrails state={state} />
+    <TireTracks state={state} />
     {viewKeys.split(",").filter(Boolean).slice(0, Math.min(count, state.cars.length)).map((k, i) => <CarView key={k} state={state} index={i} />)}
     {remoteKeys.split(",").filter(Boolean).map((k) => { const [peer, i, model] = k.split("|"); return <RemoteCarView key={k} state={state} peer={peer!} index={Number(i)} model={model!} />; })}
   </>;
