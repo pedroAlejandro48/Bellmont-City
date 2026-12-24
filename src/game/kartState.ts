@@ -13,7 +13,11 @@ export type KartRaceRun = {
   id: string; phase: RacePhase; t: number; karts: RaceKart[];
   me: string | null; car: number | null;
   /** Finished: when (simulation time; the confetti, then the results 3 s later), your place and prize. */
-  done: { at: number; place: number; prize: number; top: string[] } | null;
+  done: { at: number; place: number; prize: number; top: string[]; /** Your time (ms), null if not finished; your best; a new best. */ ms: number | null; best: number; newBest: boolean } | null;
+  /** A rented track (players only, no NPCs, no prizes). */
+  rent: boolean;
+  /** When it started (GO, the clock's seconds): the chronometer counts from here. */
+  go: number;
   /** The results screen was closed (Next). */
   closed: boolean;
   /** Over the line: you're off the track (hidden, held still) and the camera watches the finish line until Next. */

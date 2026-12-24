@@ -1796,3 +1796,21 @@
 1843|Clacson (H)
 1844|Nel tuo carrello
 1845|Il carrello è pieno
+1846|Pista affittata
+1847|Con i piloti del club
+1848|Affittata da
+1849|Corri contro i piloti del club
+1850|Affitta la pista
+1851|Solo giocatori
+1852|Come correre
+1853|Tre giri, fino a nove kart. Entra nel club prima della partenza.
+1854|Sfida i piloti abituali del club per i premi, o affitta la pista: corrono solo i giocatori (da solo, o con gli amici che si uniscono).
+1855|Il tuo tempo
+1856|Non hai finito
+1857|Il tuo miglior tempo
+1858|Nuovo record!
+1859|Affitto pista · niente premi
+1860|Tempo di gara
+1861|Pista affittata (solo giocatori) · sii al Go Karts Club prima della partenza
+1862|Affitto pista go-kart
+1863|Premi per il podio

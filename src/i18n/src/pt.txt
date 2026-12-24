@@ -1796,3 +1796,21 @@
 1843|Buzina (H)
 1844|No seu carrinho
 1845|O carrinho está cheio
+1846|Pista alugada
+1847|Com os pilotos do clube
+1848|Alugada por
+1849|Correr contra os pilotos do clube
+1850|Alugar a pista
+1851|Só jogadores
+1852|Como correr
+1853|Três voltas, até nove karts. Esteja dentro do clube antes de começar.
+1854|Corra contra os habituais do clube por prémios, ou alugue a pista: só correm jogadores (sozinho, ou com os amigos que entrarem).
+1855|O teu tempo
+1856|Não terminaste
+1857|O teu melhor tempo
+1858|Novo recorde!
+1859|Aluguer da pista · sem prémios
+1860|Tempo de corrida
+1861|Pista alugada (só jogadores) · esteja no Go Karts Club antes de começar
+1862|Aluguer de pista de karts
+1863|Prémios para o pódio

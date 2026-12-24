@@ -814,7 +814,8 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       beam.current.position.set(w.x, run.susp.h + spec.nose - 0.11, w.z);
       carToWorld(run, front + 30, 0, 0, tmp.v); beamTarget.position.set(tmp.v.x, run.susp.h, tmp.v.z); beamTarget.updateMatrixWorld();
       beam.current.intensity = lit ? 10 + dark * 70 : 0;
-      beam.current.visible = dark > 0.03;
+      // (Karts have no headlight: the light stays mounted but off, so the light count never changes.)
+      beam.current.visible = dark > 0.03 && !isKartModel(spec.id);
     }
     const body = bodyRef.current;
     if (body) {
@@ -930,7 +931,7 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
       rbeam.current.position.set(x + fx * front, h + spec.nose - 0.11, z + fz * front);
       rbeamTarget.position.set(x + fx * (front + 30), h, z + fz * (front + 30)); rbeamTarget.updateMatrixWorld();
       rbeam.current.intensity = lit ? 10 + dark * 70 : 0;
-      rbeam.current.visible = dark > 0.03;
+      rbeam.current.visible = dark > 0.03 && !isKartModel(spec.id);
     }
     outer.current.updateMatrixWorld(true);
     const kb = bodyRef.current;

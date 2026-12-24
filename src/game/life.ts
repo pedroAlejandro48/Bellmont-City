@@ -224,8 +224,8 @@ const GIFTS = [{ label: "Gift from Bellmont City", amount: 1000 }];
  * `booked` (race ids, with the calendar event each made), the races you've run, won, been on the podium in, what
  * you've won ($), and `board` (the regulars' wins since you came, for the best racer's poster).
  */
-export type KartLife = { member: number; /** The membership renews by itself from the bank each week (until cancelled). */ renew: boolean; ticket: number; own: { color: number; num: number; bay: number } | null; booked: { id: string; ev: string; paid?: number }[]; races: number; wins: number; podiums: number; prize: number; board: Record<string, number> };
-export const newKartLife = (): KartLife => ({ member: 0, renew: false, ticket: 0, own: null, booked: [], races: 0, wins: 0, podiums: 0, prize: 0, board: {} });
+export type KartLife = { member: number; /** The membership renews by itself from the bank each week (until cancelled). */ renew: boolean; ticket: number; own: { color: number; num: number; bay: number } | null; /** `rent`: the track rented for that race (players only, no NPCs). */ booked: { id: string; ev: string; paid?: number; rent?: boolean }[]; /** Your best race time (ms, 3 laps), 0 = none yet. */ best: number; races: number; wins: number; podiums: number; prize: number; board: Record<string, number> };
+export const newKartLife = (): KartLife => ({ member: 0, renew: false, ticket: 0, own: null, booked: [], best: 0, races: 0, wins: 0, podiums: 0, prize: 0, board: {} });
 export function readKartLife(v: unknown): KartLife {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, k = newKartLife();
   const n = (x: unknown, lo: number, hi: number) => (typeof x === "number" && Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : 0);
@@ -233,7 +233,8 @@ export function readKartLife(v: unknown): KartLife {
   k.renew = k.member > 0 && o["renew"] !== false;
   const own = o["own"] as Record<string, unknown> | null;
   if (own && typeof own === "object") k.own = { color: n(own["color"], 0, 11), num: n(own["num"], 0, 99), bay: n(own["bay"], 0, 9) };
-  if (Array.isArray(o["booked"])) k.booked = (o["booked"] as unknown[]).filter((b): b is { id: string; ev: string } => !!b && typeof (b as { id?: unknown }).id === "string" && /^\d+:[0-2]$/.test((b as { id: string }).id)).map((b) => { const paid = (b as { paid?: unknown }).paid; return { id: b.id, ev: typeof b.ev === "string" ? b.ev : "", ...(typeof paid === "number" && paid > 0 ? { paid } : {}) }; }).slice(0, 30);
+  if (Array.isArray(o["booked"])) k.booked = (o["booked"] as unknown[]).filter((b): b is { id: string; ev: string } => !!b && typeof (b as { id?: unknown }).id === "string" && /^\d+:[0-2]$/.test((b as { id: string }).id)).map((b) => { const paid = (b as { paid?: unknown }).paid; return { id: b.id, ev: typeof b.ev === "string" ? b.ev : "", ...(typeof paid === "number" && paid > 0 ? { paid } : {}), ...((b as { rent?: unknown }).rent === true ? { rent: true } : {}) }; }).slice(0, 30);
+  k.best = n(o["best"], 0, 1e8);
   if (o["board"] && typeof o["board"] === "object") for (const [name, w] of Object.entries(o["board"] as Record<string, unknown>)) if (typeof w === "number" && name.length < 40) k.board[name] = n(w, 0, 1e6);
   return k;
 }

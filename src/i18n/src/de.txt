@@ -1796,3 +1796,21 @@
 1843|Hupe (H)
 1844|In deinem Wagen
 1845|Der Wagen ist voll
+1846|Strecke gemietet
+1847|Mit den Fahrern des Clubs
+1848|Gemietet von
+1849|Gegen die Fahrer des Clubs
+1850|Strecke mieten
+1851|Nur Spieler
+1852|Wie fahren
+1853|Drei Runden, bis zu neun Karts. Sei vor dem Start im Club.
+1854|Fahr gegen die Stammfahrer des Clubs um Preise oder miete die Strecke: nur Spieler fahren (allein oder mit Freunden, die mitmachen).
+1855|Deine Zeit
+1856|Nicht ins Ziel gekommen
+1857|Deine Bestzeit
+1858|Neue Bestzeit!
+1859|Streckenmiete · keine Preise
+1860|Rennzeit
+1861|Strecke gemietet (nur Spieler) · sei vor dem Start im Go Karts Club
+1862|Kartbahn-Miete
+1863|Preise fürs Podium

@@ -542,7 +542,10 @@ export type GameState = {
   /** The Go Karts Club's cabins' panels (ticket office, paint shop) while open. */
   kartPanel: "tickets" | "paint" | null;
   /** Other players' Go Karts Club bookings and race entries (rooms, presence `kart`). */
-  kartPeers: Map<string, { booked: string[]; name: string; color: number; num: number; racing: string | null; inside: boolean; dress: boolean }>;
+  /** Other players' Go Karts Club bookings (presence `kbook`: race ids, `rent` when they rented the track; `seen`
+   * keeps every race they were booked for until it's over, since each clears its booking as its race starts) and,
+   * racing, how far they've gone and their finish time (presence `krun`). */
+  kartPeers: Map<string, { name: string; booked: { id: string; rent: boolean }[]; seen: Record<string, boolean>; run: { id: string; dist: number; fin: number | null } | null }>;
   /** Pressed for the car (Enter: engine, P: Park, L: lock with the key in hand), taken by Car.tsx. */
   carEngineQueued: boolean; carParkQueued: boolean; carLockQueued: boolean;
   /** The horn is held down (H, or the dashboard's horn button): it sounds while a vehicle with one is driven (horn.ts). */
