@@ -1955,3 +1955,10 @@
 1949|ENTRADAS
 1950|TALLER DE PINTURA
 1951|Circuito de carreras · Gran Premio diario a las 3 PM
+1952|Última carrera de la temporada
+1953|Domingo a las 3 PM
+1954|Gracias a todos nuestros socios
+1955|y pilotos
+1956|SE VENDE
+1957|Terreno y edificios
+1958|Pista · Tribunas · Aparcamiento

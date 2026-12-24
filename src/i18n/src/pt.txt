@@ -1902,3 +1902,10 @@
 1949|BILHETES
 1950|OFICINA DE PINTURA
 1951|Circuito de corridas · Grande Prémio diário às 15h
+1952|Última corrida da temporada
+1953|Domingo às 15h
+1954|Obrigado a todos os nossos sócios
+1955|e pilotos
+1956|VENDE-SE
+1957|Terreno e edifícios
+1958|Pista · Arquibancadas · Estacionamento

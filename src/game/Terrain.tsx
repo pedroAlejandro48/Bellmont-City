@@ -5,7 +5,8 @@ import * as THREE from "three";
 import { WORLD_HALF, RIVER_W, BRIDGE_X, BRIDGE_PAST, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF } from "./config";
 import { landHeight, gridHeight, GRID, setTerrainSeed, terrainSeed, riverOffset, riverX, riverSlope, WATER_Y, SNOW_LINE, outside, roadHeight, roadCenter, BRIDGE_HALF, PARA_W, PARA_H, RAIL_TOP, WING_L, WING_FLARE, wingFoot, TOWER, TOWER_DX, bridgeSolids, rocksInCell, rockShape, ROCK_CELL, type Rock } from "./terrain";
 import { worldReady } from "./loading";
-import { CIRCUIT } from "./circuit";
+import { SITES, siteDist } from "./circuit";
+import { dirtNear, dirtDist } from "./dirtRoad";
 import type { GameState } from "./state";
 import { quality } from "./quality";
 import { mountainShade } from "./mountainShadow";
@@ -37,7 +38,10 @@ function colorAt(x: number, z: number, h: number, slope: number, out: THREE.Colo
     if (h < WATER_Y) out.lerp(TMP.setRGB(0.3, 0.23, 0.16), Math.min(1, (WATER_Y - h) / 2));
   }
   // The racing circuit: dry brown dirt over its pad and along its access road, fading out into the grass.
-  const pd = Math.hypot(Math.max(0, Math.abs(x - CIRCUIT.cx) - CIRCUIT.hu), Math.max(0, Math.abs(z - CIRCUIT.cz) - CIRCUIT.hv));
+  // (Valleystop's too, and the dirt road to it: its shoulders brown, fading into the grass.)
+  const pd = Math.min(...SITES.map((st) => siteDist(st, x, z)));
+  const dd = dirtNear(terrainSeed(), x, z, 30).d;
+  if (dd < 16) { const k = Math.max(0, Math.min(1, (16 - dd) / 11)), kk = k * k * (3 - 2 * k); out.lerp(TMP.setRGB(0.47 + n * 0.03, 0.36 + n * 0.02, 0.23), kk * 0.85); }
   if (pd < 60) {
     const k = Math.max(0, Math.min(1, (60 - pd) / 50)), kk = k * k * (3 - 2 * k);
     out.lerp(TMP.setRGB(0.52 + n * 0.03, 0.39 + n * 0.025, 0.24), kk);
@@ -316,7 +320,7 @@ function RiverRocks({ state }: { state: GameState }) {
     m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere();
   }, [cell]);
   useFrame(() => {
-    const near = Math.abs(riverOffset(state.pos.x, state.pos.z)) < RIVER_W / 2 + 260;
+    const near = Math.abs(riverOffset(state.pos.x, state.pos.z)) < RIVER_W / 2 + 260 || dirtDist(terrainSeed(), state.pos.x, state.pos.z, 300) < 260;
     if (mesh.current) mesh.current.visible = near;
     if (!near) return;
     const cx = Math.round(state.pos.x / 60) * 3, cz = Math.round(state.pos.z / 60) * 3;
@@ -465,7 +469,7 @@ function RockPhysics({ state }: { state: GameState }) {
   const [at, setAt] = useState<[number, number] | null>(null);
   useFrame(() => {
     const px = state.pos.x, pz = state.pos.z;
-    const near = px > WORLD_HALF + RIVER_OFF - 400 && Math.abs(riverOffset(px, pz)) < RIVER_W / 2 + 80;
+    const near = px > WORLD_HALF + RIVER_OFF - 400 && (Math.abs(riverOffset(px, pz)) < RIVER_W / 2 + 80 || dirtDist(terrainSeed(), px, pz, 80) < 60);
     const c: [number, number] | null = near ? [Math.floor(px / ROCK_CELL), Math.floor(pz / ROCK_CELL)] : null;
     if ((c?.[0] ?? null) !== (at?.[0] ?? null) || (c?.[1] ?? null) !== (at?.[1] ?? null)) setAt(c);
   });

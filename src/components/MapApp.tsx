@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, Bike, Building2, Car, ChevronDown, ChevronUp, Cross, Dumbbell, Flag, House, LocateFixed, MapPin, Minus, Music, Navigation, Plus, Scissors, Shield, Shirt, ShoppingCart, SquareParking, Trees, Utensils, Waves, X, type LucideIcon } from "lucide-react";
-import { ACCESS, CIRCUIT, PAVED, TRACK as CTRACK } from "@/game/circuit";
+import { ACCESS, CIRCUIT, PAVED, TRACK as CTRACK, SITES, fromSite } from "@/game/circuit";
+import { dirtPath, DIRT_HALF } from "@/game/dirtRoad";
 import { BLOCK, BRIDGE_X, PITCH, HALF, LOT, PARKING_LOTS, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_W, WORLD_HALF, clockHour, streetCenter, timeInfo, wildernessCenter } from "@/game/config";
 import { addressOf, homePlace, mapWorld, streetName, type Place, type PlaceIcon } from "@/game/mapPlaces";
 import { inVehicle, routeTo } from "@/game/route";
@@ -22,9 +23,9 @@ type View = { cx: number; cz: number; s: number };
  * per world and reach), then coloured by height — green lowland, olive hills, brown-grey rock, snow high up — and
  * shaded as if lit from the top-left, so hills and mountains stand out.
  */
-type Relief = { key: string; R: number; h: Float32Array; row: number; pic: HTMLCanvasElement | null };
-const RELIEF_N = 320;
-let relief: Relief | null = null;
+type Relief = { key: string; R: number; N: number; h: Float32Array; row: number; pic: HTMLCanvasElement | null };
+/** The picture shown (ready) and the one being built for a bigger reach (kept per world: reopening is instant). */
+let relief: Relief | null = null, reliefJob: Relief | null = null;
 const lerp3 = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i]! - v) * t);
 function reliefColor(y: number): number[] {
   const low = [47, 74, 51], hill = [76, 92, 52], rock = [112, 104, 88], snow = [236, 240, 246];
@@ -32,19 +33,20 @@ function reliefColor(y: number): number[] {
   if (y < SNOW_START) return lerp3(hill, rock, (y - 40) / (SNOW_START - 40));
   return lerp3(rock, snow, Math.min(1, (y - SNOW_START) / (SNOW_LINE - SNOW_START)));
 }
-/** Works on the relief for about `ms`; true once its picture is ready. */
-function stepRelief(seed: number, R: number, ms: number): boolean {
-  const key = `${seed}:${Math.round(R / 200)}`;
-  if (!relief || relief.key !== key) relief = { key, R: Math.ceil(R / 200) * 200, h: new Float32Array((RELIEF_N + 1) ** 2), row: 0, pic: null };
-  const r = relief, N = RELIEF_N, M = N + 1, cell = (2 * r.R) / N;
-  if (r.pic) return true;
-  const t0 = performance.now();
+/** The reach the relief is built for: rounded up to 500 m, so it isn't rebuilt for every step. */
+const reliefR = (R: number) => Math.ceil(R / 500) * 500;
+function newRelief(seed: number, R: number, N: number): Relief { return { key: `${seed}:${R}`, R, N, h: new Float32Array((N + 1) ** 2), row: 0, pic: null }; }
+function fillRows(r: Relief, ms: number) {
+  const N = r.N, M = N + 1, cell = (2 * r.R) / N, t0 = performance.now();
   while (r.row <= N && performance.now() - t0 < ms) {
     const z = -r.R + r.row * cell;
     for (let i = 0; i <= N; i++) r.h[r.row * M + i] = landHeight(-r.R + i * cell, z);
     r.row++;
   }
-  if (r.row <= N) return false;
+  return r.row > N;
+}
+function paint(r: Relief) {
+  const N = r.N, M = N + 1, cell = (2 * r.R) / N;
   const pic = document.createElement("canvas"); pic.width = N; pic.height = N;
   const g = pic.getContext("2d")!, img = g.createImageData(N, N);
   const L = [-0.62, 0.62, -0.48], ll = Math.hypot(...L);
@@ -60,8 +62,26 @@ function stepRelief(seed: number, R: number, ms: number): boolean {
   }
   g.putImageData(img, 0, 0);
   r.pic = pic;
+}
+/**
+ * Works on the relief for about `ms`; true once a picture covering reach `R` is shown. The shown picture stays
+ * until the bigger one is done (so the map never goes plain), and with nothing shown yet a quick coarse one is made
+ * at once. The map's view never goes past the shown picture (reliefReach).
+ */
+function stepRelief(seed: number, R: number, ms: number): boolean {
+  const want = reliefR(R);
+  if (relief && !relief.key.startsWith(`${seed}:`)) { relief = null; reliefJob = null; }
+  if (!relief) { const quick = newRelief(seed, want, 128); fillRows(quick, 1e9); paint(quick); quick.key = `${seed}:q${want}`; relief = quick; }
+  if (relief.R >= want && relief.N > 128) return true;
+  // (About 15 m a pixel, between 320 and 560 across.)
+  const N = Math.max(320, Math.min(560, Math.ceil((2 * want) / 15)));
+  if (!reliefJob || reliefJob.R !== want || !reliefJob.key.startsWith(`${seed}:`)) reliefJob = newRelief(seed, want, N);
+  if (!fillRows(reliefJob, ms)) return false;
+  paint(reliefJob); relief = reliefJob; reliefJob = null;
   return true;
 }
+/** How far out the map can be looked at: the relief that's drawn. */
+const reliefReach = () => relief?.R ?? 0;
 type Pointer = { x: number; y: number };
 
 /**
@@ -102,14 +122,19 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
   const extent = () => {
     const p = state.pos, s = selRef.current;
     // (Always far enough out to see the river and its bridge, east of town.)
-    return Math.max(WORLD_HALF + 220, BRIDGE_X + RIVER_W / 2 + 400, Math.max(Math.abs(p.x), Math.abs(p.z)) + 450, s ? Math.max(Math.abs(s.x), Math.abs(s.z)) + 350 : 0);
+    // (And the Ridgeway circuit, west of town.)
+    return Math.max(WORLD_HALF + 220, BRIDGE_X + RIVER_W / 2 + 400, Math.abs(CIRCUIT.cx) + CIRCUIT.hu + 300, Math.max(Math.abs(p.x), Math.abs(p.z)) + 450, s ? Math.max(Math.abs(s.x), Math.abs(s.z)) + 350 : 0);
   };
+  /** The map's limits: the relief drawn (always at least as far as the land worked out so far). */
+  const limit = () => { stepRelief(seed, extent(), 0); return reliefReach() || extent(); };
   const size = () => { const c = canvas.current; return c ? { W: c.clientWidth, H: c.clientHeight } : { W: 1, H: 1 }; };
   const clampView = () => {
-    const v = view.current, { W, H } = size(), R = extent();
-    const sMin = Math.min(W, H) / (2 * R);
+    // (The whole view stays on the relief: zoomed out no further than it fits, never dragged past its edge.)
+    const v = view.current, { W, H } = size(), R = limit();
+    const sMin = Math.max(W, H) / (2 * R);
     v.s = Math.max(sMin, Math.min(MAX_S, v.s || Math.min(W, H) / 600));
-    v.cx = Math.max(-R, Math.min(R, v.cx)); v.cz = Math.max(-R, Math.min(R, v.cz));
+    const hw = W / 2 / v.s, hh = H / 2 / v.s;
+    v.cx = Math.max(-R + hw, Math.min(R - hw, v.cx)); v.cz = Math.max(-R + hh, Math.min(R - hh, v.cz));
   };
   const toWorld = (px: number, py: number) => { const v = view.current, { W, H } = size(); return { x: v.cx + (px - W / 2) / v.s, z: v.cz + (py - H / 2) / v.s }; };
   /** Places drawn at this zoom (ATMs and the busking spot only close up). */
@@ -151,13 +176,27 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
         for (let t = a, i = 0; t <= b + step; t += step, i++) { const tt = sign * t, cc = wildernessCenter(axis, tt, seed), [x, z] = axis === "x" ? [tt, cc] : [cc, tt]; if (i) g.lineTo(X(x), Y(z)); else g.moveTo(X(x), Y(z)); }
         g.stroke();
       }
-      // The racing circuit: its dirt pad, the lot, the access road and the loop of track.
-      g.fillStyle = "#8a6a45"; g.fillRect(X(CIRCUIT.cx - CIRCUIT.hu), Y(CIRCUIT.cz - CIRCUIT.hv), CIRCUIT.hu * 2 * s, CIRCUIT.hv * 2 * s);
-      g.fillStyle = "#3a3e46";
-      for (const r of PAVED) g.fillRect(X(CIRCUIT.cx + r.u0), Y(CIRCUIT.cz + r.v0), (r.u1 - r.u0) * s, (r.v1 - r.v0) * s);
-      g.fillRect(X(CIRCUIT.cx - ACCESS.half), Y(CIRCUIT.cz + CIRCUIT.hv), ACCESS.half * 2 * s, (wildernessCenter("x", CIRCUIT.cx, seed) - CIRCUIT.cz - CIRCUIT.hv) * s);
-      g.strokeStyle = "#3a3e46"; g.lineWidth = Math.max(2, 15 * s); g.lineJoin = "round";
-      g.beginPath(); CTRACK.forEach((p, i) => { if (i % 4) return; const x = X(CIRCUIT.cx + p.u), y = Y(CIRCUIT.cz + p.v); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); g.stroke();
+      // The dirt road to Valleystop, thin and brown.
+      {
+        const P = dirtPath(seed);
+        if (P.x1 > x0 && P.x0 < x1 && P.z1 > z0 && P.z0 < z1) {
+          g.strokeStyle = "#8b6a42"; g.lineWidth = Math.max(1.5, DIRT_HALF * 2 * s); g.lineJoin = "round"; g.beginPath();
+          for (let i = 0; i < P.x.length; i += 3) { if (i) g.lineTo(X(P.x[i]!), Y(P.z[i]!)); else g.moveTo(X(P.x[i]!), Y(P.z[i]!)); }
+          g.lineTo(X(P.x[P.x.length - 1]!), Y(P.z[P.z.length - 1]!)); g.stroke();
+        }
+      }
+      // The racing circuits (Ridgeway and the abandoned Valleystop): the dirt pad, the lot, the access road and the loop.
+      for (const st of SITES) {
+        if (st.cx + st.hu < x0 || st.cx - st.hu > x1 || st.cz + st.hv < z0 || st.cz - st.hv > z1) continue;
+        const pt = (u: number, v: number) => fromSite(st, u, v);
+        g.fillStyle = st.abandoned ? "#7d6648" : "#8a6a45"; g.fillRect(X(st.cx - st.hu), Y(st.cz - st.hv), st.hu * 2 * s, st.hv * 2 * s);
+        const asphalt = st.abandoned ? "#5d5a55" : "#3a3e46";
+        g.fillStyle = asphalt;
+        for (const r of PAVED) { const [ax, az] = pt(r.u0, r.v0), [bx, bz] = pt(r.u1, r.v1); g.fillRect(X(Math.min(ax, bx)), Y(Math.min(az, bz)), Math.abs(bx - ax) * s, Math.abs(bz - az) * s); }
+        if (!st.abandoned) g.fillRect(X(CIRCUIT.cx - ACCESS.half), Y(CIRCUIT.cz + CIRCUIT.hv), ACCESS.half * 2 * s, (wildernessCenter("x", CIRCUIT.cx, seed) - CIRCUIT.cz - CIRCUIT.hv) * s);
+        g.strokeStyle = asphalt; g.lineWidth = Math.max(2, 15 * s); g.lineJoin = "round";
+        g.beginPath(); CTRACK.forEach((p, i) => { if (i % 4) return; const [wx, wz] = pt(p.u, p.v), x = X(wx), y = Y(wz); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); g.stroke();
+      }
       // The bridge over the river.
       g.strokeStyle = "#c9ced6"; g.lineWidth = Math.max(4, (MAIN_ROAD_WIDTH + 2) * s);
       g.beginPath(); g.moveTo(X(BRIDGE_X - RIVER_W / 2 - 70), Y(MAIN_ROAD_CENTER)); g.lineTo(X(BRIDGE_X + RIVER_W / 2 + 70), Y(MAIN_ROAD_CENTER)); g.stroke();
@@ -258,7 +297,7 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
     const id = window.setInterval(() => draw.current(), 250);
     // The relief, a little each frame (a few ms), drawn once it's ready.
     let raf = 0;
-    const build = () => { if (stepRelief(seed, extent(), 5)) draw.current(); else raf = requestAnimationFrame(build); };
+    const build = () => { if (stepRelief(seed, extent(), 9)) draw.current(); else raf = requestAnimationFrame(build); };
     raf = requestAnimationFrame(build);
     const rebuild = window.setInterval(() => { if (!stepRelief(seed, extent(), 0)) { cancelAnimationFrame(raf); raf = requestAnimationFrame(build); } }, 2000);
     return () => { ro.disconnect(); window.clearInterval(id); window.clearInterval(rebuild); cancelAnimationFrame(raf); };
@@ -358,8 +397,8 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
   };
   useEffect(() => () => cancelAnimationFrame(anim.current), []);
   const zoom = (f: number) => {
-    const v = view.current, { W, H } = size(), R = extent();
-    const target = Math.max(Math.min(W, H) / (2 * R), Math.min(MAX_S, v.s * f));
+    const v = view.current, { W, H } = size(), R = limit();
+    const target = Math.max(Math.max(W, H) / (2 * R), Math.min(MAX_S, v.s * f));
     flyTo({ s: target }, 320);
   };
   /** Where you are, close up: about two blocks across the map's height. */

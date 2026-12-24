@@ -8,7 +8,8 @@
 // never meets another road. Its water is at WATER_Y; its bed deepens irregularly to about RIVER_DEPTH in the middle.
 
 import * as THREE from "three";
-import { CIRCUIT, PAD_BLEND, ACCESS, ACCESS_X, setCircuitBase } from "./circuit";
+import { CIRCUIT, PAD_BLEND, ACCESS, ACCESS_X, setCircuitBase, RIDGEWAY_SITE, VALLEY_SITE, siteDist } from "./circuit";
+import { DIRT_HALF, DIRT_STEP, dirtNear, dirtPath } from "./dirtRoad";
 import { BRIDGE_PAST, BRIDGE_X, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF, RIVER_W, WORLD_HALF, outsideChanged, setOutsideHeight, wildernessCenter, type SolidBox } from "./config";
 export { RIVER_W, RIVER_OFF, BRIDGE_PAST };
 
@@ -22,7 +23,7 @@ export const SNOW_LINE = 260, SNOW_START = 120;
 let SEED = 1;
 let roadCache = new Map<string, Float32Array>();
 /** The world's seed (set when a game starts; terrain is the same for the same seed). */
-export function setTerrainSeed(seed: number) { if (seed !== SEED) { SEED = seed; roadCache = new Map(); gridCache = new Map(); rockCache = new Map(); outsideChanged(); } }
+export function setTerrainSeed(seed: number) { if (seed !== SEED) { SEED = seed; roadCache = new Map(); gridCache = new Map(); rockCache = new Map(); dirtTab = null; outsideChanged(); } }
 export function terrainSeed() { return SEED; }
 
 // ---- noise ----
@@ -92,8 +93,20 @@ export function naturalHeight(x: number, z: number) {
   // (The river runs north–south through the ring for ever: it gets its own pass, mountains rising only well back
   // from its banks.)
   const riverD = Math.max(0, Math.abs(riverOffset(x, z)) - RIVER_W / 2);
-  const mtn = sstep(1500, 2800, d) * sstep(70, 650, roadD) * sstep(150, 900, riverD) * (ridged(x / 1100, z / 1100, SEED + 5) * 720 + fbm(x / 260, z / 260, SEED + 6, 3) * 60);
-  let h = hills + Math.max(0, mtn);
+  // (The circuits' pads sit in level valleys of their own, and the dirt road to Valleystop runs through a narrow pass.)
+  const dn = dirtNear(SEED, x, z), dd = dn.d;
+  const pads = sstep(140, 650, siteDist(RIDGEWAY_SITE, x, z)) * sstep(140, 650, siteDist(VALLEY_SITE, x, z));
+  const mtn = sstep(1500, 2800, d) * sstep(70, 650, roadD) * sstep(150, 900, riverD) * pads * sstep(DIRT_HALF + 14, 300, dd) * (ridged(x / 1100, z / 1100, SEED + 5) * 720 + fbm(x / 260, z / 260, SEED + 6, 3) * 60);
+  // Valleystop is walled in: a ring of high ridges round its valley and steep walls along both sides of its road
+  // (past where it leaves the country road), so it can't be seen from any main road.
+  let wall = 0;
+  if (dd < 1600) {
+    const vd = siteDist(VALLEY_SITE, x, z), keepRiver = sstep(60, 420, riverD), rough = 0.75 + 0.35 * fbm(x / 180, z / 180, SEED + 41, 3);
+    const ring = sstep(200, 520, vd) * sstep(1400, 900, vd) * sstep(DIRT_HALF + 14, 260, dd);
+    const along = sstep(120, 520, dn.s), sides = sstep(DIRT_HALF + 26, 230, dd) * sstep(950, 560, dd) * along * sstep(120, 480, roadD);
+    wall = Math.max(ring * 215, sides * 165) * rough * keepRiver;
+  }
+  let h = hills + Math.max(0, mtn, wall);
   // The river's valley: the land comes down to its banks (wider valley where the land is higher), and the bed
   // goes down from the bank's edge smoothly (no step at the waterline) to its irregular depth.
   const o = riverOffset(x, z), a = Math.abs(o) - RIVER_W / 2;
@@ -248,6 +261,14 @@ export function landHeight(x: number, z: number) {
   if (pd < PAD_BLEND) { const k = sstep(PAD_BLEND, 0, pd); h = h + (circuitBase() - h) * k; }
   const ax = Math.abs(x - ACCESS_X);
   if (ax < ACCESS.half + 24 && z > CIRCUIT.cz && z < roadCenter("x", ACCESS_X) + 4) h = h + (circuitBase() - h) * sstep(ACCESS.half + 24, ACCESS.half + 3, ax);
+  // Valleystop's pad and its dirt road: level at the road's end height, the road lying on its own bumpy table.
+  const vd = siteDist(VALLEY_SITE, x, z);
+  if (vd < PAD_BLEND) h = h + (valleyBase() - h) * sstep(PAD_BLEND, 0, vd);
+  const dn = dirtNear(SEED, x, z, 60);
+  if (dn.d < DIRT_HALF + 26) {
+    const k = sstep(DIRT_HALF + 26, DIRT_HALF + 2.5, dn.d);
+    h = h + (dirtRoadHeight(dn.s) + dirtBumps(dn.s, dn.lat) * sstep(DIRT_HALF + 1.5, DIRT_HALF - 0.5, dn.d) - h) * k;
+  }
   if (Math.abs(x) > WORLD_HALF) {
     const d = Math.abs(z - roadCenter("x", x));
     if (d < MAIN_ROAD_WIDTH / 2 + 34) {
@@ -271,7 +292,36 @@ function padDist(x: number, z: number) {
 }
 /** The circuit's pad height: the West country road's height where the access road meets it. */
 export const circuitBase = () => roadHeight("x", ACCESS_X);
-setCircuitBase(circuitBase);
+// ---- the dirt road to Valleystop ----
+let dirtTab: Float32Array | null = null;
+/** The dirt road's smoothed height every DIRT_STEP along it: the land's, averaged out, starting level with the country
+ * road it leaves (and ending at Valleystop's pad, which takes its height from the road's end). */
+function dirtTable() {
+  if (dirtTab) return dirtTab;
+  const P = dirtPath(SEED), n = P.x.length, raw = new Float32Array(n);
+  for (let i = 0; i < n; i++) raw[i] = Math.max(WATER_Y + 3, naturalHeight(P.x[i]!, P.z[i]!));
+  const tab = new Float32Array(n), tmp = new Float32Array(n), R = 22;
+  const avg = (src: Float32Array, dst: Float32Array) => { for (let i = 0; i < n; i++) { let sum = 0, c = 0; for (let k = -R; k <= R; k++) { const j = i + k; if (j < 0 || j >= n) continue; sum += src[j]!; c++; } dst[i] = sum / c; } };
+  avg(raw, tmp); avg(tmp, tab);
+  const start = roadHeight("x", P.x[0]!);
+  for (let i = 0; i < n; i++) tab[i] = start + (tab[i]! - start) * sstep(0, 90, i * DIRT_STEP);
+  dirtTab = tab;
+  return tab;
+}
+/** The dirt road's height `s` metres along it (smooth: its bumps are dirtBumps). */
+export function dirtRoadHeight(s: number) {
+  const t = dirtTable(), f = Math.max(0, s / DIRT_STEP), i = Math.floor(f);
+  if (i >= t.length - 1) return t[t.length - 1]!;
+  return t[i]! + (t[i + 1]! - t[i]!) * (f - i);
+}
+/** The dirt road's unevenness: humps, dips and ruts (zero where it leaves the country road). */
+export function dirtBumps(s: number, lat: number) {
+  const rut = Math.exp(-(((Math.abs(lat) - 0.95) / 0.35) ** 2)) * -0.07;
+  return (vnoise(s / 9, lat / 4, SEED + 61) * 0.2 + vnoise(s / 3.1, lat / 1.7, SEED + 62) * 0.07 + rut) * sstep(15, 60, s);
+}
+/** Valleystop's pad height: where its dirt road ends. */
+export const valleyBase = () => dirtRoadHeight(1e9);
+setCircuitBase(circuitBase, valleyBase);
 /** How far under the deck's surface the land stays, and the embankment's slope (rise per metre) at the bridge's ends. */
 export const DECK_UNDER = 1.6, EMBANK = 0.6;
 /** Height of the ground at (x, z) outside the city: the land, or the bridge deck over the river. */
@@ -364,7 +414,27 @@ export function rocksInCell(gx: number, gz: number): Rock[] {
   if (list) return list;
   list = [];
   const cx = gx * ROCK_CELL + ROCK_CELL / 2, cz = gz * ROCK_CELL + ROCK_CELL / 2;
-  if (cx > WORLD_HALF + RIVER_OFF - 400 && Math.abs(riverOffset(cx, cz)) < RIVER_W / 2 + 30) {
+  const road = cx > WORLD_HALF + RIVER_OFF - 400 ? dirtNear(SEED, cx, cz, 40).d : Infinity;
+  if (road < 30) {
+    // Rocks and boulders along the dirt road's shoulders, never on the road itself.
+    let h = (Math.imul(gx, 83492791) ^ Math.imul(gz, 29765723) ^ rockSeedHash()) >>> 0;
+    const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0; return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+    const shape = rockShape(), o = new THREE.Object3D(), v = new THREE.Vector3();
+    for (let k = 0; k < 5; k++) {
+      const x = gx * ROCK_CELL + rnd() * ROCK_CELL, z = gz * ROCK_CELL + rnd() * ROCK_CELL, big = rnd() < 0.12, r = big ? 0.9 + rnd() * 1.1 : 0.18 + rnd() ** 2 * 0.7;
+      const q = dirtNear(SEED, x, z, 40), a = Math.abs(q.lat);
+      if (q.d > 40 || a < DIRT_HALF + 0.6 + r || a > (big ? 16 : 9) || q.s < 30 || siteDist(VALLEY_SITE, x, z) < 10) continue;
+      const bed = landTri(x, z);
+      o.position.set(x, bed - r * 0.3, z); o.rotation.set(rnd() * 0.5, rnd() * 6.28, rnd() * 0.5); o.scale.set(r * (0.8 + rnd() * 0.6), r * (0.7 + rnd() * 0.4), r * (0.8 + rnd() * 0.6)); o.updateMatrix();
+      const tris = new Float32Array(shape.length);
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = -Infinity;
+      for (let i = 0; i < shape.length; i += 3) {
+        v.set(shape[i]!, shape[i + 1]!, shape[i + 2]!).applyMatrix4(o.matrix); tris[i] = v.x; tris[i + 1] = v.y; tris[i + 2] = v.z;
+        x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); top = Math.max(top, v.y);
+      }
+      list.push({ x, z, r, m: o.matrix.clone(), tris, x0, x1, z0, z1, top, h: 0.07 + rnd() * 0.03, s: 0.1 + rnd() * 0.12, l: 0.36 + rnd() * 0.16 });
+    }
+  } else if (cx > WORLD_HALF + RIVER_OFF - 400 && Math.abs(riverOffset(cx, cz)) < RIVER_W / 2 + 30) {
     let h = (Math.imul(gx, 73856093) ^ Math.imul(gz, 19349663) ^ rockSeedHash()) >>> 0;
     const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0; return ((h ^= h >>> 16) >>> 0) / 4294967296; };
     const shape = rockShape(), o = new THREE.Object3D(), v = new THREE.Vector3();

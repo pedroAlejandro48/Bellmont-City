@@ -1,6 +1,8 @@
 // The racing circuit outside the city (pure: no drawing). It stands on a flat pad of dry dirt in the country north of
-// the West country road (terrain.ts levels the land there to circuitBase() and brings it down to the road along the
-// access road), so it isn't part of the city: its own club, "Ridgeway Racing Club".
+// the West country road, about a city's width out from the city (terrain.ts levels the land there to circuitBase()
+// and brings it down to the road along the access road), so it isn't part of the city: its own club, "Ridgeway Racing
+// Club". The very same circuit stands a second time, abandoned, as Valleystop (VALLEY_SITE): turned round, hidden in
+// a valley in the mountains east of the river at the end of a dirt road (dirtRoad.ts); open to anyone, nobody there.
 //
 // Frame: u = x − CIRCUIT.cx (east), v = z − CIRCUIT.cz (south, toward the country road). The pad runs ±hu × ±hv.
 // The track is one closed loop (TRACK, every STEP m in driving order from the start of the main straight), TRACK_W
@@ -11,7 +13,23 @@
 // paint shop by the entrance, a big parking lot, and one road from the lot to the country road.
 import { addFloorDip, addTreeClear } from "./config";
 
-export const CIRCUIT = { cx: -1218, cz: -425, hu: 520, hv: 330, opens: 10, closes: 19, raceHour: 15, name: "Ridgeway Racing Club" } as const;
+export const CIRCUIT = { cx: -2194, cz: -425, hu: 520, hv: 330, opens: 10, closes: 19, raceHour: 15, name: "Ridgeway Racing Club" } as const;
+/** Where a copy of the circuit stands: its middle, half sizes, turned round (rot: its frame is the club frame turned
+ * half a turn, so its entrance faces north) and whether it's the abandoned one. */
+export type CircuitSite = { id: "ridgeway" | "valley"; cx: number; cz: number; hu: number; hv: number; rot: boolean; abandoned: boolean; name: string };
+export const RIDGEWAY_SITE: CircuitSite = { id: "ridgeway", cx: CIRCUIT.cx, cz: CIRCUIT.cz, hu: CIRCUIT.hu, hv: CIRCUIT.hv, rot: false, abandoned: false, name: CIRCUIT.name };
+/** Valleystop: the same circuit, long abandoned, east of the river in the mountains south of the East country road. */
+export const VALLEY_SITE: CircuitSite = { id: "valley", cx: 3900, cz: 2450, hu: CIRCUIT.hu, hv: CIRCUIT.hv, rot: true, abandoned: true, name: "Valleystop" };
+export const SITES: CircuitSite[] = [RIDGEWAY_SITE, VALLEY_SITE];
+/** World (x, z) → a site's club frame (u, v), and back; club yaws → world yaws. */
+export const toSite = (s: CircuitSite, x: number, z: number): [number, number] => (s.rot ? [s.cx - x, s.cz - z] : [x - s.cx, z - s.cz]);
+export const fromSite = (s: CircuitSite, u: number, v: number): [number, number] => (s.rot ? [s.cx - u, s.cz - v] : [u + s.cx, v + s.cz]);
+export const siteYaw = (s: CircuitSite, yaw: number) => (s.rot ? yaw + Math.PI : yaw);
+export const onSite = (s: CircuitSite, x: number, z: number, pad = 0) => Math.abs(x - s.cx) < s.hu + pad && Math.abs(z - s.cz) < s.hv + pad;
+/** The site whose pad (x, z) is on (within `pad`), if any. */
+export const siteAt = (x: number, z: number, pad = 0) => (onSite(RIDGEWAY_SITE, x, z, pad) ? RIDGEWAY_SITE : onSite(VALLEY_SITE, x, z, pad) ? VALLEY_SITE : null);
+/** How far (x, z) is outside a site's pad (0 on it). */
+export const siteDist = (s: CircuitSite, x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x - s.cx) - s.hu), Math.max(0, Math.abs(z - s.cz) - s.hv));
 /** The pad's flat part; the land blends back to the natural land over PAD_BLEND beyond it. */
 export const PAD_BLEND = 110;
 export const toCirc = (x: number, z: number): [number, number] => [x - CIRCUIT.cx, z - CIRCUIT.cz];
@@ -248,6 +266,7 @@ export const PAVED: Rect[] = [
 export const onPaved = (u: number, v: number) => PAVED.some((r) => u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1);
 /** On the circuit's asphalt (the track, the lot, the plaza, the access road) — world coordinates. */
 export function circuitPaved(x: number, z: number) {
+  if (onSite(VALLEY_SITE, x, z, 4)) { const [u, v] = toSite(VALLEY_SITE, x, z); return onPaved(u, v) || onAsphalt(u, v, 0.6); }
   if (!onPad(x, z, 4)) return Math.abs(x - ACCESS_X) < ACCESS.half + 1 && z > CIRCUIT.cz && z < CIRCUIT.cz + CIRCUIT.hv + 260;
   const [u, v] = toCirc(x, z);
   return onPaved(u, v) || onAsphalt(u, v, 0.6);
@@ -292,7 +311,7 @@ export const LIGHT_POLES: { u: number; v: number; h: number }[] = (() => {
 })();
 
 // ─── Solids ───────────────────────────────────────────────────────────────────────────────────────────────────────
-export type CBox = { u: number; v: number; hu: number; hv: number; yaw: number; y0: number; y1: number; kind: string };
+export type CBox = { u: number; v: number; hu: number; hv: number; yaw: number; y0: number; y1: number; kind: string; pole?: number };
 export function circuitSolids(): CBox[] {
   const out: CBox[] = [];
   const box = (u0: number, u1: number, v0: number, v1: number, y1: number, kind: string, y0 = 0): CBox => ({ u: (u0 + u1) / 2, v: (v0 + v1) / 2, hu: (u1 - u0) / 2, hv: (v1 - v0) / 2, yaw: 0, y0, y1, kind });
@@ -318,13 +337,43 @@ export function circuitSolids(): CBox[] {
       add(-half + 0.05, half - 0.05, d0 + SEAT_FRONT, d0 + ROW_D, y + 0.95, "seats", y);
     }
   }
-  for (const l of LIGHT_POLES) out.push(box(l.u - 0.25, l.u + 0.25, l.v - 0.25, l.v + 0.25, l.h, "pole"));
+  LIGHT_POLES.forEach((l, i) => out.push({ ...box(l.u - 0.25, l.u + 0.25, l.v - 0.25, l.v + 0.25, l.h, "pole"), pole: i }));
   // The sign's pylons.
   for (const a of [-1, 1]) out.push(box(SIGN.u + a * SIGN.w / 2 - 0.6, SIGN.u + a * SIGN.w / 2 + 0.6, SIGN.v - 0.6, SIGN.v + 0.6, SIGN.top, "sign"));
   return out;
 }
 /** A box's yaw is three's (about the up axis); a stand's boxes are turned so their hu runs along the stand. */
 export const CIRCUIT_SOLIDS = circuitSolids();
+/** At Valleystop some light poles have fallen (the same ones in every world) and others lean. */
+export const poleFallen = (i: number) => (Math.imul(i + 3, 2654435761) >>> 0) % 9 === 4;
+export const poleLean = (i: number) => { const h = Math.imul(i * 40503 + 17, 2246822519) >>> 0; return { a: ((h % 628) / 100), t: ((h >>> 10) % 100) / 100 * 0.2 }; };
+/** A cheap fixed hash (0..1) for Valleystop's wear and tear: the same broken things in every world. */
+export const wear = (i: number, k = 0) => (Math.imul(Math.imul(i + 1, 2654435761) ^ Math.imul(k + 7, 40503), 2246822519) >>> 0) / 4294967296;
+/** A grandstand seat at Valleystop: 0 still there, 1 gone (only its stump), 2 broken off and lying in front of it. */
+export const seatState = (i: number) => { const h = wear(i, 3); return h < 0.13 ? 1 : h < 0.17 ? 2 : 0; };
+/** Valleystop's junk (club frame): a rusted car shell in the lot, heaps of old tyres, rusty drums, broken pallets. */
+export type Junk = { kind: "car" | "tyres" | "drums" | "pallets"; u: number; v: number; yaw: number; hu: number; hv: number; h: number };
+export const VALLEY_JUNK: Junk[] = [
+  { kind: "car", u: -205, v: 232, yaw: 0.35, hu: 0.95, hv: 2.25, h: 1.4 },
+  { kind: "car", u: -80, v: 281, yaw: 2.6, hu: 0.95, hv: 2.25, h: 1.4 },
+  { kind: "tyres", u: -36, v: 244, yaw: 0, hu: 1.6, hv: 1.6, h: 1.4 },
+  { kind: "tyres", u: 118, v: 252, yaw: 0, hu: 1.4, hv: 1.4, h: 1.1 },
+  { kind: "tyres", u: -322, v: 210, yaw: 0, hu: 1.5, hv: 1.5, h: 1.2 },
+  { kind: "tyres", u: 104, v: 288, yaw: 0, hu: 1.2, hv: 1.2, h: 0.9 },
+  { kind: "drums", u: 40, v: 270, yaw: 0.4, hu: 1.1, hv: 0.8, h: 0.9 },
+  { kind: "drums", u: -20, v: 292, yaw: 1.2, hu: 1.0, hv: 0.9, h: 0.9 },
+  { kind: "drums", u: 88, v: 262, yaw: 2.2, hu: 0.9, hv: 0.9, h: 0.9 },
+  { kind: "pallets", u: 24, v: 288, yaw: 0.8, hu: 0.7, hv: 0.6, h: 0.5 },
+  { kind: "pallets", u: -300, v: 296, yaw: 0.2, hu: 0.7, hv: 0.6, h: 0.35 },
+];
+/** A site's solids (club frame): Valleystop's fallen poles lie on the ground, not standing, and its junk is solid. */
+export const siteSolids = (s: CircuitSite): CBox[] => (s.abandoned
+  ? [...CIRCUIT_SOLIDS.filter((b) => b.pole === undefined || !poleFallen(b.pole)), ...VALLEY_JUNK.map((j) => ({ u: j.u, v: j.v, hu: j.hu, hv: j.hv, yaw: j.yaw, y0: 0, y1: j.h, kind: "junk" }))]
+  : CIRCUIT_SOLIDS);
+/** A site's solids in the world (x, z, a three yaw), relative to the pad's height. */
+export function siteWorldSolids(s: CircuitSite) {
+  return siteSolids(s).map((b) => { const [x, z] = fromSite(s, b.u, b.v); return { x, z, hx: b.hu, hz: b.hv, yaw: siteYaw(s, b.yaw), y0: b.y0, y1: b.y1 }; });
+}
 
 // ─── The day ──────────────────────────────────────────────────────────────────────────────────────────────────────
 export const circuitOpen = (hours: number) => hours >= CIRCUIT.opens && hours < CIRCUIT.closes;
@@ -336,14 +385,16 @@ export const CIRCUIT_PRIZES = [2000, 1500, 1000, 100, 100, 100, 100, 100, 100, 1
 export const circuitPrize = (place: number) => CIRCUIT_PRIZES[place - 1] ?? 0;
 
 // ─── The ground: the stands' rows and steps (the pad itself is the land, levelled by terrain.ts) ──────────────────
-let BASE = () => 0;
-/** terrain.ts tells the circuit how high its pad is (it depends on the world's land). */
-export function setCircuitBase(f: () => number) { BASE = f; }
+let BASE = () => 0, VBASE = () => 0;
+/** terrain.ts tells the circuit how high its pad is (it depends on the world's land), and Valleystop's. */
+export function setCircuitBase(f: () => number, valley: () => number) { BASE = f; VBASE = valley; }
 export const circuitY = () => BASE();
+export const siteY = (s: CircuitSite) => (s.id === "valley" ? VBASE() : BASE());
 addFloorDip((x, z) => {
-  if (!onPad(x, z)) return null;
-  const [u, v] = toCirc(x, z);
+  const s = siteAt(x, z);
+  if (!s) return null;
+  const [u, v] = toSite(s, x, z);
   const h = standHeight(u, v);
-  return h === null ? null : BASE() + h;
+  return h === null ? null : siteY(s) + h;
 });
-addTreeClear((x, z) => onPad(x, z, 30) || (Math.abs(x - ACCESS_X) < ACCESS.half + 10 && z > CIRCUIT.cz && z < CIRCUIT.cz + CIRCUIT.hv + 260));
+addTreeClear((x, z) => onPad(x, z, 30) || onSite(VALLEY_SITE, x, z, 30) || (Math.abs(x - ACCESS_X) < ACCESS.half + 10 && z > CIRCUIT.cz && z < CIRCUIT.cz + CIRCUIT.hv + 260));

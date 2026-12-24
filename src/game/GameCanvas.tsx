@@ -8,7 +8,8 @@ import { KartHud } from "@/components/KartHud";
 import { CircuitWorld, CircuitRace, CircuitStand, CircuitPhysics } from "./Circuit";
 import { CircuitPanel } from "@/components/CircuitPanel";
 import { CircuitHud } from "@/components/CircuitHud";
-import { CIRCUIT } from "./circuit";
+import { RIDGEWAY_SITE, VALLEY_SITE, type CircuitSite } from "./circuit";
+import { DirtRoad } from "./DirtRoad";
 import { KART_CLUB } from "./karting";
 import { screenMirror, stepMirrors } from "./screenMirror";
 import { installLightKeeper, keepLightCounts } from "./lightKeeper";
@@ -590,12 +591,14 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
       <group name="perf:billboards"><Billboards state={state} /></group>
       <KartNear state={state}><group name="perf:karts"><KartClub state={state} /><ClubPeople state={state} /><KartStand state={state} /></group></KartNear>
       <group name="perf:kartrace"><KartRace state={state} /></group>
-      <CircuitNear state={state} reach={450}><group name="perf:circuit"><CircuitWorld state={state} /><CircuitStand state={state} /></group></CircuitNear>
+      <CircuitNear state={state} reach={450} site={RIDGEWAY_SITE}><group name="perf:circuit"><CircuitWorld state={state} site={RIDGEWAY_SITE} /><CircuitStand state={state} site={RIDGEWAY_SITE} /></group></CircuitNear>
+      <CircuitNear state={state} reach={450} site={VALLEY_SITE}><group name="perf:valleystop"><CircuitWorld state={state} site={VALLEY_SITE} /><CircuitStand state={state} site={VALLEY_SITE} /></group></CircuitNear>
+      <group name="perf:dirtroad"><DirtRoad state={state} /></group>
       <group name="perf:circuitrace"><CircuitRace state={state} /></group>
     </Later>
     <Suspense fallback={null}>
       <Physics gravity={[0, -9.81, 0]} timeStep={1 / 60} interpolate>
-        <PhysicsGround city={city} x={x} z={z} state={state} /><RestaurantWalls city={city} state={state} /><TerrainPhysics state={state} /><KartPhysicsNear state={state} /><CircuitPhysicsNear state={state} />
+        <PhysicsGround city={city} x={x} z={z} state={state} /><RestaurantWalls city={city} state={state} /><TerrainPhysics state={state} /><KartPhysicsNear state={state} /><CircuitPhysicsNear state={state} site={RIDGEWAY_SITE} /><CircuitPhysicsNear state={state} site={VALLEY_SITE} />
         <Later at={3} now={indoors}><group name="perf:signals"><TrafficSignals state={state} /></group></Later>
         <Later at={14} now={indoors}><group name="perf:npcs"><Pedestrians state={state} city={city} /></group></Later>
         <RestaurantInteraction state={state} city={city} />
@@ -935,20 +938,20 @@ function KartNear({ state, children }: { state: GameState; children: React.React
   return useNearClub(state, 420) ? <>{children}</> : null;
 }
 /** The racing circuit: drawn (all of it, every light at once) within `reach` of its pad, solid within 150 m. */
-function useNearCircuit(state: GameState, reach: number) {
+function useNearCircuit(state: GameState, reach: number, site: CircuitSite = RIDGEWAY_SITE) {
   const [near, setNear] = useState(false), t = useRef(0);
   useFrame((_, dt) => {
     t.current -= dt; if (t.current > 0) return; t.current = 0.5;
-    const d = Math.max(Math.abs(state.pos.x - CIRCUIT.cx) - CIRCUIT.hu, Math.abs(state.pos.z - CIRCUIT.cz) - CIRCUIT.hv);
+    const d = Math.max(Math.abs(state.pos.x - site.cx) - site.hu, Math.abs(state.pos.z - site.cz) - site.hv);
     const n = d < reach; if (n !== near) setNear(n);
   });
   return near;
 }
-function CircuitNear({ state, reach, children }: { state: GameState; reach: number; children: React.ReactNode }) {
-  return useNearCircuit(state, reach) ? <>{children}</> : null;
+function CircuitNear({ state, reach, site, children }: { state: GameState; reach: number; site: CircuitSite; children: React.ReactNode }) {
+  return useNearCircuit(state, reach, site) ? <>{children}</> : null;
 }
-function CircuitPhysicsNear({ state }: { state: GameState }) {
-  return <CircuitPhysics near={useNearCircuit(state, 150)} />;
+function CircuitPhysicsNear({ state, site }: { state: GameState; site: CircuitSite }) {
+  return <CircuitPhysics near={useNearCircuit(state, 150, site)} site={site} />;
 }
 function KartPhysicsNear({ state }: { state: GameState }) {
   return <KartClubPhysics near={useNearClub(state, 60)} />;

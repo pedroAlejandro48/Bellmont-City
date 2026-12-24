@@ -14,7 +14,8 @@ import { canvas, cityAsphalt, makeGlow } from "./textures";
 import {
   CABINS, CIRCUIT, CIRCUIT_PRICES, CIRCUIT_PRIZES, CIRCUIT_SOLIDS, ENTRANCE, GRID_COLS, LAPS, LIGHT_POLES, LOT, PAINT_BAY, PAVED, ROW_D, ROW_H, SEATS, SEAT_AT, SIGN, SLOTS, STAIR_W,
   STANDS, STAND_STEPS, START_S, TRACK, TRACK_LENGTH, TREAD, STEP_RISE, ACCESS, circuitY, fromCirc, gridSpot, lotBays, pointAt, standDepth, standLen, standUV, stairsStart, zoneHalf, inZone, onPad,
-  type CSeat, type Stand, type CTrackPoint,
+  VALLEY_JUNK, poleFallen, poleLean, seatState, siteSolids, siteY, fromSite, toSite, siteYaw, onSite, wear,
+  type CSeat, type Stand, type CTrackPoint, type CircuitSite,
 } from "./circuit";
 import { CITY_GROUND_SIZE, MAIN_ROAD_WIDTH, clockHour, timeInfo } from "./config";
 import { roadCenter } from "./terrain";
@@ -38,7 +39,8 @@ import { modelReady } from "./models";
 
 // ─── Materials and pictures ─────────────────────────────────────────────────────────────────────────────────────
 const SEAT_COLOR = "#1f56b8";
-function mats() {
+function mats(ab = false) {
+  if (ab) return abandonedMats();
   const asphalt = cityAsphalt();
   const std = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...o });
   return {
@@ -62,7 +64,106 @@ function mats() {
     startGreen: new THREE.MeshStandardMaterial({ color: "#0b2a0e", emissive: "#20ff40", emissiveIntensity: 0, toneMapped: false }),
   };
 }
-type Mats = ReturnType<typeof mats>;
+type Mats = ReturnType<typeof abandonedMats>;
+/** Valleystop's materials: everything faded, stained, rusted and dead (no light anywhere). */
+function abandonedMats() {
+  const std = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o });
+  const rust = rustTexture();
+  return {
+    asphalt: new THREE.MeshStandardMaterial({ map: crackedAsphalt(), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+    paint: std("#c9c0a8", { roughness: 0.95, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    curb: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    concrete: std("#8f877a", { map: stainTexture(), roughness: 1 }),
+    darkConcrete: std("#6f685e", { roughness: 1 }),
+    seat: std("#6f7f95", { roughness: 0.85 }),
+    steel: std("#8a6a52", { map: rust, metalness: 0.25, roughness: 0.85 }),
+    white: std("#a9a294", { roughness: 0.95 }),
+    roof: std("#8c735c", { map: rust, roughness: 0.85, metalness: 0.3, side: THREE.DoubleSide }),
+    red: std("#7d4a42", { roughness: 0.95 }),
+    fence: new THREE.MeshStandardMaterial({ map: chainLink(), transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.3, color: "#8a6a50" }),
+    lampHead: std("#2c2a28", { roughness: 0.8 }),
+    led: std("#4a4640", { roughness: 0.7 }),
+    cabin: std("#3b3631", { roughness: 0.9 }),
+    cabinTrim: std("#7d6c3e", { map: rust, roughness: 0.9 }),
+    glass: new THREE.MeshStandardMaterial({ color: "#5d5a4c", transparent: true, opacity: 0.6, roughness: 0.6 }),
+    startRed: std("#2a1212", { roughness: 0.7 }),
+    startGreen: std("#122214", { roughness: 0.7 }),
+  };
+}
+const rnd = (seed: number) => { let h = seed; return () => { h = Math.imul(h ^ (h >>> 15), 2246822519) + 0x6d2b79f5 | 0; h = Math.imul(h ^ (h >>> 13), 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }; };
+/** Old asphalt: bleached grey, dust drifted into it, a web of dark cracks, patches, oil stains and weeds. */
+function crackedAsphalt() {
+  const N = 1024, [c, g] = canvas(N, N), r = rnd(91);
+  const img = g.createImageData(N, N), d = img.data;
+  for (let i = 0; i < N * N; i++) { const v = 104 + (r() - 0.5) * 30; d[i * 4] = v * 1.02; d[i * 4 + 1] = v; d[i * 4 + 2] = v * 0.95; d[i * 4 + 3] = 255; }
+  g.putImageData(img, 0, 0);
+  // Dust and sand blown over it, in soft drifts.
+  for (let i = 0; i < 40; i++) { const x = r() * N, y = r() * N, R = 80 + r() * 260, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(168,140,104,${0.15 + r() * 0.25})`); gr.addColorStop(1, "rgba(168,140,104,0)"); g.fillStyle = gr; g.fillRect(x - R, y - R, 2 * R, 2 * R); }
+  // Old patches, a darker grey.
+  for (let i = 0; i < 2; i++) { g.fillStyle = `rgba(80,80,78,${0.16 + r() * 0.1})`; g.save(); g.translate(r() * N, r() * N); g.rotate(r() * 3); g.fillRect(-120 - r() * 80, -60 - r() * 50, 240 + r() * 160, 120 + r() * 100); g.restore(); }
+  // Oil stains.
+  for (let i = 0; i < 3; i++) { const x = r() * N, y = r() * N, R = 10 + r() * 35; g.fillStyle = `rgba(30,28,26,${0.2 + r() * 0.25})`; g.beginPath(); g.ellipse(x, y, R, R * (0.5 + r() * 0.5), r() * 3, 0, Math.PI * 2); g.fill(); }
+  // Cracks: wandering branching lines (wrapped round the tile's edges so it repeats seamlessly).
+  const crack = (x: number, y: number, a: number, len: number, w: number, depth: number) => {
+    g.strokeStyle = `rgba(28,26,24,${0.75})`; g.lineWidth = w; g.lineCap = "round";
+    for (let k = 0; k < len; k++) {
+      const nx = x + Math.cos(a) * 6, ny = y + Math.sin(a) * 6;
+      for (const [ox, oy] of [[0, 0], [N, 0], [-N, 0], [0, N], [0, -N]] as const) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(nx + ox, ny + oy); g.stroke(); }
+      x = ((nx % N) + N) % N; y = ((ny % N) + N) % N; a += (r() - 0.5) * 0.9;
+      if (depth < 3 && r() < 0.06) crack(x, y, a + (r() < 0.5 ? 1 : -1) * (0.6 + r()), len * 0.5, w * 0.7, depth + 1);
+    }
+  };
+  for (let i = 0; i < 20; i++) crack(r() * N, r() * N, r() * 6.28, 30 + r() * 60, 1.1 + r() * 1.6, 0);
+  // Weeds in the cracks.
+  for (let i = 0; i < 160; i++) { const x = r() * N, y = r() * N; for (let b = 0; b < 6; b++) { g.strokeStyle = `rgba(${80 + r() * 40},${100 + r() * 40},${40 + r() * 20},0.9)`; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 12, y + (r() - 0.5) * 12); g.stroke(); } }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 40); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+/** Rust: orange-brown blotches and streaks over the paint. */
+function rustTexture() {
+  const N = 256, [c, g] = canvas(N, N), r = rnd(17);
+  g.fillStyle = "#c8c0b4"; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 90; i++) { const x = r() * N, y = r() * N, R = 6 + r() * 34, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(${120 + r() * 50},${60 + r() * 25},${25},0.85)`); gr.addColorStop(1, "rgba(120,60,25,0)"); g.fillStyle = gr; g.fillRect(x - R, y - R, 2 * R, 2 * R); }
+  for (let i = 0; i < 40; i++) { const x = r() * N; g.fillStyle = `rgba(110,55,22,${0.25 + r() * 0.3})`; g.fillRect(x, r() * N * 0.5, 1 + r() * 3, 30 + r() * 120); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/** Concrete with water stains, moss and grime running down. */
+function stainTexture() {
+  const N = 256, [c, g] = canvas(N, N), r = rnd(23);
+  g.fillStyle = "#d8d2c6"; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 70; i++) { const x = r() * N; g.fillStyle = `rgba(${60 + r() * 30},${62 + r() * 30},${50},${0.12 + r() * 0.2})`; g.fillRect(x, r() * N, 2 + r() * 10, 20 + r() * 140); }
+  for (let i = 0; i < 25; i++) { const x = r() * N, y = r() * N, R = 8 + r() * 30, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, "rgba(70,90,50,0.35)"); gr.addColorStop(1, "rgba(70,90,50,0)"); g.fillStyle = gr; g.fillRect(x - R, y - R, 2 * R, 2 * R); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/** Ages a drawn picture: bleached and yellowed by the sun, grime, peeling and torn away in places (see-through), a
+ * spray-painted tag. */
+function ageCanvas(g: CanvasRenderingContext2D, W: number, H: number, seed: number, tear = true) {
+  const r = rnd(seed);
+  g.globalCompositeOperation = "saturation"; g.fillStyle = "rgba(128,128,128,0.65)"; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = "multiply"; g.fillStyle = "#d9c49a"; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = "screen"; g.fillStyle = "rgba(90,80,60,0.35)"; g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = "source-over";
+  for (let i = 0; i < 40; i++) { const x = r() * W; g.fillStyle = `rgba(60,45,30,${0.08 + r() * 0.18})`; g.fillRect(x, r() * H * 0.4, 2 + r() * 8, H * (0.2 + r() * 0.6)); }
+  for (let i = 0; i < 18; i++) { const x = r() * W, y = r() * H, R = 10 + r() * W * 0.08, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, "rgba(70,55,35,0.4)"); gr.addColorStop(1, "rgba(70,55,35,0)"); g.fillStyle = gr; g.fillRect(x - R, y - R, 2 * R, 2 * R); }
+  // A spray-painted tag.
+  g.save(); g.translate(W * (0.15 + r() * 0.6), H * (0.45 + r() * 0.35)); g.rotate((r() - 0.5) * 0.5);
+  g.font = `italic 900 ${Math.round(H * 0.2)}px 'Arial Black', Arial, sans-serif`; g.lineWidth = H * 0.018; g.lineJoin = "round";
+  const tag = ["RIP", "KZ", "NOX", "VLY", "ZERO", "OLD"][Math.floor(r() * 6)]!, col = ["#2c9a4a", "#d64ab0", "#2f6fd6", "#1a1a1a"][Math.floor(r() * 4)]!;
+  g.strokeStyle = "rgba(15,15,15,0.85)"; g.strokeText(tag, 0, 0); g.fillStyle = col; g.globalAlpha = 0.85; g.fillText(tag, 0, 0); g.restore(); g.globalAlpha = 1;
+  if (!tear) return;
+  // Torn and peeled away: jagged holes from the edges (transparent).
+  g.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 5; i++) {
+    const side = Math.floor(r() * 4), along = r(), size = (0.12 + r() * 0.25) * Math.min(W, H);
+    const cx = side === 0 ? along * W : side === 1 ? W : side === 2 ? along * W : 0, cy = side === 0 ? 0 : side === 1 ? along * H : side === 2 ? H : along * H;
+    g.beginPath();
+    for (let k = 0; k <= 14; k++) { const a = (k / 14) * Math.PI * 2, rr = size * (0.5 + r() * 0.6); g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+    g.fill();
+  }
+  g.globalCompositeOperation = "source-over";
+}
 function chainLink() {
   const [c, g] = canvas(64, 64);
   g.clearRect(0, 0, 64, 64); g.strokeStyle = "#ffffff"; g.lineWidth = 3;
@@ -131,6 +232,80 @@ function signPicture() {
     drawCar(g, W * 0.58, H * 0.9, W * 0.36, "#d11f2f");
   }, 2048);
 }
+/** Valleystop's sign: the same design, faded and rusted, a letter fallen off (its clean outline left behind), a
+ * corner broken away and graffiti over it. */
+function valleySignPicture() {
+  return pic(SIGN.w, SIGN.h, (g, W, H) => {
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#0c1220"); bg.addColorStop(1, "#1b2440"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    checker(g, 0, 0, W, 28, 0); checker(g, 0, H - 28, W, 28, 0);
+    g.textBaseline = "alphabetic";
+    const name = "Valleystop", font = (p: number) => `${p}px Lobster, 'Pacifico', cursive`, px = fit(g, name, font, 220, W * 0.7);
+    g.font = font(px); g.textAlign = "left";
+    const total = g.measureText(name).width, x0 = W * 0.5 - total / 2, y = H * 0.47;
+    const tg = g.createLinearGradient(0, H * 0.12, 0, H * 0.5); tg.addColorStop(0, "#fff6d8"); tg.addColorStop(0.55, "#ffcf45"); tg.addColorStop(1, "#ff8a1e");
+    let x = x0;
+    for (let i = 0; i < name.length; i++) {
+      const ch = name[i]!, w = g.measureText(ch).width;
+      // (The second "l" fell off long ago: where it was, the paint behind is less faded — its ghost.)
+      if (i === 3) { g.fillStyle = "rgba(70,90,140,0.55)"; g.fillText(ch, x, y); }
+      else if (i === 6) { g.save(); g.translate(x + w / 2, y); g.rotate(0.35); g.fillStyle = tg; g.fillText(ch, -w / 2, 18); g.restore(); }
+      else { g.fillStyle = tg; g.fillText(ch, x, y); g.lineWidth = 4; g.strokeStyle = "#7a2a00"; g.strokeText(ch, x, y); }
+      x += w;
+    }
+    const sub = "RACING CLUB", sp = fit(g, sub, (p) => `${p}px Bungee, 'Arial Black', sans-serif`, 76, W * 0.5);
+    g.font = `${sp}px Bungee, 'Arial Black', sans-serif`; g.fillStyle = "#ffffff"; g.textAlign = "center"; g.letterSpacing = "6px"; g.fillText(sub, W * 0.38, H * 0.7); g.letterSpacing = "0px";
+    drawCar(g, W * 0.58, H * 0.9, W * 0.36, "#d11f2f");
+    ageCanvas(g, W, H, 5, false);
+    // Rust running down from the top edge, and a broken-off corner.
+    const r = rnd(8);
+    for (let i = 0; i < 70; i++) { const rx = r() * W; g.fillStyle = `rgba(${110 + r() * 40},${50 + r() * 20},20,${0.2 + r() * 0.35})`; g.fillRect(rx, 0, 2 + r() * 6, H * (0.05 + r() * 0.4)); }
+    g.globalCompositeOperation = "destination-out";
+    g.beginPath(); g.moveTo(W, H * 0.48); g.lineTo(W * 0.93, H * 0.62); g.lineTo(W * 0.955, H * 0.78); g.lineTo(W * 0.88, H); g.lineTo(W, H); g.closePath(); g.fill();
+    g.globalCompositeOperation = "source-over";
+  }, 2048);
+}
+/** Valleystop's posters: what was last pasted up, bleached and torn. */
+function oldPosters(): Poster[] {
+  return [
+    { w: 6, h: 3, draw: (g, W, H) => {
+      g.fillStyle = "#0f1626"; g.fillRect(0, 0, W, H); checker(g, 0, 0, W, 36, 0);
+      center(g, "GRAND PRIX", H * 0.26, `${fit(g, "GRAND PRIX", (p) => `${p}px Bungee, sans-serif`, 92, W * 0.9)}px Bungee, sans-serif`, "#ffcf45", W);
+      center(g, "Last race of the season", H * 0.5, "700 44px Arial, sans-serif", "#ffffff", W);
+      center(g, "Sunday at 3 PM", H * 0.68, "700 38px Arial, sans-serif", "#cfe1ff", W);
+      ageCanvas(g, W, H, 11);
+    } },
+    { w: 6, h: 3, draw: (g, W, H) => {
+      g.fillStyle = "#efe6d2"; g.fillRect(0, 0, W, H);
+      center(g, "CLOSED", H * 0.32, "900 150px Arial, sans-serif", "#b0161f", W);
+      center(g, "Thank you to all our members", H * 0.62, "700 40px Arial, sans-serif", "#222", W);
+      center(g, "and drivers", H * 0.76, "700 40px Arial, sans-serif", "#222", W);
+      ageCanvas(g, W, H, 12);
+    } },
+    { w: 6, h: 3, draw: (g, W, H) => {
+      g.fillStyle = "#101010"; g.fillRect(0, 0, W, H);
+      drawCar(g, W * 0.12, H * 0.72, W * 0.6, "#1f5fff");
+      center(g, "FEEL THE SPEED", H * 0.17, "italic 900 76px Arial, sans-serif", "#ffffff", W);
+      ageCanvas(g, W, H, 13);
+    } },
+    { w: 6, h: 3, draw: (g, W, H) => {
+      g.fillStyle = "#f4f0e6"; g.fillRect(0, 0, W, H); g.fillStyle = "#1d4f9a"; g.fillRect(0, 0, W, H * 0.34);
+      center(g, "FOR SALE", H * 0.17, "900 96px Arial, sans-serif", "#ffffff", W);
+      center(g, "Land and buildings", H * 0.5, "800 52px Arial, sans-serif", "#1b1b1b", W);
+      center(g, "Track · Grandstands · Parking", H * 0.68, "600 36px Arial, sans-serif", "#333", W);
+      ageCanvas(g, W, H, 14);
+    } },
+  ];
+}
+/** A plank with CLOSED painted on it by hand, nailed over the cabins' windows. */
+function closedPlank() {
+  return pic(2.6, 0.5, (g, W, H) => {
+    g.fillStyle = "#7a5a3a"; g.fillRect(0, 0, W, H);
+    const r = rnd(4);
+    for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(50,32,18,${0.2 + r() * 0.3})`; g.lineWidth = 1 + r() * 2; const y = r() * H; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(W * 0.3, y + (r() - 0.5) * 10, W * 0.6, y + (r() - 0.5) * 10, W, y + (r() - 0.5) * 8); g.stroke(); }
+    g.font = `900 ${Math.round(H * 0.62)}px 'Arial Black', Arial, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "rgba(235,235,225,0.9)"; g.fillText("CLOSED", W / 2, H / 2 + 2);
+  }, 512);
+}
 type Poster = { w: number; h: number; draw: (g: CanvasRenderingContext2D, W: number, H: number) => void };
 const posterTex = (p: Poster) => pic(p.w, p.h, p.draw, 768);
 const center = (g: CanvasRenderingContext2D, s: string, y: number, font: string, color: string, W: number) => { g.font = font; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = color; g.fillText(s, W / 2, y); };
@@ -167,11 +342,12 @@ function posters(): Poster[] {
     } },
   ];
 }
-function cabinSign(text: string, bg: string) {
+function cabinSign(text: string, bg: string, old = false) {
   return pic(3.2, 0.7, (g, W, H) => {
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
     const px = fit(g, text, (p) => `900 ${p}px 'Arial Black', Arial, sans-serif`, Math.floor(H * 0.6), W * 0.88);
     g.font = `900 ${px}px 'Arial Black', Arial, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff"; g.fillText(text, W / 2, H / 2 + 2);
+    if (old) ageCanvas(g, W, H, text.length * 7, false);
   }, 512);
 }
 function checkerTex() {
@@ -183,12 +359,12 @@ function checkerTex() {
 
 // ─── Shapes ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** A flat strip along the track between lateral offsets a(p) and b(p) at height y; points `use` keeps (runs joined). */
-function strip(a: (p: CTrackPoint) => number, b: (p: CTrackPoint) => number, y: number, use: (p: CTrackPoint, i: number) => boolean = () => true, color?: (i: number) => THREE.Color) {
+function strip(a: (p: CTrackPoint) => number, b: (p: CTrackPoint) => number, y: number, keep: (p: CTrackPoint, i: number) => boolean = () => true, color?: (i: number) => THREE.Color) {
   const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [], n = TRACK.length;
   let prev = -1;
   for (let k = 0; k <= n; k++) {
     const i = k % n, p = TRACK[i]!;
-    if (!use(p, i)) { prev = -1; continue; }
+    if (!keep(p, i)) { prev = -1; continue; }
     const la = a(p), lb = b(p), base = pos.length / 3;
     for (const l of [la, lb]) {
       const u = p.u - p.tv * l, v = p.v + p.tu * l;
@@ -228,7 +404,7 @@ const merge = (list: THREE.BufferGeometry[]) => { const g = mergeGeometries(list
 
 /** The catch fence: posts and a chain-link panel along both edges of the closed zone, wherever that edge isn't
  * inside another part of the zone (the inside of a hairpin), so it never crosses the track. */
-function fenceGeometry() {
+function fenceGeometry(ab = false) {
   const H = 3.2, posts: THREE.Matrix4[] = [], panel: number[] = [], puv: number[] = [], pidx: number[] = [], rails: THREE.BufferGeometry[] = [];
   const n = TRACK.length, every = 3;
   for (const side of [-1, 1]) {
@@ -237,15 +413,22 @@ function fenceGeometry() {
       const i = k % n, p = TRACK[i]!, off = zoneHalf(p) * side;
       const u = p.u - p.tv * off, v = p.v + p.tu * off;
       if (inZone(u, v, -0.6)) { prev = null; continue; }
+      // (Valleystop's: whole runs fallen or gone, others leaning out and sagging.)
+      const seg = Math.floor(k / (every * 4)) * 2 + (side > 0 ? 1 : 0), wr = wear(seg, 1);
+      const gone = ab && wr < 0.42, lean = ab && wr > 0.72 ? (wr - 0.72) * 4.5 : 0, ox = -p.tv * side * lean, oz = p.tu * side * lean, top = H - lean * 0.45;
+      if (gone) { prev = [u, v, along]; continue; }
       if (prev && Math.hypot(u - prev[0], v - prev[1]) < every * 3.5) {
         const d = Math.hypot(u - prev[0], v - prev[1]), base = panel.length / 3;
-        panel.push(prev[0], 0, prev[1], prev[0], H, prev[1], u, H, v, u, 0, v);
+        panel.push(prev[0], 0, prev[1], prev[0] + ox, top, prev[1] + oz, u + ox, top, v + oz, u, 0, v);
         puv.push(along / 1.5, 0, along / 1.5, H / 1.5, (along + d) / 1.5, H / 1.5, (along + d) / 1.5, 0);
         pidx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-        for (const y of [0.08, H - 0.05]) { const r = new THREE.CylinderGeometry(0.035, 0.035, d, 5); r.rotateZ(Math.PI / 2); r.rotateY(-Math.atan2(v - prev[1], u - prev[0])); r.translate((u + prev[0]) / 2, y, (v + prev[1]) / 2); rails.push(r); }
+        for (const y of ab ? [0.08] : [0.08, H - 0.05]) { const r = new THREE.CylinderGeometry(0.035, 0.035, d, 5); r.rotateZ(Math.PI / 2); r.rotateY(-Math.atan2(v - prev[1], u - prev[0])); r.translate((u + prev[0]) / 2, y, (v + prev[1]) / 2); rails.push(r); }
         along += d;
       }
-      if (k % (every * 2) === 0) posts.push(new THREE.Matrix4().makeTranslation(u, H / 2, v));
+      if (k % (every * 2) === 0) {
+        if (!ab) posts.push(new THREE.Matrix4().makeTranslation(u, H / 2, v));
+        else if (wear(k, 2) > 0.2) { const t = new THREE.Matrix4().makeTranslation(u, 0, v).multiply(new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(p.tu, 0, p.tv), side * Math.atan2(lean, H) + (wear(k, 5) - 0.5) * 0.12)).multiply(new THREE.Matrix4().makeTranslation(0, H / 2, 0)); posts.push(t); }
+      }
       prev = [u, v, along];
     }
   }
@@ -257,7 +440,7 @@ function fenceGeometry() {
 }
 /** A grandstand in its own frame (x along it, from the left end as you face the track; z back from its front;
  * y up): row floors stepping up, the stairs at the left end, side and back walls, a roof on posts at the back. */
-function standGeometry(s: Stand) {
+function standGeometry(s: Stand, ab = false, si = 0) {
   const L = standLen(s), D = standDepth(s), half = L / 2, top = s.rows * ROW_H, conc: THREE.BufferGeometry[] = [], steel: THREE.BufferGeometry[] = [], roof: THREE.BufferGeometry[] = [];
   for (let r = 0; r < s.rows; r++) {
     const y = (r + 1) * ROW_H, d0 = r * ROW_D;
@@ -280,7 +463,19 @@ function standGeometry(s: Stand) {
   for (let x = -half; x <= half + 1e-6; x += 3) steel.push(box(0.05, 1.0, 0.05, x, ROW_H + 0.5, 0.08));
   // Roof: posts along the back, a slab cantilevered over the seats.
   for (let x = -half - STAIR_W; x <= half + 1e-6; x += 8) steel.push(box(0.3, 4.2, 0.3, x, top + 2.1, D + 0.15));
-  roof.push(box(L + STAIR_W + 0.6, 0.18, D + 1.6, -STAIR_W / 2, top + 4.2, D / 2 - 0.4));
+  if (!ab) roof.push(box(L + STAIR_W + 0.6, 0.18, D + 1.6, -STAIR_W / 2, top + 4.2, D / 2 - 0.4));
+  else {
+    // (Valleystop's roof: rusty sheets 4 m wide, many blown away; a few sag down at the front.)
+    const W0 = L + STAIR_W + 0.6, n = Math.ceil(W0 / 4);
+    for (let k = 0; k < n; k++) {
+      const h = wear(si * 100 + k, 6), x = -STAIR_W / 2 - W0 / 2 + (k + 0.5) * (W0 / n);
+      if (h < 0.38) continue;
+      const g = new THREE.BoxGeometry(W0 / n - 0.06, 0.06, D + 1.6);
+      if (h > 0.9) { g.translate(0, 0, -(D + 1.6) / 2); g.rotateX(-0.3); g.translate(x, top + 4.2, D + 0.4); }
+      else g.translate(x, top + 4.2, D / 2 - 0.4);
+      roof.push(g);
+    }
+  }
   return { conc: merge(conc), steel: merge(steel), roof: merge(roof), top, D, L };
 }
 function seatGeometry() {
@@ -289,45 +484,57 @@ function seatGeometry() {
 }
 
 // ─── The circuit, drawn ──────────────────────────────────────────────────────────────────────────────────────────
-export const CircuitWorld = memo(function CircuitWorld({ state }: { state: GameState }) {
-  const m = useMemo(mats, []);
+export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state: GameState; site: CircuitSite }) {
+  const ab = site.abandoned;
+  const m = useMemo(() => mats(ab), [ab]);
   const root = useRef<THREE.Group>(null);
   const geo = useMemo(() => {
     const curbAt = (p: CTrackPoint) => Math.abs(p.k) > 1 / 70;
-    const red = new THREE.Color("#d42424"), wht = new THREE.Color("#f3f3f3");
+    const red = new THREE.Color(ab ? "#8e5246" : "#d42424"), wht = new THREE.Color(ab ? "#b9b1a0" : "#f3f3f3");
     const stripe = (i: number) => (Math.floor(i * TRACK_LENGTH / TRACK.length / 3) % 2 ? red : wht);
+    // (Valleystop's paint has worn off in long runs; its curbs are broken up.)
+    const worn = (salt: number, keep: number) => (_p: CTrackPoint, i: number) => !ab || wear(Math.floor(i / 23), salt) < keep;
     const lines: THREE.BufferGeometry[] = [
-      strip((p) => -p.w / 2 + 0.25, (p) => -p.w / 2 + 0.55, 0.06),
-      strip((p) => p.w / 2 - 0.55, (p) => p.w / 2 - 0.25, 0.06),
+      strip((p) => -p.w / 2 + 0.25, (p) => -p.w / 2 + 0.55, 0.06, worn(8, 0.62)),
+      strip((p) => p.w / 2 - 0.55, (p) => p.w / 2 - 0.25, 0.06, worn(9, 0.62)),
     ];
     // Grid boxes: a short line ahead of each slot and its side.
     for (let i = 0; i < SLOTS; i++) {
+      if (ab && wear(i, 10) < 0.45) continue;
       const g = gridSpot(i), a = Math.atan2(g.tu, g.tv);
       const ax = g.u + g.tu * 2.6, av = g.v + g.tv * 2.6;
       lines.push(box(2.4, 0.004, 0.2, ax, 0.062, av, a));
       lines.push(box(0.15, 0.004, 1.4, ax - g.tv * 1.15 - g.tu * 0.6, 0.062, av + g.tu * 1.15 - g.tv * 0.6, a));
     }
     // The paved lot's bay lines.
-    for (const b of lotBays()) for (const s of [-1, 1]) lines.push(box(0.12, 0.004, LOT.bayL - 0.4, b.u + s * LOT.bayW / 2, 0.062, b.v));
+    lotBays().forEach((b, bi) => { for (const s of [-1, 1]) if (!ab || wear(bi * 2 + (s > 0 ? 1 : 0), 11) > 0.45) lines.push(box(0.12, 0.004, LOT.bayL - 0.4, b.u + s * LOT.bayW / 2, 0.062, b.v)); });
     const start = pointAt(START_S);
-    const fence = fenceGeometry();
+    const fence = fenceGeometry(ab);
     return {
       track: strip((p) => -p.w / 2, (p) => p.w / 2, 0.05),
-      curbs: merge([strip((p) => -p.w / 2 - 1.2, (p) => -p.w / 2, 0.058, curbAt, stripe), strip((p) => p.w / 2, (p) => p.w / 2 + 1.2, 0.058, curbAt, stripe)]),
+      curbs: merge([strip((p) => -p.w / 2 - 1.2, (p) => -p.w / 2, 0.058, (p, i) => curbAt(p) && worn(12, 0.7)(p, i), stripe), strip((p) => p.w / 2, (p) => p.w / 2 + 1.2, 0.058, (p, i) => curbAt(p) && worn(13, 0.7)(p, i), stripe)]),
       lines: merge(lines),
       paved: merge([...PAVED.map((r) => quad(r.u0, r.u1, r.v0, r.v1, 0.05))]),
       start: { u: start.u, v: start.v, yaw: Math.atan2(start.tu, start.tv), w: start.w },
       fence,
-      stands: STANDS.map((s) => ({ s, g: standGeometry(s), yaw: Math.atan2(-s.fu, -s.fv) })),
+      stands: STANDS.map((s, i) => ({ s, g: standGeometry(s, ab, i), yaw: Math.atan2(-s.fu, -s.fv) })),
     };
-  }, []);
+  }, [ab]);
   const seatGeo = useMemo(seatGeometry, []);
   const seatMesh = useMemo(() => {
     const mesh = new THREE.InstancedMesh(seatGeo, m.seat, SEATS.length), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
-    SEATS.forEach((s, i) => mesh.setMatrixAt(i, mt.compose(new THREE.Vector3(s.u, s.y, s.v), q.setFromEuler(e.set(0, s.yaw + Math.PI, 0)), one)));
+    let n = 0;
+    SEATS.forEach((s, i) => {
+      const st = ab ? seatState(i) : 0;
+      if (st === 1) return;
+      // (A broken-off seat lies on the row in front of where it was.)
+      if (st === 2) mesh.setMatrixAt(n++, mt.compose(new THREE.Vector3(s.u + Math.sin(s.yaw) * 0.55, s.y - 0.18, s.v + Math.cos(s.yaw) * 0.55), q.setFromEuler(e.set(1.35, s.yaw + Math.PI + (wear(i, 4) - 0.5) * 2, 0.2)), one));
+      else mesh.setMatrixAt(n++, mt.compose(new THREE.Vector3(s.u, s.y, s.v), q.setFromEuler(e.set(0, s.yaw + Math.PI, 0)), one));
+    });
+    mesh.count = n;
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingSphere();
     return mesh;
-  }, [seatGeo, m]);
+  }, [seatGeo, m, ab]);
   const postMesh = useMemo(() => {
     const g = new THREE.CylinderGeometry(0.05, 0.05, geo.fence.H, 6), mesh = new THREE.InstancedMesh(g, m.steel, geo.fence.posts.length);
     geo.fence.posts.forEach((p, i) => mesh.setMatrixAt(i, p)); mesh.computeBoundingSphere();
@@ -338,24 +545,35 @@ export const CircuitWorld = memo(function CircuitWorld({ state }: { state: GameS
     const mast = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.22, 1, 8).translate(0, 0.5, 0), m.steel, LIGHT_POLES.length);
     const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.16, 0.38), m.led, LIGHT_POLES.length * 4);
     const glowPts: number[] = [], mt = new THREE.Matrix4();
+    let nh = 0;
     LIGHT_POLES.forEach((l, i) => {
-      mast.setMatrixAt(i, mt.compose(new THREE.Vector3(l.u, 0, l.v), new THREE.Quaternion(), new THREE.Vector3(1, l.h, 1)));
+      // (Valleystop's poles are dead: some lean, a few have fallen flat, heads are missing.)
+      const lean = ab ? poleLean(i) : { a: 0, t: 0 }, fallen = ab && poleFallen(i);
+      const tilt = fallen ? Math.PI / 2 - 0.04 : lean.t > 0.09 ? lean.t : 0, axis = new THREE.Vector3(Math.cos(lean.a), 0, Math.sin(lean.a));
+      const base = new THREE.Matrix4().makeTranslation(l.u, fallen ? 0.22 : 0, l.v).multiply(new THREE.Matrix4().makeRotationAxis(axis, tilt));
+      mast.setMatrixAt(i, base.clone().multiply(new THREE.Matrix4().makeScale(1, l.h, 1)));
       for (let k = 0; k < 4; k++) {
-        const x = l.u + (k - 1.5) * 0.7;
-        head.setMatrixAt(i * 4 + k, mt.makeTranslation(x, l.h + 0.1, l.v));
-        glowPts.push(x, l.h, l.v);
+        if (ab && wear(i * 4 + k, 14) < 0.35) continue;
+        const x = (k - 1.5) * 0.7;
+        head.setMatrixAt(nh++, base.clone().multiply(mt.makeTranslation(x, l.h + 0.1, 0)));
+        if (!ab) glowPts.push(l.u + x, l.h, l.v);
       }
     });
+    head.count = nh;
     // (The start gantry's lamps and the plaza's string lights glow too.)
-    for (let u = -24; u <= 124; u += 2.2) glowPts.push(u, 4.6 + Math.sin(u * 0.7) * 0.12, 247.5);
+    if (!ab) for (let u = -24; u <= 124; u += 2.2) glowPts.push(u, 4.6 + Math.sin(u * 0.7) * 0.12, 247.5);
     mast.computeBoundingSphere(); head.computeBoundingSphere();
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(glowPts, 3));
     const pm = new THREE.PointsMaterial({ map: makeGlow(), color: "#dfe8ff", size: 3.2, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: false });
     return { mast, head, glow: new THREE.Points(g, pm), pm };
-  }, [m]);
-  const pics = useMemo(() => ({ sign: signPicture(), posters: posters().map(posterTex), tickets: cabinSign("TICKETS", "#c8102e"), paint: cabinSign("PAINT SHOP", "#1f56b8"), checker: checkerTex() }), []);
-  const signMat = useMemo(() => new THREE.MeshStandardMaterial({ map: pics.sign, emissiveMap: pics.sign, emissive: "#ffffff", emissiveIntensity: 0.15, roughness: 0.5 }), [pics]);
-  const posterMats = useMemo(() => pics.posters.map((t) => new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: "#ffffff", emissiveIntensity: 0.05, roughness: 0.6 })), [pics]);
+  }, [m, ab]);
+  const pics = useMemo(() => ({ sign: ab ? valleySignPicture() : signPicture(), posters: (ab ? oldPosters() : posters()).map(posterTex), tickets: cabinSign("TICKETS", "#c8102e", ab), paint: cabinSign("PAINT SHOP", "#1f56b8", ab), checker: checkerTex(), plank: ab ? closedPlank() : null }), [ab]);
+  const signMat = useMemo(() => ab
+    ? new THREE.MeshStandardMaterial({ map: pics.sign, alphaTest: 0.5, roughness: 0.85 })
+    : new THREE.MeshStandardMaterial({ map: pics.sign, emissiveMap: pics.sign, emissive: "#ffffff", emissiveIntensity: 0.15, roughness: 0.5 }), [pics, ab]);
+  const posterMats = useMemo(() => pics.posters.map((t) => (ab
+    ? new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.9 })
+    : new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: "#ffffff", emissiveIntensity: 0.05, roughness: 0.6 }))), [pics, ab]);
   const lights = useRef<THREE.MeshStandardMaterial[]>([]);
   const [startBulbs] = useState(() => Array.from({ length: 5 }, (_, i) => i));
   const accessLen = useRef(0);
@@ -363,7 +581,8 @@ export const CircuitWorld = memo(function CircuitWorld({ state }: { state: GameS
   const asphaltReal = useRef(modelReady("park"));
   useFrame(() => {
     const r = root.current;
-    if (r) r.position.y = circuitY();
+    if (r) r.position.y = siteY(site);
+    if (ab) return;
     if (!asphaltReal.current && modelReady("park")) { asphaltReal.current = true; m.asphalt.map?.dispose(); m.asphalt.map = cityAsphalt(); m.asphalt.needsUpdate = true; }
     const d = state.darkness;
     m.led.emissiveIntensity = 0.6 + d * 5;
@@ -380,14 +599,15 @@ export const CircuitWorld = memo(function CircuitWorld({ state }: { state: GameS
   });
   // The access road: from the pad's south edge to the country road's north edge.
   const access = useMemo(() => {
+    if (ab) return null;
     const zEnd = roadCenter("x", CIRCUIT.cx + ACCESS.u) - MAIN_ROAD_WIDTH / 2 + 0.6, v1 = zEnd - CIRCUIT.cz;
     accessLen.current = v1 - CIRCUIT.hv;
     return v1 > CIRCUIT.hv ? quad(ACCESS.u - ACCESS.half, ACCESS.u + ACCESS.half, CIRCUIT.hv - 1, v1, 0.05) : null;
-  }, []);
+  }, [ab]);
   const redMats = useMemo(() => startBulbs.map(() => m.startRed.clone()), [startBulbs, m]);
   useEffect(() => { lights.current = redMats; }, [redMats]);
   const start = geo.start, half = zoneHalf({ w: start.w }) + 1.5;
-  return <group ref={root} position={[CIRCUIT.cx, 0, CIRCUIT.cz]}>
+  return <group ref={root} position={[site.cx, 0, site.cz]} rotation={[0, site.rot ? Math.PI : 0, 0]}>
     <mesh geometry={geo.track} material={m.asphalt} receiveShadow />
     <mesh geometry={geo.paved} material={m.asphalt} receiveShadow />
     {access && <mesh geometry={access} material={m.asphalt} receiveShadow />}
@@ -395,16 +615,16 @@ export const CircuitWorld = memo(function CircuitWorld({ state }: { state: GameS
     <mesh geometry={geo.lines} material={m.paint} receiveShadow />
     {/* The start/finish line: a checkered band across the track. */}
     <mesh position={[start.u, 0.064, start.v]} rotation={[-Math.PI / 2, 0, start.yaw + Math.PI / 2]}>
-      <planeGeometry args={[start.w, 1.2]} /><meshStandardMaterial map={pics.checker} roughness={0.6} polygonOffset polygonOffsetFactor={-3} polygonOffsetUnits={-6} />
+      <planeGeometry args={[start.w, 1.2]} /><meshStandardMaterial map={pics.checker} color={ab ? "#8f8678" : "#ffffff"} transparent={ab} opacity={ab ? 0.7 : 1} roughness={0.6} polygonOffset polygonOffsetFactor={-3} polygonOffsetUnits={-6} />
     </mesh>
     {/* The start gantry: two towers outside the fence, a truss over the track, five pairs of lights. */}
     <group position={[start.u, 0, start.v]} rotation={[0, start.yaw, 0]}>
       {[-1, 1].map((s) => <mesh key={s} position={[s * half, 4.5, 0]} material={m.steel} castShadow><boxGeometry args={[0.6, 9, 0.6]} /></mesh>)}
       <mesh position={[0, 8.6, 0]} material={m.white} castShadow><boxGeometry args={[half * 2 + 0.6, 1.1, 0.7]} /></mesh>
-      <mesh position={[0, 8.6, -0.36]} rotation={[0, Math.PI, 0]}><planeGeometry args={[half * 2, 1.0]} /><meshStandardMaterial map={pics.checker} /></mesh>
+      <mesh position={[0, 8.6, -0.36]} rotation={[0, Math.PI, 0]}><planeGeometry args={[half * 2, 1.0]} /><meshStandardMaterial map={pics.checker} color={ab ? "#857c6e" : "#ffffff"} /></mesh>
       <group position={[0, 7.3, 0]}>
         <mesh material={m.cabin}><boxGeometry args={[6.4, 1.4, 0.5]} /></mesh>
-        {startBulbs.map((i) => <group key={i} position={[(i - 2) * 1.2, 0, 0.27]}>
+        {startBulbs.filter((i) => !ab || i % 3 !== 1).map((i) => <group key={i} position={[(i - 2) * 1.2, 0, 0.27]}>
           <mesh position={[0, 0.3, 0]} rotation={[Math.PI / 2, 0, 0]} material={redMats[i]!}><cylinderGeometry args={[0.22, 0.22, 0.06, 14]} /></mesh>
           <mesh position={[0, -0.3, 0]} rotation={[Math.PI / 2, 0, 0]} material={m.startGreen}><cylinderGeometry args={[0.22, 0.22, 0.06, 14]} /></mesh>
         </group>)}
@@ -422,20 +642,25 @@ export const CircuitWorld = memo(function CircuitWorld({ state }: { state: GameS
         <mesh geometry={g.steel} material={m.steel} castShadow />
         <mesh geometry={g.roof} material={m.roof} castShadow receiveShadow />
         {/* A poster on the back wall's outer face and the club's colours along the roof's edge. */}
-        <mesh position={[0, g.top * 0.55, g.D + 0.32]} material={posterMats[i % posterMats.length]!}><planeGeometry args={[Math.min(16, g.L * 0.4), Math.min(8, g.L * 0.2)]} /></mesh>
-        <mesh position={[-STAIR_W / 2, g.top + 4.0, -1.22]} material={m.red}><boxGeometry args={[g.L + STAIR_W + 0.6, 0.35, 0.06]} /></mesh>
+        <mesh position={[0, g.top * 0.55, g.D + 0.32]} rotation={[0, 0, ab ? (wear(i, 15) - 0.5) * 0.12 : 0]} material={posterMats[i % posterMats.length]!}><planeGeometry args={[Math.min(16, g.L * 0.4), Math.min(8, g.L * 0.2)]} /></mesh>
+        {!ab && <mesh position={[-STAIR_W / 2, g.top + 4.0, -1.22]} material={m.red}><boxGeometry args={[g.L + STAIR_W + 0.6, 0.35, 0.06]} /></mesh>}
       </group>;
     })}
     <primitive object={seatMesh} />
     {/* Light poles and every glow. */}
-    <primitive object={poles.mast} /><primitive object={poles.head} /><primitive object={poles.glow} />
-    {/* The plaza's string of lights between two posts. */}
-    {[-24, 124].map((u) => <mesh key={u} position={[u, 2.4, 247.5]} material={m.steel}><cylinderGeometry args={[0.08, 0.08, 4.8, 6]} /></mesh>)}
+    <primitive object={poles.mast} /><primitive object={poles.head} />{!ab && <primitive object={poles.glow} />}
+    {/* The plaza's string of lights between two posts (at Valleystop one post leans and the string hangs down). */}
+    {[-24, 124].map((u) => <mesh key={u} position={[u, 2.4, 247.5]} rotation={[0, 0, ab && u > 0 ? 0.28 : 0]} material={m.steel}><cylinderGeometry args={[0.08, 0.08, 4.8, 6]} /></mesh>)}
+    {ab && <StringDangling m={m} />}
     {/* The cabins and the paint shop's canopy. */}
-    {(["tickets", "paint"] as const).map((k) => <Cabin key={k} kind={k} m={m} sign={k === "tickets" ? pics.tickets : pics.paint} />)}
+    {(["tickets", "paint"] as const).map((k) => <Cabin key={k} kind={k} m={m} sign={k === "tickets" ? pics.tickets : pics.paint} plank={pics.plank} />)}
     <group position={[(PAINT_BAY.u0 + PAINT_BAY.u1) / 2, 0, (PAINT_BAY.v0 + PAINT_BAY.v1) / 2]}>
       {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => <mesh key={`${a}${b}`} position={[a! * (PAINT_BAY.u1 - PAINT_BAY.u0) / 2, 2.3, b! * (PAINT_BAY.v1 - PAINT_BAY.v0) / 2]} material={m.steel} castShadow><boxGeometry args={[0.3, 4.6, 0.3]} /></mesh>)}
-      <mesh position={[0, 4.7, 0]} material={m.roof} castShadow><boxGeometry args={[PAINT_BAY.u1 - PAINT_BAY.u0 + 1, 0.2, PAINT_BAY.v1 - PAINT_BAY.v0 + 1]} /></mesh>
+      {!ab ? <mesh position={[0, 4.7, 0]} material={m.roof} castShadow><boxGeometry args={[PAINT_BAY.u1 - PAINT_BAY.u0 + 1, 0.2, PAINT_BAY.v1 - PAINT_BAY.v0 + 1]} /></mesh>
+        : <>{/* (Half its sheets gone, one hanging off the edge.) */}
+          <mesh position={[-(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) * 3 / 8, 4.7, 0]} material={m.roof} castShadow><boxGeometry args={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) / 4, 0.08, PAINT_BAY.v1 - PAINT_BAY.v0 + 1]} /></mesh>
+          <mesh position={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) / 8, 4.7, 0]} material={m.roof} castShadow><boxGeometry args={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) / 4, 0.08, PAINT_BAY.v1 - PAINT_BAY.v0 + 1]} /></mesh>
+          <mesh position={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) * 0.5 + 0.4, 3.2, 3]} rotation={[0, 0, 1.25]} material={m.roof} castShadow><boxGeometry args={[3.2, 0.08, 6]} /></mesh></>}
       <mesh position={[0, 0.062, 0]} rotation={[-Math.PI / 2, 0, 0]} material={m.paint}><ringGeometry args={[5, 5.3, 40]} /></mesh>
       <mesh position={[0, 5.2, (PAINT_BAY.v1 - PAINT_BAY.v0) / 2 + 0.55]}><planeGeometry args={[6.4, 1.4]} /><meshStandardMaterial map={pics.paint} /></mesh>
     </group>
@@ -447,19 +672,20 @@ export const CircuitWorld = memo(function CircuitWorld({ state }: { state: GameS
       <mesh position={[0, 3.2, -0.03]} material={m.cabin}><boxGeometry args={[6.2, 3.2, 0.05]} /></mesh>
     </group>)}
     {/* The big sign by the entrance, on two pylons, facing the road. */}
-    <group position={[SIGN.u, 0, SIGN.v]}>
+    <group position={[SIGN.u, 0, SIGN.v]} rotation={[ab ? 0.02 : 0, 0, ab ? 0.035 : 0]}>
       {[-1, 1].map((s) => <mesh key={s} position={[s * SIGN.w / 2, SIGN.top / 2, 0]} material={m.cabin} castShadow><boxGeometry args={[1.2, SIGN.top, 1.2]} /></mesh>)}
       <mesh position={[0, SIGN.top - SIGN.h / 2 - 0.4, 0]} material={m.cabin} castShadow><boxGeometry args={[SIGN.w, SIGN.h + 0.6, 0.6]} /></mesh>
       <mesh position={[0, SIGN.top - SIGN.h / 2 - 0.4, 0.31]} material={signMat}><planeGeometry args={[SIGN.w - 0.4, SIGN.h]} /></mesh>
       <mesh position={[0, SIGN.top - SIGN.h / 2 - 0.4, -0.31]} rotation={[0, Math.PI, 0]} material={signMat}><planeGeometry args={[SIGN.w - 0.4, SIGN.h]} /></mesh>
     </group>
     {/* Flags along the main straight's grandstands. */}
-    <Flags />
+    <Flags ab={ab} />
+    {ab && <><ValleyJunk m={m} /><Weeds /></>}
     <group position={[ENTRANCE.u, 0, ENTRANCE.v]} />
   </group>;
 });
 
-function Cabin({ kind, m, sign }: { kind: "tickets" | "paint"; m: Mats; sign: THREE.Texture }) {
+function Cabin({ kind, m, sign, plank }: { kind: "tickets" | "paint"; m: Mats; sign: THREE.Texture; plank: THREE.Texture | null }) {
   const c = CABINS[kind], w = c.u1 - c.u0, d = c.v1 - c.v0, cu = (c.u0 + c.u1) / 2, cv = (c.v0 + c.v1) / 2;
   const win = 3.2, sill = 1.05, top = 2.3;
   return <group position={[cu, 0, cv]}>
@@ -474,20 +700,124 @@ function Cabin({ kind, m, sign }: { kind: "tickets" | "paint"; m: Mats; sign: TH
     <mesh position={[0, sill, d / 2 + 0.1]} material={m.white}><boxGeometry args={[win + 0.3, 0.06, 0.9]} /></mesh>
     <mesh position={[0, sill / 2, d / 2 + 0.3]} material={m.cabinTrim}><boxGeometry args={[w - 2.4, sill, 0.42]} /></mesh>
     <mesh position={[0, 0.02, 0]} material={m.darkConcrete}><boxGeometry args={[w - 0.4, 0.04, d - 0.4]} /></mesh>
-    <mesh position={[0, c.h + 0.5, d / 2 + 0.86]}><planeGeometry args={[3.2, 0.7]} /><meshStandardMaterial map={sign} emissiveMap={sign} emissive="#ffffff" emissiveIntensity={0.25} /></mesh>
+    {plank ? <>
+      {/* Closed for good: the window boarded up, the sign hanging by one corner. */}
+      {[0.12, -0.18, 0.3].map((r, i) => <mesh key={i} position={[0, sill + 0.3 + i * 0.36, d / 2 + 0.03]} rotation={[0, 0, r * 0.4]} material={m.cabinTrim}><boxGeometry args={[win + 0.5, 0.26, 0.04]} /></mesh>)}
+      <mesh position={[0, sill + 0.62, d / 2 + 0.07]} rotation={[0, 0, -0.06]}><planeGeometry args={[2.6, 0.5]} /><meshStandardMaterial map={plank} roughness={0.95} /></mesh>
+      <mesh position={[0.3, c.h + 0.2, d / 2 + 0.86]} rotation={[0, 0, 0.32]}><planeGeometry args={[3.2, 0.7]} /><meshStandardMaterial map={sign} roughness={0.9} side={THREE.DoubleSide} /></mesh>
+    </> : <mesh position={[0, c.h + 0.5, d / 2 + 0.86]}><planeGeometry args={[3.2, 0.7]} /><meshStandardMaterial map={sign} emissiveMap={sign} emissive="#ffffff" emissiveIntensity={0.25} /></mesh>}
   </group>;
 }
 
-/** Strings of pennants hung between poles behind the main straight's stands. */
-function Flags() {
+/** Valleystop's plaza string: fallen off its leaning post, hanging down in a loop to the ground. */
+function StringDangling({ m }: { m: Mats }) {
   const geo = useMemo(() => {
-    const cols = ["#d11f2f", "#ffcf45", "#1f56b8", "#f4f4f4", "#18a058"], parts: THREE.BufferGeometry[] = [], colours: number[] = [];
+    const pts: THREE.Vector3[] = [];
+    for (let k = 0; k <= 40; k++) { const t = k / 40, u = -24 + t * 136, y = 4.6 - Math.sin(t * Math.PI) * 3.2 - t * t * 1.2; pts.push(new THREE.Vector3(u, Math.max(0.05, y), 247.5 + Math.sin(t * 9) * 0.4)); }
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.02, 4);
+  }, []);
+  return <mesh geometry={geo} material={m.lampHead} />;
+}
+/** Valleystop's junk: rusted car shells left in the lot, heaps of old tyres, rusty oil drums (some knocked over),
+ * broken pallets — the same pieces as its solids (circuit.ts VALLEY_JUNK). */
+function ValleyJunk({ m }: { m: Mats }) {
+  const parts = useMemo(() => {
+    const rubber = new THREE.MeshStandardMaterial({ color: "#1c1b1a", roughness: 0.95 });
+    const drum = new THREE.MeshStandardMaterial({ color: "#7a4a2c", map: m.steel.map, roughness: 0.85, metalness: 0.3 });
+    const wood = new THREE.MeshStandardMaterial({ color: "#7b6448", roughness: 0.95 });
+    const rust = new THREE.MeshStandardMaterial({ color: "#6e4a34", map: m.steel.map, roughness: 0.9, metalness: 0.2 });
+    const dark = new THREE.MeshStandardMaterial({ color: "#151413", roughness: 1 });
+    const tyre = new THREE.TorusGeometry(0.33, 0.13, 8, 16).rotateX(Math.PI / 2);
+    const tyres: THREE.Matrix4[] = [], drums: THREE.Matrix4[] = [], planks: THREE.Matrix4[] = [];
+    const cars: { u: number; v: number; yaw: number; model: THREE.Group }[] = [];
+    const M = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
+    VALLEY_JUNK.forEach((j, n) => {
+      const c = Math.cos(j.yaw), s = Math.sin(j.yaw), at = (a: number, b: number): [number, number] => [j.u + a * c + b * s, j.v - a * s + b * c];
+      if (j.kind === "tyres") {
+        // A heap: stacks leaning together and a few rolled off.
+        for (let k = 0; k < 14; k++) { const a = (wear(n * 20 + k, 20) - 0.5) * j.hu * 1.4, b = (wear(n * 20 + k, 21) - 0.5) * j.hv * 1.4, lay = Math.floor(wear(n * 20 + k, 22) * 4), [x, z] = at(a, b); tyres.push(M(x, 0.13 + lay * 0.26, z, (wear(k, 23) - 0.5) * 0.4, 0, (wear(k, 24) - 0.5) * 0.4)); }
+        for (let k = 0; k < 3; k++) { const [x, z] = at(j.hu + 0.6 + k * 0.5, (k - 1) * 0.9); tyres.push(M(x, 0.33, z, 0, wear(k, 25) * 3, Math.PI / 2)); }
+      } else if (j.kind === "drums") {
+        for (let k = 0; k < 4; k++) {
+          const [x, z] = at((k % 2 - 0.5) * 0.65, (Math.floor(k / 2) - 0.5) * 0.65);
+          if (k === 3) { const [lx, lz] = at(1.4, 0.4); drums.push(M(lx, 0.29, lz, Math.PI / 2, j.yaw + 0.7, 0)); }
+          else drums.push(M(x, 0.45, z, (wear(k, 26) - 0.5) * 0.08, wear(k, 27) * 3, 0));
+        }
+      } else if (j.kind === "pallets") {
+        for (let k = 0; k < 7; k++) { const [x, z] = at(0, (k - 3) * 0.19); planks.push(M(x, 0.12 + (k % 3 === 1 ? 0.02 : 0), z, 0, j.yaw + (k === 5 ? 0.4 : 0), k === 2 ? 0.15 : 0)); }
+        if (j.h > 0.4) for (let k = 0; k < 7; k++) { const [x, z] = at(0.1, (k - 3) * 0.19); planks.push(M(x, 0.36, z, 0.1, j.yaw + 0.3, 0.05)); }
+      } else {
+        // A car shell: the shape of a car, rusted through, its glass gone, sitting low on flat tyres.
+        const b = buildCar(carSpec(n ? "avenue" : "metro")), g = b.group;
+        g.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          const mat = o.material as THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[];
+          const one = Array.isArray(mat) ? mat[0] : mat;
+          if (one && (one.transparent || (one.opacity ?? 1) < 1)) { o.visible = false; return; }
+          const lum = one?.color ? one.color.r * 0.3 + one.color.g * 0.59 + one.color.b * 0.11 : 0.5;
+          o.material = lum < 0.12 ? dark : rust; o.castShadow = true;
+        });
+        cars.push({ u: j.u, v: j.v, yaw: j.yaw, model: g });
+      }
+    });
+    const inst = (geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[]) => { const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)); list.forEach((x, i) => im.setMatrixAt(i, x)); im.count = list.length; im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); return im; };
+    return {
+      tyres: inst(tyre, rubber, tyres),
+      drums: inst(new THREE.CylinderGeometry(0.29, 0.29, 0.9, 14), drum, drums),
+      planks: inst(new THREE.BoxGeometry(1.2, 0.03, 0.12), wood, planks),
+      cars,
+    };
+  }, [m]);
+  return <>
+    <primitive object={parts.tyres} /><primitive object={parts.drums} /><primitive object={parts.planks} />
+    {parts.cars.map((c, i) => <group key={i} position={[c.u, -0.14, c.v]} rotation={[0.03, c.yaw, -0.04]}><primitive object={c.model} /></group>)}
+  </>;
+}
+/** Weeds pushing up through the cracks and all over the pad, dry tufts, a few tumbleweeds blown against things. */
+function Weeds() {
+  const parts = useMemo(() => {
+    const [c, g] = canvas(128, 128), r = rnd(31);
+    g.clearRect(0, 0, 128, 128);
+    for (let i = 0; i < 46; i++) {
+      const x = 20 + r() * 88, h = 40 + r() * 80, lean = (r() - 0.5) * 50;
+      g.strokeStyle = `rgb(${90 + r() * 70},${100 + r() * 50},${40 + r() * 30})`; g.lineWidth = 2 + r() * 2.5;
+      g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x + lean * 0.3, 128 - h * 0.6, x + lean, 128 - h); g.stroke();
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1 });
+    const a = new THREE.PlaneGeometry(0.9, 0.75).translate(0, 0.37, 0), b = a.clone().rotateY(Math.PI / 2);
+    const tuft = mergeGeometries([a, b])!;
+    const list: THREE.Matrix4[] = [];
+    // (On the track and its edges, in the lot and plaza, round the stands; never inside a solid.)
+    const rr = rnd(77);
+    for (let i = 0; i < 2600 && list.length < 1800; i++) {
+      let u: number, v: number;
+      if (i % 2) { const p = TRACK[Math.floor(rr() * TRACK.length)]!, lat = (rr() - 0.5) * (p.w + 6); u = p.u - p.tv * lat; v = p.v + p.tu * lat; }
+      else { u = (rr() - 0.5) * 1000; v = (rr() - 0.5) * 640; }
+      const sc = 0.5 + rr() * 1.1;
+      list.push(new THREE.Matrix4().compose(new THREE.Vector3(u, 0.04, v), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rr() * 6.28, 0)), new THREE.Vector3(sc, sc * (0.7 + rr() * 0.6), sc)));
+    }
+    const weeds = new THREE.InstancedMesh(tuft, mat, list.length); list.forEach((x, i) => weeds.setMatrixAt(i, x)); weeds.computeBoundingSphere(); weeds.receiveShadow = true;
+    const tw: THREE.Matrix4[] = [];
+    for (let i = 0; i < 26; i++) { const p = TRACK[Math.floor(rr() * TRACK.length)]!, lat = (rr() < 0.5 ? -1 : 1) * (p.w / 2 + 3 + rr() * 9), sc = 0.35 + rr() * 0.35; tw.push(new THREE.Matrix4().compose(new THREE.Vector3(p.u - p.tv * lat, sc * 0.85, p.v + p.tu * lat), new THREE.Quaternion().setFromEuler(new THREE.Euler(rr() * 3, rr() * 3, rr() * 3)), new THREE.Vector3(sc, sc * 0.85, sc))); }
+    const tumble = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: "#8a7148", wireframe: true }), tw.length);
+    tw.forEach((x, i) => tumble.setMatrixAt(i, x)); tumble.computeBoundingSphere();
+    return { weeds, tumble };
+  }, []);
+  return <><primitive object={parts.weeds} /><primitive object={parts.tumble} /></>;
+}
+/** Strings of pennants hung between poles behind the main straight's stands. */
+function Flags({ ab = false }: { ab?: boolean }) {
+  const geo = useMemo(() => {
+    // (Valleystop's: sun-bleached, torn to rags, many gone.)
+    const cols = ab ? ["#8f5a52", "#b8a774", "#5f6e88", "#bdb6a8", "#6f8a72"] : ["#d11f2f", "#ffcf45", "#1f56b8", "#f4f4f4", "#18a058"], parts: THREE.BufferGeometry[] = [], colours: number[] = [];
     for (const s of STANDS.filter((x) => x.fv === -1)) {
       const L = standLen(s), y0 = s.rows * ROW_H + 4.7;
       for (let k = 0; k < L / 1.2; k++) {
-        const a = -L / 2 + k * 1.2, [u, v] = standUV(s, a, -1.25), sag = Math.sin(((k % 10) / 10) * Math.PI) * 0.5;
-        const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.Float32BufferAttribute([u - 0.4, y0 - sag, v, u + 0.4, y0 - sag, v, u, y0 - sag - 0.7, v], 3));
+        if (ab && wear(k + Math.round(s.u), 16) < 0.55) continue;
+        const a = -L / 2 + k * 1.2, [u, v] = standUV(s, a, -1.25), sag = Math.sin(((k % 10) / 10) * Math.PI) * (ab ? 0.9 : 0.5);
+        const g = new THREE.BufferGeometry(), len = ab ? 0.25 + wear(k, 17) * 0.35 : 0.7, w = ab ? 0.25 + wear(k, 18) * 0.15 : 0.4, sk = ab ? (wear(k, 19) - 0.5) * 0.3 : 0;
+        g.setAttribute("position", new THREE.Float32BufferAttribute([u - w, y0 - sag, v, u + w, y0 - sag, v, u + sk, y0 - sag - len, v], 3));
         g.computeVertexNormals();
         const c = new THREE.Color(cols[k % cols.length]!);
         for (let j = 0; j < 3; j++) colours.push(c.r, c.g, c.b);
@@ -497,16 +827,16 @@ function Flags() {
     const g = mergeGeometries(parts) ?? new THREE.BufferGeometry();
     g.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
     return g;
-  }, []);
+  }, [ab]);
   return <mesh geometry={geo}><meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.7} /></mesh>;
 }
 
 // ─── Physics: the solid parts as fixed boxes ─────────────────────────────────────────────────────────────────────
-export function CircuitPhysics({ near }: { near: boolean }) {
+export function CircuitPhysics({ near, site }: { near: boolean; site: CircuitSite }) {
   if (!near) return null;
-  const y = circuitY();
+  const y = siteY(site);
   return <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "circuit"; }}>
-    {CIRCUIT_SOLIDS.map((b, i) => <CuboidCollider key={i} args={[b.hu, (b.y1 - b.y0) / 2, b.hv]} position={[CIRCUIT.cx + b.u, y + (b.y0 + b.y1) / 2, CIRCUIT.cz + b.v]} rotation={[0, b.yaw, 0]} />)}
+    {siteSolids(site).map((b, i) => { const [x, z] = fromSite(site, b.u, b.v); return <CuboidCollider key={i} args={[b.hu, (b.y1 - b.y0) / 2, b.hv]} position={[x, y + (b.y0 + b.y1) / 2, z]} rotation={[0, siteYaw(site, b.yaw), 0]} />; })}
   </RigidBody>;
 }
 
@@ -602,18 +932,19 @@ const smooth = (t: number) => { const c = Math.max(0, Math.min(1, t)); return c 
 type Sitting = { seat: CSeat; phase: "walk" | "down" | "seated" | "up"; t0: number; from: [number, number, number]; walk: number };
 /** Every grandstand seat sat on with E (a ticket for today, a membership or a race booked today lets you), as the
  * go-kart club's: walk to the spot in front, turn, sit; E, Space or walking stands up. */
-export function CircuitStand({ state }: { state: GameState }) {
+export function CircuitStand({ state, site }: { state: GameState; site: CircuitSite }) {
+  const fromCirc = (u: number, v: number) => fromSite(site, u, v);
   const sit = useRef<Sitting | null>(null), own = useRef(false);
   const prompt = useRef({ visible: false, x: 0, y: 0, z: 0, time: 0, label: undefined as string | undefined, box: null as AimBox | null });
   useFrame(() => {
-    const p = state.pos, now = state.simulationTime, B = circuitY(), pr = prompt.current;
+    const p = state.pos, now = state.simulationTime, B = siteY(site), pr = prompt.current;
     pr.visible = false; pr.time = now;
     let script: Script | null = null;
     const s = sit.current;
     if (s) {
       if (state.health <= 0 || state.accident) { sit.current = null; state.venueSeat = null; }
       else {
-        const [sx, sz] = fromCirc(s.seat.u, s.seat.v), [ax, az] = fromCirc(s.seat.au, s.seat.av), YAW = s.seat.yaw, t = now - s.t0, y = B + s.seat.y;
+        const [sx, sz] = fromCirc(s.seat.u, s.seat.v), [ax, az] = fromCirc(s.seat.au, s.seat.av), YAW = siteYaw(site, s.seat.yaw), t = now - s.t0, y = B + s.seat.y;
         const fx = Math.sin(YAW), fz = Math.cos(YAW), lxx = Math.cos(YAW), lzz = -Math.sin(YAW);
         const knees = (k: number): { left: WorldReach | null; right: WorldReach | null } => {
           if (k <= 0.02) return { left: null, right: null };
@@ -646,11 +977,13 @@ export function CircuitStand({ state }: { state: GameState }) {
         }
       }
       state.interactQueued = false;
-    } else if (state.inAuto === null && !state.interior && !state.foodScript && !state.script && !state.shop && !state.bench && !state.seat && !state.venueSeat && !state.accident && state.health > 0 && onPad(p.x, p.z)) {
-      const lu = p.x - CIRCUIT.cx, lv = p.z - CIRCUIT.cz;
+    } else if (state.inAuto === null && !state.interior && !state.foodScript && !state.script && !state.shop && !state.bench && !state.seat && !state.venueSeat && !state.accident && state.health > 0 && onSite(site, p.x, p.z)) {
+      const [lu, lv] = toSite(site, p.x, p.z);
       let best: CSeat | null = null, bestD = state.firstPerson ? Infinity : 1.1;
-      const boxOf = (st: CSeat) => { const [x, z] = fromCirc(st.u, st.v); return aimBox(x, B + st.y, z, 0.6, 0.95, 0.55, st.yaw); };
-      for (const st of SEATS) {
+      const boxOf = (st: CSeat) => { const [x, z] = fromCirc(st.u, st.v); return aimBox(x, B + st.y, z, 0.6, 0.95, 0.55, siteYaw(site, st.yaw)); };
+      for (let si = 0; si < SEATS.length; si++) {
+        const st = SEATS[si]!;
+        if (site.abandoned && seatState(si) !== 0) continue;
         if (Math.abs(st.u - lu) > 3 || Math.abs(st.v - lv) > 3 || Math.abs(B + st.y - p.y) > 0.35) continue;
         const [x, z] = fromCirc(st.u, st.v), [ax, az] = fromCirc(st.au, st.av);
         const taken = state.others.some((o) => Math.hypot(o.x - x, o.z - z) < 0.4);
@@ -666,7 +999,7 @@ export function CircuitStand({ state }: { state: GameState }) {
         Object.assign(pr, { visible: true, x, y: B + best.y + 0.55, z, label: "E  SIT", box: boxOf(best) });
         if (state.interactQueued) {
           state.interactQueued = false;
-          if (!mayWatch(state)) toast(state, "You need a ticket", "warn", "Buy a grandstand ticket at the ticket cabin by the entrance.");
+          if (!site.abandoned && !mayWatch(state)) toast(state, "You need a ticket", "warn", "Buy a grandstand ticket at the ticket cabin by the entrance.");
           else {
             sit.current = { seat: best, phase: "walk", t0: now, from: [p.x, p.z, state.rotY], walk: Math.max(0.12, Math.hypot(ax - p.x, az - p.z) / WALK) };
             state.venueSeat = { key: "circuit", x, z, ax, az };
