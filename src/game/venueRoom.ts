@@ -5,6 +5,7 @@
 import { threadsLayout } from "./threads";
 import { GARAGE_LANES, LOBBY_DOOR_X, buildingLayout, type Building, type VenueKind } from "./config";
 import { LEAF, WALL, roomKey, type Box, type Frame, type RoomLayout } from "./restaurantRoom";
+import { mallCore, mallGroundSolids, type MallCore } from "./mall";
 import { SW, landingOpening, lobbyStairWall, stairPlan, stairWalls } from "./stairs";
 
 export type FixtureType =
@@ -32,6 +33,8 @@ export type VenueLayout = RoomLayout & {
   /** Apartments' lobby: the garage's open well in its front-right corner (local x from `x0` to the right wall, z from
    * `z0` to the front): not part of the room — no floor, walls round it. */
   well?: { x0: number; z0: number };
+  /** Bell Mall: its elevator and stairwell (mall.ts). */
+  core?: MallCore;
   venue: VenueKind;
   fixtures: Fixture[];
   /** Where a customer stands to be served (the counter or the desk), facing `yaw` (local). */
@@ -167,7 +170,7 @@ export function venueLayout(b: Building, full = false): VenueLayout {
   } else if (venue === "clothing") {
     // Threads (threads.ts): the side walls' rails, the double rails, the fitting rooms and shoe walls at the back,
     // the hat table, the carts and the checkout by the door.
-    const T = threadsLayout(bounds, windowSide);
+    const mc = mallCore(bounds), T = threadsLayout(bounds, windowSide, mc.plan.xe + 0.15, mc.plan.z1 + SW);
     for (const f of T.fixtures) add(f.type as FixtureType, f.x, f.z, f.rot, f.w, f.d, f.solid, f.tag);
     service = T.service; staff = { ...T.staff, sit: false };
   } else if (venue === "bikes") {
@@ -283,6 +286,12 @@ export function venueLayout(b: Building, full = false): VenueLayout {
     // (The camera stays out of the garage's well too.)
     if (well) walls.push({ x: (well.x0 + maxX + WALL) / 2, z: well.z0 / 2, hx: (maxX + WALL - well.x0) / 2, hz: -well.z0 / 2 });
   }
+  // Bell Mall: the elevator in the middle of the back wall and the stairwell beside it (mall.ts).
+  let core: MallCore | undefined;
+  if (venue === "clothing") {
+    const m = mallGroundSolids(bounds);
+    solids.push(...m.solids); liftDoor = m.liftDoor; stairGate = m.stairGate; walls = m.walls; core = m.core;
+  }
   // (The garage's well is a block in the lobby: its walls are the room's there.)
   if (well) solids.push({ x: (well.x0 + maxX + WALL) / 2, z: well.z0 / 2, hx: (maxX + WALL - well.x0) / 2, hz: -well.z0 / 2 });
   const plants: [number, number][] = well ? [[maxX - 0.4, well.z0 - 0.45]] : venue === "grocery" ? [[windowSide * (maxX - 0.4), -0.65]] : venue === "gym" ? [[windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.4), -0.65], [-windowSide * (maxX - 0.45), minZ + 0.45]] : [[maxX - 0.4, -0.65], [minX + 0.4, -0.65]];
@@ -297,6 +306,6 @@ export function venueLayout(b: Building, full = false): VenueLayout {
   return {
     key: roomKey(b), kind: "cafe", venue, frame, width, depth, bounds, counter: fixtureBox(counterFix), windowSide,
     // No divider: the lights hang over the front and back halves.
-    divider: { z: midZ, doorX: 0 }, frontWindows, sideWindows, solids, plants, fixtures: F, service, staff, ...(liftDoor ? { liftDoor } : {}), ...(liftBack ? { liftBack } : {}), ...(stairGate ? { stairGate } : {}), ...(walls ? { walls } : {}), ...(well ? { well } : {}), ...(ward ? { ward } : {}),
+    divider: { z: midZ, doorX: 0 }, frontWindows, sideWindows, solids, plants, fixtures: F, service, staff, ...(liftDoor ? { liftDoor } : {}), ...(liftBack ? { liftBack } : {}), ...(stairGate ? { stairGate } : {}), ...(walls ? { walls } : {}), ...(well ? { well } : {}), ...(ward ? { ward } : {}), ...(core ? { core } : {}),
   };
 }

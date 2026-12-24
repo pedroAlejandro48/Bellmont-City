@@ -468,6 +468,8 @@ export const APT_HEIGHT = BUILDING_ENTRANCE.floorHeight + 14 * 3;
 /** Blocks that are never parks (they hold places people go into, now or soon). */
 const BUILT_BLOCKS = new Set([...VENUE_AT.keys(), ...APARTMENT_AT, ...PARKING_BLOCKS.map(([i, j]) => `${i},${j}`), "1,-1"]);
 /** A ground floor that is a room people walk into (drawn and made solid as such). */
+/** Bell Mall (the clothes store, mall.ts): two storeys — the shop, and floor 2 (MALL_UP + MALL_CLEAR + its roof). */
+export const MALL_HEIGHT = BUILDING_ENTRANCE.floorHeight + 3.4 + 0.4;
 export const openGroundFloor = (b: Building) => !!(b.restaurant || b.venue);
 
 export type RestaurantKind = "cafe" | "pizza" | "fine" | "burger";
@@ -603,8 +605,8 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
           if (back.length === 2) {
             const [a, b] = back as [Building, Building];
             const merged: Building = alongX
-              ? { x: a.x, z: cz, w: Math.max(a.w, b.w), d: Math.abs(a.z - b.z) + Math.max(a.d, b.d), h: Math.max(a.h, b.h), variant: a.variant, venue: "clothing", door: "x" }
-              : { x: cx, z: a.z, w: Math.abs(a.x - b.x) + Math.max(a.w, b.w), d: Math.max(a.d, b.d), h: Math.max(a.h, b.h), variant: a.variant, venue: "clothing", door: "z" };
+              ? { x: a.x, z: cz, w: Math.max(a.w, b.w), d: Math.abs(a.z - b.z) + Math.max(a.d, b.d), h: MALL_HEIGHT, variant: a.variant, venue: "clothing", door: "x" }
+              : { x: cx, z: a.z, w: Math.abs(a.x - b.x) + Math.max(a.w, b.w), d: Math.max(a.d, b.d), h: MALL_HEIGHT, variant: a.variant, venue: "clothing", door: "z" };
             city.buildings.splice(city.buildings.indexOf(b), 1);
             city.buildings[city.buildings.indexOf(a)] = merged;
           }

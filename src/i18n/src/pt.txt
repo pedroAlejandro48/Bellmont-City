@@ -924,7 +924,7 @@
 969|Você caiu {0} (−{1} de saúde).
 970|pelo alçapão
 971|Compras para a geladeira: mais barato que comer fora
-972|Threads
+972|Bell Mall
 973|Novas cores de roupa
 974|Spoke & Wheel
 975|Pinturas para sua bike
@@ -1162,7 +1162,7 @@
 1214|Sair
 1215|Embalando…
 1216|Toque numa peça para vesti-la ou tirá-la.
-1217|Threads · Caixa
+1217|Bell Mall · Caixa
 1218|O seu carrinho está vazio.
 1219|Cesto
 1220|Nas suas mãos
@@ -1171,13 +1171,13 @@
 1223|O seu carrinho
 1224|{0} sacos no carrinho
 1225|1 saco no carrinho
-1226|Ainda não há roupa. A Threads vende.
+1226|Ainda não há roupa. A Bell Mall vende.
 1227|Tirar tudo
 1228|Pegue um carrinho junto à porta e escolha nas araras.
 1229|A sua roupa nova
 1230|Vista-a a partir do armário em casa.
 1231|Isto custa ${0}.
-1232|Obrigado por comprar na Threads
+1232|Obrigado por comprar na Bell Mall
 1233|Peças: {0} · Sacos: {1}
 1234|O carrinho está cheio
 1235|Oito peças por carrinho (quatro pares de meias contam como uma).
@@ -1187,7 +1187,7 @@
 1239|pegar num carrinho
 1240|pegar no carrinho
 1241|Escolha sua roupa grátis
-1242|Estas roupas são suas. Você vai usar o que escolher a partir de agora, e pode trocar no armário ou comprar mais na Threads.
+1242|Estas roupas são suas. Você vai usar o que escolher a partir de agora, e pode trocar no armário ou comprar mais na Bell Mall.
 1243|Masculino
 1244|Feminino
 1245|Parte de baixo
@@ -1201,7 +1201,7 @@
 1253|Tênis
 1254|Botas
 1255|Vestir isto
-1256|Estas roupas são suas. Você vai usar o que escolher a partir de agora, e pode trocar no armário ou comprar mais na loja Threads.
+1256|Estas roupas são suas. Você vai usar o que escolher a partir de agora, e pode trocar no armário ou comprar mais na loja Bell Mall.
 1257|Camisetas
 1258|Suéteres
 1259|Saias
@@ -1450,7 +1450,7 @@
 1502|Entre 21h e 5h.
 1503|Treine na Iron Bell Gym
 1504|Torne-se sócio no balcão e depois Treine.
-1505|Compre roupas novas na Threads
+1505|Compre roupas novas na Bell Mall
 1506|Pegue um carrinho, experimente e pague no balcão.
 1507|Corte o cabelo no Shear Bliss
 1508|Pergunte no balcão do salão.

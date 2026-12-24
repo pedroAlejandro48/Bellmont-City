@@ -129,6 +129,9 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     const inside = state.interior?.key === layout.key && state.interior.phase === "inside";
     const W = (x: number, z: number) => toWorld(f, x, z), Y = (y: number) => SIDEWALK_H + y;
     const wbox = (x: number, z: number, yaw: number): SolidBox => { const [bx, bz] = W(x, z); return { x: bx, z: bz, hx: cartBox.hx, hz: cartBox.hz, yaw: worldYaw(f, yaw) }; };
+    // (Upstairs at Bell Mall is still the store: what you carry stays in your hands, nothing here to do up there.)
+    const upstairs = state.interior?.key === `${layout.key}#2` || (state.inCar && state.interior?.key === layout.key);
+    if (upstairs) { state.thrBoxes = []; if (own.current) { state.foodScript = null; own.current = false; } return; }
     // ---- out of the store: the cart goes back to the line, the bags into your hands, unpaid pieces stay ----
     if (!inside) {
       if (thr.cart || thr.carry.left !== null || thr.carry.right !== null) {
@@ -172,10 +175,10 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       const held = (["right", "left"] as const).filter((sd) => thr.carry[sd] !== null);
       if (ask.pay && !thr.pay && !(cart && cart.items.length) && held.length) {
         const ns = held.map((sd) => thr.carry[sd]!), total = ns.reduce((a, n) => a + (pieceByN(n)?.price ?? 0), 0), day = timeInfo(state.elapsed).day;
-        const r = spend(state.life, state.cash, total, day, "Threads");
+        const r = spend(state.life, state.cash, total, day, "Bell Mall");
         if (!r.ok) toast(state, "Not enough money", "warn", `These cost $${total.toFixed(2)}.`);
         else {
-          state.cash = r.cash; record(state.life, day, `Threads (${ns.length})`, 0);
+          state.cash = r.cash; record(state.life, day, `Bell Mall (${ns.length})`, 0);
           state.life.wardrobe.push(...ns); goalEvent(state, "clothes");
           thr.carry = { left: null, right: null }; thr.checkout = false;
           const bags = [...state.thrBags];
@@ -185,12 +188,12 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       }
       if (ask.pay && cart && !thr.pay && cart.items.length) {
         const total = cart.items.reduce((a, n) => a + (pieceByN(n)?.price ?? 0), 0), day = timeInfo(state.elapsed).day;
-        const r = spend(state.life, state.cash, total, day, "Threads");
+        const r = spend(state.life, state.cash, total, day, "Bell Mall");
         if (!r.ok) toast(state, "Not enough money", "warn", `These cost $${total.toFixed(2)}.`);
         else {
           // Paid: the pieces are yours (kept even if the game closes mid-bagging); the cart is rolled up beside you
           // and each piece handed over, last in first.
-          state.cash = r.cash; record(state.life, day, `Threads (${cart.items.length})`, 0);
+          state.cash = r.cash; record(state.life, day, `Bell Mall (${cart.items.length})`, 0);
           const order = [...cart.items].reverse(), C = T.cartSpot;
           state.life.wardrobe.push(...order); goalEvent(state, "clothes");
           const park = Math.max(0.5, Math.hypot(C.x - cart.x, C.z - cart.z) / CART_PACE + Math.abs(Math.atan2(Math.sin(C.yaw - cart.yaw), Math.cos(C.yaw - cart.yaw))) * 0.4);

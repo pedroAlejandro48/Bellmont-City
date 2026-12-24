@@ -433,7 +433,7 @@ const ASKS: Record<string, Ask> = {
     noRe: ["Fair! Fries are elite.", "Ha, more dessert for me then."],
   },
   threads: {
-    q: ["Have you been to Threads lately? They have some nice stuff.", "Do you shop at Threads?"],
+    q: ["Have you been to Bell Mall lately? They have some nice stuff.", "Do you shop at Bell Mall?"],
     yes: [{ t: "Yes! I love that store." }, { t: "I do, a bit too much, haha." }],
     no: [{ t: "Not really, I don't shop much." }, { t: "No, I should check it out!" }],
     yesRe: ["I knew it, you always look put together.", "Ha, same, my closet is full."],

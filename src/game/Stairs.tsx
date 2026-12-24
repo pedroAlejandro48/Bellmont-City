@@ -15,6 +15,8 @@ import { LAMP, lightFixture } from "./roomLight";
 import { LAND_W, SW, TREAD, lobbyStairWall, flightUnder, floorAtHeight, footNow, footReach, legsToFeet, legsToFeetAt, stairGround, stairPlan, stepFeet, treadMiddle, type Feet, type StairPlan } from "./stairs";
 import type { GameState } from "./state";
 import { venueLayout, type VenueLayout } from "./venueRoom";
+import { MALL_TOP, mallLiftKey, mallUpperOf } from "./mall";
+import { SIDEWALK_H } from "./config";
 import { useModelParts } from "./models";
 import { ModelPart } from "./Model";
 
@@ -40,13 +42,13 @@ function plateTexture(n: number) {
  * building's frame. Every wall is solid and reaches past the floors' slab edges, so no slab edge or face shares a
  * plane with anything (no lines, no flicker). `main`: the building's stairwell (lobby to the top); otherwise the
  * narrow stairs down to P (pPlan(), in its own frame): only steps, landings and rails — its walls are the garage's. */
-export function stairGeometry(p: StairPlan, main = true) {
+export function stairGeometry(p: StairPlan, main = true, top = topOf(), last = APT_FLOORS) {
   const steps: THREE.BufferGeometry[] = [], walls: THREE.BufferGeometry[] = [], rails: THREE.BufferGeometry[] = [], lights: THREE.BufferGeometry[] = [];
   const box = (into: THREE.BufferGeometry[], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => {
     if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return;
     const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); into.push(g);
   };
-  const bottom = p.west[0]!, top = topOf(), topFloor = floorY(APT_FLOORS);
+  const bottom = p.west[0]!, topFloor = floorY(last);
   const zA: [number, number] = [p.zm + SW / 2, p.z1], zB: [number, number] = [p.z0, p.zm - SW / 2];
   // The flights: each tread a block down to under the one before (a stepped underside, no gaps).
   for (const f of p.flights) {
@@ -95,8 +97,8 @@ export function stairGeometry(p: StairPlan, main = true) {
   // (From the elevator's own wall to the hallway on: no gap at the corner.)
   box(walls, p.x0, o0, bottom, top, p.z1, p.z1 + SW);
   box(walls, o1, p.xe, bottom, top, p.z1, p.z1 + SW);
-  for (let f = 1; f <= APT_FLOORS; f++) {
-    const y = floorY(f), next = f < APT_FLOORS ? floorY(f + 1) : top;
+  for (let f = 1; f <= last; f++) {
+    const y = floorY(f), next = f < last ? floorY(f + 1) : top;
     box(walls, o0, o1, y + 2.3, next, p.z1, p.z1 + SW);
   }
   // A light panel on the ceiling over each half-way landing, past the end of the wall between the flights — the
@@ -159,6 +161,10 @@ const TOE_RISE = 0.05;
 export function Stairs({ state, city }: { state: GameState; city: City }) {
   const buildings = useBuildings(city, (b) => b.venue === "apartments");
   const byKey = useMemo(() => new Map(buildings.map((b) => [aptKey(b), b])), [buildings]);
+  // (Bell Mall's stairs are walked the same way: its plan is the first storey of the apartments', mall.ts.)
+  const malls = useBuildings(city, (b) => b.venue === "clothing");
+  const mallBy = useMemo(() => new Map(malls.map((b) => [aptKey(b), b])), [malls]);
+  const mallOf = (b: Building) => { const k = `m${aptKey(b)}`; let v = plans.current.get(k); if (!v) { const layout = venueLayout(b); v = { plan: layout.core!.plan, layout }; plans.current.set(k, v); } return v; };
   const [shown, setShown] = useState<Building | null>(null);
   const plans = useRef(new Map<string, { plan: StairPlan; layout: VenueLayout }>());
   const feet = useRef<Feet | null>(null);
@@ -185,22 +191,39 @@ export function Stairs({ state, city }: { state: GameState; city: City }) {
         lightFixture({ id: `${aptKey(sb)}:stair${i}`, x, y: ceil - 0.3, z, power: LAMP.power, distance: 13, decay: LAMP.decay, color: "#fff3dc", room: "stairs" });
       });
     }
-    if (!sb) { feet.current = null; return; }
-    const v0 = of(sb), plan: StairPlan = v0.plan, f: Frame = v0.layout.frame;
+    const mb = sb ? null : buildingIn(state, mallBy);
+    if (mb) {
+      const { plan, layout } = mallOf(mb), ceil = SIDEWALK_H + MALL_TOP;
+      const [x, z] = toWorld(layout.frame, (plan.xb + plan.xe) / 2, (plan.z0 + plan.z1) / 2);
+      lightFixture({ id: `${aptKey(mb)}:mstair`, x, y: ceil - 0.3, z, power: LAMP.power, distance: 13, decay: LAMP.decay, color: "#fff3dc", room: "stairs" });
+    }
+    if (!sb && !mb) { feet.current = null; return; }
+    const v0 = sb ? of(sb) : mallOf(mb!), plan: StairPlan = v0.plan, f: Frame = v0.layout.frame;
     const g = (() => { const [a, c] = toLocal(f, p.x, p.z); return stairGround(plan, a, c, p.y); })();
     const [lx, lz] = toLocal(f, p.x, p.z);
     const here = (x: number, z: number) => { const [a, c] = toLocal(f, x, z); return stairGround(plan, a, c, p.y); };
     // The lobby's opening onto the stairs: shut while you're up the stairwell (open from the lobby's floor).
     {
-      const lobby = state.rooms.get(aptKey(sb)) as (VenueLayout & { stairGate?: Box & { home?: [number, number] } }) | undefined;
+      const lobby = sb ? state.rooms.get(aptKey(sb)) as (VenueLayout & { stairGate?: Box & { home?: [number, number] } }) | undefined : undefined;
       const gate = lobby?.stairGate;
-      if (gate?.home && !state.level) { const away = g !== null && Math.abs(p.y - floorY(1)) > 0.9; gate.x = away ? gate.home[0] : 1e6; gate.z = away ? gate.home[1] : 1e6; }
+      if (gate?.home && !state.level && sb) { const away = g !== null && Math.abs(p.y - floorY(1)) > 0.9; gate.x = away ? gate.home[0] : 1e6; gate.z = away ? gate.home[1] : 1e6; }
     }
     // (Up on the roof the stairwell is under a solid roof: never walked into from there.)
     if (g === null || state.inCar || state.ladder || (state.level && state.level.floor > APT_FLOORS)) { feet.current = null; return; }
     // Underfoot: the stairs (a slope for the body).
     const g0 = g;
     state.stairGround = (x, z) => here(x, z) ?? (state.level ? state.level.y : g0);
+    if (mb && state.interior) {
+      // Bell Mall: the street floor or floor 2, whichever your feet are nearer.
+      const lobby = state.rooms.get(aptKey(mb)) as (VenueLayout & { stairGate?: Box & { home?: [number, number] } }) | undefined;
+      const gate = lobby?.stairGate;
+      if (gate?.home) { const away = Math.abs(p.y - floorY(1)) > 0.9 && !state.level; gate.x = away ? gate.home[0] : 1e6; gate.z = away ? gate.home[1] : 1e6; }
+      const cur = state.level ? 2 : 1, fl = Math.min(2, Math.max(1, floorAtHeight(p.y, cur)));
+      if (fl !== cur) {
+        if (fl === 1) { state.level = null; state.interior.key = aptKey(mb); }
+        else { const up = mallUpperOf(v0.layout); if (!state.rooms.has(up.key)) state.rooms.set(up.key, up); state.level = { building: mallLiftKey(mb), floor: 2, y: floorY(2) }; state.interior.key = up.key; }
+      }
+    }
     if (b) {
       // Which floor this is now: the one nearest your feet (the stairs' room is the same on every floor).
       const cur = state.level?.floor ?? 1, fl = Math.max(1, floorAtHeight(p.y, cur));

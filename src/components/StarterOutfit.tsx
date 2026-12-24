@@ -109,7 +109,7 @@ export function StarterOutfit({ state, onDone }: { state: GameState; onDone?: ()
   return <div className="starter-back" role="dialog" aria-label="Customize your character" onPointerDown={markUiInput} onPointerMove={(e) => { if (e.buttons) markUiInput(); }} onWheel={markUiInput} onTouchMove={markUiInput}>
     <div className="starter-box">
       <div className="starter-head"><div className="starter-intro"><h2>Customize your character</h2>
-      {need.clothes ? <p>These clothes are yours. You'll wear what you pick from now on, and you can change in your closet or buy more in the Threads store.</p>
+      {need.clothes ? <p>These clothes are yours. You'll wear what you pick from now on, and you can change in your closet or buy more in the Bell Mall store.</p>
         : <p>Pick what your character doesn't have yet in this world.</p>}</div>
       <div className="starter-look starter-look-phone" aria-hidden="true">{look ? <img src={look} alt="" /> : <span className="starter-look-wait starter-wait" />}</div></div>
       <div className="starter-layout"><div className="starter-main">

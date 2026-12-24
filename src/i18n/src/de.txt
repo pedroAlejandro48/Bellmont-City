@@ -924,7 +924,7 @@
 969|Du bist {0} gefallen (−{1} Gesundheit).
 970|durch die Luke
 971|Lebensmittel für deinen Kühlschrank: günstiger als auswärts essen
-972|Threads
+972|Bell Mall
 973|Neue Kleiderfarben
 974|Spoke & Wheel
 975|Lackierungen für dein Fahrrad
@@ -1162,7 +1162,7 @@
 1214|Verlassen
 1215|Wird eingepackt…
 1216|Tippe auf ein Teil, um es an- oder auszuziehen.
-1217|Threads · Kasse
+1217|Bell Mall · Kasse
 1218|Dein Wagen ist leer.
 1219|Korb
 1220|In deinen Händen
@@ -1171,13 +1171,13 @@
 1223|Dein Wagen
 1224|{0} Tüten in deinem Wagen
 1225|1 Tüte in deinem Wagen
-1226|Noch keine Kleidung. Threads verkauft welche.
+1226|Noch keine Kleidung. Bell Mall verkauft welche.
 1227|Alles ausziehen
 1228|Nimm einen Wagen an der Tür und such dir etwas von den Ständern aus.
 1229|Deine neue Kleidung
 1230|Zieh sie zu Hause aus deinem Schrank an.
 1231|Das kostet ${0}.
-1232|Danke für deinen Einkauf bei Threads
+1232|Danke für deinen Einkauf bei Bell Mall
 1233|Teile: {0} · Tüten: {1}
 1234|Dein Wagen ist voll
 1235|Acht Teile pro Wagen (vier Paar Socken zählen als eins).
@@ -1187,7 +1187,7 @@
 1239|du einen Wagen nimmst
 1240|du den Wagen nimmst
 1241|Wähle dein kostenloses Outfit
-1242|Diese Kleidung gehört dir. Du trägst ab jetzt, was du wählst, und kannst dich im Kleiderschrank umziehen oder bei Threads mehr kaufen.
+1242|Diese Kleidung gehört dir. Du trägst ab jetzt, was du wählst, und kannst dich im Kleiderschrank umziehen oder bei Bell Mall mehr kaufen.
 1243|Herren
 1244|Damen
 1245|Unterteil
@@ -1201,7 +1201,7 @@
 1253|Schuhe
 1254|Stiefel
 1255|Das anziehen
-1256|Diese Kleidung gehört dir. Du trägst ab jetzt, was du wählst, und kannst dich im Kleiderschrank umziehen oder im Threads-Laden mehr kaufen.
+1256|Diese Kleidung gehört dir. Du trägst ab jetzt, was du wählst, und kannst dich im Kleiderschrank umziehen oder im Bell Mall-Laden mehr kaufen.
 1257|Shirts
 1258|Pullover
 1259|Röcke
@@ -1450,7 +1450,7 @@
 1502|Zwischen 21 und 5 Uhr.
 1503|Im Iron Bell Gym trainieren
 1504|Werde an der Theke Mitglied, dann Trainieren.
-1505|Neue Kleidung bei Threads kaufen
+1505|Neue Kleidung bei Bell Mall kaufen
 1506|Nimm einen Wagen, probiere an, bezahle an der Theke.
 1507|Bei Shear Bliss die Haare schneiden lassen
 1508|Frag an der Theke des Salons.

@@ -29,8 +29,8 @@ export function PhysicsGround({ city, x, z, state }: { city: City; x: number; z:
     {city.buildings.filter((b) => near(b.x, b.z)).map((b) => {
       // A restaurant's ground floor is a room (its walls are below); the building is solid above it.
       const base = openGroundFloor(b) ? BUILDING_ENTRANCE.floorHeight : 0, h = b.h - base;
-      if (b.venue === "apartments") {
-        // Hollow above the lobby too (its floors are rooms): only its outside walls.
+      if (b.venue === "apartments" || b.venue === "clothing") {
+        // Hollow above the lobby too (Bell Mall: above the shop, its floor 2) (its floors are rooms): only its outside walls.
         const y = base + h / 2 + SIDEWALK_H, t = 0.1;
         return <group key={`b${b.x}:${b.z}`}>
           <CuboidCollider args={[b.w / 2, h / 2, t]} position={[b.x, y, b.z - b.d / 2 + t]} />

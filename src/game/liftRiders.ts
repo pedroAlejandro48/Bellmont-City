@@ -14,6 +14,7 @@ import { ENTER, LEAVE, enterLead, enterPose, leaveLead, leavePose, toWorld } fro
 import type { LiftLink, LiftPeer, LiftRiderWire } from "./state";
 import { SHAFT, venueLayout } from "./venueRoom";
 import { LOBBY_DOOR_X } from "./config";
+import { isMallLift } from "./mall";
 
 type P2 = [number, number];
 const SPEED = 1.25;
@@ -153,7 +154,8 @@ export class LiftSystem {
     this.stepPeople(dt, now, peers);
     for (const [b, c] of this.cars) {
       const s = this.byKey.get(b);
-      if (!s) continue;
+      // (Bell Mall's elevators share this system, keyed "mall:…": only players ride them.)
+      if (!s && !isMallLift(b)) continue;
       // Only floors someone wants stay lit: a player's press or call, a resident waiting there for it, or the
       // one floor each resident inside it is going to (the lobby, for everyone from upstairs).
       const asked = this.asked.get(b) ?? new Set<number>();
@@ -164,8 +166,8 @@ export class LiftSystem {
         else if (r.st === "enter" || r.st === "ride") want.add(r.to);
       }
       c.stops = c.stops.filter((f) => want.has(f));
-      const sh = shaftOf(s), f = carFloor(c);
-      const blocked = c.phase !== "moving" && (peers.some((p) => p.b === b && p.inDoor && p.floor === f) || this.sim.some((r) => r.b === b && r.floor === f && inDoorAt(sh, r.x, r.z)));
+      const sh = s ? shaftOf(s) : null, f = carFloor(c);
+      const blocked = c.phase !== "moving" && (peers.some((p) => p.b === b && p.inDoor && p.floor === f) || (!!sh && this.sim.some((r) => r.b === b && r.floor === f && inDoorAt(sh, r.x, r.z))));
       stepCar(c, dt, blocked);
       for (const f of asked) if (!c.stops.includes(f)) asked.delete(f);
     }

@@ -6,7 +6,7 @@ import { doorOf } from "./places";
 export type ShopKind = VenueKind;
 export const SHOPS: Record<ShopKind, { name: string; code: string; blurb: string; color: string; ink: string; block: [number, number] }> = {
   grocery: { name: "Fresh Market", code: "B2", blurb: "Groceries for your fridge: cheaper than eating out", color: "#2e9d5b", ink: "#ffffff", block: [0, -1] },
-  clothing: { name: "Threads", code: "B3", blurb: "New outfit colours", color: "#d6455d", ink: "#ffffff", block: [1, 0] },
+  clothing: { name: "Bell Mall", code: "B3", blurb: "New outfit colours", color: "#d6455d", ink: "#ffffff", block: [1, 0] },
   bikes: { name: "Spoke & Wheel", code: "B5", blurb: "Paint jobs for your bike", color: "#e07a1f", ink: "#ffffff", block: [-1, 0] },
   gym: { name: "Iron Bell Gym", code: "B7", blurb: "Train to run faster", color: "#33363f", ink: "#ffb547", block: [0, 1] },
   hospital: { name: "Bellmont General", code: "B8", blurb: "Treatment and health plans", color: "#ffffff", ink: "#d62f3a", block: [1, 1] },

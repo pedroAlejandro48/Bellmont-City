@@ -60,7 +60,7 @@ export function ThreadsPanels({ state }: { state: GameState }) {
       <button type="button" className="phone-btn fit-leave" onClick={() => ask({ leaveFit: true })}>Leave</button>
     </aside>}
     {thr.checkout && (!!cart?.items.length || handPay.length > 0) && <div className="fridge-wrap"><div className="home-panel" role="dialog" aria-label="Checkout">
-      <div className="home-panel-head"><b>Threads · Checkout</b><button type="button" aria-label="Close" onClick={() => { thr.checkout = false; tick((n) => n + 1); }}>✕</button></div>
+      <div className="home-panel-head"><b>Bell Mall · Checkout</b><button type="button" aria-label="Close" onClick={() => { thr.checkout = false; tick((n) => n + 1); }}>✕</button></div>
       <ul className="phone-list">{cart?.items.length ? cart.items.map((n, i) => <li key={`${n}-${i}`}><span className="checkout-row"><Pic n={n} size={32} />{pieceByN(n)?.name}</span><span className="checkout-price">{money(pieceByN(n)?.price ?? 0)}<button type="button" aria-label="Put back" onClick={() => ask({ remove: i })}><X size={14} /></button></span></li>)
         : handPay.map(({ side, n }) => <li key={side}><span className="checkout-row"><Pic n={n} size={32} />{pieceByN(n)?.name}</span><span className="checkout-price">{money(pieceByN(n)?.price ?? 0)}<button type="button" aria-label="Put back" onClick={() => ask({ drop: side })}><X size={14} /></button></span></li>)}</ul>
       <div className="phone-stat"><span>Total</span><b>{money(payTotal)}</b></div>
