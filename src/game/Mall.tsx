@@ -186,8 +186,6 @@ function MallView({ b, state }: { b: Building; state: GameState }) {
       <group position={[0, 2.58, 0.012]}><mesh material={m.black} position-z={-0.004}>{B([0.42, 0.18, 0.006])}</mesh><group position-z={0.002}><LiftDisplay shown={shownF} name={NAME} /></group></group>
       <group position={[half + 0.3, 1.42, 0]}><CallButton called={called(y === 0 ? 1 : 2)} m={m} /></group>
       <ElevatorDoors open={open(y === 0 ? 1 : 2)} m={m} />
-      {/* The floor's number beside the doors. */}
-      <mesh position={[-(half + 0.35), 1.7, 0.012]}><planeGeometry args={[0.24, 0.24]} /><meshStandardMaterial map={plate(y === 0 ? 1 : 2)} emissive="#ffffff" emissiveIntensity={0.2} emissiveMap={plate(y === 0 ? 1 : 2)} /></mesh>
     </group>)}
     {/* The shaft's dark inside where the car isn't. */}
     <mesh position={[0, top / 2, core.minZ + 0.02]} material={m.shaft}>{B([SHAFT - 2 * sw, top, 0.02])}</mesh>
@@ -207,7 +205,7 @@ function MallView({ b, state }: { b: Building; state: GameState }) {
       <mesh position={[s / 2 - 0.05, 1.2, s / 2 - 0.35]} material={m.black}>{B([0.02, 0.5, 0.16])}</mesh>
       {[1.32, 1.12].map((yy) => <mesh key={yy} position={[s / 2 - 0.065, yy, s / 2 - 0.35]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.025, 0.025, 0.01, 18]} /><meshStandardMaterial color="#f4f4f2" emissive="#ffffff" emissiveIntensity={0.2} /></mesh>)}
       <group position={[s / 2 - 0.065, 1.62, s / 2 - 0.35]} rotation-y={-Math.PI / 2} scale={0.6}><LiftDisplay shown={shownF} name={NAME} /></group>
-      <group position={[0, 0, s / 2 - 0.05]}><ElevatorDoors open={() => { const st = ls(); if (!st) return 0; const c = st.car(key); return c.phase === "moving" ? 0 : doorsOf(c); }} m={m} inside /></group>
+      <group position={[0, 0, s / 2 + 0.07]}><ElevatorDoors open={() => { const st = ls(); if (!st) return 0; const c = st.car(key); return c.phase === "moving" ? 0 : doorsOf(c); }} m={m} inside /></group>
     </group>
   </group>;
   // Floor 2: its floor (round the elevator and the stairs), ceiling, walls with windows, ceiling panels.
