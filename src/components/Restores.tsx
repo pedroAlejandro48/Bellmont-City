@@ -70,13 +70,13 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
       <p className="restore-note">A restore brings back a world where you died: everything you had, and full health, hunger, thirst and energy.</p>
       <div className="restore-deals">
         {DEALS.map((d) => {
-          const full = d.restores * ONE_PRICE, save = Math.round((1 - d.price / full) * 100);
+          const full = d.restores * ONE_PRICE, save = full - d.price;
           return <button key={d.restores} type="button" className="restore-deal" onClick={() => setDeal(d)}>
             <span className="restore-deal-n" data-no-translate>{d.restores}</span>
             <span className="restore-deal-label">restores</span>
             <span className="restore-deal-price" data-no-translate>{money(d.price)}</span>
             <s className="restore-deal-was" data-no-translate>{money(full)}</s>
-            <span className="restore-deal-save"><span>Save</span> <span data-no-translate>{`${save}%`}</span></span>
+            <span className="restore-deal-save"><span>Save</span> <span data-no-translate>{money(save)}</span></span>
             <small className="restore-deal-each"><span data-no-translate>{money(d.price / d.restores)}</span> <span>each</span></small>
           </button>;
         })}
