@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, Bike, Building2, Car, ChevronDown, ChevronUp, Cross, Dumbbell, Flag, House, LocateFixed, MapPin, Minus, Music, Navigation, Plus, Scissors, Shield, Shirt, ShoppingCart, SquareParking, Trees, Utensils, Waves, X, type LucideIcon } from "lucide-react";
+import { ACCESS, CIRCUIT, PAVED, TRACK as CTRACK } from "@/game/circuit";
 import { BLOCK, BRIDGE_X, PITCH, HALF, LOT, PARKING_LOTS, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_W, WORLD_HALF, clockHour, streetCenter, timeInfo, wildernessCenter } from "@/game/config";
 import { addressOf, homePlace, mapWorld, streetName, type Place, type PlaceIcon } from "@/game/mapPlaces";
 import { inVehicle, routeTo } from "@/game/route";
@@ -150,6 +151,13 @@ export function MapApp({ state, onPick }: { state: GameState; onPick: () => void
         for (let t = a, i = 0; t <= b + step; t += step, i++) { const tt = sign * t, cc = wildernessCenter(axis, tt, seed), [x, z] = axis === "x" ? [tt, cc] : [cc, tt]; if (i) g.lineTo(X(x), Y(z)); else g.moveTo(X(x), Y(z)); }
         g.stroke();
       }
+      // The racing circuit: its dirt pad, the lot, the access road and the loop of track.
+      g.fillStyle = "#8a6a45"; g.fillRect(X(CIRCUIT.cx - CIRCUIT.hu), Y(CIRCUIT.cz - CIRCUIT.hv), CIRCUIT.hu * 2 * s, CIRCUIT.hv * 2 * s);
+      g.fillStyle = "#3a3e46";
+      for (const r of PAVED) g.fillRect(X(CIRCUIT.cx + r.u0), Y(CIRCUIT.cz + r.v0), (r.u1 - r.u0) * s, (r.v1 - r.v0) * s);
+      g.fillRect(X(CIRCUIT.cx - ACCESS.half), Y(CIRCUIT.cz + CIRCUIT.hv), ACCESS.half * 2 * s, (wildernessCenter("x", CIRCUIT.cx, seed) - CIRCUIT.cz - CIRCUIT.hv) * s);
+      g.strokeStyle = "#3a3e46"; g.lineWidth = Math.max(2, 15 * s); g.lineJoin = "round";
+      g.beginPath(); CTRACK.forEach((p, i) => { if (i % 4) return; const x = X(CIRCUIT.cx + p.u), y = Y(CIRCUIT.cz + p.v); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); g.stroke();
       // The bridge over the river.
       g.strokeStyle = "#c9ced6"; g.lineWidth = Math.max(4, (MAIN_ROAD_WIDTH + 2) * s);
       g.beginPath(); g.moveTo(X(BRIDGE_X - RIVER_W / 2 - 70), Y(MAIN_ROAD_CENTER)); g.lineTo(X(BRIDGE_X + RIVER_W / 2 + 70), Y(MAIN_ROAD_CENTER)); g.stroke();

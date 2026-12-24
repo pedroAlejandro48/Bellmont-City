@@ -1854,3 +1854,51 @@
 1901|Il pagamento è andato a buon fine ma non abbiamo ancora potuto aggiungere i ripristini. Riapri il negozio più tardi: verranno aggiunti, senza doppio addebito.
 1902|Google Play non è raggiungibile qui. Non è stato addebitato nulla.
 1903|Google Play non ha confermato il pagamento. Non è stato addebitato nulla.
+1904|Non eri al circuito Ridgeway quando è iniziata la gara, quindi è partita senza di te.
+1905|Ti serve un'auto tua per correre. Portala la prossima volta.
+1906|Ti serve un biglietto
+1907|Compra un biglietto per la tribuna alla biglietteria vicino all'ingresso.
+1908|Benvenuto al Ridgeway Racing Club. Biglietti, gare o un abbonamento?
+1909|Benvenuto in carrozzeria. Parcheggia l'auto sotto la tettoia e scegli un colore.
+1910|Biglietto tribuna Ridgeway
+1911|Abbonamento al Ridgeway Racing Club
+1912|Iscrizione a una gara Ridgeway
+1913|Gara Ridgeway annullata (rimborso)
+1914|Carrozzeria Ridgeway
+1915|Gran Premio Ridgeway: {0} posto
+1916|Abbonamento al Ridgeway Racing Club (settimana)
+1917|Abbonamento al Ridgeway Racing Club terminato (non pagato)
+1918|Gran Premio Ridgeway
+1919|Prenotato · sii al circuito Ridgeway prima della partenza
+1920|Prenota alla biglietteria del circuito Ridgeway
+1921|Si rinnova l'abbonamento al Ridgeway Racing Club
+1922|Biglietti, gare e abbonamento
+1923|Carrozzeria
+1924|Guarda dalle tribune
+1925|I soci guardano gratis. Scegli un posto qualsiasi.
+1926|Hai il biglietto di oggi. Goditi la gara!
+1927|Corri il Gran Premio ogni giorno gratis
+1928|Guarda dalle tribune gratis
+1929|a settimana ({0} giorni)
+1930|Il Gran Premio
+1931|Ogni giorno alle {0}: 24 auto, {1} giri. Porta la tua auto e sii al circuito prima della partenza. Parti dall'ultima fila.
+1932|Premi: 1° {0}, 2° {1}, 3° {2}, dal 4° al 10° {3}.
+1933|Non sei socio? Prenota una gara per {0} (rimborsata se la annulli).
+1934|Prenotato
+1935|Il tuo palmarès: {0} gare, {1} vittorie, {2} podi, {3} vinti.
+1936|Prima porta l'auto nella baia di verniciatura sotto la tettoia.
+1937|Tocca un colore per sceglierlo, poi Fatto per verniciare l'auto. Il primo colore è il suo.
+1938|GRAN PREMIO
+1939|Ogni giorno alle {0}
+1940|24 auto · {0} giri · {1} km al giro
+1941|MONTEPREMI
+1942|1° {0}
+1943|2° {0} · 3° {1}
+1944|Dal 4° al 10° {0}
+1945|I soci corrono gratis · {0} a settimana
+1946|Una gara {0} · Biglietto tribuna {1}
+1947|Verniciatura su misura in carrozzeria
+1948|CLUB DI CORSE
+1949|BIGLIETTI
+1950|CARROZZERIA
+1951|Circuito · Gran Premio ogni giorno alle 15

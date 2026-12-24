@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { barrierSlide, inKartClub, toClub, KART_CLUB } from "./karting";
 import { trackClosed } from "./kartState";
+import { CIRCUIT, fenceSlide, onPad } from "./circuit";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { footBox } from "./aim";
@@ -418,6 +419,11 @@ export function Scooter({ state }: { state: GameState }) {
       else bike.pos.copy(next);
       // The go-kart track's barriers: the bike slides along them like a kart (moved clear, the motion into the
       // barrier taken away, turned the way it now goes) — never stuck against one.
+      // The racing circuit's catch fence: never onto its closed track.
+      if (onPad(bike.pos.x, bike.pos.z, 4)) {
+        const f = fenceSlide(bike.pos.x - CIRCUIT.cx, bike.pos.z - CIRCUIT.cz, 1.0, false);
+        if (f) { bike.pos.x += f.du; bike.pos.z += f.dv; if ((Math.sin(bike.yaw) * f.nu + Math.cos(bike.yaw) * f.nv) * bike.speed < 0) bike.speed *= 0.6; }
+      }
       if (inKartClub(bike.pos.x, bike.pos.z)) for (let pass = 0; pass < 2; pass++) {
         const [u, v] = toClub(bike.pos.x, bike.pos.z);
         const b = barrierSlide(u, v, bike.pos.y - KART_CLUB.base, bike.yaw, 0.7, 2.1, trackClosed(state));

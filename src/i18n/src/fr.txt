@@ -1854,3 +1854,51 @@
 1901|Le paiement est passé mais nous n'avons pas encore pu ajouter les restaurations. Rouvrez la boutique plus tard : elles seront ajoutées, sans double débit.
 1902|Impossible de joindre Google Play ici. Rien n'a été débité.
 1903|Google Play n'a pas confirmé le paiement. Rien n'a été débité.
+1904|Vous n'étiez pas au circuit Ridgeway quand la course a commencé, elle est donc partie sans vous.
+1905|Il vous faut votre propre voiture pour courir. Amenez-en une la prochaine fois.
+1906|Il vous faut un billet
+1907|Achetez un billet de tribune au guichet près de l'entrée.
+1908|Bienvenue au Ridgeway Racing Club. Billets, courses ou abonnement ?
+1909|Bienvenue à l'atelier de peinture. Garez votre voiture sous l'auvent et choisissez une couleur.
+1910|Billet de tribune Ridgeway
+1911|Abonnement au Ridgeway Racing Club
+1912|Inscription à une course Ridgeway
+1913|Course Ridgeway annulée (remboursement)
+1914|Atelier de peinture Ridgeway
+1915|Grand Prix Ridgeway : {0} place
+1916|Abonnement au Ridgeway Racing Club (semaine)
+1917|Abonnement au Ridgeway Racing Club terminé (impayé)
+1918|Grand Prix Ridgeway
+1919|Réservé · soyez au circuit Ridgeway avant le départ
+1920|Réservez au guichet du circuit Ridgeway
+1921|L'abonnement au Ridgeway Racing Club se renouvelle
+1922|Billets, courses et abonnement
+1923|Atelier de peinture
+1924|Regarder depuis les tribunes
+1925|Les membres regardent gratuitement. Prenez n'importe quel siège.
+1926|Vous avez le billet du jour. Bonne course !
+1927|Courez le Grand Prix chaque jour gratuitement
+1928|Regardez depuis les tribunes gratuitement
+1929|par semaine ({0} jours)
+1930|Le Grand Prix
+1931|Chaque jour à {0} : 24 voitures, {1} tours. Amenez votre propre voiture et soyez au circuit avant le départ. Vous partez de la dernière ligne.
+1932|Prix : 1er {0}, 2e {1}, 3e {2}, du 4e au 10e {3}.
+1933|Pas membre ? Réservez une course pour {0} (remboursé si vous l'annulez).
+1934|Réservé
+1935|Votre palmarès : {0} courses, {1} victoires, {2} podiums, {3} gagnés.
+1936|Conduisez d'abord votre voiture dans la baie de peinture sous l'auvent.
+1937|Touchez une couleur pour la choisir, puis Terminé pour peindre votre voiture. La première couleur est la sienne.
+1938|GRAND PRIX
+1939|Chaque jour à {0}
+1940|24 voitures · {0} tours · {1} km le tour
+1941|PRIX EN ARGENT
+1942|1er {0}
+1943|2e {0} · 3e {1}
+1944|Du 4e au 10e {0}
+1945|Les membres courent gratuitement · {0} par semaine
+1946|Une course {0} · Billet de tribune {1}
+1947|Peinture sur mesure à l'atelier
+1948|CLUB DE COURSE
+1949|BILLETS
+1950|ATELIER DE PEINTURE
+1951|Circuit de course · Grand Prix chaque jour à 15 h

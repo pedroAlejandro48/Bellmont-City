@@ -1,8 +1,10 @@
 import { withHair } from "./hair";
 import { withHelmet } from "./helmet";
 import { strappedIn, trackClosed } from "./kartState";
+import { CIRCUIT, CIRCUIT_SOLIDS, circuitY, fenceSlide, onPad, onStairs as onCircStairs, STAND_STEP_UP as CIRC_STEP_UP } from "./circuit";
 import { KART_CLUB, clubSolidsWorld, inKartClub, offTrack, onStandStairs, STAND_STEP_UP } from "./karting";
 const CLUB_WORLD = clubSolidsWorld();
+const CIRC_SOLIDS = CIRCUIT_SOLIDS.map((b) => ({ x: b.u + CIRCUIT.cx, z: b.v + CIRCUIT.cz, hx: b.hu, hz: b.hv, yaw: b.yaw, y0: b.y0, y1: b.y1 }));
 import { fallHurt } from "./roofFall";
 import { APT_FLOORS } from "./apartments";
 import { FLOOR_CLEAR } from "./aptRoom";
@@ -586,6 +588,14 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       if (inKartClub(p.x, p.z, 2)) for (const w of CLUB_WORLD) { if (p.y >= w.y1 - 0.02 || p.y + 1.8 <= w.y0) continue; const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       // (Its track is never walked on, nor jumped onto over a barrier.)
       if (inKartClub(p.x, p.z, 2) && trackClosed(state)) { const off = offTrack(p.x - KART_CLUB.cx, p.z - KART_CLUB.cz, p.y - KART_CLUB.base, RADIUS); if (off) { p.x += off[0]; p.z += off[1]; } }
+      // The racing circuit: its grandstands, cabins and poles, and the catch fence round the closed track (nobody on
+      // foot is ever on it).
+      if (onPad(p.x, p.z, 2)) {
+        const B = circuitY();
+        for (const w of CIRC_SOLIDS) { if (p.y >= B + w.y1 - 0.02 || p.y + 1.8 <= B + w.y0) continue; const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
+        const f = fenceSlide(p.x - CIRCUIT.cx, p.z - CIRCUIT.cz, RADIUS, false);
+        if (f) { p.x += f.du; p.z += f.dv; }
+      }
       for (const w of state.gateBoxes) if (p.y < w.y + GARAGE.armY + 0.05 && p.y > w.y - 1.5) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
       bumpOthers(p, state.others, RADIUS, dt);
       // NPCs are solid: walking into one leans on it (it gives way slowly on its own side).
@@ -661,7 +671,8 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         // steeper stops you. Measuring a slope as a step used to stop and slide you every few frames on a mountain.)
         const allow = s.grounded && Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF ? Math.max(rise, UPHILL_MAX * (d + RADIUS))
           // (The kart club grandstand's big steps are walked straight up.)
-          : s.grounded && onStandStairs(ex - KART_CLUB.cx, ez - KART_CLUB.cz) ? Math.max(rise, STAND_STEP_UP) : rise;
+          : s.grounded && onStandStairs(ex - KART_CLUB.cx, ez - KART_CLUB.cz) ? Math.max(rise, STAND_STEP_UP)
+          : s.grounded && onPad(ex, ez) && onCircStairs(ex - CIRCUIT.cx, ez - CIRCUIT.cz) ? Math.max(rise, CIRC_STEP_UP) : rise;
         return d > 1e-6 && groundAt(state, ex, ez) - base > allow;
       };
       if (tooHigh(p.x, p.z)) {

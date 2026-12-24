@@ -3,6 +3,7 @@
 
 import { MPH_TO_MPS, CITY_GROUND_SIZE, WORLD_HALF, RIVER_OFF, MAIN_ROAD_WIDTH, isWildernessRoad } from "../config";
 import type { CarSpec } from "./carModel";
+import { circuitPaved } from "../circuit";
 
 /** The front wheels turn at most this far (45°), at walking pace; less as the car goes faster (it would spin). */
 export const MAX_STEER = Math.PI / 4;
@@ -55,7 +56,7 @@ export const slopeGrip = (grade: number, climb = false) => {
 /** Paved: the city and the country roads (with a little to spare at their edges). */
 export function paved(x: number, z: number, seed: number) {
   // (The city's asphalt reaches CITY_GROUND_SIZE / 2: the ring road round the city's edge is paved all across.)
-  return Math.max(Math.abs(x), Math.abs(z)) <= CITY_GROUND_SIZE / 2 || isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 4);
+  return Math.max(Math.abs(x), Math.abs(z)) <= CITY_GROUND_SIZE / 2 || isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 4) || circuitPaved(x, z);
 }
 /** Off the paved roads an ordinary car is slow (OFFROAD_MPH at most, OFFROAD_PULL of its pull); pickups aren't. */
 export const OFFROAD_MPH = 38, OFFROAD_PULL = 0.55, OFFROAD_DRAG = 3.5;

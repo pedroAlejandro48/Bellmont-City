@@ -1854,3 +1854,51 @@
 1901|O pagamento foi feito, mas ainda não conseguimos adicionar as restaurações. Abre a loja mais tarde: serão adicionadas e não serás cobrado duas vezes.
 1902|Não é possível contactar o Google Play aqui. Nada foi cobrado.
 1903|O Google Play não confirmou o pagamento. Nada foi cobrado.
+1904|Não estavas no circuito Ridgeway quando a corrida começou, por isso começou sem ti.
+1905|Precisas de um carro teu para correr. Traz um da próxima vez.
+1906|Precisas de um bilhete
+1907|Compra um bilhete de bancada na bilheteira junto à entrada.
+1908|Bem-vindo ao Ridgeway Racing Club. Bilhetes, corridas ou uma assinatura?
+1909|Bem-vindo à oficina de pintura. Estaciona o carro debaixo da cobertura e escolhe uma cor.
+1910|Bilhete de bancada Ridgeway
+1911|Assinatura do Ridgeway Racing Club
+1912|Inscrição numa corrida Ridgeway
+1913|Corrida Ridgeway cancelada (reembolso)
+1914|Oficina de pintura Ridgeway
+1915|Grande Prémio Ridgeway: {0} lugar
+1916|Assinatura do Ridgeway Racing Club (semana)
+1917|Assinatura do Ridgeway Racing Club terminada (por pagar)
+1918|Grande Prémio Ridgeway
+1919|Reservado · está no circuito Ridgeway antes de começar
+1920|Reserva na bilheteira do circuito Ridgeway
+1921|A assinatura do Ridgeway Racing Club renova-se
+1922|Bilhetes, corridas e assinatura
+1923|Oficina de pintura
+1924|Ver das bancadas
+1925|Os sócios veem de graça. Escolhe qualquer lugar.
+1926|Tens o bilhete de hoje. Aproveita a corrida!
+1927|Corre o Grande Prémio todos os dias de graça
+1928|Vê das bancadas de graça
+1929|por semana ({0} dias)
+1930|O Grande Prémio
+1931|Todos os dias às {0}: 24 carros, {1} voltas. Traz o teu carro e está no circuito antes de começar. Partes da última fila.
+1932|Prémios: 1.º {0}, 2.º {1}, 3.º {2}, do 4.º ao 10.º {3}.
+1933|Não és sócio? Reserva uma corrida por {0} (devolvido se a cancelares).
+1934|Reservado
+1935|O teu registo: {0} corridas, {1} vitórias, {2} pódios, {3} ganhos.
+1936|Primeiro leva o carro para a baia de pintura debaixo da cobertura.
+1937|Toca numa cor para a escolher e depois em Concluído para pintar o carro. A primeira cor é a dele.
+1938|GRANDE PRÉMIO
+1939|Todos os dias às {0}
+1940|24 carros · {0} voltas · {1} km por volta
+1941|PRÉMIOS EM DINHEIRO
+1942|1.º {0}
+1943|2.º {0} · 3.º {1}
+1944|Do 4.º ao 10.º {0}
+1945|Os sócios correm de graça · {0} por semana
+1946|Uma corrida {0} · Bilhete de bancada {1}
+1947|Pintura personalizada na oficina
+1948|CLUBE DE CORRIDAS
+1949|BILHETES
+1950|OFICINA DE PINTURA
+1951|Circuito de corridas · Grande Prémio diário às 15h

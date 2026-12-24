@@ -686,7 +686,7 @@ export function generateCity(seed = 1337, focusX = 0, focusZ = 0, radius = 3): C
     for (let i = gx - 18; i <= gx + 18; i++) for (let j = gz - 18; j <= gz + 18; j++) {
       const r = rng(seed ^ Math.imul(i, 83492791) ^ Math.imul(j, 2971215073));
       const x = i * 14 + (r() - 0.5) * 8, z = j * 14 + (r() - 0.5) * 8;
-      if (Math.max(Math.abs(x), Math.abs(z)) < WORLD_HALF + 9 || isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 3.2)) continue;
+      if (Math.max(Math.abs(x), Math.abs(z)) < WORLD_HALF + 9 || isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 3.2) || TREE_CLEAR.some((f) => f(x, z))) continue;
       // (On the land: none in or by the river, on the bridge's line, on cliffs, or past the tree line high up.)
       const y = floorHeight(x, z), slope = Math.hypot(floorHeight(x + 2, z) - floorHeight(x - 2, z), floorHeight(x, z + 2) - floorHeight(x, z - 2)) / 4;
       if (y < -2.6 || y > 430 || slope > 0.85 || (Math.abs(x - BRIDGE_X) < RIVER_W / 2 + BRIDGE_PAST + 20 && Math.abs(z - MAIN_ROAD_CENTER) < 30)) continue;
@@ -805,6 +805,9 @@ export function farCity(all: { buildings: Building[]; lamps: Prop[]; trees: Prop
 
 /** Places where the floor dips below the sidewalk (the apartment garages' ramps through it; garage.ts adds them). */
 const FLOOR_DIPS: ((x: number, z: number) => number | null)[] = [];
+/** Places outside the city where no forest tree grows (the racing circuit's pad and access road). */
+const TREE_CLEAR: ((x: number, z: number) => boolean)[] = [];
+export function addTreeClear(f: (x: number, z: number) => boolean) { TREE_CLEAR.push(f); }
 export function addFloorDip(f: (x: number, z: number) => number | null) { FLOOR_DIPS.push(f); }
 /** The land outside the city (terrain.ts registers it: hills, mountains, the river, the bridge — `y` says where
  * the asker is, so someone under the bridge stands on the river's bed, not its deck). */

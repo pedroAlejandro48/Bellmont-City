@@ -1,3 +1,4 @@
+import { CIRCUIT, ENTRANCE } from "./circuit";
 // Everything the phone's Map app shows (pure): every place in the city — restaurants, shops, the apartment
 // buildings, parking, ATMs, parks, the busking spot — and out of town the river's bridge, each with its colour,
 // icon, the group it's listed under in "Find a place", and a street address.
@@ -91,6 +92,7 @@ export function mapWorld(seed: number) {
     add({ id: `k:${b.x}:${b.z}`, group: "Parks", name: centre ? "Central Park" : `${addressOf(b.x, b.z).replace(/^\d+ /, "").replace(/ (Street|Avenue|Road)$/, "")} Green`, kind: centre ? "Park · the obelisk" : "Park", icon: "park", color: PLACE_COLOR.park, x: b.x, z: b.z });
   }
   add({ id: "karts", group: "Go Karts Club", name: "Go Karts Club", kind: "Go-kart track · races at 10 AM, 3 PM and 8 PM", icon: "kart", color: PLACE_COLOR.kart, x: KART_CLUB.cx, z: KART_CLUB.cz + KART_CLUB.half - 2, hours: { opens: KART_CLUB.opens, closes: KART_CLUB.closes } });
+  add({ id: "circuit", group: "Ridgeway Racing Club", name: "Ridgeway Racing Club", kind: "Racing circuit · Grand Prix daily at 3 PM", icon: "kart", color: PLACE_COLOR.kart, x: CIRCUIT.cx + ENTRANCE.u, z: CIRCUIT.cz + ENTRANCE.v, hours: { opens: CIRCUIT.opens, closes: CIRCUIT.closes } });
   add({ id: "bridge", group: "River Bridge", name: "River Bridge", kind: "The bridge over the river, out of town to the east", icon: "bridge", color: PLACE_COLOR.bridge, x: BRIDGE_X, z: MAIN_ROAD_CENTER });
   cache = { seed, city, places };
   return cache;

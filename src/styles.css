@@ -1747,3 +1747,18 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 /* A touch screen on its side: the engine button sits just left of the E button (CarHud places it from E's box). */
 .car-engine-dock { position: fixed; z-index: 20; display: flex; align-items: center; justify-content: center; }
 .car-engine-dock .car-engine.big { width: 100%; height: 100%; }
+
+/* Dead: the world and the body only — darkened, and blurred as YOU DIED fades in. */
+.death-screen { animation: deathBlur 1.1s ease-out both; }
+@keyframes deathBlur { from { backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); opacity: 0; } to { backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); opacity: 1; } }
+.death-title { animation: deathTitle 1.1s ease-out both; }
+@keyframes deathTitle { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+.game-dead .key-label, .game-dead .install-app, .game-dead .in-app-toast { display: none !important; }
+.death-sure { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.55rem; color: #fff; font-weight: 800; font-size: 1.05rem; animation: deathIn 0.25s ease both; }
+.death-sure .sure-row button { min-width: 5.5rem; padding: 0.65rem 1.1rem; border: none; border-radius: 0.8rem; font-weight: 800; cursor: pointer; }
+.death-no { background: rgba(255,255,255,0.2); color: #fff; }
+.death-yes { background: #ffd23f; color: #1d1d1d; }
+
+/* The racing circuit's ticket cabin: each race day's Book / Cancel at the row's right. */
+.circ-race-acts { grid-row: 1; grid-column: 2; display: flex; align-items: center; }
+.circ-race-acts .phone-btn, .circ-race-acts .sure-ask { width: auto; margin: 0; }

@@ -52,7 +52,7 @@ export function fmt(ms: number) {
   return `${m}:${String(sec).padStart(2, "0")}.${String(milli).padStart(3, "0")}`;
 }
 /** The chronometer in place of the day and the time (the body class hides those while it shows). */
-function Chrono({ ms, stopped, state }: { ms: number; stopped: boolean; state: GameState }) {
+export function Chrono({ ms, stopped, state }: { ms: number; stopped: boolean; state: GameState }) {
   // (From the moment the race takes you in until its results close, the bottom HUD — health bars, money, level,
   // inventory — is hidden too, and an open inventory is closed.)
   useEffect(() => { document.body.classList.add("kart-chrono-on"); state.inventoryOpen = false; return () => document.body.classList.remove("kart-chrono-on"); }, [state]);
@@ -83,7 +83,7 @@ function Standings({ run, me, over, rent, place }: { run: { karts: RaceKart[]; g
 }
 
 /** Confetti of many colours blown in from both sides of the screen. */
-function Confetti() {
+export function Confetti() {
   const pieces = useRef(Array.from({ length: 90 }, (_, i) => {
     const left = i % 2 === 0;
     return { left, c: CONFETTI[i % CONFETTI.length]!, y: 10 + Math.random() * 60, dx: 25 + Math.random() * 55, dy: -20 + Math.random() * 90, r: Math.random() * 720 - 360, d: Math.random() * 0.6, t: 2.2 + Math.random() * 1.6, w: 6 + Math.random() * 6 };
