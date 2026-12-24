@@ -26,7 +26,9 @@ export function GuestGame({ onExit }: { onExit: () => void }) {
   const persist = useCallback((snapshot: SaveData) => {
     try { localStorage.setItem(KEY, JSON.stringify(mergeSave(loadLocal(), snapshot))); } catch { /* Guests still play without storage. */ }
   }, []);
-  const save = useCallback(() => { if (active.current) persist(toSave(active.current)); }, [persist]);
+  // (Set once the world has been reset: the old city is never saved again, not even on the way out.)
+  const wiped = useRef(false);
+  const save = useCallback(() => { if (active.current && !wiped.current) persist(toSave(active.current)); }, [persist]);
 
   useEffect(() => {
     active.current = state;
@@ -53,6 +55,12 @@ export function GuestGame({ onExit }: { onExit: () => void }) {
       exitLabel="Exit"
       onDeath={save}
       onReset={reset}
+      onResetWorld={() => {
+        // Reset world: the browser's copy is wiped, so the next game starts a brand-new city and life.
+        wiped.current = true;
+        try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+        onExit();
+      }}
       onSignOut={() => { save(); onExit(); }}
     />
   );

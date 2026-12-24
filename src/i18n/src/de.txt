@@ -1773,3 +1773,7 @@
 1820|Blaue Wanduhr
 1821|Schwarze Wanduhr
 1822|Holzwanduhr
+1823|Welt zurücksetzen
+1824|Kein Platz zum Aussteigen
+1825|Auf beiden Seiten des Karts ist etwas.
+1826|Auf dieser Seite ist kein Platz, die Tür zu öffnen.

@@ -1546,3 +1546,6 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .sure-ask { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
 .sure-row { display: inline-flex; flex-direction: row; flex-wrap: nowrap; gap: 0.4rem; }
 .sure-row > button { flex: 0 0 auto; white-space: nowrap; }
+/* In-game ⚙: Reset world is red, its "Are you sure?" under it like Delete room's. */
+.reset-world { color: #ff6b6b !important; font-weight: 700; }
+.friend-actions.reset-sure { margin: 0.1rem 0.75rem 0.5rem; }

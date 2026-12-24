@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useBack } from "@/lib/useBack";
-import { ChevronDown, Gauge, Settings } from "lucide-react";
+import { ChevronDown, Gauge, RotateCcw, Settings } from "lucide-react";
 import { QUALITIES, readQuality, saveQuality, softwareRendering, type Quality } from "@/game/quality";
 
 const LABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High" };
@@ -61,14 +61,23 @@ export function SpeedChoices({ onDone }: { onDone: () => void }) {
 export const SPEED_ITEM = "flex w-full items-center gap-2 px-3 py-2 text-left text-foreground hover:bg-white/5";
 
 /** The ⚙ beside Exit in your own city (rooms have their own menu, with the same item in it). */
-export function GameSettingsMenu() {
-  const [open, setOpen] = useState(false), [speed, setSpeed] = useState(false);
+export function GameSettingsMenu({ onResetWorld }: { onResetWorld?: (() => void) | undefined } = {}) {
+  const [open, setOpen] = useState(false), [speed, setSpeed] = useState(false), [sure, setSure] = useState(false);
   useBack(open, () => setOpen(false)); // (back closes it, staying in the game)
   return <div className="pointer-events-auto relative">
-    <Button size="icon" className="h-8 w-8 sm:h-9 sm:w-9" aria-label="Settings" aria-expanded={open} onClick={() => { setOpen((v) => !v); setSpeed(false); }}><Settings aria-hidden /></Button>
+    <Button size="icon" className="h-8 w-8 sm:h-9 sm:w-9" aria-label="Settings" aria-expanded={open} onClick={() => { setOpen((v) => !v); setSpeed(false); setSure(false); }}><Settings aria-hidden /></Button>
     {open && <ul className="hud-panel absolute right-0 top-full z-30 mt-2 w-max py-1.5 text-sm">
       {speed ? <SpeedChoices onDone={() => { setOpen(false); setSpeed(false); }} />
-        : <li><button type="button" className={SPEED_ITEM} onClick={() => setSpeed(true)}><Gauge className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />Device speed</button></li>}
+        : <><li><button type="button" className={SPEED_ITEM} onClick={() => setSpeed(true)}><Gauge className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />Device speed</button></li>
+          {onResetWorld && <li>
+            <button type="button" className={`${SPEED_ITEM} reset-world`} onClick={() => setSure((v) => !v)}><RotateCcw className="h-4 w-4 shrink-0" aria-hidden />Reset world</button>
+            {/* (Asks like Delete room: the question, then No / Yes side by side; Yes starts the city over and goes home.) */}
+            {sure && <div className="friend-actions reset-sure">
+              <span>Are you sure?</span>
+              <span className="sure-row"><button type="button" className="pill grey" onClick={() => setSure(false)}>No</button>
+              <button type="button" className="pill red" onClick={() => { setSure(false); setOpen(false); onResetWorld(); }}>Yes</button></span>
+            </div>}
+          </li>}</>}
     </ul>}
   </div>;
 }
