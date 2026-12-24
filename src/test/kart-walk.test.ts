@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BARRIER, STAND, STAND_STEPS, STAND_TREAD, TRACK, TRACK_LENGTH, offTrack, standHeight, standStep } from "../game/karting";
+import { BARRIER, STAND, STAND_STEPS, STAND_TREAD, TRACK, TRACK_LENGTH, offTrack, standHeight, standStep, STAIRS_V0 } from "../game/karting";
 import { gridKarts, order, stepRace } from "../game/kartRace";
 
 describe("go-kart club on foot", () => {
@@ -14,14 +14,15 @@ describe("go-kart club on foot", () => {
       }
     }
   });
-  it("the grandstand's stairs reach each row's height at the row's last step", () => {
+  it("the grandstand's stairs are level with each row's walkway beside it", () => {
     for (let r = 0; r < STAND.rows; r++) {
-      const v = STAND.v0 + (r + 1) * STAND.rowD - 0.05;
+      const v = STAND.v0 + r * STAND.rowD + 0.35; // (the walkway: the row's front half, in front of its seats)
       expect(standStep(v)).toBeCloseTo((r + 1) * STAND.rowH, 5);
       expect(standHeight(STAND.u0 + 1, v)).toBeCloseTo((r + 1) * STAND.rowH, 5);
+      expect(standHeight(STAND.u0 - 0.3, v)).toBeCloseTo((r + 1) * STAND.rowH, 5);
     }
     // Every step is one riser up from the last.
-    for (let k = 1; k < STAND.rows * STAND_STEPS; k++) expect(standStep(STAND.v0 + (k + 0.5) * STAND_TREAD) - standStep(STAND.v0 + (k - 0.5) * STAND_TREAD)).toBeCloseTo(STAND.rowH / STAND_STEPS, 5);
+    for (let k = 1; k < STAND.rows * STAND_STEPS; k++) expect(standStep(STAIRS_V0 + (k + 0.5) * STAND_TREAD) - standStep(STAIRS_V0 + (k - 0.5) * STAND_TREAD)).toBeCloseTo(STAND.rowH / STAND_STEPS, 5);
   });
 });
 

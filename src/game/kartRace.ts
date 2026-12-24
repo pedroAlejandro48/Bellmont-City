@@ -86,8 +86,10 @@ const TOP = KART_SPEC.mph * 0.44704;
  * brakes for a bend (it plans on part of the brakes' strength and then brakes fully), its start and its line. Returns
  * the speed it takes at each point of the racing line, braking in time for the next bend. */
 export function speedProfile(skill: number) {
-  const top = TOP, pull = (60 * 0.44704) / KART_SPEC.z60 * 1.15, brake = KART_SPEC.brake ?? 30;
-  const grip = Math.min(KART_PULL, 14 + 10 * skill), plan = brake * (0.45 + 0.4 * skill);
+  // (Slower drivers lift earlier, so their karts are slower too: the best lap 3 laps while the slowest has done
+  // about two and a half. Every one of them slows right down for the bends.)
+  const top = TOP * (0.7 + 0.3 * skill), pull = (60 * 0.44704) / KART_SPEC.z60 * 1.15 * (0.7 + 0.3 * skill), brake = KART_SPEC.brake ?? 30;
+  const grip = Math.min(KART_PULL, 5 + 13 * skill), plan = brake * (0.22 + 0.4 * skill);
   const v = lineK.map((k) => Math.min(top, Math.sqrt(grip / Math.max(1e-4, Math.abs(k)))));
   for (let pass = 0; pass < 2; pass++) for (let i = N * 2; i >= 0; i--) { const a = i % N, b = (i + 1) % N; v[a] = Math.min(v[a]!, Math.sqrt(v[b]! ** 2 + 2 * plan * STEP)); }
   return { v, top, pull, brake, grip, plan };
@@ -193,7 +195,7 @@ export function stepRace(karts: RaceKart[], go: number, dt: number, now: number)
       want = Math.min(want, room <= 0 ? Math.max(0, o.v - 1) : Math.sqrt(Math.max(0, o.v) ** 2 + 2 * pr.plan * room));
     }
     // Pedals, like a player's: gas (the kart's pull, less near the top), brake (its braking), or lift and coast.
-    if (k.v < want - 0.15) k.v = Math.min(want, k.v + pr.pull * Math.max(0.05, 1 - (k.v / pr.top) ** 2) * dt);
+    if (k.v < want - 0.15) k.v = Math.min(want, k.v + pr.pull * Math.max(0.05, 1 - (k.v / pr.top) ** 4) * dt);
     else if (k.v > want + 0.15) k.v = Math.max(want, k.v - pr.brake * dt);
     else k.v = Math.max(0, k.v - 0.9 * dt);
     // Across the track: steered toward the lane chosen, no quicker than its grip allows at this speed — and never

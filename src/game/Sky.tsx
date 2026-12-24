@@ -51,15 +51,18 @@ function skyColors(e: number, out: { zenith: THREE.Color; sun: THREE.Color; away
 }
 /** Clouds: a dome of drifting noise in front of the stars, the moon and the sun, as thick as the weather's clouds —
  * broken at "cloudy", one grey cover hiding everything when it rains. */
-const CLOUD_FRAG = `uniform float uCover; uniform float uTime; uniform vec3 uLit; uniform vec3 uDark; uniform vec3 uHaze; uniform vec3 uSun; uniform float uSunK;
+// (The clouds' noise is read from a tiling picture of random values (NOISE_N², smooth between texels) and the drift
+// is wrapped on the CPU: the old sin() hash and a drift growing with the game's clock lost precision on phones and
+// some GPUs, drawing the sky in straight-edged blocks and lines.)
+const NOISE_N = 256;
+const CLOUD_FRAG = `uniform float uCover; uniform vec2 uDrift; uniform sampler2D uNoise; uniform vec3 uLit; uniform vec3 uDark; uniform vec3 uHaze; uniform vec3 uSun; uniform float uSunK;
 varying vec3 vDir;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+  return texture2D(uNoise, (i + f + 0.5) / ${NOISE_N}.0).r; }
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return s; }
 void main() {
   vec3 d = normalize(vDir);
-  vec2 uv = d.xz / (max(d.y, 0.0) + 0.14) * 0.9 + vec2(uTime * 0.012, uTime * 0.005);
+  vec2 uv = d.xz / (max(d.y, 0.0) + 0.14) * 0.9 + uDrift;
   float n = fbm(uv), m = fbm(uv * 2.7 + 3.1);
   float c = uCover;
   // Broken clouds where the noise is high; past 0.75 cover they close into one sheet.
@@ -160,7 +163,11 @@ export function SkyAndLights({ state }: { state: GameState }) {
   }, []);
   const skyMesh = useRef<THREE.Mesh>(null);
   const clouds = useMemo(() => {
-    const u = { uCover: { value: 0 }, uTime: { value: 0 }, uLit: { value: new THREE.Color() }, uDark: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunK: { value: 0 } };
+    const n = new Uint8Array(NOISE_N * NOISE_N * 4), r = rng(911);
+    for (let i = 0; i < NOISE_N * NOISE_N; i++) { const v = Math.floor(r() * 256); n[i * 4] = v; n[i * 4 + 1] = v; n[i * 4 + 2] = v; n[i * 4 + 3] = 255; }
+    const noise = new THREE.DataTexture(n, NOISE_N, NOISE_N, THREE.RGBAFormat);
+    noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.magFilter = THREE.LinearFilter; noise.minFilter = THREE.LinearMipmapLinearFilter; noise.generateMipmaps = true; noise.needsUpdate = true;
+    const u = { uCover: { value: 0 }, uDrift: { value: new THREE.Vector2() }, uNoise: { value: noise }, uLit: { value: new THREE.Color() }, uDark: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunK: { value: 0 } };
     const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: SKY_VERT, fragmentShader: CLOUD_FRAG, side: THREE.BackSide, transparent: true, depthWrite: false, fog: false, toneMapped: false });
     return { u, mat };
   }, []);
@@ -334,7 +341,7 @@ export function SkyAndLights({ state }: { state: GameState }) {
       if (cm.visible) {
         cm.position.copy(camera.position); cm.scale.setScalar(quality().far * 0.996);
         const u = clouds.u, dk = ti.darkness, wet = 1 - 0.4 * w.rain * (1 - 0.6 * dk);
-        u.uCover.value = cover; u.uTime.value = state.elapsed;
+        u.uCover.value = cover; u.uDrift.value.set((state.elapsed * 0.012) % NOISE_N, (state.elapsed * 0.005) % NOISE_N);
         u.uLit.value.set("#c9ced6").lerp(CLOUD_NIGHT_LIT, dk).multiplyScalar(wet);
         u.uDark.value.set("#868c97").lerp(CLOUD_NIGHT_DARK, dk).multiplyScalar(wet);
         u.uHaze.value.copy(fog.color);

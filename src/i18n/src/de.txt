@@ -1777,3 +1777,20 @@
 1824|Kein Platz zum Aussteigen
 1825|Auf beiden Seiten des Karts ist etwas.
 1826|Auf dieser Seite ist kein Platz, die Tür zu öffnen.
+1827|STRECKENDATEN
+1828|Streckenlänge
+1829|Kurven
+1830|Brücke
+1831|{0} m hoch
+1832|Höchstgeschwindigkeit
+1833|0 auf 45 mph
+1834|Runden pro Rennen
+1835|Karts pro Rennen
+1836|Rennen pro Tag
+1837|SPÜR DIE GESCHWINDIGKEIT
+1838|Fahr im Go Karts Club
+1839|Preise bis ${0}
+1840|WERDE MITGLIED
+1841|Mitglieder fahren gratis · ${0} pro Woche
+1842|Dein eigenes Kart: ${0}
+1843|Hupe (H)

@@ -35,6 +35,7 @@ import { flushSync } from "react-dom";
 import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { roomShadowsFailed, wallShadowPass } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
+import { primeHorn } from "./horn";
 import { allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady, setModelsProgress } from "./loading";
 import { modelsLoaded, modelsProgress } from "./models";
 import { Physics } from "@react-three/rapier";
@@ -763,6 +764,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
       if (e.code === "KeyP" && !e.repeat) { state.carParkQueued = true; e.preventDefault(); return; }
       if ((e.code === "Enter" || e.code === "NumpadEnter") && !e.repeat && (state.inAuto !== null || state.scooter.riding) && !uiCaptured(state)) { state.carEngineQueued = true; e.preventDefault(); return; }
       if (e.code === "KeyL" && !e.repeat) { state.carLockQueued = true; }
+      // (H: the horn, held for as long as the key is.)
+      if (e.code === "KeyH" && (state.inAuto !== null || state.scooter.riding) && !uiCaptured(state)) { if (!e.repeat) { primeHorn(); state.hornHeld = true; } e.preventDefault(); return; }
       // (At the wheel: R moves the gear selector up a place, F down.)
       if ((e.code === "KeyR" || e.code === "KeyF") && state.inAuto !== null && state.cars[state.inAuto]?.seat === 0 && !uiCaptured(state)) { state.carGearStep += e.code === "KeyR" ? -1 : 1; e.preventDefault(); return; }
       // Number keys 1–9: the inventory's slots. I or Tab opens the grid.
@@ -793,8 +796,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
       if (e.code === "Space" && !e.repeat && !state.scooter.riding && !state.scooter.action) state.jumpQueued = true;
       state.keys.add(e.code);
     };
-    const up = (e: KeyboardEvent) => state.keys.delete(e.code);
-    const blur = () => state.keys.clear();
+    const up = (e: KeyboardEvent) => { if (e.code === "KeyH") state.hornHeld = false; state.keys.delete(e.code); };
+    const blur = () => { state.keys.clear(); state.hornHeld = false; };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", blur);

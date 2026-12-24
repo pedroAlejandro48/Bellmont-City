@@ -1777,3 +1777,20 @@
 1824|Sem espaço para sair
 1825|Há algo dos dois lados do kart.
 1826|Não há espaço para abrir a porta desse lado.
+1827|ESTATÍSTICAS DA PISTA
+1828|Comprimento da pista
+1829|Curvas
+1830|Ponte
+1831|{0} m de altura
+1832|Velocidade máxima
+1833|0 a 45 mph
+1834|Voltas por corrida
+1835|Karts por corrida
+1836|Corridas por dia
+1837|SINTA A VELOCIDADE
+1838|Corra no Go Karts Club
+1839|Prêmios de até ${0}
+1840|ENTRE PARA O CLUBE
+1841|Sócios correm de graça · ${0} por semana
+1842|Seu próprio kart: ${0}
+1843|Buzina (H)

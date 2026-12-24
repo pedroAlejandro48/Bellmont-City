@@ -1825,5 +1825,22 @@
   "Reset world",
   "No room to get out",
   "There's something on both sides of the kart.",
-  "There's no room to open the door on that side."
+  "There's no room to open the door on that side.",
+  "TRACK STATS",
+  "Track length",
+  "Corners",
+  "Bridge",
+  "{0} m high",
+  "Top speed",
+  "0 to 45 mph",
+  "Laps a race",
+  "Karts a race",
+  "Races a day",
+  "FEEL THE SPEED",
+  "Race at the Go Karts Club",
+  "Prizes up to ${0}",
+  "JOIN THE CLUB",
+  "Members race for free · ${0} a week",
+  "Your own kart: ${0}",
+  "Horn (H)"
 ]

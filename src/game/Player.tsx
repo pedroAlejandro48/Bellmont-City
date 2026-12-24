@@ -1005,7 +1005,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
     if (root.current) {
       // (Hidden while looking into the kitchen cupboard close up: the camera is where the body is.)
       // (In a car the body always shows, sitting in its seat behind the glass.)
-      root.current.visible = !incapacitated && state.uiLock !== "cupboard";
+      root.current.visible = !incapacitated && state.uiLock !== "cupboard" && state.uiLock !== "kartWatch";
       root.current.userData["pointFeet"] = false;
       root.current.position.copy(p);
       root.current.position.y += collapse * 0.12;

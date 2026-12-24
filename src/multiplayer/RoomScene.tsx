@@ -12,6 +12,7 @@ import { withUniform } from "@/game/uniformDress";
 import { uniformKind } from "@/game/workShift";
 import { useLiveName } from "@/platform/liveNames";
 import { RemoteHood, hoodWire } from "@/game/HoodMove";
+import { HornVoice, hornLoud, hornNow } from "@/game/horn";
 import { RemoteWarp } from "@/game/RaceWarp";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -98,6 +99,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   const lastSent = useRef({ at: 0, body: "" });
   const lastHeld = useRef({ at: 0, body: "" });
   const lastHood = useRef("");
+  const lastHorn = useRef("");
   const lastWarp = useRef(0);
   const lastWear = useRef("");
   const lastBk = useRef("");
@@ -179,6 +181,9 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       const warp = state.raceWarp?.at ?? 0;
       if (warp && warp !== lastWarp.current) { lastWarp.current = warp; void channel.presence({ warp }).catch(() => {}); }
     }
+    // The horn: sounding or not (sent as soon as it changes, so others hear it with you).
+    const horn = hornNow(state) ?? "";
+    if (horn !== lastHorn.current) { lastHorn.current = horn; void channel.presence({ horn }).catch(() => {}); }
     // This player's cars (where, doors, wheels, lights) ~10×/s while they change, and whether they sit hidden in one.
     if (now - lastCars.current.at > 100) {
       const w = JSON.stringify(carsWire(state)), hid = hiddenInCar(state), inside = state.inAuto !== null;
@@ -336,6 +341,16 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
   const ragdollMat = useMemo(() => new THREE.MeshStandardMaterial({ color, roughness: 0.72 }), [color]);
   const group = useRef<THREE.Group>(null);
   const lastAt = useRef<ReturnType<NonNullable<ReturnType<typeof remotes.get>>["buffer"]["sample"]>>(null);
+  // Their horn, heard here quieter the further away they are.
+  const horn = useMemo(() => new HornVoice(), []);
+  useEffect(() => () => horn.stop(), [horn]);
+  const hornAt = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera }) => {
+    const h = remotes.get(id)?.presence?.["horn"], kind = h === "car" || h === "bike" ? h : null, root = rig.current.body[0];
+    if (!kind || !root || !group.current?.visible) { horn.set(null); return; }
+    root.getWorldPosition(hornAt);
+    horn.set(kind, hornLoud(hornAt.distanceTo(camera.position)));
+  });
 
   useFrame(() => {
     const remote = remotes.get(id);

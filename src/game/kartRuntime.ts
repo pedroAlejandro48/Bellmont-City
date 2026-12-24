@@ -16,7 +16,7 @@ import { RACE_HOURS } from "./karting";
 import type { KartRaceRun } from "./kartState";
 import { WARP_OUT, WARP_TOTAL } from "./RaceWarp";
 import { serverNow } from "@/lib/serverTime";
-import { offTrack, STAND, clubSolids } from "./karting";
+import { offTrack, STAND, clubSolids, PLATFORM, START_S } from "./karting";
 
 const day = (s: GameState) => timeInfo(s.elapsed).day;
 /** The club's standard kart for a race when you have none of your own (grey, the number you're given). */
@@ -193,6 +193,27 @@ function leaveRace(state: GameState, run: KartRaceRun) {
   run.me = null; run.car = null;
 }
 
+/** Over the line: you and your kart leave the track at once (the kart back to the parking, you out on foot, hidden
+ * and held still), and the camera stays on the finish line from the starter's platform, watching the others come
+ * home, until the results' Next (or the race's end) gives you back yourself. */
+function watchFinish(state: GameState, run: KartRaceRun) {
+  const me = run.me;
+  leaveRace(state, run);
+  run.me = me; run.watch = true;
+  const mine = run.karts.find((k) => k.key === me);
+  if (mine) { mine.out = true; mine.v = 0; }
+  const line = pointAt(START_S), cam = trackWorld(PLATFORM.u + 0.4, PLATFORM.v - 0.4, PLATFORM.h + 1.75), at = trackWorld(line.u + line.tu * 2, line.v + line.tv * 2, 0.5);
+  state.camLock = { pos: [cam.x, cam.y, cam.z], at: [at.x, at.y, at.z], by: "kartWatch", snap: true };
+  state.uiLock = "kartWatch";
+  state.keys.clear(); state.jumpQueued = false;
+}
+function endWatch(state: GameState, run: KartRaceRun) {
+  if (!run.watch) return;
+  run.watch = false; run.me = null;
+  if (state.camLock?.by === "kartWatch") state.camLock = null;
+  if (state.uiLock === "kartWatch") state.uiLock = null;
+}
+
 /**
  * Every frame: starts, steps and ends the race going on (state.kartRace). Joining is decided once, when the race is
  * first seen during its grid time: you're in if you booked it, are inside the fence and dressed for it — late (first
@@ -346,6 +367,7 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
   if (run && (!now || now.id !== run.id)) {
     // The race is over (its results time passed): anyone still in it is taken out.
     if (run.me && !run.closed) { finishFor(state, run); leaveRace(state, run); }
+    endWatch(state, run);
     state.kartRace = run = null;
   }
   if (!now) { stepWarp(state, null); return; }
@@ -395,7 +417,9 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
   if (mine && mine.finished !== null && !run.done) finishFor(state, run);
   // Too long (the race's time is up): whoever hasn't finished is placed by how far they got.
   if (mine && !run.done && run.phase === "done") finishFor(state, run);
+  if (run.done && !run.closed && run.car !== null && !run.watch) watchFinish(state, run);
   if (run.done && run.closed && run.car !== null) leaveRace(state, run);
+  if (run.closed) endWatch(state, run);
 }
 function finishFor(state: GameState, run: KartRaceRun) {
   if (run.done) return;

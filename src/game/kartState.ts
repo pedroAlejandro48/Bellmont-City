@@ -16,6 +16,8 @@ export type KartRaceRun = {
   done: { at: number; place: number; prize: number; top: string[] } | null;
   /** The results screen was closed (Next). */
   closed: boolean;
+  /** Over the line: you're off the track (hidden, held still) and the camera watches the finish line until Next. */
+  watch?: boolean;
   /** The race's NPCs are simulated on this device (alone, or the room's host); else followed from the host. */
   host: boolean;
 };
