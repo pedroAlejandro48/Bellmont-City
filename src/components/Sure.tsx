@@ -8,7 +8,7 @@ export function Sure({ children, onYes, cant = false, disabled = false, danger =
 }) {
   const [sure, setSure] = useState(false);
   if (sure && !cant && !disabled) return <span className="phone-sure sure-ask"><span>Are you sure?</span>
-    <button type="button" className="phone-btn ghost" onClick={(e) => { e.stopPropagation(); setSure(false); }}>No</button>
-    <button type="button" className={yesClass ?? `phone-btn ${danger ? "danger" : ""}`} onClick={(e) => { e.stopPropagation(); setSure(false); onYes(); }}>Yes</button></span>;
+    <span className="sure-row"><button type="button" className="phone-btn ghost" onClick={(e) => { e.stopPropagation(); setSure(false); }}>No</button>
+    <button type="button" className={yesClass ?? `phone-btn ${danger ? "danger" : ""}`} onClick={(e) => { e.stopPropagation(); setSure(false); onYes(); }}>Yes</button></span></span>;
   return <button type="button" title={title} className={`${className} ${cant ? "cant" : ""} ${danger && className === "phone-btn" ? "ghost" : ""}`} disabled={cant || disabled} onClick={(e) => { e.stopPropagation(); setSure(true); }}>{children}</button>;
 }

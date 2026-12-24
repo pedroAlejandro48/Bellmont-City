@@ -111,8 +111,8 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
         <Avatar uid={f.uid} photo={f.photo} name={f.name} />
         {unadding === f.uid ? <>
           <span><b>Are you sure?</b></span>
-          <button type="button" className="pill grey" onClick={() => setUnadding(null)}>No</button>
-          <button type="button" className="pill red" onClick={() => { setUnadding(null); void removeFriend(account, f.uid).catch(() => {}); }}>Yes</button>
+          <span className="sure-row"><button type="button" className="pill grey" onClick={() => setUnadding(null)}>No</button>
+          <button type="button" className="pill red" onClick={() => { setUnadding(null); void removeFriend(account, f.uid).catch(() => {}); }}>Yes</button></span>
         </> : <>
           <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
           <button type="button" className="pill red" onClick={() => setUnadding(f.uid)}>Unadd</button>

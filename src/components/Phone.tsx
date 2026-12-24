@@ -473,8 +473,8 @@ function BillsApp({ state }: { state: GameState }) {
 function QuitButton({ label = "Quit", onYes }: { label?: string; onYes: () => void }) {
   const [sure, setSure] = useState(false);
   return sure ? <span className="phone-sure"><span>Are you sure?</span>
-    <button type="button" className="phone-btn ghost" onClick={() => setSure(false)}>No</button>
-    <button type="button" className="phone-btn danger" onClick={() => { setSure(false); onYes(); }}>Yes</button></span>
+    <span className="sure-row"><button type="button" className="phone-btn ghost" onClick={() => setSure(false)}>No</button>
+    <button type="button" className="phone-btn danger" onClick={() => { setSure(false); onYes(); }}>Yes</button></span></span>
     : <button type="button" className="phone-btn ghost" onClick={() => setSure(true)}>{label}</button>;
 }
 
