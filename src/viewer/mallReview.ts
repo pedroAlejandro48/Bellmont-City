@@ -74,16 +74,23 @@ function worn(root: THREE.Object3D, name: string, women: boolean, handleOut: boo
   const strapMesh = (geo: THREE.BufferGeometry, m: THREE.Material) => { const s = new THREE.Mesh(geo, m); s.castShadow = true; s.receiveShadow = true; return s; };
   fig.root.updateMatrixWorld(true);
   const arms = [fig.seg.armL, fig.seg.armR, fig.seg.head];
+  // (The sleeves' tops: clothes on the upper arms, not the arms themselves.)
+  const skin = (fig.seg.torso.children.find((o) => (o as THREE.Mesh).isMesh) as THREE.Mesh | undefined)?.material;
+  const sleeves: THREE.Object3D[] = [];
+  for (const a of [fig.seg.armL, fig.seg.armR]) a.traverse((o) => { if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).material !== skin && !isUnder(o, fig.seg.foreL) && !isUnder(o, fig.seg.foreR)) sleeves.push(o); });
   (globalThis as { __fig?: unknown }).__fig = fig;
   if (name.startsWith("backpack")) {
     const i = Number(name.slice(8)) - 1, top = PACK_TOP[i]!, bottom = top - PACK_H[i]!;
-    const fit = fitBackpack(fig.seg.torso, arms, top, bottom);
+    const fit = fitBackpack(fig.seg.torso, arms, top, bottom, sleeves);
     const b = part(root, name); b.position.z = fit.dz; fig.seg.torso.add(b);
     for (const s of fit.straps) fig.seg.torso.add(strapMesh(s, matOf(name + "Straps")));
     target.set(0, 1.25, 0); dist = 2.2;
   } else if (name.startsWith("purse")) {
     // (Flat against the right side under the arm, the strap over the right shoulder; the arm hangs over it.)
-    const size = name[5] === "S" ? "S" : "B", fit = fitPurse(fig.seg.torso, arms, size);
+    const size = name[5] === "S" ? "S" : "B";
+    // (The arm first goes out over the bag, then the strap is laid, over the sleeve as it now hangs.)
+    fig.seg.armR.rotation.z = -fitPurse(fig.seg.torso, arms, size).arm; fig.root.updateMatrixWorld(true);
+    const fit = fitPurse(fig.seg.torso, arms, size, sleeves);
     const p = part(root, name); p.position.copy(fit.pos); fig.seg.torso.add(p);
     fig.seg.torso.add(strapMesh(fit.strap, matOf(name + "Strap")));
     fig.seg.armR.rotation.z = -fit.arm; target.set(-0.1, 1.15, 0); dist = 2.0;
@@ -109,6 +116,7 @@ function worn(root: THREE.Object3D, name: string, women: boolean, handleOut: boo
   return { obj: g, target, dist, dispose: () => fig.dispose() };
 }
 
+const isUnder = (o: THREE.Object3D, p: THREE.Object3D) => { for (let q: THREE.Object3D | null = o; q; q = q.parent) if (q === p) return true; return false; };
 let shot: ReturnType<typeof stage> | null = null;
 /** Pictures of the things (data URLs), in the list's order. */
 export async function pictures(url: string, names: string[], size = 220): Promise<string[]> {

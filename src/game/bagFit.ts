@@ -42,9 +42,12 @@ function surfaces(torso: THREE.Object3D, arms: THREE.Object3D[]) {
   walk(torso);
   return out;
 }
-type Guide = { o: THREE.Vector3; d: THREE.Vector3 } | { at: THREE.Vector3 };
+/** A ray onto the body (from o along d; `over`: onto the sleeves too, for the part over the shoulder; `fb`: where to
+ * go if it meets nothing), or a fixed point. */
+type Guide = { o: THREE.Vector3; d: THREE.Vector3; over?: boolean; fb?: THREE.Vector3 } | { at: THREE.Vector3 };
 /** The outside of the dressed torso along each guide (torso frame), lifted `lift` off it; fixed points as they are. */
-function lay(torso: THREE.Object3D, meshes: THREE.Mesh[], guides: Guide[], lift: number) {
+function lay(torso: THREE.Object3D, meshes: THREE.Mesh[], guides: Guide[], lift: number, sleeves: THREE.Object3D[] = []) {
+  const withSleeves = [...meshes, ...sleeves];
   torso.updateWorldMatrix(true, true);
   const inv = torso.matrixWorld.clone().invert(), pts: THREE.Vector3[] = [], nrm: THREE.Vector3[] = [];
   const q = new THREE.Quaternion(); torso.getWorldQuaternion(q);
@@ -52,8 +55,10 @@ function lay(torso: THREE.Object3D, meshes: THREE.Mesh[], guides: Guide[], lift:
     if ("at" in g) { pts.push(g.at.clone()); nrm.push(new THREE.Vector3()); continue; }
     const o = g.o.clone().applyMatrix4(torso.matrixWorld), d = g.d.clone().applyQuaternion(q).normalize();
     ray.set(o, d); ray.far = 1;
-    const hit = ray.intersectObjects(meshes, false)[0];
-    const p = hit ? hit.point.applyMatrix4(inv) : g.o.clone().addScaledVector(g.d, 0.4);
+    const hit = ray.intersectObjects(g.over ? withSleeves : meshes, false)[0];
+    let p = hit ? hit.point.applyMatrix4(inv) : (g.fb?.clone() ?? g.o.clone().addScaledVector(g.d, 0.4));
+    // (Never under the straight line the strap would take if it met nothing: it hangs over what's in its way.)
+    if (hit && g.fb && p.clone().sub(g.fb).dot(g.d) > 0) p = g.fb.clone();
     const n = g.d.clone().negate().normalize();
     pts.push(p.addScaledVector(n, lift)); nrm.push(n);
   }
@@ -66,7 +71,13 @@ function band(pts: THREE.Vector3[], nrm: THREE.Vector3[], w: number, t: number) 
   // (Smoothed twice and resampled finely, so the band runs in a smooth curve over the shoulder.)
   let P = pts.map((p) => p.clone()), N = nrm.map((n) => n.clone());
   for (let k = 0; k < 2; k++) {
-    P = P.map((p, i) => i === 0 || i === P.length - 1 ? p : p.clone().multiplyScalar(0.5).addScaledVector(P[i - 1]!, 0.25).addScaledVector(P[i + 1]!, 0.25));
+    // (Smoothing never pulls a point in toward the body — over a shoulder that would sink the strap into the clothes:
+    // only the part of the move along the surface, or outward, is kept.)
+    P = P.map((p, i) => {
+      if (i === 0 || i === P.length - 1) return p;
+      const move = p.clone().multiplyScalar(-0.5).addScaledVector(P[i - 1]!, 0.25).addScaledVector(P[i + 1]!, 0.25), inward = move.dot(N[i]!);
+      return p.clone().add(inward < 0 ? move.addScaledVector(N[i]!, -inward) : move);
+    });
     N = N.map((n, i) => i === 0 || i === N.length - 1 ? n : n.clone().add(N[i - 1]!).add(N[i + 1]!).normalize());
   }
   const curve = new THREE.CatmullRomCurve3(P, false, "centripetal");
@@ -96,19 +107,26 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
  * yFront. */
 function overShoulder(x: number, yBack: number, yFront: number): Guide[] {
   const g: Guide[] = [];
-  for (let y = yBack; y < 0.46; y += 0.03) g.push({ o: V(x, y, -0.5), d: V(0, 0, 1) });
-  for (let k = 0; k <= 10; k++) {
-    const f = (k / 10) * Math.PI, out = V(0, Math.sin(f), -Math.cos(f));
-    g.push({ o: V(x, 0.47, 0).addScaledVector(out, 0.5), d: out.clone().negate() });
+  for (let y = yBack; y < 0.46; y += 0.03) g.push({ o: V(x, y, -0.5), d: V(0, 0, 1), over: y > 0.4 });
+  g.push(...shoulderArc(x));
+  for (let y = 0.46; y > yFront; y -= 0.03) g.push({ o: V(x, y, 0.5), d: V(0, 0, -1), over: y > 0.4 });
+  return g;
+}
+
+/** Over the top of the shoulder at x, back to front: on the outermost thing there (clothes, a sleeve's top). */
+function shoulderArc(x: number): Guide[] {
+  const g: Guide[] = [];
+  for (let k = 0; k <= 18; k++) {
+    const f = (k / 18) * Math.PI, out = V(0, Math.sin(f), -Math.cos(f));
+    g.push({ o: V(x, 0.47, 0).addScaledVector(out, 0.5), d: out.clone().negate(), over: true });
   }
-  for (let y = 0.46; y > yFront; y -= 0.03) g.push({ o: V(x, y, 0.5), d: V(0, 0, -1) });
   return g;
 }
 
 export type PackFit = { dz: number; straps: THREE.BufferGeometry[] };
 /** A worn backpack: how far to move it back (dz) so its panel rests on the clothes, and its two straps. `top` and
  * `bottom` are the bag's top and bottom heights in the torso's frame. */
-export function fitBackpack(torso: THREE.Object3D, arms: THREE.Object3D[], top: number, bottom: number): PackFit {
+export function fitBackpack(torso: THREE.Object3D, arms: THREE.Object3D[], top: number, bottom: number, sleeves: THREE.Object3D[] = []): PackFit {
   const meshes = surfaces(torso, arms);
   const back = lay(torso, meshes, [{ o: V(0, 0.36, -0.5), d: V(0, 0, 1) }, { o: V(0.07, 0.3, -0.5), d: V(0, 0, 1) }, { o: V(-0.07, 0.3, -0.5), d: V(0, 0, 1) }], 0);
   const zs = Math.min(...back.pts.map((p) => p.z));
@@ -123,7 +141,7 @@ export function fitBackpack(torso: THREE.Object3D, arms: THREE.Object3D[], top: 
       g.push({ o: V(0, y, 0).addScaledVector(out, 0.5), d: out.clone().negate() });
     }
     g.push({ at: V(k * 0.12, bottom + 0.03, PACK_BACK + dz - 0.012) });
-    const l = lay(torso, meshes, g, 0.006);
+    const l = lay(torso, meshes, g, 0.008, sleeves);
     return band(l.pts, l.nrm, 0.05, 0.01);
   });
   return { dz, straps };
@@ -132,16 +150,24 @@ export function fitBackpack(torso: THREE.Object3D, arms: THREE.Object3D[], top: 
 export type PurseFit = { pos: THREE.Vector3; strap: THREE.BufferGeometry; arm: number };
 /** A worn purse (size S or B): where its top's middle goes (torso frame: flat against the right side under the arm),
  * its strap over the right shoulder, and how far out (rad) the right arm must hang to rest over it. */
-export function fitPurse(torso: THREE.Object3D, arms: THREE.Object3D[], size: "S" | "B"): PurseFit {
+export function fitPurse(torso: THREE.Object3D, arms: THREE.Object3D[], size: "S" | "B", sleeves: THREE.Object3D[] = []): PurseFit {
   const P = PURSE[size], meshes = surfaces(torso, arms);
   const side = lay(torso, meshes, [0, -0.5, -1].map((f) => ({ o: V(-0.5, P.top - P.h * 0.5 * -f, 0), d: V(1, 0, 0) })), 0);
   const xs = Math.min(...side.pts.map((p) => p.x));
   const pos = V(xs - P.d / 2 - 0.004, P.top, 0);
-  const zf = P.w / 2 - 0.03, x = -0.12;
-  const g: Guide[] = [{ at: V(pos.x, P.top + 0.004, -zf) }];
-  g.push(...overShoulder(x, P.top + 0.06, P.top + 0.06));
-  g.push({ at: V(pos.x, P.top + 0.004, zf) });
-  const l = lay(torso, meshes, g, 0.005);
+  // (The strap runs straight from each end of the bag's top up to the top of the shoulder, front and back, lying on
+  // whatever it passes over, then over the shoulder.)
+  const zf = P.w / 2 - 0.03, x = -0.12, n = 9;
+  const leg = (sz: number): Guide[] => {
+    const a = V(pos.x, P.top + 0.004, sz * zf), b = V(x, 0.46, sz * 0.1), out: Guide[] = [];
+    for (let i = 1; i < n; i++) {
+      const f = new THREE.Vector3().lerpVectors(a, b, i / n);
+      out.push({ o: V(f.x, f.y, sz * 0.5), d: V(0, 0, -sz), over: f.y > 0.38, fb: f });
+    }
+    return out;
+  };
+  const g: Guide[] = [{ at: V(pos.x, P.top + 0.004, -zf) }, ...leg(-1), ...shoulderArc(x), ...leg(1).reverse(), { at: V(pos.x, P.top + 0.004, zf) }];
+  const l = lay(torso, meshes, g, 0.008, sleeves);
   return { pos, strap: band(l.pts, l.nrm, size === "S" ? 0.02 : 0.03, 0.006), arm: purseArm(-pos.x + P.d / 2, P.top, P.h) };
 }
 /** The arm's outward swing (rad) that keeps an arm (a soft bag gives a little: r 0.045) hanging from the shoulder (x 0.18,
