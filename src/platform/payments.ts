@@ -7,7 +7,8 @@ import type { Account } from "./account";
 export const ONE_PRICE = 0.25;
 export type Deal = { restores: number; price: number };
 /** Six deals: 5 for the price of 4, 10 for 8, 15 for 12, 20 for 16, 25 for 20, 50 for 40 (rounded to .99). */
-export const DEALS: Deal[] = [5, 10, 15, 20, 25, 50].map((n) => ({ restores: n, price: Math.round((n * 0.8 * ONE_PRICE - 0.01) * 100) / 100 }));
+// Four deals, each a set saving on the one-by-one price (21%, 23%, 25%, 28%), rounded to the cent.
+export const DEALS: Deal[] = [{ restores: 5, price: 0.99 }, { restores: 10, price: 1.93 }, { restores: 15, price: 2.81 }, { restores: 20, price: 3.6 }];
 export type PayMethod = "card" | "google" | "apple" | "paypal" | "cashapp";
 
 const PAYMENTS_READY = false;
