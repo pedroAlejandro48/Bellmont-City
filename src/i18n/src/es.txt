@@ -1849,3 +1849,21 @@
 1843|Bocina (H)
 1844|En tu carrito
 1845|El carrito está lleno
+1846|Pista alquilada
+1847|Con los pilotos del club
+1848|Alquilada por
+1849|Correr contra los pilotos del club
+1850|Alquilar la pista
+1851|Solo jugadores
+1852|Cómo correr
+1853|Tres vueltas, hasta nueve karts. Entra en el club antes de que empiece.
+1854|Corre contra los habituales del club por premios, o alquila la pista: solo corren jugadores (solo, o con los amigos que se unan).
+1855|Tu tiempo
+1856|No terminaste
+1857|Tu mejor tiempo
+1858|¡Nuevo récord!
+1859|Alquiler de pista · sin premios
+1860|Tiempo de carrera
+1861|Pista alquilada (solo jugadores) · llega al Go Karts Club antes de que empiece
+1862|Alquiler de pista de karts
+1863|Premios para el podio

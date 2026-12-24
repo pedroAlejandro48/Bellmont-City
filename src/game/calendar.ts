@@ -22,8 +22,8 @@ export function eventsOn(life: Life, day: number, now: number): DayEvent[] {
   }
   // The Go Karts Club's three races of the day, at their start times; the ones you've booked say so.
   RACE_HOURS.forEach((h, s) => {
-    const booked = life.kart.booked.some((b) => b.id === `${day}:${s}`);
-    out.push({ id: `race-${day}-${s}`, kind: "race", start: h, title: `Go-kart race · ${RACE_NAMES[s]}`, info: booked ? "Booked · be at the Go Karts Club before it starts" : "Book at the Go Karts Club's ticket cabin" , ...(booked ? { booked: true } : {}) });
+    const b = life.kart.booked.find((x) => x.id === `${day}:${s}`), booked = !!b;
+    out.push({ id: `race-${day}-${s}`, kind: "race", start: h, title: `Go-kart race · ${RACE_NAMES[s]}`, info: b?.rent ? "Track rented (players only) · be at the Go Karts Club before it starts" : booked ? "Booked · be at the Go Karts Club before it starts" : "Book at the Go Karts Club's ticket cabin" , ...(booked ? { booked: true } : {}) });
   });
   const bill = (id: string, title: string, info: string) => out.push({ id, kind: "bill", start: 6, title, info });
   if (life.home?.nextRent === day) bill("rent", "Rent due", `${money(life.home.weekly)} from your bank · floor ${life.home.floor}`);

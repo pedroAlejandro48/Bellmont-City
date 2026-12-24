@@ -1796,3 +1796,21 @@
 1843|Klaxon (H)
 1844|Dans ton chariot
 1845|Le chariot est plein
+1846|Piste louée
+1847|Avec les pilotes du club
+1848|Louée par
+1849|Affronter les pilotes du club
+1850|Louer la piste
+1851|Joueurs seulement
+1852|Comment courir
+1853|Trois tours, jusqu'à neuf karts. Soyez dans le club avant le départ.
+1854|Affrontez les habitués du club pour des prix, ou louez la piste : seuls les joueurs courent (seul, ou avec les amis qui vous rejoignent).
+1855|Votre temps
+1856|Non terminé
+1857|Votre meilleur temps
+1858|Nouveau record !
+1859|Location de piste · pas de prix
+1860|Temps de course
+1861|Piste louée (joueurs seulement) · soyez au Go Karts Club avant le départ
+1862|Location de piste de karting
+1863|Des prix pour le podium

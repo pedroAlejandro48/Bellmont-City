@@ -30,6 +30,7 @@ function wornOf(v: unknown): number[] {
 }
 import { ScooterModel, type ScooterLook } from "@/game/Scooter";
 import { knockedByPlayer, type GameState, type OtherBike, type OtherBody } from "@/game/state";
+import { RESULTS, raceAt, raceLength, raceNow } from "@/game/kartRace";
 import { scooterFootprint } from "@/game/config";
 import type { NamedRoom, Peer } from "@/platform/realtime";
 import { applyPose, onBikeHere, capturePose, isPoseWire, PoseBuffer, RENDER_DELAY_MS, SEND_HZ, type RemoteRig } from "./pose";
@@ -101,6 +102,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
   const lastHood = useRef("");
   const lastHorn = useRef("");
   const lastWarp = useRef(0);
+  const lastKbook = useRef(""), lastKrun = useRef({ at: 0, body: "" });
   const lastWear = useRef("");
   const lastBk = useRef("");
   const lastObk = useRef("");
@@ -181,6 +183,17 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       const warp = Math.max(state.raceWarp?.at ?? 0, state.warpFlash?.T ?? 0);
       if (warp && warp !== lastWarp.current) { lastWarp.current = warp; void channel.presence({ warp }).catch(() => {}); }
     }
+    // Go Karts Club bookings (race ids, rented or not) when they change, and how far along a race this player is
+    // (~4×/s while racing, at once when they finish), so the others count spots, see rented tracks and the standings.
+    const kbook = JSON.stringify(state.life.kart.booked.map((b) => (b.rent ? [b.id, 1] : [b.id])));
+    if (kbook !== lastKbook.current) { lastKbook.current = kbook; void channel.presence({ kbook }).catch(() => {}); }
+    {
+      const run = state.kartRace, mk = run?.me ? run.karts.find((k) => k.key === run.me) : null;
+      const krun = run && mk && !run.closed ? JSON.stringify([run.id, Math.round(mk.dist * 10) / 10, mk.finished !== null ? Math.round((mk.finished - run.go) * 1000) : null]) : "";
+      if (krun !== lastKrun.current.body && (now - lastKrun.current.at > 250 || krun === "" || (mk?.finished ?? null) !== null)) {
+        lastKrun.current = { at: now, body: krun }; void channel.presence({ krun }).catch(() => {});
+      }
+    }
     // The horn: sounding or not (sent as soon as it changes, so others hear it with you).
     const horn = hornNow(state) ?? "";
     if (horn !== lastHorn.current) { lastHorn.current = horn; void channel.presence({ horn }).catch(() => {}); }
@@ -252,6 +265,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
       }
     }
     for (const id of remotes.keys()) if (!present.has(id)) remotes.delete(id);
+    readKartPeers(state, channel.peers().filter((p) => !p.sameTab && present.has(p.peer)));
 
     // Crashing into another player at speed knocks them down too: tell them; and hear when it happens to us.
     for (const impact of state.impacts) {
@@ -477,4 +491,33 @@ function RemoteHeld({ id, remotes, body }: { id: string; remotes: RemotePlayers;
     {held.bag >= 0 && <group ref={bagG}><GroceryBagModel items={held.bag} looks={looks} /></group>}
     {held.bk && <group ref={bkG}><Basket looks={looks} items={basketItems} /></group>}
   </>;
+}
+
+/** Others' Go Karts Club bookings and race progress (presence `kbook`, `krun`) into state.kartPeers. A race each one
+ * was booked for is remembered (`seen`, rented or not) until it's over, since their booking goes as it starts. */
+function readKartPeers(state: GameState, peers: { peer: string; presence: Record<string, unknown> }[]) {
+  const live = new Set<string>(), cur = raceNow(state.elapsed);
+  for (const peer of peers) {
+    live.add(peer.peer);
+    const old = state.kartPeers.get(peer.peer);
+    const entry = old ?? { name: state.peerNames.get(peer.peer) ?? "Player", booked: [], seen: {}, run: null };
+    entry.name = state.peerNames.get(peer.peer) ?? entry.name;
+    let booked: { id: string; rent: boolean }[] = [];
+    try {
+      const raw = peer.presence["kbook"], list = typeof raw === "string" && raw ? JSON.parse(raw) as unknown : [];
+      if (Array.isArray(list)) booked = list.filter((b): b is [string, number?] => Array.isArray(b) && typeof b[0] === "string" && /^\d+:[0-2]$/.test(b[0])).map((b) => ({ id: b[0], rent: b[1] === 1 }));
+    } catch { booked = []; }
+    entry.booked = booked;
+    for (const b of booked) entry.seen[b.id] = b.rent;
+    // (Forget races that are over.)
+    for (const id of Object.keys(entry.seen)) if (state.elapsed > raceAt(id) + raceLength() + RESULTS + 5 && !(cur && cur.id === id)) delete entry.seen[id];
+    let run: { id: string; dist: number; fin: number | null } | null = null;
+    try {
+      const raw = peer.presence["krun"], r = typeof raw === "string" && raw ? JSON.parse(raw) as unknown : null;
+      if (Array.isArray(r) && typeof r[0] === "string" && typeof r[1] === "number") run = { id: r[0], dist: r[1], fin: typeof r[2] === "number" ? r[2] : null };
+    } catch { run = null; }
+    entry.run = run;
+    state.kartPeers.set(peer.peer, entry);
+  }
+  for (const id of state.kartPeers.keys()) if (!live.has(id)) state.kartPeers.delete(id);
 }

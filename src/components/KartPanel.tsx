@@ -3,7 +3,7 @@
 // booking races (members: the next three days, with the spots left; booked races go in the Calendar app) — and the
 // paint shop: a new colour and number for your kart standing in the paint bay ($12).
 import { useEffect, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Bot, Check, Users, X } from "lucide-react";
 import { Sure } from "./Sure";
 import { timeInfo, formatClock } from "@/game/config";
 import { money } from "@/game/food";
@@ -12,7 +12,7 @@ import { KART_PRICES, RACE_HOURS, RACE_NAMES } from "@/game/karting";
 import { KART_COLORS } from "@/game/helmet";
 import { DRESS_RULES, dressMessage } from "@/game/kartRules";
 import { MEMBER_DAYS, SLOTS, upcomingRaces } from "@/game/kartRace";
-import { bookedByOthers, buyKart, joinClub, kartInPaintBay, paintKart, setKartRenew, toggleBooking } from "@/game/kartRuntime";
+import { bookedByOthers, buyKart, npcBookedByOthers, rentedBy, joinClub, kartInPaintBay, paintKart, setKartRenew, toggleBooking } from "@/game/kartRuntime";
 import type { ReactNode } from "react";
 import { pay } from "@/components/ShopPanel";
 import { financePlan } from "@/game/vehicles/carModel";
@@ -119,21 +119,12 @@ function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) 
     </>}
 
     <p className="phone-label">Book a race</p>
-    <p className="phone-note">Three laps, nine karts. Be inside the club before it starts.</p>
+    <p className="phone-note">Three laps, up to nine karts. Be inside the club before it starts.</p>
+    <p className="phone-note">Race the club's regulars for prizes, or rent the track: only players race (alone, or with the friends who join).</p>
     {member ? <p className="phone-note"><Check size={14} /> Members book races for free.</p>
       : <p className="phone-note">{`Not a member? Book just one race for ${money(KART_PRICES.race)} (given back if you cancel it).`}</p>}
     <div className="kart-races">
-      {races.map((r) => {
-        const b = k.booked.find((x) => x.id === r.id), booked = !!b, others = bookedByOthers(state, r.id), left = SLOTS - others - (booked ? 1 : 0);
-        const full = !booked && left <= 0;
-        return <div key={r.id} className={`kart-race ${booked ? "on" : ""}`}>
-          <span><b>{`Day ${r.day}`}</b> <span>{`${RACE_NAMES[r.slot]} race · ${formatClock(r.hour)}`}</span></span>
-          <small>{full ? "Full" : `${left} of ${SLOTS} spots left`}</small>
-          {booked ? <Sure danger onYes={() => { toggleBooking(state, r.id, r.day, r.hour); refresh(); }}>Cancel</Sure>
-            : member ? <button type="button" className="phone-btn" disabled={full} onClick={() => { toggleBooking(state, r.id, r.day, r.hour); refresh(); }}>Book</button>
-              : <Sure disabled={full} cant={!affords(state, KART_PRICES.race)} onYes={() => { toggleBooking(state, r.id, r.day, r.hour, true); refresh(); }}><span>Book</span> · <span data-no-translate>{money(KART_PRICES.race)}</span></Sure>}
-        </div>;
-      })}
+      {races.map((r) => <RaceRow key={r.id} state={state} r={r} member={member} refresh={refresh} />)}
     </div>
 
     <p className="phone-label">What to wear to race</p>
@@ -141,6 +132,39 @@ function Tickets({ state, refresh }: { state: GameState; refresh: () => void }) 
     {(() => { const m = dressMessage(state.life.wearing, false); return m ? <p className="phone-note kart-bad">{m}</p> : null; })()}
     <p className="phone-note">{`Races every day at ${RACE_HOURS.map((h) => formatClock(h)).join(", ")}. Prizes: $80, $60 and $40 for the podium.`}</p>
   </>;
+}
+
+/** One race to book. Book asks how: with the club's racers (the robot) or renting the track for players only (the
+ * two people) — in a room, the others then see it rented, by whom, and can Join. Non-members confirm the price. */
+function RaceRow({ state, r, member, refresh }: { state: GameState; r: { id: string; day: number; slot: number; hour: number }; member: boolean; refresh: () => void }) {
+  const [pick, setPick] = useState(false), [mode, setMode] = useState<"npc" | "rent" | null>(null);
+  const k = state.life.kart, b = k.booked.find((x) => x.id === r.id), others = bookedByOthers(state, r.id), left = SLOTS - others - (b ? 1 : 0);
+  const full = !b && left <= 0, renter = rentedBy(state, r.id), npcTaken = npcBookedByOthers(state, r.id);
+  const can = affords(state, KART_PRICES.race);
+  const book = (rent: boolean) => {
+    if (!member && !can) return;
+    if (toggleBooking(state, r.id, r.day, r.hour, !member, rent)) { setPick(false); setMode(null); refresh(); }
+  };
+  const choose = (m: "npc" | "rent") => { if (member) book(m === "rent"); else setMode(m); };
+  const tag = b ? (b.rent ? <span className="kart-tag rent"><Users size={12} /> <span>Track rented</span></span> : <span className="kart-tag npc"><Bot size={12} /> <span>With the club's racers</span></span>)
+    : renter ? <span className="kart-tag rent"><Users size={12} /> <span>Rented by</span> <b data-no-translate>{renter}</b></span> : null;
+  return <div className={`kart-race ${b ? "on" : ""} ${pick ? "picking" : ""}`}>
+    <span><b>{`Day ${r.day}`}</b> <span>{RACE_NAMES[r.slot]}</span> · <span data-no-translate>{formatClock(r.hour)}</span></span>
+    <small>{full ? "Full" : `${left} of ${SLOTS} spots left`}</small>
+    {tag}
+    {b ? <Sure danger onYes={() => { toggleBooking(state, r.id, r.day, r.hour); refresh(); }}>Cancel</Sure>
+      : renter ? (member ? <button type="button" className="phone-btn" disabled={full} onClick={() => book(true)}>Join</button>
+        : <Sure disabled={full} cant={!can} onYes={() => book(true)}><span>Join</span> · <span data-no-translate>{money(KART_PRICES.race)}</span></Sure>)
+      : !pick ? <button type="button" className={`phone-btn ${!member && !can ? "cant" : ""}`} disabled={full || (!member && !can)} onClick={() => setPick(true)}>{member ? "Book" : <><span>Book</span> · <span data-no-translate>{money(KART_PRICES.race)}</span></>}</button>
+        : mode ? <span className="phone-sure sure-ask"><span>Are you sure?</span>
+          <span className="sure-row"><button type="button" className="phone-btn ghost" onClick={() => setMode(null)}>No</button>
+            <button type="button" className="phone-btn" onClick={() => book(mode === "rent")}>Yes</button></span></span>
+          : <div className="kart-modes" role="group" aria-label="How to race">
+            <button type="button" className="kart-mode" onClick={() => choose("npc")}><Bot size={26} strokeWidth={1.8} /><span>Race the club's racers</span></button>
+            <button type="button" className="kart-mode" disabled={npcTaken} onClick={() => choose("rent")}><Users size={26} strokeWidth={1.8} /><span>Rent the track</span></button>
+            <button type="button" className="kart-mode-back x-red" aria-label="Back" onClick={() => setPick(false)}><X size={14} /></button>
+          </div>}
+  </div>;
 }
 
 function Paint({ state, refresh }: { state: GameState; refresh: () => void }) {

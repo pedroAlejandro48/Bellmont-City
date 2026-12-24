@@ -8,7 +8,7 @@ import { addEvent } from "./calendar";
 import { BILL_DAYS, gainXp, record } from "./life";
 import { financePlan } from "./vehicles/carModel";
 import { CABINS, CLUB_KARTS, KART_CLUB, KART_PRICES, PAINT_BAY, PARKING, PRIZES, RACE_NAMES, fromClub, freeBays, gridSpot, parkingBay, pointAt, toClub, insideKartFence, TRACK_LENGTH, LAPS } from "./karting";
-import { COUNT, GRID, MAX, MEMBER_DAYS, RESULTS, followKart, gridKarts, kartPlace, order, raceAt, raceNow, stepRace, type RaceKart } from "./kartRace";
+import { COUNT, GRID, MAX, MEMBER_DAYS, RESULTS, followKart, goAt, gridKarts, kartPlace, order, raceAt, raceNow, stepRace, type RaceKart } from "./kartRace";
 import { kartModel, isKartModel, kartLook } from "./vehicles/kartBuild";
 import { kartDressOk, dressMessage } from "./kartRules";
 import { formatClock } from "./config";
@@ -83,10 +83,15 @@ export function paintKart(state: GameState, color: number, num: number) {
 
 // ─── Booking ────────────────────────────────────────────────────────────────────────────────────────────────────
 /** How many other players in the room have booked race `id` (their presence `kbook`). */
-export const bookedByOthers = (state: GameState, id: string) => [...state.kartPeers.values()].filter((p) => p.booked.includes(id)).length;
+export const bookedByOthers = (state: GameState, id: string) => [...state.kartPeers.values()].filter((p) => p.booked.some((b) => b.id === id)).length;
+/** Who in the room rented the track for race `id` (players only), if anyone. */
+export const rentedBy = (state: GameState, id: string) => [...state.kartPeers.values()].find((p) => p.booked.some((b) => b.id === id && b.rent))?.name ?? null;
+/** Whether others in the room booked race `id` to race with the club's NPCs (then it can't be rented). */
+export const npcBookedByOthers = (state: GameState, id: string) => [...state.kartPeers.values()].some((p) => p.booked.some((b) => b.id === id && !b.rent));
 /** Books (or cancels) a race; a booked race goes in the Calendar app. Members book for free; anyone else pays
- * KART_PRICES.race for that one race (`pay`), given back to the bank if they cancel it. */
-export function toggleBooking(state: GameState, id: string, d: number, hour: number, pay = false) {
+ * KART_PRICES.race for that one race (`pay`), given back to the bank if they cancel it. `rent`: the track is rented
+ * for that race — players only, no NPCs (joining someone's rented race books it the same way). */
+export function toggleBooking(state: GameState, id: string, d: number, hour: number, pay = false, rent = false) {
   const k = state.life.kart, i = k.booked.findIndex((b) => b.id === id);
   if (i >= 0) {
     const ev = k.booked[i]!.ev, paid = k.booked[i]!.paid ?? 0;
@@ -95,15 +100,15 @@ export function toggleBooking(state: GameState, id: string, d: number, hour: num
     if (paid > 0) { state.life.bank += paid; record(state.life, day(state), "Go-kart race cancelled (refund)", paid); }
     return true;
   }
-  if (pay && !payNow(state, KART_PRICES.race, "Go-kart race")) return false;
+  if (pay && !payNow(state, KART_PRICES.race, rent ? "Go-kart track rental" : "Go-kart race")) return false;
   void d; void hour; // (the Calendar shows booked races itself: calendar.ts eventsOn)
-  k.booked.push({ id, ev: "", ...(pay ? { paid: KART_PRICES.race } : {}) });
+  k.booked.push({ id, ev: "", ...(pay ? { paid: KART_PRICES.race } : {}), ...(rent ? { rent: true } : {}) });
   return true;
 }
 
 // ─── Running a race here ────────────────────────────────────────────────────────────────────────────────────────
 /** Someone in a race: a player (`peer` null: you), with their kart's look. */
-export type Racer = { key: string; name: string; color: number; num: number };
+export type Racer = { key: string; name: string; color: number; num: number; sort?: string };
 const myKey = "me";
 /** Whether you're in this race: booked, inside the fence when it starts, dressed for it. Otherwise, why not. */
 export function entryOf(state: GameState, id: string): { ok: true } | { ok: false; why: string | null } {
@@ -405,11 +410,16 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
       if (e.ok) { const own = state.life.kart.own; me = { key: myKey, name: state.account?.username ?? "You", color: own?.color ?? STANDARD_COLOR, num: own?.num ?? 50 }; }
       else if (e.why) toast(state, "Not in this race", "warn", e.why);
     } else if (state.life.kart.booked.some((b) => b.id === now.id) && now.phase !== "done") toast(state, "You missed your race", "warn", "It started without you.");
+    // A rented track (by you, or by anyone in the room): players only, no NPCs.
+    const rent = state.life.kart.booked.some((b) => b.id === now.id && b.rent) || [...state.kartPeers.values()].some((p) => p.seen[now.id] === true);
     // (Booked and seen: it's done with either way.)
     state.life.kart.booked = state.life.kart.booked.filter((b) => b.id !== now.id);
-    const all = [...players.filter((p) => p.key !== myKey), ...(me ? [me] : [])];
-    const karts = gridKarts(now.id, all);
-    run = state.kartRace = { id: now.id, phase: now.phase, t: now.t, karts, me: me ? myKey : null, car: null, done: null, closed: false, host };
+    // The others in the room booked for it race with you (their own karts; here they're followed from what they
+    // send). Everyone sorts the players the same way, so each takes the same grid spot on every screen.
+    const peers: Racer[] = [...state.kartPeers.entries()].filter(([, p]) => p.seen[now.id] !== undefined).map(([id, p]) => ({ key: `peer:${id}`, name: p.name, color: 0, num: 0, sort: id }));
+    const all = [...players.filter((p) => p.key !== myKey), ...peers, ...(me ? [{ ...me, sort: state.myPeer ?? "me" }] : [])].sort((a, b) => ((a.sort ?? a.key) < (b.sort ?? b.key) ? -1 : 1));
+    const karts = gridKarts(now.id, all, !rent);
+    run = state.kartRace = { id: now.id, phase: now.phase, t: now.t, karts, me: me ? myKey : null, car: null, done: null, closed: false, host, rent, go: goAt(now.at) };
     // (You're put in your kart once the screen has faded to black: RaceWarp.)
     if (me) {
       const slot = karts.find((k) => k.key === myKey)!.grid, w = state.raceWarp;
@@ -437,6 +447,14 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
     }
   }
   if (host && run.phase !== "done") stepRace(run.karts, go, dt, simNow);
+  // The other players in it: how far each has gone and when they finished (presence `krun`); one who never shows
+  // up in it is left out once it's under way.
+  for (const k of run.karts) {
+    if (!k.key.startsWith("peer:")) continue;
+    const r = state.kartPeers.get(k.key.slice(5))?.run;
+    if (r && r.id === run.id) { k.dist = r.dist; k.finished = r.fin !== null ? run.go + r.fin / 1000 : null; k.seen = true; }
+  }
+  if (go > 4) run.karts = run.karts.filter((k) => !k.key.startsWith("peer:") || k.seen);
   // Your kart and the NPCs' are solid to each other: overlapping ones are pushed apart, yours too.
   if (mine && run.car !== null && go > 0) bumpMine(state, run, mine);
   state.raceKarts = run.karts.filter((k) => k.npc && !k.out).map((k) => { const pl = kartPlace(k), w = trackWorld(pl.u, pl.v, pl.h); const f = Math.atan2(Math.sin(pl.yaw), Math.cos(pl.yaw)); return { key: k.key, box: { x: w.x, z: w.z, hx: 0.71, hz: 1.0, yaw: f }, vx: 0, vz: 0 }; });
@@ -450,14 +468,18 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
 }
 function finishFor(state: GameState, run: KartRaceRun) {
   if (run.done) return;
-  const ord = order(run.karts), place = ord.findIndex((k) => k.key === run.me) + 1, prize = PRIZES[place - 1] ?? 0;
-  run.done = { at: state.simulationTime, place, prize, top: ord.slice(0, 3).map((k) => k.name) };
-  const k = state.life.kart, d = day(state);
+  // (A rented track's race wins no prize money.)
+  const ord = order(run.karts), place = ord.findIndex((k) => k.key === run.me) + 1, prize = run.rent ? 0 : PRIZES[place - 1] ?? 0;
+  const mineK = run.karts.find((k) => k.key === run.me), ms = mineK?.finished != null ? Math.max(0, Math.round((mineK.finished - run.go) * 1000)) : null;
+  const k = state.life.kart, d = day(state), before = k.best;
+  if (ms !== null && (k.best === 0 || ms < k.best)) k.best = ms;
+  run.done = { at: state.simulationTime, place, prize, top: ord.slice(0, 3).map((k) => k.name), ms, best: k.best, newBest: ms !== null && ms < (before || Infinity) };
   k.races += 1;
-  if (place === 1) k.wins += 1;
-  if (place <= 3) k.podiums += 1;
+  // (Wins and podiums count only against the club's racers, not on a rented track.)
+  if (place === 1 && !run.rent) k.wins += 1;
+  if (place <= 3 && !run.rent) k.podiums += 1;
   if (prize > 0) { k.prize += prize; state.life.bank += prize; record(state.life, d, `Go-kart race: ${place === 1 ? "1st" : place === 2 ? "2nd" : "3rd"} place`, prize); }
-  gainXp(state.life, place <= 3 ? 40 : 15);
+  gainXp(state.life, place <= 3 && !run.rent ? 40 : 15);
   // (The race's winner, if it's one of the club's regulars, goes on the board.)
   const w = ord[0];
   if (w && w.npc) k.board[w.name] = (k.board[w.name] ?? 0) + 1;

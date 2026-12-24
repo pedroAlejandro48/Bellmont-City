@@ -109,6 +109,8 @@ export type RaceKart = {
   s: number; lat: number; v: number; vl: number;
   /** Distance covered since the start line (negative on the grid); finished at LAPS × length (elapsed when). */
   dist: number; finished: number | null; grid: number;
+  /** A player in a room: heard from in this race (presence `krun`). */
+  seen?: boolean;
   /** Knocked: a sideways slide and spin to scrub away. */
   kick: number;
   /** Where across the track an NPC is heading (its chosen lane). */
@@ -118,8 +120,9 @@ export type RaceKart = {
 };
 /** NPCs past the line brake at this rate (m/s²) and leave the track once stopped (or this many s after finishing). */
 const STOP_AFTER = 8, GONE_AFTER = 3.5;
-export function gridKarts(id: string, players: { key: string; name: string; color: number; num: number }[]) {
-  const np = Math.min(SLOTS, players.length), npcs = racersFor(id, SLOTS - np);
+export function gridKarts(id: string, players: { key: string; name: string; color: number; num: number }[], withNpcs = true) {
+  // (A rented track — players only — has no NPCs.)
+  const np = Math.min(SLOTS, players.length), npcs = withNpcs ? racersFor(id, SLOTS - np) : [];
   // Slower NPCs ahead, faster ones behind them, the players at the back.
   const order: Omit<RaceKart, "s" | "lat" | "v" | "vl" | "dist" | "finished" | "grid" | "kick">[] = [
     ...[...npcs].sort((a, b) => a.skill - b.skill).map((n) => ({ key: `npc${n.i}`, name: n.name, npc: true, skill: n.skill, ...npcKart(n.i) })),
@@ -217,11 +220,14 @@ export function stepRace(karts: RaceKart[], go: number, dt: number, now: number)
   }
   separate(karts, now);
 }
-function advance(k: RaceKart, ds: number, now: number) {
+function advance(k: RaceKart, ds: number, now: number, v = k.v) {
   k.s = ((k.s + ds) % TRACK_LENGTH + TRACK_LENGTH) % TRACK_LENGTH;
   k.dist += ds;
-  if (k.finished === null && k.dist >= LAPS * TRACK_LENGTH) k.finished = now;
+  // (The moment it crossed the line, not the end of the step: how far past it, at the speed it was going.)
+  if (k.finished === null && k.dist >= LAPS * TRACK_LENGTH) k.finished = now - Math.min(0.2, (k.dist - LAPS * TRACK_LENGTH) / Math.max(0.5, v));
 }
+/** When the race started (GO: the start shot), in the clock's seconds, for a race at `at`. */
+export const goAt = (at: number) => at + GRID + COUNT;
 /** Karts are solid: two closer than a kart's size are pushed apart along and across the track; the one behind gives
  * its extra speed to the one in front (NPCs only move here; a player's kart is moved by its own driving). */
 function separate(karts: RaceKart[], now: number) {
@@ -262,7 +268,7 @@ export function followKart(k: RaceKart, u: number, v: number, y: number, speed: 
   const p: TrackPoint = TRACK[best]!;
   let ds = ahead(k.s, p.s); if (ds > TRACK_LENGTH / 2) ds -= TRACK_LENGTH;
   // (Off the track by a long way, or a jump in s: kept where it was, so cutting across never counts.)
-  if (Math.abs(ds) < 12) advance(k, ds, now);
+  if (Math.abs(ds) < 12) advance(k, ds, now, speed);
   k.lat = (u - p.u) * -p.tv + (v - p.v) * p.tu;
   k.v = speed;
 }
