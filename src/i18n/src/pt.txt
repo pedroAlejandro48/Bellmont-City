@@ -1773,3 +1773,7 @@
 1820|Relógio de parede azul
 1821|Relógio de parede preto
 1822|Relógio de parede de madeira
+1823|Reiniciar mundo
+1824|Sem espaço para sair
+1825|Há algo dos dois lados do kart.
+1826|Não há espaço para abrir a porta desse lado.

@@ -1773,3 +1773,7 @@
 1820|Orologio da parete blu
 1821|Orologio da parete nero
 1822|Orologio da parete in legno
+1823|Reimposta il mondo
+1824|Non c'è spazio per scendere
+1825|C'è qualcosa su entrambi i lati del kart.
+1826|Non c'è spazio per aprire la portiera da quel lato.

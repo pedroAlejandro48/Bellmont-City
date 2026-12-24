@@ -1773,3 +1773,7 @@
 1820|Horloge murale bleue
 1821|Horloge murale noire
 1822|Horloge murale en bois
+1823|Réinitialiser le monde
+1824|Pas la place de sortir
+1825|Il y a quelque chose des deux côtés du kart.
+1826|Pas la place d'ouvrir la portière de ce côté.

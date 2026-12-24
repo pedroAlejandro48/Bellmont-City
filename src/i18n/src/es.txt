@@ -1826,3 +1826,7 @@
 1820|Reloj de pared azul
 1821|Reloj de pared negro
 1822|Reloj de pared de madera
+1823|Reiniciar mundo
+1824|No hay espacio para salir
+1825|Hay algo a ambos lados del kart.
+1826|No hay espacio para abrir la puerta de ese lado.

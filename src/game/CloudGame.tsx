@@ -134,8 +134,11 @@ function useCloudGame(account: Account, world?: WorldSlot) {
     return writes.current;
   }, [account, slot, backupKey, local]);
 
+  // (Set once the world has been reset: nothing of the old city is saved after that, not even on the way out.)
+  const wiped = useRef(false);
   const save = useCallback(async () => {
     const current = activeState.current;
+    if (wiped.current) return;
     if (current) await persist(toSave(current));
   }, [persist]);
 
@@ -150,6 +153,17 @@ function useCloudGame(account: Account, world?: WorldSlot) {
     setRound((value) => value + 1);
     void persist(fresh).catch(() => {});
   }, [persist, world, account.gender]);
+
+  /** Reset world (the city's ⚙): a brand-new city and a fresh life — new world, nothing kept — saved on this device
+   *  and to the cloud; the caller then goes back to the home page. */
+  const resetWorld = useCallback(() => {
+    const prev = activeState.current;
+    wiped.current = true;
+    retained.current = {};
+    cloudChecked.current = true;
+    lastCloud.current = { at: 0, json: "" };
+    void persist(freshSave(world, prev?.worldSeed)).catch(() => {});
+  }, [persist, world]);
 
   useEffect(() => {
     if (!state) return;
@@ -167,14 +181,14 @@ function useCloudGame(account: Account, world?: WorldSlot) {
   }, [state, save]);
 
   return {
-    state, saving, round, loadError, saveError, setSaveError, save, reset,
+    state, saving, round, loadError, saveError, setSaveError, save, reset, resetWorld,
     retryLoad: () => setLoadAttempt((n) => n + 1),
   };
 }
 
 /** The signed-in game screen; `onExit` leaves the game after its final save. */
 export function CloudGame({ account, onExit, world, extras }: { account: Account; onExit: () => void; world?: WorldSlot; extras?: GameExtras }) {
-  const { state, saving, round, loadError, saveError, setSaveError, save, reset, retryLoad } = useCloudGame(account, world);
+  const { state, saving, round, loadError, saveError, setSaveError, save, reset, resetWorld, retryLoad } = useCloudGame(account, world);
   if (loadError) return <div className="auth-bg fit-screen flex flex-col items-center justify-center gap-4 text-foreground">
     <p>Could not load your progress. Your saved game has not been changed.</p>
     <Button onClick={() => retryLoad()}>Retry loading</Button>
@@ -196,6 +210,7 @@ export function CloudGame({ account, onExit, world, extras }: { account: Account
       extras={extras}
       onDeath={() => { void save().catch(() => {}); }}
       onReset={reset}
+      onResetWorld={world ? undefined : () => { resetWorld(); onExit(); }}
       onSignOut={() => {
         // Straight back to the menu: the game is saved on the way out (on this device at once, to the cloud in
         // the background), with nothing to wait for.

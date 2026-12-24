@@ -603,7 +603,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
   </>;
 }
 
-export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLabel = "Save & sign out", extras }: { state: GameState; onSignOut: () => void; onDeath: () => void; onReset: () => void; saving: boolean; exitLabel?: string; extras?: GameExtras | undefined }) {
+export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, saving, exitLabel = "Save & sign out", extras }: { state: GameState; onSignOut: () => void; onDeath: () => void; onReset: () => void; onResetWorld?: (() => void) | undefined; saving: boolean; exitLabel?: string; extras?: GameExtras | undefined }) {
   const Overlay = extras?.Overlay, Actions = extras?.Actions;
   // (A new game, or the same one restarted after a death: the world loads again behind the sign.)
   useState(() => { resetLoading(); return 0; });
@@ -834,7 +834,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, saving, exitLab
         <div className="absolute right-4 top-4 flex flex-col items-end gap-1.5">
           <div ref={actionsRow} className="hud-actions relative flex items-center gap-2 sm:gap-3">
             {/* (Saving happens on its own, all the time: nothing to show.) */}
-            {Actions ? <Actions /> : <GameSettingsMenu />}
+            {Actions ? <Actions /> : <GameSettingsMenu onResetWorld={onResetWorld} />}
             <Button data-no-multitap disabled={dead} onClick={onSignOut} className="pointer-events-auto h-8 px-3 text-xs sm:h-9 sm:px-4 sm:text-sm">
               {exitLabel}
             </Button>

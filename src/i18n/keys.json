@@ -1821,5 +1821,9 @@
   "Red Wall Clock",
   "Blue Wall Clock",
   "Black Wall Clock",
-  "Wooden Wall Clock"
+  "Wooden Wall Clock",
+  "Reset world",
+  "No room to get out",
+  "There's something on both sides of the kart.",
+  "There's no room to open the door on that side."
 ]
