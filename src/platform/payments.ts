@@ -4,11 +4,11 @@
 // lower). That provider isn't connected yet (PAYMENTS_READY), so every attempt answers that nothing was charged.
 import type { Account } from "./account";
 
-export const ONE_PRICE = 0.25;
+export const ONE_PRICE = 0.5;
 export type Deal = { restores: number; price: number };
 /** Six deals: 5 for the price of 4, 10 for 8, 15 for 12, 20 for 16, 25 for 20, 50 for 40 (rounded to .99). */
-// Three deals, each a set saving on the one-by-one price (23%, 25%, 28%), rounded to the cent.
-export const DEALS: Deal[] = [{ restores: 10, price: 1.93 }, { restores: 15, price: 2.81 }, { restores: 20, price: 3.6 }];
+// Four deals, each a set saving on the one-by-one price of 50¢ (21%, 23%, 25%, 28%), rounded to the cent.
+export const DEALS: Deal[] = [{ restores: 5, price: 1.98 }, { restores: 10, price: 3.85 }, { restores: 15, price: 5.63 }, { restores: 20, price: 7.2 }];
 export type PayMethod = "card" | "google" | "apple" | "paypal" | "cashapp";
 
 const PAYMENTS_READY = false;
