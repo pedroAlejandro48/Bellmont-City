@@ -163,6 +163,7 @@ export function fitBackpack(torso: THREE.Object3D, arms: THREE.Object3D[], top: 
   return { dz, straps };
 }
 
+/** `arm`: the upper arm swings out that far (rad); the forearm turns back the same so it hangs straight down. */
 export type PurseFit = { pos: THREE.Vector3; strap: THREE.BufferGeometry; arm: number };
 /** A worn purse (size S or B): where its top's middle goes (torso frame: flat against the right side under the arm),
  * its strap over the right shoulder, and how far out (rad) the right arm must hang to rest over it. */

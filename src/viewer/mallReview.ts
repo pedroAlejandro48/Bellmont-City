@@ -93,7 +93,8 @@ function worn(root: THREE.Object3D, name: string, women: boolean, handleOut: boo
     const fit = fitPurse(fig.seg.torso, arms, size, sleeves);
     const p = part(root, name); p.position.copy(fit.pos); fig.seg.torso.add(p);
     fig.seg.torso.add(strapMesh(fit.strap, matOf(name + "Strap")));
-    fig.seg.armR.rotation.z = -fit.arm; target.set(-0.1, 1.15, 0); dist = 2.0;
+    // (The upper arm out over the bag, the forearm hanging straight down from the elbow.)
+    fig.seg.armR.rotation.z = -fit.arm; fig.seg.foreR.rotation.z = fit.arm; target.set(-0.1, 1.15, 0); dist = 2.0;
   } else if (name.startsWith("watch")) {
     const w = part(root, name); w.position.set(0, -0.215, 0); fig.seg.foreL.add(w); fig.seg.foreL.rotation.x = -1.2; fig.seg.armL.rotation.x = -0.3;
     target.set(0.2, 1.15, 0.2); dist = 0.9;
