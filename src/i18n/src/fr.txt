@@ -1902,3 +1902,10 @@
 1949|BILLETS
 1950|ATELIER DE PEINTURE
 1951|Circuit de course · Grand Prix chaque jour à 15 h
+1952|Dernière course de la saison
+1953|Dimanche à 15 h
+1954|Merci à tous nos membres
+1955|et pilotes
+1956|À VENDRE
+1957|Terrain et bâtiments
+1958|Piste · Tribunes · Parking

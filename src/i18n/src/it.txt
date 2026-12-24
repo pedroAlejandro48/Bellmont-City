@@ -1902,3 +1902,10 @@
 1949|BIGLIETTI
 1950|CARROZZERIA
 1951|Circuito · Gran Premio ogni giorno alle 15
+1952|Ultima gara della stagione
+1953|Domenica alle 15
+1954|Grazie a tutti i nostri soci
+1955|e piloti
+1956|VENDESI
+1957|Terreno ed edifici
+1958|Pista · Tribune · Parcheggio

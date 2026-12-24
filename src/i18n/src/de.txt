@@ -1902,3 +1902,10 @@
 1949|TICKETS
 1950|LACKIEREREI
 1951|Rennstrecke · Grand Prix täglich um 15 Uhr
+1952|Letztes Rennen der Saison
+1953|Sonntag um 15 Uhr
+1954|Danke an alle unsere Mitglieder
+1955|und Fahrer
+1956|ZU VERKAUFEN
+1957|Grundstück und Gebäude
+1958|Strecke · Tribünen · Parkplatz

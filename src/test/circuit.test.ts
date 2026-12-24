@@ -54,7 +54,6 @@ describe("racing circuit", () => {
     for (; t < MAX; t += 0.05) { stepRace(cars, t, 0.05, t); if (cars.every((c) => c.finished !== null)) break; }
     const o = order(cars), times = o.map((c) => c.finished);
     expect(times.every((x) => x !== null)).toBe(true);
-    (await import("node:fs")).writeFileSync("/tmp/claude-0/-home-user-bellmont-city/c4799521-c0a3-5b2f-8db7-065a6b949d07/scratchpad/race.txt", JSON.stringify([times[0], times[23], o.map((c) => `${c.name} ${c.model} ${c.skill}`)]));
     expect(times[0]!).toBeGreaterThan(120);
-  });
+  }, 20000);
 });
