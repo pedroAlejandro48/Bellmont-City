@@ -18,7 +18,7 @@ export const GOALS: readonly Goal[] = [
   { id: "cook", text: "Cook your own meal", hint: "Canned food from the fridge, a pot on your stove, then eat it at your table.", reward: 40, xp: 50 },
   { id: "sleep", text: "Sleep in your own bed", hint: "Between 9 PM and 5 AM.", reward: 20, xp: 30 },
   { id: "gym", text: "Work out at Iron Bell Gym", hint: "Become a member at the desk, then Work out.", reward: 40, xp: 50, done: (c) => c.life.workoutDay > 0 },
-  { id: "clothes", text: "Buy new clothes at Threads", hint: "Take a cart, try things on, pay at the counter.", reward: 30, xp: 40 },
+  { id: "clothes", text: "Buy new clothes at Bell Mall", hint: "Take a cart, try things on, pay at the counter.", reward: 30, xp: 40 },
   { id: "haircut", text: "Get a haircut at Shear Bliss", hint: "Ask at the salon's desk.", reward: 25, xp: 30 },
   { id: "insured", text: "Sign up for a health plan", hint: "At the hospital's desk: treatment is then free.", reward: 30, xp: 40, done: (c) => c.life.insured },
   { id: "earn", text: "Earn $500 from work", hint: "Every shift counts.", reward: 60, xp: 80, done: (c) => c.life.earned >= 500 },

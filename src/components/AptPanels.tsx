@@ -22,7 +22,7 @@ export function AptPanels({ state }: { state: GameState }) {
   // A floor pressed: the car takes it (it stays lit until the car gets there); the buttons close.
   const press = (floor: number) => {
     if (!v) return;
-    state.liftPress = [...state.liftPress, floor];
+    if (v.floors) state.liftCalls = [...state.liftCalls, { b: v.b, floor }]; else state.liftPress = [...state.liftPress, floor];
     v.stops = [...new Set([...v.stops, floor])];
     state.uiLock = null;
     tick((n) => n + 1);
@@ -30,10 +30,10 @@ export function AptPanels({ state }: { state: GameState }) {
   return <>
     <div className={`elevator-panel ${lock === "elevator" && v ? "open" : ""}`} role="dialog" aria-label="Elevator" aria-hidden={lock !== "elevator"}>
       <button type="button" className="phone-close" aria-label="Close" onClick={() => { state.uiLock = null; tick((n) => n + 1); }}><X size={18} /></button>
-      <div className="elevator-display"><span>{v ? floorName(v.floor) : ""}</span><small>{v?.dir ? (v.dir > 0 ? "▲" : "▼") : ""}</small></div>
+      <div className="elevator-display"><span>{v ? (v.floors ? String(v.floor) : floorName(v.floor)) : ""}</span><small>{v?.dir ? (v.dir > 0 ? "▲" : "▼") : ""}</small></div>
       <div className="elevator-buttons">
-        {Array.from({ length: APT_FLOORS + 1 }, (_, k) => APT_FLOORS - k).map((f) => <button key={f} type="button" className={`elevator-button ${v?.floor === f ? "here" : ""} ${v?.stops.includes(f) ? "lit" : ""}`} onClick={() => press(f)} aria-label={f === 1 ? "Lobby" : f === 0 ? "Parking" : `Floor ${f}`}>
-          <span>{floorName(f)}</span>
+        {(v?.floors ?? Array.from({ length: APT_FLOORS + 1 }, (_, k) => APT_FLOORS - k)).map((f) => <button key={f} type="button" className={`elevator-button ${v?.floor === f ? "here" : ""} ${v?.stops.includes(f) ? "lit" : ""}`} onClick={() => press(f)} aria-label={v?.floors ? `Floor ${f}` : f === 1 ? "Lobby" : f === 0 ? "Parking" : `Floor ${f}`}>
+          <span>{v?.floors ? String(f) : floorName(f)}</span>
         </button>)}
       </div>
       
@@ -60,7 +60,7 @@ function Wardrobe({ state, onClose }: { state: GameState; onClose: () => void })
     {owned.length > 0
       ? <ul className="wardrobe-grid">{owned.map((p) => <li key={p.n}><button type="button" className={wearing.includes(p.n) ? "on" : ""} onClick={() => { state.life.wearing = wear(state.life.wearing, p.n); tick((n) => n + 1); }}>
           <span className="cloth-pic" style={{ width: 52, height: 52 }} dangerouslySetInnerHTML={{ __html: clothSvg(p, 52) }} /><span>{p.name}</span></button></li>)}</ul>
-      : <p className="phone-note">No clothes here yet. Threads sells them.</p>}
+      : <p className="phone-note">No clothes here yet. Bell Mall sells them.</p>}
     {wearing.length > 0 && <button type="button" className="phone-btn ghost" onClick={() => { state.life.wearing = []; tick((n) => n + 1); }}>Take everything off</button>}
   </div>;
 }

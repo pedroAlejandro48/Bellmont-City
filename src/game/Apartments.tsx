@@ -58,6 +58,7 @@ import { canvas, tex } from "./textures";
 import { rayProps, roomProps } from "./props";
 import { BULK_H, ROOF_FLOOR, ROOF_UP, RUNG, outZ, roofPlan, rungY, type RoofPlan } from "./roof";
 import { inCarAt, inDoorAt, LiftSystem, OPENER_PASS, shaftOf } from "./liftRiders";
+import { isMallLift } from "./mall";
 import { npcGender } from "./pedestrians";
 import { POLES, reachArm } from "./arms";
 import { atFloor, CAPACITY, carDir, carFloor, carWorldY, doorsOf, type Car } from "./liftCar";
@@ -449,7 +450,7 @@ function wallPieces(a0: number, a1: number, h: number, holes: Hole[]) {
 /** The apartments' floors, made once: wooden planks (the main room), carpet (the bedroom). */
 let FLOOR_TEX: { planks: ReturnType<typeof makePlanks>; carpet: ReturnType<typeof makeCarpet> } | null = null;
 const FLOORS = () => (FLOOR_TEX ??= { planks: makePlanks(), carpet: makeCarpet("#8a8174") });
-function useFloorMats() {
+export function useFloorMats() {
   const mats = useMemo(() => {
     const s = (color: string, roughness = 0.7, metalness = 0, side: THREE.Side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ color, roughness, metalness, side });
     return {
@@ -478,7 +479,7 @@ function useFloorMats() {
   // A slab's faces: its underside is the ceiling of the floor below.
   return useMemo(() => ({ ...mats, slabFaces: [mats.slab, mats.slab, mats.slab, mats.ceiling, mats.slab, mats.slab] }), [mats]);
 }
-type FMats = ReturnType<typeof useFloorMats>;
+export type FMats = ReturnType<typeof useFloorMats>;
 const B = (args: [number, number, number]) => <boxGeometry args={args} />;
 
 function Furniture({ f, m }: { f: AptFurniture; m: FMats }) {
@@ -517,7 +518,7 @@ const PRESS_T = 0.9;
 /** The call button beside an elevator's doors: a steel plate, a white button, and a ring round it — gold while the
  * car's been called to this floor, grey otherwise (back to grey when it gets here). */
 const RING_GOLD = new THREE.Color("#f2b33d"), RING_GREY = new THREE.Color("#8d9096");
-function CallButton({ called, m }: { called: () => boolean; m: FMats }) {
+export function CallButton({ called, m }: { called: () => boolean; m: FMats }) {
   const liftKit = useModelParts("lift", "liftCall") !== null;
   const ring = useRef<THREE.MeshStandardMaterial>(null);
   useFrame(() => {
@@ -532,7 +533,7 @@ function CallButton({ called, m }: { called: () => boolean; m: FMats }) {
   </group>;
 }
 
-function ElevatorDoors({ open, m, inside = false }: { open: () => number; m: FMats; inside?: boolean }) {
+export function ElevatorDoors({ open, m, inside = false }: { open: () => number; m: FMats; inside?: boolean }) {
   const l = useRef<THREE.Group>(null), r = useRef<THREE.Group>(null);
   // Two steel panels meeting exactly in the middle (a rubber edge on each), each sliding sideways into the wall
   // beside the opening. (No two faces anywhere here share a plane: the edges and bands stand a few mm proud.)
@@ -570,11 +571,11 @@ function ShaftInside({ m, h, y0 = 0, backDoor = false }: { m: FMats; h: number; 
 }
 
 /** The little screen above an elevator's doors: the floor the car is at (L for the lobby), ▲/▼ while it moves. */
-function LiftDisplay({ shown }: { shown: () => { floor: number; dir: number } }) {
+export function LiftDisplay({ shown, name = floorName }: { shown: () => { floor: number; dir: number }; name?: (f: number) => string }) {
   const scr = useMemo(() => { const [c, g] = canvas(128, 64); const t = tex(c); return { g, t, mat: new THREE.MeshBasicMaterial({ map: t, toneMapped: false }), label: "" }; }, []);
   useEffect(() => () => { scr.t.dispose(); scr.mat.dispose(); }, [scr]);
   useFrame(() => {
-    const { floor, dir } = shown(), label = `${floorName(floor)}${dir > 0 ? " ▲" : dir < 0 ? " ▼" : ""}`;
+    const { floor, dir } = shown(), label = `${name(floor)}${dir > 0 ? " ▲" : dir < 0 ? " ▼" : ""}`;
     if (label === scr.label) return;
     scr.label = label;
     const g = scr.g;
@@ -1280,7 +1281,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
     const lobby = inter?.phase === "inside" && (!state.level || state.level.floor <= 1) ? (() => { const b = byKey.get(inter.key); return b ? { b, layout: venueLayout(b) } : null; })() : null;
     let lvl = state.level, fb = lvl ? byKey.get(lvl.building) : undefined;
     // Never up in the air: on a floor of a building that isn't there (a changed world), back down outside its door.
-    if (lvl && !fb && buildings.length) {
+    if (lvl && !fb && buildings.length && !isMallLift(lvl.building)) {
       const out = state.interior?.outside;
       state.level = null; state.interior = null; state.inCar = false; move.current = null; lvl = null;
       if (out) state.pos.set(out[0], SIDEWALK_H, out[1]); else state.pos.y = SIDEWALK_H;
@@ -1360,7 +1361,10 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       state.liftBridge = ls0.bridge;
       // Your apartment (and whether it's locked), so nobody else in the room rents it, and they can come in when open.
       state.liftLink?.setHome(home ? { b: home.building, floor: home.floor, locked: !home.unlocked } : null);
-      ls0.update(dt, now, state.liftLink, { b: near ?? null, floor: myFloor, inCar: insideCar, inDoor, ...(meShaft && bHere ? { x: meShaft[0], z: meShaft[1] } : {}) }, myCalls.current);
+      // (In Bell Mall its own code says where you are, and its calls and presses come in through state.liftCalls.)
+      myCalls.current.push(...state.liftCalls); state.liftCalls = [];
+      state.liftSystem = ls0;
+      ls0.update(dt, now, state.liftLink, state.mallMe ?? { b: near ?? null, floor: myFloor, inCar: insideCar, inDoor, ...(meShaft && bHere ? { x: meShaft[0], z: meShaft[1] } : {}) }, myCalls.current);
       myCalls.current = [];
       // The residents about the elevator (in it, waiting, walking by) are solid: nobody walks through them.
       state.liftBodies = bHere && sh ? ls0.riders.filter((r) => r.b === bHere && (r.floor === myFloor || (r.inCar && insideCar))).map((r) => {
@@ -1421,7 +1425,7 @@ export function Apartments({ state, city }: { state: GameState; city: City }) {
       // The buttons' view of it.
       if (state.uiLock === "elevator") state.liftView = { b: bHere, floor: cf, dir: carDir(car), stops: [...car.stops] };
     } else { state.liftShown = null; state.inCar = false; state.liftShut = null; state.liftLook = null; }
-    if (state.uiLock === "elevator" && !insideCar) { state.uiLock = null; state.liftView = null; }
+    if (state.uiLock === "elevator" && !insideCar && !(state.liftView && isMallLift(state.liftView.b))) { state.uiLock = null; state.liftView = null; }
     const eRide = insideCar && !!car && car.phase === "moving" ? car : null;
     function here(): { x: number; z: number; yaw: number } { const [x, z] = frameNow ? toLocal(frameNow, p.x, p.z) : [p.x, p.z]; return { x, z, yaw: hereYaw() }; }
     function here2(): [number, number] { const h = here(); return [h.x, h.z]; }

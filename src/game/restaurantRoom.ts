@@ -515,7 +515,14 @@ export function roomShell(b: Building) {
     piece(cx, -depth + WALL / 2, hw, WALL / 2, fh / 2, fh / 2),
     piece(x0 + WALL / 2, -depth / 2, WALL / 2, depth / 2, fh / 2, fh / 2),
     piece(x1 - WALL / 2, (-depth + rz1) / 2, WALL / 2, (depth + rz1) / 2, fh / 2, fh / 2),
-    piece(cx, -depth / 2, hw, depth / 2, (CEILING + fh) / 2, (fh - CEILING) / 2),
+    // (The slab over the room — Bell Mall's has the elevator and the stairs going up through it.)
+    ...(() => {
+      const core = (layout as { core?: { hole: { x0: number; x1: number; z0: number; z1: number } } }).core;
+      if (!core) return [piece(cx, -depth / 2, hw, depth / 2, (CEILING + fh) / 2, (fh - CEILING) / 2)];
+      const h = core.hole, z0 = -depth, z1 = 0;
+      return ([[x0, x1, h.z1, z1], [x0, h.x0, z0, h.z1], [h.x1, x1, z0, h.z1]] as const).filter(([a, b, c, d]) => b - a > 0.01 && d - c > 0.01)
+        .map(([a, b, c, d]) => piece((a + b) / 2, (c + d) / 2, (b - a) / 2, (d - c) / 2, (CEILING + fh) / 2, (fh - CEILING) / 2));
+    })(),
     // The divider either side of the kitchen doorway, and above it (a restaurant's; venues have none).
     ...(layout.venue ? [] : [
       ...layout.solids.slice(1, 3).map((w) => piece(w.x, w.z, w.hx, w.hz, CEILING / 2, CEILING / 2)),

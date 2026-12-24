@@ -924,7 +924,7 @@
 969|Sei caduto {0} (−{1} salute).
 970|dalla botola
 971|Spesa per il tuo frigo: costa meno che mangiare fuori
-972|Threads
+972|Bell Mall
 973|Nuovi colori per i vestiti
 974|Spoke & Wheel
 975|Verniciature per la tua bici
@@ -1162,7 +1162,7 @@
 1214|Esci
 1215|Imbustando…
 1216|Tocca un capo per indossarlo o toglierlo.
-1217|Threads · Cassa
+1217|Bell Mall · Cassa
 1218|Il carrello è vuoto.
 1219|Cestino
 1220|In mano
@@ -1171,13 +1171,13 @@
 1223|Il tuo carrello
 1224|{0} buste nel carrello
 1225|1 busta nel carrello
-1226|Ancora nessun vestito. Li vende Threads.
+1226|Ancora nessun vestito. Li vende Bell Mall.
 1227|Togli tutto
 1228|Prendi un carrello vicino alla porta e scegli dagli espositori.
 1229|I tuoi vestiti nuovi
 1230|Indossali dall'armadio di casa.
 1231|Costano ${0}.
-1232|Grazie per aver acquistato da Threads
+1232|Grazie per aver acquistato da Bell Mall
 1233|Capi: {0} · Buste: {1}
 1234|Il carrello è pieno
 1235|Otto capi per carrello (quattro paia di calzini contano come uno).
@@ -1187,7 +1187,7 @@
 1239|prendere un carrello
 1240|prendere il carrello
 1241|Scegli il tuo outfit gratuito
-1242|Questi vestiti sono tuoi. Indosserai ciò che scegli da ora in poi; puoi cambiarti nell'armadio o comprarne altri da Threads.
+1242|Questi vestiti sono tuoi. Indosserai ciò che scegli da ora in poi; puoi cambiarti nell'armadio o comprarne altri da Bell Mall.
 1243|Uomo
 1244|Donna
 1245|Sotto
@@ -1201,7 +1201,7 @@
 1253|Scarpe
 1254|Stivali
 1255|Indossa questo
-1256|Questi vestiti sono tuoi. Indosserai ciò che scegli da ora in poi; puoi cambiarti nell'armadio o comprarne altri nel negozio Threads.
+1256|Questi vestiti sono tuoi. Indosserai ciò che scegli da ora in poi; puoi cambiarti nell'armadio o comprarne altri nel negozio Bell Mall.
 1257|Magliette
 1258|Maglioni
 1259|Gonne
@@ -1450,7 +1450,7 @@
 1502|Tra le 21 e le 5.
 1503|Allenati all'Iron Bell Gym
 1504|Diventa socio al banco, poi Allenati.
-1505|Compra vestiti nuovi da Threads
+1505|Compra vestiti nuovi da Bell Mall
 1506|Prendi un carrello, prova i capi e paga al bancone.
 1507|Fatti tagliare i capelli da Shear Bliss
 1508|Chiedi al banco del salone.

@@ -214,7 +214,13 @@ export type GameState = {
   /** The height (world) of a building's car as this player sees it now (null: not known here). */
   carYOf: ((b: string) => number | null) | null;
   /** The elevator's buttons open: that car (its floor, way, the floors asked for). */
-  liftView: { b: string; floor: number; dir: number; stops: number[] } | null;
+  liftView: { b: string; floor: number; dir: number; stops: number[]; /** Bell Mall: its floors (1 and 2). */ floors?: number[] } | null;
+  /** Elevator calls and presses keyed by building (Bell Mall's: "mall:…"), handed to the shared LiftSystem. */
+  liftCalls: { b: string; floor: number }[];
+  /** The shared elevators (set by Apartments, which runs them): Bell Mall reads its car here. */
+  liftSystem: import("./liftRiders").LiftSystem | null;
+  /** Where this player is about a Bell Mall elevator (sent instead of the apartments' report while in a mall). */
+  mallMe: LiftPeer | null;
   /** Floors pressed on those buttons, for the elevator to take. */
   liftPress: number[];
   /** While riding: the building and the floors to draw (those the car is passing). */
@@ -652,7 +658,7 @@ export function createState(save: SaveData): GameState {
     extraDoorUses: [],
     level: save.apt && save.apt.floor >= 2 ? { building: save.apt.building, floor: save.apt.floor, y: floorY(save.apt.floor) } : null,
     seatSurface: null,
-    inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftShown: null, liftShut: null, liftLook: null, lightRoom: null, garage: null, gateBoxes: [], gateReq: null, gatePeers: [], lightKeep: null, lightPeek: null, glowPeek: null, liftBridge: null, aptHere: null,
+    inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftCalls: [], liftSystem: null, mallMe: null, liftShown: null, liftShut: null, liftLook: null, lightRoom: null, garage: null, gateBoxes: [], gateReq: null, gatePeers: [], lightKeep: null, lightPeek: null, glowPeek: null, liftBridge: null, aptHere: null,
     uiLock: null, deskQueue: [], giveTarget: null, giveOut: null, giveIn: [], giveAnswer: null, handOver: null, peerNames: new Map(), fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
     keys: new Set(),
     jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, take: null, regrip: null, carry: { left: null, right: null }, pick: null, lay: null, fit: null, pay: null, exit: null, checkout: false, ask: null, letGo: false }, thrBags: [], thrPicker: null, thrPickN: null, thrBoxes: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
@@ -789,7 +795,7 @@ export function toSave(s: GameState): SaveData {
     health: s.health,
     elapsed: s.elapsed, cycle: CYCLE,
     // Saved inside a restaurant, the game comes back just outside its door.
-    pos: atP ? atP.pos : s.carOut && s.inAuto !== null ? s.carOut : s.home ? [s.home.returnTo[0], 0.15, s.home.returnTo[1]] : s.interior ? [s.interior.outside[0], s.pos.y, s.interior.outside[1]] : [s.pos.x, s.pos.y, s.pos.z],
+    pos: atP ? atP.pos : s.carOut && s.inAuto !== null ? s.carOut : s.home ? [s.home.returnTo[0], 0.15, s.home.returnTo[1]] : s.interior ? [s.interior.outside[0], s.level?.building.startsWith("mall:") ? 0.15 : s.pos.y, s.interior.outside[1]] : [s.pos.x, s.pos.y, s.pos.z],
     rotY: atP ? atP.yaw : s.interior ? s.interior.outsideYaw : s.rotY,
     cash: s.cash,
     // (In a fitting room the save keeps what you came in wearing, not what you're trying on.)
@@ -833,7 +839,8 @@ function aptSave(s: GameState): import("./config").SavedApt | null {
   if (!s.interior || s.interior.phase !== "inside") return null;
   const lvl = s.level;
   const building = lvl?.building ?? (s.inCar ? s.interior.key.split("#")[0] : undefined);
-  if (!building) return null;
+  // (Bell Mall's floor 2 is saved like its shop: just outside its door.)
+  if (!building || building.startsWith("mall:")) return null;
   const outside = s.interior.outside, outsideYaw = s.interior.outsideYaw;
   if (s.inCar) {
     // In the elevator (going up, down, or waiting in it): back on the floor its screen showed, out in front of its

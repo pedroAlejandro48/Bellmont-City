@@ -1215,7 +1215,7 @@
 1214|Salir
 1215|Embolsando…
 1216|Toca una prenda para ponértela o quitártela.
-1217|Threads · Caja
+1217|Bell Mall · Caja
 1218|Tu carrito está vacío.
 1219|Cesta
 1220|En tus manos
@@ -1224,13 +1224,13 @@
 1223|Tu carrito
 1224|{0} bolsas en tu carrito
 1225|1 bolsa en tu carrito
-1226|Aún no hay ropa. Threads la vende.
+1226|Aún no hay ropa. Bell Mall la vende.
 1227|Quitarse todo
 1228|Coge un carrito junto a la puerta y elige de los percheros.
 1229|Tu ropa nueva
 1230|Póntela desde el armario de casa.
 1231|Esto cuesta ${0}.
-1232|Gracias por comprar en Threads
+1232|Gracias por comprar en Bell Mall
 1233|Prendas: {0} · Bolsas: {1}
 1234|Tu carrito está lleno
 1235|Ocho prendas por carrito (cuatro pares de calcetines cuentan como una).
@@ -1240,7 +1240,7 @@
 1239|coger un carrito
 1240|coger el carrito
 1241|Elige tu ropa gratis
-1242|Esta ropa es tuya. Llevarás lo que elijas desde ahora, y puedes cambiarte en tu armario o comprar más en Threads.
+1242|Esta ropa es tuya. Llevarás lo que elijas desde ahora, y puedes cambiarte en tu armario o comprar más en Bell Mall.
 1243|Hombre
 1244|Mujer
 1245|Abajo
@@ -1254,7 +1254,7 @@
 1253|Zapatillas
 1254|Botas
 1255|Ponérmelo
-1256|Esta ropa es tuya. Llevarás lo que elijas desde ahora, y puedes cambiarte en tu armario o comprar más en la tienda Threads.
+1256|Esta ropa es tuya. Llevarás lo que elijas desde ahora, y puedes cambiarte en tu armario o comprar más en la tienda Bell Mall.
 1257|Camisetas
 1258|Suéteres
 1259|Faldas
@@ -1503,7 +1503,7 @@
 1502|Entre las 9 PM y las 5 AM.
 1503|Entrena en Iron Bell Gym
 1504|Hazte socio en el mostrador y luego Entrena.
-1505|Compra ropa nueva en Threads
+1505|Compra ropa nueva en Bell Mall
 1506|Toma un carrito, pruébate cosas y paga en el mostrador.
 1507|Córtate el pelo en Shear Bliss
 1508|Pregunta en el mostrador del salón.
