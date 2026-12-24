@@ -400,6 +400,13 @@ export type GameState = {
   };
   /** Solid boxes in a venue room besides its fixtures (world): Threads' parked carts and a cart let go of. */
   thrBoxes: SolidBox[];
+  /** Bell Mall floor 2's carts (by the upstairs room's key; room frame), with what's in each — `paid` once bought. */
+  mallCarts: Record<string, { x: number; z: number; yaw: number; v: number; w: number; items: { id: string; paid: boolean }[] }[]>;
+  /** Pushing one of them: taking hold (`take`), pushing, or laying a thing from the display in it (`put`, `slot`);
+   * `hand` is where the right hand holds that thing (room frame) while it's carried over. */
+  mallPush: { key: string; i: number; t0: number; phase: "take" | "push" | "put"; from: [number, number, number]; slot: number; hand: [number, number, number] | null } | null;
+  /** Parked carts on floor 2 (world boxes; solid for the player). */
+  mallBoxes: SolidBox[];
   /** Threads' shopping bags carried out of the store (the pieces in each; at most two: one a hand). */
   thrBags: number[][];
   /** Threads, third person: the shoe or glasses wall whose picker is open (one E for the whole wall), and the
@@ -668,7 +675,7 @@ export function createState(save: SaveData): GameState {
     inCar: false, carRide: null, carYOf: null, liftView: null, liftPress: [], liftCalls: [], liftSystem: null, mallMe: null, liftShown: null, liftShut: null, liftLook: null, lightRoom: null, garage: null, gateBoxes: [], gateReq: null, gatePeers: [], lightKeep: null, lightPeek: null, glowPeek: null, liftBridge: null, aptHere: null,
     uiLock: null, deskQueue: [], giveTarget: null, giveOut: null, giveIn: [], giveAnswer: null, handOver: null, peerNames: new Map(), fridgeLoad: [], camLock: null, ladder: null, ladderPrompt: false, noJump: false, kitchenAsk: null, meal: null, kitchenQ: false,
     keys: new Set(),
-    jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, take: null, regrip: null, carry: { left: null, right: null }, pick: null, lay: null, fit: null, pay: null, exit: null, checkout: false, ask: null, letGo: false }, thrBags: [], thrPicker: null, thrPickN: null, thrBoxes: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
+    jumpQueued: false, venueSeat: null, venueSeatLeave: false, hospital: null, hospitalPeers: [], thr: { cart: null, take: null, regrip: null, carry: { left: null, right: null }, pick: null, lay: null, fit: null, pay: null, exit: null, checkout: false, ask: null, letGo: false }, thrBags: [], thrPicker: null, thrPickN: null, thrBoxes: [], mallCarts: {}, mallPush: null, mallBoxes: [], thrPeers: [], workout: null, gymPeers: [], gymGround: null, gymBodies: [], camSnapBack: false, stairGround: null, stairFeet: null, bodyVel: null, asleep: false, bedGetUp: false, sleepWait: null,
     simulationTime: 0,
     accident: save.accident ? { phase: save.accident.phase, startedAt: -(KNOCKDOWN_SECONDS - save.accident.remaining), riseStartedAt: save.accident.phase === "rising" ? -(GET_UP_SECONDS - save.accident.remaining) : null, vehicleId: null, direction: save.accident.direction, launchSpeed: 0, seed: save.accident.seed } : null,
     incidents: [],

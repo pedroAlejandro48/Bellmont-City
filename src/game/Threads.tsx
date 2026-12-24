@@ -27,9 +27,9 @@ import { quality } from "./quality";
 import { INTERIOR_REACH } from "./Restaurants";
 import { nearDoorInside, toLocal, toWorld, worldYaw, type Frame } from "./restaurantRoom";
 import { toast, type GameState, type WorldReach } from "./state";
-import { BAGGING, CART, COUNTER, SOCK_PAIR_H, SOCK_STACK, EXIT, ITEM, PAY, bagsOf, payAt, COPIES, COPY_GAP, CURTAIN_FREE, FIT_FRONT, PICK, PICK_T, PULL_M, TAKE, cartBox, cartFits, curtainEdge, fitInPose, fitOutPose, handleEnds, nudgeCart, pusherAt, slideCart, stackY, steerCart, threadsLayout, type FitPose, type FittingRoom, type Slot } from "./threads";
-import { mallCore } from "./mall";
-import { bagModel, cartModel, foldsInCart, garmentGeometry, garmentMaterial, hangerGeometry, smallModel } from "./threadsModels";
+import { BAGGING, CART, COUNTER, SOCK_PAIR_H, SOCK_STACK, EXIT, ITEM, PAY, bagsOf, payAt, COPIES, COPY_GAP, CURTAIN_FREE, FIT_FRONT, PICK, PICK_T, PULL_M, TAKE, cartBox, cartFits, casterAngle, curtainEdge, fitInPose, fitOutPose, handleEnds, nudgeCart, pusherAt, slideCart, stackY, steerCart, threadsLayout, type FitPose, type FittingRoom, type Slot } from "./threads";
+import { cartKeepOut, mallCore } from "./mall";
+import { bagModel, cartCasters, cartModel, foldsInCart, garmentGeometry, garmentMaterial, hangerGeometry, smallModel } from "./threadsModels";
 import { venueLayout } from "./venueRoom";
 
 /** Walking pace pushing a cart. */
@@ -53,6 +53,8 @@ const HANGER_MAT = new THREE.MeshStandardMaterial({ color: "#2b2b2f", roughness:
 export function Threads({ state, city }: { state: GameState; city: City }) {
   const b = useMemo(() => city.buildings.find((x) => x.venue === "clothing"), [city]);
   const layout = useMemo(() => (b ? venueLayout(b) : null), [b]);
+  // (Carts never go into the elevator or onto the stairs.)
+  const keepOut = useMemo(() => (layout?.core ? cartKeepOut(layout.core) : []), [layout]);
   const T = useMemo(() => (layout ? threadsLayout(layout.bounds, layout.windowSide) : null), [layout]);
   const prompt = useRef({ visible: false, x: 0, y: 0, z: 0, label: "E" as string | undefined, box: null as AimBox | null });
   /** Each loose piece's (shoes, socks, hats, belts, ties, glasses) whole shape in the store's frame, from its model. */
@@ -386,7 +388,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
         const pace = keyed ? CART_PACE : CART_PACE * Math.min(1, 0.3 + push * 0.8);
         let want: { yaw: number; speed: number } | null = null;
         if (!state.uiLock && (dir || side)) { const [vx, vz] = cameraRelativeVelocity(state.camYaw, dir, side, 1); want = { yaw: Math.atan2(vx, vz) - f.rot, speed: pace }; }
-        const ok = (c: { x: number; z: number; yaw: number }) => cartClear(c, layout.solids, layout.bounds, state.thrBoxes, f);
+        const ok = (c: { x: number; z: number; yaw: number }) => cartClear(c, [...layout.solids, ...keepOut], layout.bounds, state.thrBoxes, f);
         const next = steerCart(cart, want, dt);
         let moved = slideCart(cart, next, ok);
         // (Blocked and barely moving although steered: swing it round and edge it the way asked instead of sitting
@@ -532,7 +534,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       let d = 0;
       while (d < 2 && onF({ x: cart.x - fx * d, z: cart.z - fz * d, yaw: cart.yaw })) d += 0.05;
       const to: [number, number] = [cart.x - fx * d, cart.z - fz * d];
-      if (d > 0 && !cartClear({ x: to[0], z: to[1], yaw: cart.yaw }, layout!.solids, layout!.bounds, state.thrBoxes, f)) d = 0;
+      if (d > 0 && !cartClear({ x: to[0], z: to[1], yaw: cart.yaw }, [...layout!.solids, ...keepOut], layout!.bounds, state.thrBoxes, f)) d = 0;
       thr.fit = d > 0 ? { ...base, phase: "back", path: [], back: { from: [cart.x, cart.z], to, d } } : { ...base, phase: "in", path: fitPath(cart, room) };
     }
   }, -0.648);
@@ -620,7 +622,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
     const g = cartG.current;
     if (g) {
       g.visible = !!cart;
-      if (cart) { const [x, z] = toWorld(f, cart.x, cart.z); g.position.set(x, SIDEWALK_H, z); g.rotation.y = worldYaw(f, cart.yaw); }
+      if (cart) { const [x, z] = toWorld(f, cart.x, cart.z); g.position.set(x, SIDEWALK_H, z); g.rotation.y = worldYaw(f, cart.yaw); cartCasters(models.cart, cart.held ? casterAngle(cart) : 0); }
     }
     // Its pieces (the ones the clerk hasn't taken yet), and its bags.
     const items = cart ? cart.items : [];
@@ -842,7 +844,7 @@ function alongPath(pts: [number, number][], k: number): [number, number, number]
 
 /** Whether a cart (and whoever pushes it) can be where `c` puts it: inside the room, clear of the fixtures and of
  * the parked carts (`boxes`, world). */
-function cartClear(c: { x: number; z: number; yaw: number }, solids: readonly { x: number; z: number; hx: number; hz: number }[], b: { minX: number; maxX: number; minZ: number; maxZ: number }, boxes: readonly SolidBox[], f: Frame) {
+export function cartClear(c: { x: number; z: number; yaw: number }, solids: readonly { x: number; z: number; hx: number; hz: number }[], b: { minX: number; maxX: number; minZ: number; maxZ: number }, boxes: readonly SolidBox[], f: Frame) {
   const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
   // The cart's corners, the middles of its sides, and the pusher's spot.
   const pts: [number, number, number][] = [];

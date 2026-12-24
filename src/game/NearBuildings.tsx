@@ -67,7 +67,8 @@ function buildBlock(buildings: Building[]): Part[] {
     // (The door is on the world-x or world-z street face; in the turned frame that's local +x unless swapped.)
     const doorLocal = (L.door === "x") !== L.swap ? "x" : "z";
     if (!open) add(`bld${v}_ground_${doorLocal}`, at(0), null, L.groundLit);
-    const floors = Math.round((b.h - BUILDING_ENTRANCE.floorHeight) / FLOOR);
+    // (Bell Mall draws its own upstairs walls with real windows: Mall.tsx MallShell. Only its roof is the kit's.)
+    const floors = b.venue === "clothing" ? 0 : Math.round((b.h - BUILDING_ENTRANCE.floorHeight) / FLOOR);
     const seed = hash(b.x * 3.1 + b.z * 1.7);
     for (let k = 0; k < floors; k++) {
       const cu = Math.floor(seed * 8 + k * 3) % 8, cv = Math.floor(seed * 64 + k * 5) % 8;

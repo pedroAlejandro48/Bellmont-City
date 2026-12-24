@@ -60,8 +60,6 @@ export const LINE = { x: -2.45, z0: -1.35, gap: 0.32, n: 4 };
 /** Taking a cart: hands onto the handle (GRAB), then walking backward with it (PULL s) until it's PULL_M clear of
  * the line. */
 export const TAKE = { grab: 0.45, pull: 2.2 }, PULL_M = 1.7;
-/** The tightest circle a pushed cart turns on (its back wheels): wide, like a real cart at walking pace. */
-export const CART_TURN_R = 1.6;
 
 /** The hat table (a long rectangle) and the mannequin heads' height (the middle of the head, where a hat sits). */
 export const HAT_TABLE = { z: -7.4, w: 5.2, d: 1.0, top: 0.8 }, HAT_STAND_HEAD = 0.8 + 0.33;
@@ -183,31 +181,52 @@ export function threadsLayout(b: Bounds, windowSide: 1 | -1, stairEnd = 7.4, sta
 }
 
 // ---------- the cart ----------
-export type CartPose = { x: number; z: number; yaw: number; v: number };
-/** Pushed at walking pace and steered like a walking character: `want` is the way to go (yaw, room frame) and how
- * fast; the cart turns toward it (no tighter than CART_TURN_R, and only while it rolls) and slows while it does. */
+/** `w`: how fast it's turning (rad/s). */
+export type CartPose = { x: number; z: number; yaw: number; v: number; w?: number };
+/** The back wheels' axle: this far behind the cart's middle. The back wheels are fixed (they only roll along the
+ * cart), the front ones are casters that swivel to wherever they're pushed — so the cart can only turn about a
+ * point on the back axle's line, and its back never slides sideways. */
+export const REAR_AXLE = CART.len / 2 - 0.08;
+/** The tightest turn: turning on the spot about the middle of the back axle, at most this fast (rad/s). */
+export const CART_SPIN = 1.7;
+/** The cart turned to `yaw` about the middle of its back axle (where it pivots). */
+export function cartPivot(c: { x: number; z: number; yaw: number }, yaw: number) {
+  const rx = c.x - Math.sin(c.yaw) * REAR_AXLE, rz = c.z - Math.cos(c.yaw) * REAR_AXLE;
+  return { x: rx + Math.sin(yaw) * REAR_AXLE, z: rz + Math.cos(yaw) * REAR_AXLE, yaw };
+}
+/** How far the front casters are swung from straight ahead (rad): they trail the way the front axle moves. */
+export function casterAngle(c: CartPose) {
+  const along = c.v, across = (c.w ?? 0) * CART.wheelbase;
+  return Math.hypot(along, across) < 0.03 ? 0 : Math.atan2(across, Math.abs(along) < 1e-4 ? 1e-4 : along);
+}
+/** Pushed at walking pace: `want` is the way to go (yaw, room frame) and how fast. The back axle only rolls along
+ * the cart; turning is a turn about the back axle's middle, and it goes on whether the cart rolls or not — so it
+ * turns on the spot, turns while rolling forward, or while being pulled back, all at once. Asked to go the way
+ * behind it (more than ~110°), it's pulled backward, its back swung round toward where you want to go. */
 export function steerCart(c: CartPose, want: { yaw: number; speed: number } | null, dt: number): CartPose {
   const diff = want ? Math.atan2(Math.sin(want.yaw - c.yaw), Math.cos(want.yaw - c.yaw)) : 0;
-  // Asked to go the way behind it (more than ~110°, or already backing that way): walk backward pulling it, its back
-  // swinging round toward where you want to go.
   const backing = !!want && (Math.cos(diff) < -0.35 || (c.v < -0.05 && Math.cos(diff) < 0.2));
-  const aim = backing ? Math.atan2(Math.sin(want!.yaw - c.yaw - Math.PI), Math.cos(want!.yaw - c.yaw - Math.PI)) : diff;
-  const target = !want ? 0 : backing ? -0.6 * want.speed : want.speed * Math.max(0.6, Math.cos(diff));
-  const v = c.v + (target - c.v) * (1 - Math.exp(-5 * dt));
-  const rate = Math.abs(v) / CART_TURN_R, yaw = c.yaw + Math.max(-rate, Math.min(rate, aim * 3)) * dt;
-  return { x: c.x + Math.sin(yaw) * v * dt, z: c.z + Math.cos(yaw) * v * dt, yaw, v };
+  const aim = backing ? Math.atan2(Math.sin(diff - Math.PI), Math.cos(diff - Math.PI)) : diff;
+  // (Rolls on only as much as it points the way asked: square to it, it just turns.)
+  const target = !want ? 0 : backing ? -0.6 * want.speed * Math.max(0, -Math.cos(diff)) : want.speed * Math.max(0, Math.cos(diff));
+  const wTarget = want ? Math.max(-CART_SPIN, Math.min(CART_SPIN, aim * 3.2)) : 0;
+  const v = c.v + (target - c.v) * (1 - Math.exp(-5 * dt)), w0 = c.w ?? 0, w = w0 + (wTarget - w0) * (1 - Math.exp(-8 * dt));
+  // The back axle's middle rolls along the cart (heading half way through the turn); the cart hangs ahead of it.
+  const rx = c.x - Math.sin(c.yaw) * REAR_AXLE, rz = c.z - Math.cos(c.yaw) * REAR_AXLE, mid = c.yaw + (w * dt) / 2, yaw = c.yaw + w * dt;
+  const nx = rx + Math.sin(mid) * v * dt, nz = rz + Math.cos(mid) * v * dt;
+  return { x: nx + Math.sin(yaw) * REAR_AXLE, z: nz + Math.cos(yaw) * REAR_AXLE, yaw, v, w };
 }
 /** Moves a cart from `c` to `n` as far as `clear` allows, sliding along whatever it meets instead of stopping: the
  * whole move, else only across x, else only along z, else only the turn. A cart already stuck in something may move
  * any way (so it can always get out). */
 export function slideCart(c: CartPose, n: CartPose, clear: (p: { x: number; z: number; yaw: number }) => boolean): CartPose {
   if (!clear(c)) return n;
-  for (const t of [n, { ...n, z: c.z }, { ...n, x: c.x }, { ...c, yaw: n.yaw }]) if (clear(t)) {
+  for (const t of [n, { ...n, z: c.z }, { ...n, x: c.x }, { ...cartPivot(c, n.yaw), v: n.v, w: n.w ?? 0 }]) if (clear(t)) {
     // (Sliding loses only the speed that went into what it met.)
     const moved = Math.hypot(t.x - c.x, t.z - c.z), want = Math.hypot(n.x - c.x, n.z - c.z);
     return { ...t, v: want > 1e-6 ? n.v * Math.max(0.3, moved / want) : n.v };
   }
-  return { ...c, v: c.v * 0.3 };
+  return { ...c, v: c.v * 0.3, w: 0 };
 }
 /** A cart blocked where it's being steered (its nose against something): it's swung round toward the way asked
  * (on the spot, as a pusher would) and edged that way, whichever of those is clear — so it never just sits stuck. */
@@ -215,9 +234,10 @@ export function nudgeCart(c: CartPose, want: { yaw: number; speed: number }, dt:
   const diff = Math.atan2(Math.sin(want.yaw - c.yaw), Math.cos(want.yaw - c.yaw));
   const aim = Math.cos(diff) >= 0 ? diff : Math.atan2(Math.sin(diff - Math.PI), Math.cos(diff - Math.PI));
   const turn = Math.sign(aim) * Math.min(Math.abs(aim), 1.1 * dt), s = 0.45 * want.speed * dt, wx = Math.sin(want.yaw) * s, wz = Math.cos(want.yaw) * s;
-  const tries = [{ x: c.x + wx, z: c.z + wz, yaw: c.yaw + turn }, { x: c.x + wx, z: c.z, yaw: c.yaw + turn }, { x: c.x, z: c.z + wz, yaw: c.yaw + turn },
-    { x: c.x, z: c.z, yaw: c.yaw + turn }, { x: c.x + wx, z: c.z, yaw: c.yaw }, { x: c.x, z: c.z + wz, yaw: c.yaw }];
-  for (const t of tries) if ((t.x !== c.x || t.z !== c.z || t.yaw !== c.yaw) && clear(t)) return { ...t, v: Math.max(c.v, 0.45 * want.speed) * Math.sign(c.v || 1) };
+  const P = cartPivot(c, c.yaw + turn);
+  const tries = [{ x: P.x + wx, z: P.z + wz, yaw: P.yaw }, { x: P.x + wx, z: P.z, yaw: P.yaw }, { x: P.x, z: P.z + wz, yaw: P.yaw },
+    P, { x: c.x + wx, z: c.z, yaw: c.yaw }, { x: c.x, z: c.z + wz, yaw: c.yaw }];
+  for (const t of tries) if ((t.x !== c.x || t.z !== c.z || t.yaw !== c.yaw) && clear(t)) return { ...t, v: Math.max(Math.abs(c.v), 0.45 * want.speed) * Math.sign(c.v || 1), w: (t.yaw - c.yaw) / Math.max(dt, 1e-3) };
   return null;
 }
 /** Where the pusher stands for a cart (behind its handle) and where the cart's handle ends are. */

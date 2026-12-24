@@ -803,3 +803,23 @@ Done on our side: CI builds Bellmont-City.aab (release "latest"), targetSdk 36, 
 - Steering buttons (TouchControls .car-steer): each ◀ / ▶ is an invisible touch area with the arrow (.car-pedal) drawn at its inner edge. Upright phones: the left one's area runs from the screen's left edge, the right one's to the dial (--dial-left, measured by CarHud), the pair centred in that room, the areas twice the arrows' height. Sideways: the arrows sit 12 px further right than before and each area is the arrow made square and doubled (2 × its height tall, reaching out on its outer side; the two areas meet in the middle of the gap).
 - Upright phones in a car: the dial and the engine button sit level with ◀ ▶ (car-hud-row aligned to the bottom, their margin-bottom putting their middles on the arrows' middle line); the gear strip and horn column keeps its place.
 - Bell Mall elevator: no floor-number plate beside the doors; the shop's ground floor has the shaft's footprint cut out (Venues: rectMinus on layout.core's shaft), so the car's own floor always shows in it. The car's doors sit just outside its front wall (s/2 + 0.07, like the apartments' ElevatorCar) and slide in behind it, so from inside they're never seen moving or vanishing.
+- Bell Mall, round 3:
+  - **Core wall:** the elevator's and the stairwell's front wall is one extruded piece per floor (Venues OneWall, exported; 1 cm proud of the shaft and stairwell walls, with the elevator doorway and the stairs' doorway cut in), one colour.
+  - **Upstairs walls (Mall.tsx MallShell / MallShells):** full-thickness walls from floor 2 up to the roof, drawn for every mall within DETAIL_BLOCKS. Each window is cut through with clear glass, a dark frame and a sill, so the city shows from inside and the shop from outside. NearBuildings draws only the kit's roof on the mall (no floor slices, which left a gap under the roof).
+  - **Floor 2 layout (mallShop.ts mallUpLayout):**
+    - Along the back wall: backpacks, clocks, then the big suitcases on their own platform. The small suitcases are on a separate platform in front, with an aisle between, so every big one is reachable.
+    - Tables in two rows: speakers next to the gadgets (phone, laptop, earbuds, headphones), then the watches, then the purses (small in front, big behind).
+    - The counter stands against the stairwell's front wall, past its doorway, with the clerk between them facing the front windows and low side panels.
+  - **Hands:** any thing goes into either free hand (right first), like Fresh Market. A suitcase only goes in the left. Paid bags or suitcases with no free bag place stay in the hand, paid.
+- Carts (threads.ts steerCart, both floors):
+  - **Physics:** the back wheels are fixed and the front casters swivel (cartModel "caster" groups, cartCasters/casterAngle), so the cart turns about the middle of its back axle (REAR_AXLE, cartPivot).
+  - **Movement:** turning (rate w, up to CART_SPIN) and rolling forward/back happen at once and independently. Asked square to it, it turns on the spot; its back never slides sideways. slideCart and nudgeCart pivot the same way.
+  - **Keep-out:** carts never enter the elevator or the stairwell on either floor (mall.ts cartKeepOut, added to cartClear's solids).
+- Bell Mall floor 2 carts (MallCarts.tsx; state.mallCarts per upstairs key, state.mallPush, state.mallBoxes solid in Player):
+  - **The line:** three carts by the front windows on the +x half.
+  - **Taking one:** E at a cart's handle with both hands free walks to it and takes hold.
+  - **Pushing:** like Threads' carts, with WASD kept during the script via GameCanvas.
+  - **Putting things in:** E on a thing within reach of the pusher lays it in the cart (the right hand reaches, carries it over, lays it in; CART_PLACES 8, suitcases taking 3–4).
+  - **Paying:** E at the counter lists hands and cart (MallCheckout "In your cart", ✕ puts back). Paid small things go to the inventory; bags, suitcases and what doesn't fit stay in the cart, paid, and are taken out with E at its handle after letting go.
+  - **Letting go / leaving:** Q lets go. Leaving floor 2 lets go and puts unpaid things back.
+  - **Rooms:** the carts are local only (not shared in rooms yet).

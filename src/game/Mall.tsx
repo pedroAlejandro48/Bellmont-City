@@ -5,7 +5,8 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
-import { SIDEWALK_H, type Building, type City } from "./config";
+import { SIDEWALK_H, blockIndex, type Building, type City } from "./config";
+import { isDetailNear } from "./nearPhysics";
 import { floorY } from "./apartments";
 import { atFloor, carDir, carFloor, carWorldY, doorsOf } from "./liftCar";
 import { CallButton, ElevatorDoors, LiftDisplay, facesAt, useFloorMats } from "./Apartments";
@@ -21,9 +22,11 @@ import type { GameState } from "./state";
 import { LAND_W, SW } from "./stairs";
 import { LIFT_DOOR, SHAFT, SHAFT_WALL, setLiftDoor, venueLayout, type VenueLayout } from "./venueRoom";
 import { rectMinus } from "./garage";
+import { OneWall } from "./Venues";
 import { INTERIOR_REACH } from "./Restaurants";
 import { quality } from "./quality";
 import { MallShopView, stepMallShop } from "./MallShop";
+import { letGoMallCart } from "./MallCarts";
 
 const B = (a: [number, number, number]) => <boxGeometry args={a} />;
 const NAME = (f: number) => String(f);
@@ -40,11 +43,18 @@ export function Mall({ state, city }: { state: GameState; city: City }) {
   const layouts = useRef(new Map<string, VenueLayout>());
   const lay = (b: Building) => { const k = roomKey(b); let L = layouts.current.get(k); if (!L) { L = venueLayout(b); layouts.current.set(k, L); } return L; };
   const [shown, setShown] = useState<Building | null>(null);
+  const lastMall = useRef<Building | null>(null);
   const prompt = useRef<{ visible: boolean; x: number; y: number; z: number; label?: string | undefined; box?: AimBox | null; always?: boolean }>({ visible: false, x: 0, y: 0, z: 0 });
 
   // Floor 2's shop (its things and counter), after the elevator's E.
   const shopPrompt = useRef<{ visible: boolean; x: number; y: number; z: number; box?: AimBox | null }>({ visible: false, x: 0, y: 0, z: 0 });
-  useFrame(() => { const b = mallIn(state, by); stepMallShop(state, b ? mallUpperOf(lay(b)) : null, shopPrompt.current); }, -0.664);
+  useFrame((_, raw) => {
+    // (Floor 2 of the mall you're in, or of the one you were last in — so its cart and unpaid things are let go.)
+    const b = mallIn(state, by) ?? lastMall.current; if (b) lastMall.current = b;
+    stepMallShop(state, b ? mallUpperOf(lay(b)) : null, shopPrompt.current, Math.min(0.1, raw));
+  }, -0.664);
+  // Q while pushing a cart upstairs: let go of it (before the inventory's and the food's Q).
+  useFrame(() => { if (state.dropQueued && letGoMallCart(state)) { state.dropQueued = false; state.kitchenQ = false; } }, -0.95);
   // E (before the shops' and the benches'): the call buttons, the floor buttons in the car; which floor you're on.
   useFrame(() => {
     const pr = prompt.current; pr.visible = false; pr.box = null; pr.always = false; pr.label = undefined;
@@ -146,7 +156,7 @@ function MallView({ b, state }: { b: Building; state: GameState }) {
   const L = useMemo(() => venueLayout(b), [b]), core = L.core!, key = mallLiftKey(b);
   const m = useFloorMats();
   const own = useMemo(() => ({
-    wall: new THREE.MeshStandardMaterial({ color: "#cfc6bb", roughness: 0.8 }),
+    wall: new THREE.MeshStandardMaterial({ color: "#e3dccf", roughness: 0.9 }),
     upWall: new THREE.MeshStandardMaterial({ color: "#f3ede6", roughness: 0.9, side: THREE.DoubleSide }),
     floor: new THREE.MeshStandardMaterial({ color: "#d8c3a5", roughness: 0.6 }),
     ceiling: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.95, side: THREE.DoubleSide }),
@@ -183,10 +193,15 @@ function MallView({ b, state }: { b: Building; state: GameState }) {
       {[-1, 1].map((s) => <mesh key={s} position={[s * (half + 0.04), 1.14, 0.03]} material={m.steel}>{B([0.1, 2.28, 0.06])}</mesh>)}
       <mesh position={[0, 2.33, 0.03]} material={m.steel}>{B([LIFT_DOOR + 0.18, 0.1, 0.06])}</mesh>
       <mesh position={[0, 0.006, -0.06]} material={m.steel}>{B([LIFT_DOOR, 0.012, 0.16])}</mesh>
-      <group position={[0, 2.58, 0.012]}><mesh material={m.black} position-z={-0.004}>{B([0.42, 0.18, 0.006])}</mesh><group position-z={0.002}><LiftDisplay shown={shownF} name={NAME} /></group></group>
+      <group position={[0, 2.58, 0.03]}><mesh material={m.black} position-z={-0.004}>{B([0.42, 0.18, 0.006])}</mesh><group position-z={0.002}><LiftDisplay shown={shownF} name={NAME} /></group></group>
       <group position={[half + 0.3, 1.42, 0]}><CallButton called={called(y === 0 ? 1 : 2)} m={m} /></group>
       <ElevatorDoors open={open(y === 0 ? 1 : 2)} m={m} />
     </group>)}
+    {/* The elevator's and the stairwell's front wall, one piece per floor from the shaft's far side to the stairwell's
+        end (1 cm proud of both, so only it shows: one colour, no seam), with the elevator's doorway and the stairs'
+        doorway cut in. */}
+    <OneWall x0={-SHAFT / 2 - 0.15} x1={core.plan.xe + 0.15} face={front + 0.01} depth={0.14} height={MALL_UP} doors={[[-half, half, dH], [core.opening[0], core.opening[1], 2.3]]} mat={own.stairWall} />
+    <group position-y={MALL_UP}><OneWall x0={-SHAFT / 2 - 0.15} x1={core.plan.xe + 0.15} face={front + 0.01} depth={0.14} height={MALL_CLEAR} doors={[[-half, half, dH], [core.opening[0], core.opening[1], 2.3]]} mat={own.stairWall} /></group>
     {/* The shaft's dark inside where the car isn't. */}
     <mesh position={[0, top / 2, core.minZ + 0.02]} material={m.shaft}>{B([SHAFT - 2 * sw, top, 0.02])}</mesh>
   </>;
@@ -209,32 +224,13 @@ function MallView({ b, state }: { b: Building; state: GameState }) {
     </group>
   </group>;
   // Floor 2: its floor (round the elevator and the stairs), ceiling, walls with windows, ceiling panels.
-  const win = upperWindows(L), H = MALL_CLEAR, x0 = bounds.minX, x1 = bounds.maxX, z0 = bounds.minZ, z1 = bounds.maxZ;
+  const H = MALL_CLEAR, x0 = bounds.minX, x1 = bounds.maxX, z0 = bounds.minZ, z1 = bounds.maxZ;
   const floorParts = rectMinus({ x0, x1, z0, z1 }, [core.hole]);
-  const wallRun = (a0: number, a1: number, holes: [number, number][], place: (a: number, y: number, len: number, h: number) => ReactNode) => {
-    const out: ReactNode[] = [];
-    let at = a0;
-    for (const [h0, h1] of holes) {
-      out.push(place((at + h0) / 2, H / 2, h0 - at, H));
-      out.push(place((h0 + h1) / 2, win.y0 / 2, h1 - h0, win.y0));
-      out.push(place((h0 + h1) / 2, (win.y1 + H) / 2, h1 - h0, H - win.y1));
-      at = h1;
-    }
-    out.push(place((at + a1) / 2, H / 2, a1 - at, H));
-    return out;
-  };
-  const ws = L.windowSide;
   const upper = <group ref={upRef} position={[0, MALL_UP, 0]}>
     {floorParts.map((r, i) => <mesh key={`f${i}`} position={[(r.x0 + r.x1) / 2, 0.003, (r.z0 + r.z1) / 2]} rotation-x={-Math.PI / 2} material={own.floor} receiveShadow><planeGeometry args={[r.x1 - r.x0, r.z1 - r.z0]} /></mesh>)}
     <mesh position={[0, H, (z0 + z1) / 2]} rotation-x={Math.PI / 2} material={own.ceiling}><planeGeometry args={[x1 - x0, z1 - z0]} /></mesh>
-    {/* Front wall (windows), back wall, the window side (windows) and the other side. */}
-    {wallRun(x0, x1, win.front, (a, y, len, h) => len > 0.01 && <mesh key={`fw${a}:${y}`} position={[a, y, z1 + 0.05]} material={own.upWall} castShadow>{B([len, h, 0.1])}</mesh>)}
-    <mesh position={[0, H / 2, z0 - 0.05]} material={own.upWall}>{B([x1 - x0, H, 0.1])}</mesh>
-    {wallRun(z0, z1, win.side, (a, y, len, h) => len > 0.01 && <mesh key={`sw${a}:${y}`} position={[ws * (x1 + 0.05), y, a]} material={own.upWall} castShadow>{B([0.1, h, len])}</mesh>)}
-    <mesh position={[-ws * (x1 + 0.05), H / 2, (z0 + z1) / 2]} material={own.upWall}>{B([0.1, H, z1 - z0])}</mesh>
-    {win.front.map(([a, c]) => <mesh key={`g${a}`} position={[(a + c) / 2, (win.y0 + win.y1) / 2, z1 + 0.05]} material={m.glass}><planeGeometry args={[c - a, win.y1 - win.y0]} /></mesh>)}
-    {win.side.map(([a, c]) => <mesh key={`h${a}`} position={[ws * (x1 + 0.05), (win.y0 + win.y1) / 2, (a + c) / 2]} rotation-y={Math.PI / 2} material={m.glass}><planeGeometry args={[c - a, win.y1 - win.y0]} /></mesh>)}
-    <MallShopView S={mallUpperOf(L).shop} state={state} />
+    {/* (The walls and windows are MallShell's: drawn from outside too.) */}
+    <MallShopView S={mallUpperOf(L).shop} up={mallUpperOf(L)} state={state} />
     {upperLamps(L).map(([x, z], i) => <mesh key={`l${i}`} position={[x, H - 0.02, z]} rotation-x={Math.PI / 2} material={m.lamp}><planeGeometry args={[1.4, 0.35]} /></mesh>)}
   </group>;
   void width; void depth;
@@ -249,10 +245,67 @@ function MallView({ b, state }: { b: Building; state: GameState }) {
     <mesh geometry={stairs.rails} material={own.rails} />
     <mesh geometry={stairs.lights!} material={own.lights} />
     {/* Over the stairwell's doorway on both floors: the green stairs sign. */}
-    {[1, 2].map((fl) => <mesh key={fl} position={[core.plan.x0 + LAND_W / 2, floorY(fl) + 2.56, core.plan.z1 + SW + 0.011]}>
+    {[1, 2].map((fl) => <mesh key={fl} position={[core.plan.x0 + LAND_W / 2, floorY(fl) + 2.56, core.plan.z1 + SW + 0.022]}>
       <planeGeometry args={[0.54, 0.36]} /><meshBasicMaterial map={stairsTexture()} toneMapped={false} />
     </mesh>)}
   </group>;
+}
+
+/** Bell Mall's upstairs walls, inside and out (the city's building kit draws only its roof): full-thickness walls
+ * from floor 2 to the roof with the upstairs windows cut through — clear glass in a dark frame, so the city shows
+ * from inside and the shop from outside. Drawn for every mall within the detailed blocks (NearBuildings' reach). */
+export function MallShells({ state, city }: { state: GameState; city: City }) {
+  const malls = useBuildings(city, (b) => b.venue === "clothing");
+  const refs = useRef<(THREE.Group | null)[]>([]);
+  useFrame(() => {
+    const blk: [number, number] = [blockIndex(state.pos.x), blockIndex(state.pos.z)];
+    malls.forEach((b, i) => { const g = refs.current[i]; if (g) g.visible = isDetailNear(blk, b.x, b.z); });
+  });
+  return <>{malls.map((b, i) => <group key={roomKey(b)} ref={(g) => { refs.current[i] = g; }}><MallShell b={b} /></group>)}</>;
+}
+const SHELL = {
+  inside: new THREE.MeshStandardMaterial({ color: "#f3ede6", roughness: 0.9 }),
+  outside: new THREE.MeshStandardMaterial({ color: "#e9e1d6", roughness: 0.85 }),
+  frame: new THREE.MeshStandardMaterial({ color: "#2b2d33", roughness: 0.5, metalness: 0.3 }),
+  sill: new THREE.MeshStandardMaterial({ color: "#cdb9ad", roughness: 0.7 }),
+  glass: new THREE.MeshStandardMaterial({ color: "#c8dce6", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }),
+};
+function MallShell({ b }: { b: Building }) {
+  const L = useMemo(() => venueLayout(b), [b]), f = L.frame, { bounds } = L, win = upperWindows(L);
+  const x0 = bounds.minX, x1 = bounds.maxX, z0 = bounds.minZ, z1 = bounds.maxZ, T = 0.2, H = b.h - MALL_UP, ws = L.windowSide;
+  // (Box faces: +x, −x, +y, −y, +z, −z — the room's side inside, the street's outside, the cut edges outside.)
+  const facesFor = (out: "+x" | "-x" | "+z" | "-z") => ["+x", "-x", "+y", "-y", "+z", "-z"].map((k) => (k === out || k === "+y" || k === "-y" ? SHELL.outside : (k[1] === out[1] ? SHELL.inside : SHELL.outside)));
+  const parts: ReactNode[] = [];
+  // One wall along `a` (x for the front/back, z for the sides) with its windows: full-height pieces between them,
+  // pieces under and over each.
+  const wall = (key: string, a0: number, a1: number, holes: [number, number][], place: (a: number, len: number) => [number, number, number, number], out: "+x" | "-x" | "+z" | "-z") => {
+    const mats = facesFor(out);
+    const piece = (k: string, a: number, len: number, y0: number, y1: number) => {
+      if (len < 0.005 || y1 - y0 < 0.005) return;
+      const [x, z, w, d] = place(a, len);
+      parts.push(<mesh key={k} position={[x, (y0 + y1) / 2, z]} material={mats} castShadow receiveShadow><boxGeometry args={[w, y1 - y0, d]} /></mesh>);
+    };
+    let at = a0;
+    for (const [h0, h1] of holes) {
+      piece(`${key}a${h0}`, (at + h0) / 2, h0 - at, 0, H);
+      piece(`${key}u${h0}`, (h0 + h1) / 2, h1 - h0, 0, win.y0);
+      piece(`${key}o${h0}`, (h0 + h1) / 2, h1 - h0, win.y1, H);
+      // The window: clear glass in the wall's middle, a dark frame round it on the outside, a stone sill under it.
+      const [gx, gz, gw, gd] = place((h0 + h1) / 2, h1 - h0), along = gw > gd, len = h1 - h0, hy = win.y1 - win.y0, ym = (win.y0 + win.y1) / 2;
+      const o = out[0] === "+" ? 1 : -1, ox = along ? 0 : o * (T / 2 - 0.03), oz = along ? o * (T / 2 - 0.03) : 0;
+      parts.push(<mesh key={`${key}g${h0}`} position={[gx, ym, gz]} rotation-y={along ? 0 : Math.PI / 2} material={SHELL.glass} renderOrder={2}><planeGeometry args={[len, hy]} /></mesh>);
+      const fb = (k: string, w: number, h: number, dx: number, dy: number) => parts.push(<mesh key={`${key}${k}${h0}`} position={[gx + ox + (along ? dx : 0), ym + dy, gz + oz + (along ? 0 : dx)]} material={SHELL.frame}><boxGeometry args={along ? [w, h, 0.07] : [0.07, h, w]} /></mesh>);
+      fb("ft", len + 0.1, 0.06, 0, hy / 2 + 0.02); fb("fl", 0.06, hy + 0.1, -len / 2 - 0.02, 0); fb("fr", 0.06, hy + 0.1, len / 2 + 0.02, 0); fb("fm", 0.04, hy, 0, 0);
+      parts.push(<mesh key={`${key}s${h0}`} position={[gx + (along ? 0 : o * (T / 2 + 0.03)), win.y0 - 0.03, gz + (along ? o * (T / 2 + 0.03) : 0)]} material={SHELL.sill}><boxGeometry args={along ? [len + 0.2, 0.06, 0.12] : [0.12, 0.06, len + 0.2]} /></mesh>);
+      at = h1;
+    }
+    piece(`${key}z`, (at + a1) / 2, a1 - at, 0, H);
+  };
+  wall("f", x0 - T, x1 + T, win.front, (a, len) => [a, z1 + T / 2, len, T], "+z");
+  wall("b", x0 - T, x1 + T, [], (a, len) => [a, z0 - T / 2, len, T], "-z");
+  wall("w", z0, z1, win.side, (a, len) => [ws * (x1 + T / 2), a, T, len], ws > 0 ? "+x" : "-x");
+  wall("p", z0, z1, [], (a, len) => [-ws * (x1 + T / 2), a, T, len], ws > 0 ? "-x" : "+x");
+  return <group position={[f.ox, SIDEWALK_H + MALL_UP, f.oz]} rotation-y={f.rot}>{parts}</group>;
 }
 
 const plates = new Map<number, THREE.CanvasTexture>();

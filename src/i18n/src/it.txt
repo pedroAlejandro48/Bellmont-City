@@ -1794,3 +1794,5 @@
 1841|I soci corrono gratis · ${0} a settimana
 1842|Il tuo kart: ${0}
 1843|Clacson (H)
+1844|Nel tuo carrello
+1845|Il carrello è pieno

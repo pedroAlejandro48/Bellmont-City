@@ -146,7 +146,13 @@ export function cartModel(): THREE.Group {
   // The frame, legs and wheels.
   for (const s of [-1, 1]) for (const e of [-1, 1]) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, floor - 0.08, 6), steel); leg.position.set(s * (W / 2 - 0.05), (floor + 0.08) / 2, e * (L / 2 - 0.08)); g.add(leg);
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 14), black); wheel.rotation.z = Math.PI / 2; wheel.position.set(s * (W / 2 - 0.05), 0.05, e * (L / 2 - 0.08)); g.add(wheel);
+    // (The back wheels are fixed; the front ones are casters: a fork that swivels about the leg, the wheel trailing
+    // behind it — cartCasters turns them.)
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 14), black); wheel.rotation.z = Math.PI / 2;
+    if (e < 0) { wheel.position.set(s * (W / 2 - 0.05), 0.05, e * (L / 2 - 0.08)); g.add(wheel); continue; }
+    const caster = new THREE.Group(); caster.name = "caster"; caster.position.set(s * (W / 2 - 0.05), 0, e * (L / 2 - 0.08)); g.add(caster);
+    wheel.position.set(0, 0.05, -0.035); caster.add(wheel);
+    for (const k of [-1, 1]) { const fork = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.07, 0.05), steel); fork.position.set(k * 0.024, 0.065, -0.02); caster.add(fork); }
   }
   // The handle: posts up from the back corners to a red grip across.
   for (const s of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.2, 6), steel); post.position.set(s * (W / 2 - 0.02), top + 0.07, -L / 2 - 0.05); post.rotation.x = -0.5; g.add(post); }
@@ -154,6 +160,11 @@ export function cartModel(): THREE.Group {
   const sign = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.01), red); sign.position.set(0, top - 0.12, L / 2 + 0.01); g.add(sign);
   g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; } });
   return g;
+}
+
+/** Swings a cart model's front casters to `angle` (rad, from straight ahead; casterAngle in threads.ts). */
+export function cartCasters(g: THREE.Object3D, angle: number) {
+  for (const c of g.children) if (c.name === "caster") c.rotation.y = angle;
 }
 
 /** A Threads shopping bag (red paper, rope handles), standing on its bottom at the origin. */

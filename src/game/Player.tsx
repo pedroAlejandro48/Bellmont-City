@@ -547,6 +547,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       }
       // Threads' parked carts (the line by the door, a cart let go of).
       for (const b of state.thrBoxes) { const [bx, bz] = circleBoxPush(p.x, p.z, RADIUS, b); p.x += bx; p.z += bz; }
+      for (const b of state.mallBoxes) { const [bx, bz] = circleBoxPush(p.x, p.z, RADIUS, b); p.x += bx; p.z += bz; }
     } else if (!incapacitated && !onBike && !sitting && !script) {
       // Vehicles are solid: walking never pushes them, and a slow one rolling into the player shoves them along
       // (fast ones knock the player down in Traffic instead).

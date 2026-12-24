@@ -1842,5 +1842,7 @@
   "JOIN THE CLUB",
   "Members race for free · ${0} a week",
   "Your own kart: ${0}",
-  "Horn (H)"
+  "Horn (H)",
+  "In your cart",
+  "The cart is full"
 ]

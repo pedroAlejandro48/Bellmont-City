@@ -1794,3 +1794,5 @@
 1841|Mitglieder fahren gratis · ${0} pro Woche
 1842|Dein eigenes Kart: ${0}
 1843|Hupe (H)
+1844|In deinem Wagen
+1845|Der Wagen ist voll
