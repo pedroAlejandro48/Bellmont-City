@@ -912,7 +912,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
                 <button type="button" className="death-yes" onClick={() => { setSureRestore(false); onRestore(); }}>Yes</button></span>
               </div> : <button type="button" className="death-restore" disabled={restores <= 0} onClick={() => setSureRestore(true)}><RotateCcw size={20} strokeWidth={2.4} /> <span>Restore</span> <span className="death-count" data-no-translate>{restores}</span></button>}
               {restores <= 0 && <p className="death-out">You're out of restores. The only way to move forward is to continue.</p>}
-              <button type="button" className="death-continue" onClick={onReset}>Continue</button>
+              <button type="button" className="death-continue" onClick={onReset}>Exit</button>
             </div>}
           </div>
         </div>
