@@ -9,7 +9,8 @@ import { InteractionPrompt } from "./InteractionPrompt";
 import { aimBox, rayBox, type AimBox } from "./aim";
 import { facesAt } from "./Apartments";
 import { BODY_PARTS, CharacterBody, useBodyRig } from "./CharacterBody";
-import { NpcOutfit } from "./Outfit";
+import { Outfit } from "./Outfit";
+import { genderOfColor, npcOutfit } from "./npcOutfits";
 import { MallModel } from "./MallModels";
 import { isSuitcase, isWearableBag, mallItem, type MallUpLayout } from "./mallShop";
 import { toLocal, toWorld } from "./restaurantRoom";
@@ -90,6 +91,8 @@ export function MallShopView({ S, state }: { S: MallUpLayout; state: GameState }
     band: new THREE.MeshStandardMaterial({ color: "#b3242c", roughness: 0.6 }),
   }), []);
   const clerk = useBodyRig(), color = useMemo(() => bodyColor(npcGender(state.worldSeed, 5151)), [state.worldSeed]);
+  // (Dressed at full detail straight away: one clerk, not queued behind the street's crowd.)
+  const clerkWorn = useMemo(() => npcOutfit(genderOfColor(color), 5151), [color]);
   const hidden = useRef(new Set<string>()), groups = useRef<(THREE.Group | null)[]>([]);
   useFrame(() => {
     hidden.current.clear();
@@ -97,6 +100,7 @@ export function MallShopView({ S, state }: { S: MallUpLayout; state: GameState }
     S.slots.forEach((s, i) => { const g = groups.current[i]; if (g) g.visible = !hidden.current.has(s.id); });
     // The clerk: standing still behind the counter, arms down at the sides.
     const r = clerk.root.current;
+    if (import.meta.env['VITE_TRAFFIC_AUDIT']) (window as unknown as { __mallClerk: unknown }).__mallClerk = r;
     if (r) { r.position.set(S.staff.x, 0, S.staff.z); r.rotation.y = S.staff.yaw; }
     for (const part of BODY_PARTS) { const g = clerk[part].current; if (g && part !== "root") g.rotation.set(0, 0, 0); }
   });
@@ -126,6 +130,6 @@ export function MallShopView({ S, state }: { S: MallUpLayout; state: GameState }
       {it.kind === "backpack" && <mesh position={[0, 0.5, -0.12]} rotation-x={Math.PI / 2} material={mats.peg}><cylinderGeometry args={[0.008, 0.008, 0.2, 6]} /></mesh>}
       <MallModel id={s.id} />
     </group>; })}
-    <group><CharacterBody rig={clerk} color={color} /><NpcOutfit rig={clerk} color={color} id={5151} /></group>
+    <group><CharacterBody rig={clerk} color={color} /><Outfit rig={clerk} worn={() => clerkWorn} /></group>
   </group>;
 }

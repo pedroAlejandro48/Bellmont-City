@@ -287,8 +287,8 @@ export function FriendActions({ account, uid, name, data }: { account: Account; 
   return <div className="friend-actions">
     {friend ? (sure ? <>
       <span>Are you sure?</span>
-      <button type="button" className="pill grey" onClick={() => setSure(false)}>No</button>
-      <button type="button" className="pill red" onClick={() => { setSure(false); void removeFriend(account, uid).catch(fail); }}>Yes</button>
+      <span className="sure-row"><button type="button" className="pill grey" onClick={() => setSure(false)}>No</button>
+      <button type="button" className="pill red" onClick={() => { setSure(false); void removeFriend(account, uid).catch(fail); }}>Yes</button></span>
     </> : <><span>Friends</span><button type="button" className="pill red" onClick={() => setSure(true)}>Unadd</button></>)
       : theirs ? <>
         <span>Wants to be friends</span>

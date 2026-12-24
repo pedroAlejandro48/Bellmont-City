@@ -57,8 +57,8 @@ export function SavedRooms({ account, onJoin }: { account: Account; onJoin: (cod
         </div>
         {sure === r.code && <div className="friend-actions">
           <span>Are you sure?</span>
-          <button type="button" className="pill grey" onClick={() => setSure(null)}>No</button>
-          <button type="button" className="pill red" onClick={() => void discard(r.code, alone)}>Yes</button>
+          <span className="sure-row"><button type="button" className="pill grey" onClick={() => setSure(null)}>No</button>
+          <button type="button" className="pill red" onClick={() => void discard(r.code, alone)}>Yes</button></span>
         </div>}
         {open === r.code && ms && <ul className="saved-room-members">
           {ms.map((m) => <li key={m.uid}><Avatar uid={m.uid} photo={m.photo} name={m.name || "?"} size={22} /><LiveName uid={m.uid} fallback={m.name || "Player"} />{m.uid === account.id && <span className="text-muted-foreground"> (you)</span>}</li>)}
