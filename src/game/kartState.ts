@@ -18,6 +18,9 @@ export type KartRaceRun = {
   closed: boolean;
   /** Over the line: you're off the track (hidden, held still) and the camera watches the finish line until Next. */
   watch?: boolean;
+  /** Over the line, still in your kart: when it began rolling on by itself (sim s), its speed now, and when the white
+   * flash that takes it (and you) to the parking started. */
+  coast?: number; coastV?: number; flashT?: number; coastHint?: number;
   /** The race's NPCs are simulated on this device (alone, or the room's host); else followed from the host. */
   host: boolean;
 };

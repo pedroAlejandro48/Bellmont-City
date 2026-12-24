@@ -1,6 +1,7 @@
 // The Go Karts Club's moving parts: the race run (kartRuntime.stepKartRace), the NPC karts and their helmeted
 // drivers, the club's karts parked in the parking (gone while a race is on), the starter up on the platform with
 // the gun, the cabins' panels opening at their windows, and your own kart kept in the parking.
+import { LocalWarp } from "./RaceWarp";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -55,7 +56,7 @@ export function KartRace({ state }: { state: GameState }) {
     if (keys !== racers) setRacers(keys);
   }, -0.972);
   const race = state.kartRace;
-  return <>
+  return <><LocalWarp state={state} />
     <ParkedKarts state={state} />
     {racers.split(",").filter(Boolean).map((k) => { const [key, c, n] = k.split("|"); return <NpcKart key={k} state={state} id={key!} model={kartModel(Number(c), Number(n))} />; })}
     <Starter state={state} />

@@ -172,7 +172,7 @@ export function heldWire(state: GameState): HeldWire {
   const l0 = state.heldTrashL ?? state.storeHands.left?.kind ?? (offFloor && kh.left ? kh.left.ware as Thing : null);
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return {
-    r: r0 ? shownAs(r0 as Thing) : null, l: l0 ? shownAs(l0 as Thing) : null,
+    r: r0 ? (r0 === "mall:phoneM" ? "phone" : shownAs(r0 as Thing)) : null, l: l0 ? shownAs(l0 as Thing) : null,
     bag: state.groceryBag ? state.groceryBag.length : -1,
     bk: state.basketShown ? state.basketShown.map((i) => [i.kind, r2(i.x), r2(i.y), r2(i.z), r2(i.rot)]) : null,
     ...(state.invAct?.kind === "drink" ? { dr: state.invAct.fromHand === "left" ? "l" as const : "r" as const } : {}),
@@ -243,6 +243,9 @@ export function InventoryWorld({ state }: { state: GameState }) {
     // (Kitchenware in hand: the apartment's kitchen draws it up on an apartment floor; anywhere else, here.)
     const offFloor = !state.level || state.level.floor < 2, khr = state.life.kitchen.hands;
     let kind: Thing | null = state.heldTrash ?? heldKind(state) ?? state.storeHands.right?.kind ?? (offFloor && khr.right ? khr.right.ware as Thing : null);
+    // (A phone bought at Bell Mall is held and drawn just like the phone, 1.4× its size.)
+    const bigPhone = kind === ("mall:phoneM" as Thing);
+    if (bigPhone) kind = "phone";
     if (kind) kind = shownAs(kind);
     if (act?.kind === "pickup" && act.done && isTrashKind(act.item) && !act.left) kind = shownAs(act.item);
     // To or from the desk: the thing is in the hand until it's set down, or once it's taken.
@@ -266,7 +269,7 @@ export function InventoryWorld({ state }: { state: GameState }) {
         if (kind === "key" || isBikeKey(kind) || isCarKey(kind)) tipX = Math.PI / 2;
         tmp.e.set(tipX, state.rotY + turn, 0, "YXZ");
         g.quaternion.setFromEuler(tmp.e);
-        g.scale.setScalar(kind === "key" || isBikeKey(kind) || isCarKey(kind) ? 1.7 : 1);
+        g.scale.setScalar(kind === "key" || isBikeKey(kind) || isCarKey(kind) ? 1.7 : bigPhone ? 1.4 : 1);
         // The key's ring between the fingers, its blade out in front of the hand (not floating away from it).
         if (kind === "key" || isBikeKey(kind) || isCarKey(kind)) { g.position.x += Math.sin(state.rotY) * 0.035; g.position.z += Math.cos(state.rotY) * 0.035; g.position.y -= 0.01; }
         // A bottle is held round its middle; fruit and keys sit in the palm.

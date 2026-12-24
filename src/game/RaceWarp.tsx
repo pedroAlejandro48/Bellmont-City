@@ -74,3 +74,26 @@ export function RemoteWarp({ wire, group, root }: { wire: () => number | undefin
   }, 0.6);
   return <sprite ref={sprite} material={mat} visible={false} renderOrder={50} />;
 }
+
+/** Your own flash out of one place and into another (state.warpFlash): the same timeline as RemoteWarp — white
+ * where you were over [−300, 0] ms, white where you're put over [+350, +650]. */
+export function LocalWarp({ state }: { state: GameState }) {
+  const sprite = useRef<THREE.Sprite>(null), mat = useMemo(flashMaterial, []);
+  useFrame(() => {
+    const s = sprite.current, w = state.warpFlash;
+    if (!s) return;
+    s.visible = false;
+    if (!w) return;
+    const d = serverNow() - w.T;
+    if (d > B1 + 200) { state.warpFlash = null; return; }
+    let k = -1, at = w.a;
+    if (d >= A0 && d < 0) k = (d - A0) / (0 - A0);
+    else if (d >= B0 && d < B1) { k = (d - B0) / (B1 - B0); at = w.b; }
+    if (k < 0 || !at) return;
+    const a = Math.sin(Math.PI * k);
+    s.visible = true; mat.opacity = a;
+    s.position.set(at[0], at[1] + 0.8, at[2]);
+    s.scale.set(2.2 + a * 1.0, 2.0 + a * 0.6, 1);
+  });
+  return <sprite ref={sprite} material={mat} visible={false} renderOrder={50} />;
+}

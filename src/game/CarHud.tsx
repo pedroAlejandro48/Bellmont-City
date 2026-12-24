@@ -23,9 +23,13 @@ export function CarHud({ state }: { state: GameState }) {
   const voice = useMemo(() => new HornVoice(), []);
   useEffect(() => () => { voice.stop(); state.hornHeld = false; }, [voice, state]);
   useEffect(() => watchTouchMode(setTouch), []);
+  // (A phone on its side: the gears and the horn move to the right edge, over the E button.)
+  const [side, setSide] = useState(false);
+  useEffect(() => { const q = window.matchMedia("(orientation: landscape) and (max-height: 560px)"); const f = () => setSide(q.matches); f(); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, []);
+  const dial = useRef<HTMLDivElement>(null);
   const needle = useRef<SVGGElement>(null), digits = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    let id = 0, shown = 0;
+    let id = 0, shown = 0, frames = 0, dialLeft = -1;
     const tick = () => {
       // A car at the wheel, or a bike being ridden (the same dashboard: its engine and Park work the same way).
       const car = drivingCar(state), b = state.scooter, bike = !car && b.riding && !b.action ? b : null, v = car ?? bike;
@@ -43,6 +47,11 @@ export function CarHud({ state }: { state: GameState }) {
         needle.current?.setAttribute("transform", `rotate(${angleOf(shown).toFixed(2)} 70 70)`);
         if (digits.current) digits.current.textContent = String(Math.round(mph));
       } else shown = 0;
+      // (Where the dial starts, for the steering buttons' touch area on an upright phone.)
+      if (v && dial.current && (dialLeft < 0 || ++frames % 15 === 0)) {
+        const r = dial.current.getBoundingClientRect(), x = Math.round(r.left);
+        if (r.width > 0 && x !== dialLeft) { dialLeft = x; document.documentElement.style.setProperty("--dial-left", `${x}px`); }
+      }
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
@@ -55,10 +64,29 @@ export function CarHud({ state }: { state: GameState }) {
     ticks.push(<line key={m} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#e8edf2" strokeWidth={big ? 2.2 : mid ? 1.4 : 0.8} strokeLinecap="round" />);
     if (big) { const [tx, ty] = polar(a, 42); ticks.push(<text key={`t${m}`} x={tx} y={ty + 3.6} textAnchor="middle" fontSize="10" fontWeight="700" fill="#e8edf2">{m}</text>); }
   }
-  return <div className="car-hud pointer-events-none fixed z-20" style={{ display: on ? undefined : "none" }} aria-label="Car">
+  const hornBtn = horn && <div className="car-key-col">
+    <button type="button" className={`car-horn ${honk ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Horn (H)"
+      onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); primeHorn(); state.hornHeld = true; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); }}
+      onPointerUp={() => { state.hornHeld = false; }} onPointerCancel={() => { state.hornHeld = false; }} onLostPointerCapture={() => { state.hornHeld = false; }} onContextMenu={(e) => e.preventDefault()}>
+      <HornIcon />
+    </button>
+    {!touch && <kbd className="car-key-name">H</kbd>}
+  </div>;
+  // The gear selector (or the bike's P) with the horn under it, round and on its own.
+  const controls = race && !horn ? null : <div className="car-controls">
+    {race ? null : gear === null ? <div className="car-key-col">
+      <button type="button" className={`car-p ${park ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Park (P)"
+        onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carParkQueued = true; }}>P</button>
+    </div> : <div className="car-key-col car-gear-col">
+      <GearSelector state={state} gear={gear} />
+      {!touch && <kbd className="car-key-name above">R ▲ · F ▼</kbd>}
+    </div>}
+    {hornBtn}
+  </div>;
+  return <><div className="car-hud pointer-events-none fixed z-20" style={{ display: on ? undefined : "none" }} aria-label="Car">
     <div className={`car-hint hud-panel ${hint && on && !race ? "show" : ""}`}>{touch ? "Tap the engine button to start the engine" : "Press Enter to start the engine"}</div>
     <div className="car-hud-row">
-      <div className="car-dial">
+      <div className="car-dial" ref={dial}>
         <svg viewBox="0 0 140 140" width="100%" height="100%" aria-hidden>
           <circle cx="70" cy="70" r="68" fill="#0e1216" fillOpacity="0.82" stroke="#3a434d" strokeWidth="2" />
           {ticks}
@@ -80,23 +108,10 @@ export function CarHud({ state }: { state: GameState }) {
         </button>
         {!touch && <kbd className="car-key-name">Enter</kbd>}
       </div>}
-      {horn && <div className="car-key-col">
-        <button type="button" className={`car-horn ${honk ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Horn (H)"
-          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); primeHorn(); state.hornHeld = true; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); }}
-          onPointerUp={() => { state.hornHeld = false; }} onPointerCancel={() => { state.hornHeld = false; }} onLostPointerCapture={() => { state.hornHeld = false; }}>
-          <HornIcon />
-        </button>
-        {!touch && <kbd className="car-key-name">H</kbd>}
-      </div>}
-      {race ? null : gear === null ? <div className="car-key-col">
-        <button type="button" className={`car-p ${park ? "on" : ""} ${touch ? "pointer-events-auto" : ""}`} aria-label="Park (P)"
-          onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); state.carParkQueued = true; }}>P</button>
-      </div> : <div className="car-key-col">
-        <GearSelector state={state} gear={gear} />
-        {!touch && <kbd className="car-key-name above">R ▲ · F ▼</kbd>}
-      </div>}
+      {!(side && touch) && controls}
     </div>
-  </div>;
+  </div>
+  {side && touch && on && <div className="car-dock pointer-events-none fixed z-20">{controls}</div>}</>;
 }
 
 /**
@@ -138,10 +153,14 @@ function EngineIcon() {
   </svg>;
 }
 
-/** A horn: a trumpet bell with sound waves. */
+/** The horn: a trumpet seen from the side, its bell to the right (mouthpiece, pipe with three valves and the loop
+ * under them, the flared bell), in simple lines. */
 function HornIcon() {
-  return <svg viewBox="0 0 24 24" width="62%" height="62%" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 10v4h3l7 4V6L6 10H3z" fill="currentColor" fillOpacity="0.25" />
-    <path d="M16.5 9a4 4 0 0 1 0 6" /><path d="M19 6.5a7.5 7.5 0 0 1 0 11" />
+  return <svg viewBox="0 0 24 24" width="66%" height="66%" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M2.5 10.6v2.8" />
+    <path d="M2.5 12H15" />
+    <path d="M15 10.2L21.5 6.5v11L15 13.8z" fill="currentColor" fillOpacity="0.3" />
+    <path d="M7.5 12v2.6a1.6 1.6 0 0 0 1.6 1.6h3.4a1.6 1.6 0 0 0 1.6-1.6V12" />
+    <path d="M8.5 8.6V12M10.8 8.6V12M13.1 8.6V12" />
   </svg>;
 }

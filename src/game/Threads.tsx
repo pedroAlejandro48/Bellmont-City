@@ -28,6 +28,7 @@ import { INTERIOR_REACH } from "./Restaurants";
 import { nearDoorInside, toLocal, toWorld, worldYaw, type Frame } from "./restaurantRoom";
 import { toast, type GameState, type WorldReach } from "./state";
 import { BAGGING, CART, COUNTER, SOCK_PAIR_H, SOCK_STACK, EXIT, ITEM, PAY, bagsOf, payAt, COPIES, COPY_GAP, CURTAIN_FREE, FIT_FRONT, PICK, PICK_T, PULL_M, TAKE, cartBox, cartFits, curtainEdge, fitInPose, fitOutPose, handleEnds, nudgeCart, pusherAt, slideCart, stackY, steerCart, threadsLayout, type FitPose, type FittingRoom, type Slot } from "./threads";
+import { mallCore } from "./mall";
 import { bagModel, cartModel, foldsInCart, garmentGeometry, garmentMaterial, hangerGeometry, smallModel } from "./threadsModels";
 import { venueLayout } from "./venueRoom";
 
@@ -764,7 +765,9 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       {T.rooms.map((r, i) => <group key={i} ref={(gg) => { curtains.current[i] = gg; }} position={[r.x, 1.15, r.curtainZ]}>
         {Array.from({ length: 9 }, (_, j) => <mesh key={j} material={CURTAIN_MAT}><planeGeometry args={[0.2, 2.0]} /></mesh>)}
       </group>)}
-      {(["men", "women"] as const).map((sec) => <SectionSign key={sec} word={sec === "men" ? "MEN" : "WOMEN"} x={(sec === "men" ? -1 : 1) * 7.2} z={layout.bounds.minZ + 0.03} />)}
+      {/* MEN on the back wall over the men's fitting rooms; WOMEN on the stairwell's outside wall, facing the room. */}
+      <SectionSign word="MEN" x={-7.2} z={layout.bounds.minZ + 0.03} />
+      {(() => { const c = mallCore(layout.bounds), a = c.opening[1] + 0.1; return <SectionSign word="WOMEN" x={(a + c.plan.xe) / 2} z={c.hole.z1 + 0.02} />; })()}
       {T.line.map((c, k) => <primitive key={`line${k}`} object={models.line[k]!} position={[c.x, 0, c.z]} />)}
       {/* Every fitting room's mirror is a real one whenever you're in the store (curtains open or shut); yours in full. */}
       {near && T.rooms.filter((r) => r.i === fitRoom || mirrors.split(",").includes(String(r.i))).map((r) => <FitMirror key={r.i} x={r.x} z={r.mirrorZ} full={fitRoom === r.i} />)}

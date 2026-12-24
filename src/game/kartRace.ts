@@ -85,11 +85,14 @@ const TOP = KART_SPEC.mph * 0.44704;
  * skill changes is the driving: how hard it dares corner (sideways pull, up to the kart's grip KART_PULL), how late it
  * brakes for a bend (it plans on part of the brakes' strength and then brakes fully), its start and its line. Returns
  * the speed it takes at each point of the racing line, braking in time for the next bend. */
+/** The slowest driver's share of a kart's cornering grip (the best use nearly all of it). */
+export const GRIP_MIN = 0.28;
 export function speedProfile(skill: number) {
-  // (Slower drivers lift earlier, so their karts are slower too: the best lap 3 laps while the slowest has done
-  // about two and a half. Every one of them slows right down for the bends.)
-  const top = TOP * (0.7 + 0.3 * skill), pull = (60 * 0.44704) / KART_SPEC.z60 * 1.15 * (0.7 + 0.3 * skill), brake = KART_SPEC.brake ?? 30;
-  const grip = Math.min(KART_PULL, 5 + 13 * skill), plan = brake * (0.22 + 0.4 * skill);
+  // Every kart is the same as the player's: the same top speed and the same pull (carSpeed's, tapering ^4 near the
+  // top). Skill is only how fast they dare take a bend (their cornering grip, up to what a kart can do, KART_PULL)
+  // and how late they brake for it — each one brakes just enough to reach the bend at the speed it takes it at.
+  const top = TOP, pull = (60 * 0.44704) / KART_SPEC.z60 * 1.15, brake = KART_SPEC.brake ?? 30;
+  const grip = KART_PULL * (GRIP_MIN + (1 - GRIP_MIN) * skill), plan = brake * (0.5 + 0.45 * skill);
   const v = lineK.map((k) => Math.min(top, Math.sqrt(grip / Math.max(1e-4, Math.abs(k)))));
   for (let pass = 0; pass < 2; pass++) for (let i = N * 2; i >= 0; i--) { const a = i % N, b = (i + 1) % N; v[a] = Math.min(v[a]!, Math.sqrt(v[b]! ** 2 + 2 * plan * STEP)); }
   return { v, top, pull, brake, grip, plan };

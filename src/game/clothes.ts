@@ -71,7 +71,7 @@ add("men", "shorts", [
   ["Dark denim shorts", "#2e4567", "#243752", "denim", "Denim", 26, { fit: "straight" }],
   ["Olive cargo shorts", "#5b6136", undefined, "solid", "Ripstop", 28, { fit: "cargo" }],
   ["Camo cargo shorts", "#6b6a45", "#3e3d28", "camo", "Ripstop", 30, { fit: "cargo" }],
-  ["Black gym shorts", "#1b1b1e", "#f4f4f2", "solid", "Polyester mesh", 18, { fit: "wide" }],
+  ["Black gym shorts", "#1b1b1e", "#f4f4f2", "solid", "Polyester mesh", 18, { fit: "straight" }],
   ["Grey sweat shorts", "#8e9196", "#a7a9ad", "heather", "Fleece", 20, { fit: "jogger" }],
   ["Tropical swim shorts", "#2bb3a3", "#f2c94c", "floral", "Nylon", 24, { fit: "wide" }],
   ["Red plaid shorts", "#a32a2a", "#1e2a4a", "plaid", "Cotton", 26, { fit: "straight" }],
@@ -226,7 +226,7 @@ add("women", "shorts", [
   ["Floral shorts", "#f6efe0", "#e06a8a", "floral", "Viscose", 28, { fit: "wide" }],
   ["Gingham shorts", "#f6f5f2", "#d94a5a", "check", "Cotton", 28, { fit: "wide" }],
   ["Navy sailor shorts", "#23304f", "#f2c94c", "solid", "Cotton", 30, { fit: "wide" }],
-  ["Grey running shorts", "#8e9196", "#f2a7c3", "solid", "Polyester", 20, { fit: "wide" }],
+  ["Grey running shorts", "#8e9196", "#f2a7c3", "solid", "Polyester", 20, { fit: "straight" }],
 ], { length: "mini" });
 add("women", "pants", [
   ["Mom jeans", "#7fa3cb", "#6b90ba", "denim", "Denim", 42, { fit: "straight" }],

@@ -7,7 +7,7 @@ import { toast, type GameState } from "./state";
 import { addEvent } from "./calendar";
 import { BILL_DAYS, gainXp, record } from "./life";
 import { financePlan } from "./vehicles/carModel";
-import { CABINS, KART_CLUB, KART_PRICES, PAINT_BAY, PARKING, PRIZES, RACE_NAMES, fromClub, freeBays, gridSpot, parkingBay, pointAt, toClub, insideKartFence, TRACK_LENGTH, LAPS } from "./karting";
+import { CABINS, CLUB_KARTS, KART_CLUB, KART_PRICES, PAINT_BAY, PARKING, PRIZES, RACE_NAMES, fromClub, freeBays, gridSpot, parkingBay, pointAt, toClub, insideKartFence, TRACK_LENGTH, LAPS } from "./karting";
 import { COUNT, GRID, MAX, MEMBER_DAYS, RESULTS, followKart, gridKarts, kartPlace, order, raceAt, raceNow, stepRace, type RaceKart } from "./kartRace";
 import { kartModel, isKartModel, kartLook } from "./vehicles/kartBuild";
 import { kartDressOk, dressMessage } from "./kartRules";
@@ -203,13 +203,40 @@ function watchFinish(state: GameState, run: KartRaceRun) {
   const mine = run.karts.find((k) => k.key === me);
   if (mine) { mine.out = true; mine.v = 0; }
   const line = pointAt(START_S), cam = trackWorld(PLATFORM.u + 0.4, PLATFORM.v - 0.4, PLATFORM.h + 1.75), at = trackWorld(line.u + line.tu * 2, line.v + line.tv * 2, 0.5);
-  state.camLock = { pos: [cam.x, cam.y, cam.z], at: [at.x, at.y, at.z], by: "kartWatch", snap: true };
+  if (state.camLock?.by !== "kartWatch") state.camLock = { pos: [cam.x, cam.y, cam.z], at: [at.x, at.y, at.z], by: "kartWatch" };
   state.uiLock = "kartWatch";
   state.keys.clear(); state.jumpQueued = false;
 }
+/** Over the line, still in your kart: it rolls on along the track by itself, slowing to a stop (Car.tsx drives it),
+ * while the camera glides over to the finish line from the starter's platform. Once it's still (or after 9 s) it
+ * flashes white and is gone — you and it — and flashes in again, parked, in the kart parking (watchFinish). */
+function coastFinish(state: GameState, run: KartRaceRun) {
+  const now = state.simulationTime, i = run.car;
+  if (i === null) return;
+  if (run.coast === undefined) {
+    run.coast = now; run.coastV = 99;
+    const line = pointAt(START_S), cam = trackWorld(PLATFORM.u + 0.4, PLATFORM.v - 0.4, PLATFORM.h + 1.75), at = trackWorld(line.u + line.tu * 2, line.v + line.tv * 2, 0.5);
+    state.camLock = { pos: [cam.x, cam.y, cam.z], at: [at.x, at.y, at.z], by: "kartWatch" };
+    state.keys.clear(); state.jumpQueued = false;
+  }
+  if (run.flashT === undefined && (Math.abs(run.coastV ?? 0) < 0.4 || now - run.coast > 9)) {
+    run.flashT = now;
+    const p = state.cars[i]?.pos;
+    state.warpFlash = { T: serverNow() + FLASH_LEAD, a: p ? [p.x, p.y, p.z] : null, b: null };
+  }
+  if (run.flashT !== undefined && now - run.flashT >= FLASH_LEAD / 1000) {
+    const own = state.life.kart.own, club = !!state.life.cars[i]?.race;
+    watchFinish(state, run);
+    // (Where it turns up: your own bay, or the club's karts' row for theirs.)
+    const bay = !club && own ? own.bay : CLUB_KARTS[0]!.bay, b = parkingBay(bay), [x, z] = fromClub(b.u, b.v);
+    if (state.warpFlash) state.warpFlash.b = [x, KART_CLUB.base, z];
+  }
+}
+/** How long the flash out lasts before the move (ms; RaceWarp's flash timeline). */
+const FLASH_LEAD = 300;
 function endWatch(state: GameState, run: KartRaceRun) {
-  if (!run.watch) return;
-  run.watch = false; run.me = null;
+  if (!run.watch && run.coast === undefined) return;
+  run.watch = false; run.me = null; delete run.coast;
   if (state.camLock?.by === "kartWatch") state.camLock = null;
   if (state.uiLock === "kartWatch") state.uiLock = null;
 }
@@ -417,7 +444,7 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
   if (mine && mine.finished !== null && !run.done) finishFor(state, run);
   // Too long (the race's time is up): whoever hasn't finished is placed by how far they got.
   if (mine && !run.done && run.phase === "done") finishFor(state, run);
-  if (run.done && !run.closed && run.car !== null && !run.watch) watchFinish(state, run);
+  if (run.done && !run.closed && run.car !== null && !run.watch) coastFinish(state, run);
   if (run.done && run.closed && run.car !== null) leaveRace(state, run);
   if (run.closed) endWatch(state, run);
 }
