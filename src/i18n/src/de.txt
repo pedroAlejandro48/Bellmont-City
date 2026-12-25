@@ -2035,3 +2035,13 @@
 2082|Keine gemeldeten Spieler.
 2083|Nicht blockiert, noch befreundet
 2084|Nicht blockiert
+2085|{0} Freunde
+2086|1 Freund
+2087|Die Freundesliste ist privat.
+2088|Das Konto dieser Person gibt es nicht mehr.
+2089|Anfrage abbrechen
+2090|Mit {0} chatten
+2091|Öffentliche Freundesliste
+2092|Aus: Andere sehen weiterhin, wie viele Freunde du hast, können die Liste aber nicht öffnen, um zu sehen, wer sie sind.
+2093|An: Andere können in deinem Profil sehen, wer deine Freunde sind. Schaltest du es aus, sehen sie nur noch, wie viele du hast.
+2094|Erneut melden in {0}

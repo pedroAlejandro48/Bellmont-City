@@ -7,7 +7,7 @@
 import { collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, writeBatch } from "firebase/firestore";
 import { firestore } from "./firebase";
 import type { Account } from "./account";
-import { notifyPlayer } from "./push";
+import { callServer, notifyPlayer } from "./push";
 
 export type Friend = { uid: string; name: string; at: number; photo: string | null };
 export type FriendRequest = { uid: string; name: string; at: number; photo: string | null };
@@ -82,7 +82,7 @@ export async function removeFriend(me: Account, uid: string) {
   await b.commit();
 }
 
-export type Blocked = { uid: string; name: string; photo: string | null };
+export type Blocked = { uid: string; name: string; photo: string | null; at?: number };
 /** Blocks a player: no longer friends (so no messages or invitations either), any request between the two is gone, and
  *  they can't ask again. Nothing is reported. */
 export async function blockPlayer(me: Account, who: Blocked) {
@@ -97,13 +97,30 @@ export async function blockPlayer(me: Account, who: Blocked) {
   await b.commit();
 }
 /** Keeps a reported player in this player's own list of them (blocked or not; a report alone changes no friendship). */
-export const noteReported = (me: Account, who: Blocked) => setDoc(doc(firestore, "friends", me.id, "reported", who.uid), { name: who.name, photo: who.photo ?? null, at: Date.now() });
+export const noteReported = (me: Account, who: Blocked, at: number) => setDoc(doc(firestore, "friends", me.id, "reported", who.uid), { name: who.name, photo: who.photo ?? null, at });
 export const unblockPlayer = (me: Account, uid: string) => deleteDoc(doc(firestore, "friends", me.id, "blocked", uid));
 export const watchBlocked = (me: Account, on: (list: Blocked[]) => void) => watchPlayers(me, "blocked", on);
 export const watchReported = (me: Account, on: (list: Blocked[]) => void) => watchPlayers(me, "reported", on);
 function watchPlayers(me: Account, list: "blocked" | "reported", on: (list: Blocked[]) => void) {
-  return onSnapshot(collection(firestore, "friends", me.id, list), (s) => on(s.docs.map((d) => ({ uid: d.id, name: str(d.data()["name"]), photo: str(d.data()["photo"]) || null })).sort((a, b) => a.name.localeCompare(b.name))), () => {});
+  return onSnapshot(collection(firestore, "friends", me.id, list), (s) => on(s.docs.map((d) => ({ uid: d.id, name: str(d.data()["name"]), photo: str(d.data()["photo"]) || null, at: num(d.data()["at"]) })).sort((a, b) => a.name.localeCompare(b.name))), () => {});
 }
+
+/** A player's friends as others may see them: how many always, who (`friends`) only if they don't keep it private. */
+export type ProfileInfo = { count: number; hidden: boolean; gone: boolean; friends: Blocked[] };
+const looked = new Map<string, ProfileInfo>();
+/** Asks the server about a player's friends; what it said last time shows meanwhile. `null`: no answer. */
+export async function lookProfile(uid: string, on: (v: ProfileInfo | null) => void) {
+  const had = looked.get(uid);
+  if (had) on(had);
+  const r = await callServer("/profile", { uid });
+  if (!r) { if (!had) on(null); return; }
+  const list = Array.isArray(r["friends"]) ? r["friends"] as Record<string, unknown>[] : [];
+  const v = { count: num(r["count"]), hidden: r["hidden"] === true, gone: r["gone"] === true, friends: list.map((f) => ({ uid: str(f["uid"]), name: str(f["name"]), photo: str(f["photo"]) || null })).filter((f) => f.uid).sort((a, b) => a.name.localeCompare(b.name)) };
+  looked.set(uid, v); on(v);
+}
+const privacyDoc = (me: Account) => doc(firestore, "friends", me.id, "settings", "privacy");
+export const setHideFriends = (me: Account, hideFriends: boolean) => setDoc(privacyDoc(me), { hideFriends });
+export const watchHideFriends = (me: Account, on: (hidden: boolean) => void) => onSnapshot(privacyDoc(me), (s) => on(s.data()?.["hideFriends"] === true), () => {});
 
 /** Invites a friend to a room (shown under "Join a room" on their menu). */
 export async function inviteToRoom(me: Account, friend: string, code: string) {

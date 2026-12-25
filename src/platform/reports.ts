@@ -28,10 +28,13 @@ export async function noteDevice(uid: string, now = false): Promise<"ok" | "bann
   try { localStorage.setItem(key, id); } catch { /* */ }
   return "ok";
 }
-/** Reports a player: "sent", "already" (reported by you a moment ago), or "failed". */
-export async function reportPlayer(uid: string): Promise<"sent" | "already" | "failed"> {
+/** The same player can be reported again by the same one after this long (the server's rule: see takeReport). */
+export const REPORT_AGAIN_MS = 24 * 3600e3;
+/** Reports a player: "sent", "already" (reported by you in the last 24 hours), or "failed"; `at`: when it was sent. */
+export async function reportPlayer(uid: string): Promise<{ state: "sent" | "already" | "failed"; at: number }> {
   const r = await callServer("/report", { uid });
-  return r?.["ok"] ? "sent" : r?.["already"] ? "already" : "failed";
+  const at = r?.["at"];
+  return { state: r?.["ok"] ? "sent" : r?.["already"] ? "already" : "failed", at: typeof at === "number" ? at : serverNow() };
 }
 /** Deletes every message this player sent (the account is being deleted). */
 export const eraseChats = async () => (await callServer("/erase", {}))?.["ok"] === true;

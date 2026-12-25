@@ -38,6 +38,8 @@
 // POST /report { uid }  (a friend reported: kept in reports/<id>, then emailed to the creator with a copy of the
 //   whole chat between the two players — unsent messages too — and links to /mod)
 // POST /erase  (the caller is deleting their account: the messages they sent, unsent copies included, go for good)
+// POST /profile { uid } → { count, friends? } | { count, hidden } | { gone }  (a player's friends: always how many, and who
+//   unless they turned off "Public friends list": friends/<uid>/settings/privacy.hideFriends)
 // GET, POST /mod  (the creator's page about a report, opened from the email's signed link: restrict, lift, remove)
 // Secrets: RESEND_API_KEY (resend.com, signed up with the support address), STRIPE_SECRET_KEY (sk_live_…), STRIPE_WEBHOOK_SECRET (whsec_…) — added by hand in Cloudflare; VAPID_PUBLIC, VAPID_PRIVATE_JWK, FCM_SERVICE_ACCOUNT (the Firebase project's service-account key JSON,
 // added by hand in Cloudflare: it lets this worker send through FCM).
@@ -75,7 +77,7 @@ async function verifyIdToken(token) {
 const tokenEmail = (token) => { const e = JSON.parse(new TextDecoder().decode(fromB64u(token.split(".")[1]))).email; return typeof e === "string" ? e : null; };
 
 // ---------- reading Firestore as the caller ----------
-const val = (f) => (f ? f.stringValue ?? (f.integerValue !== undefined ? Number(f.integerValue) : f.doubleValue) : undefined);
+const val = (f) => (f ? f.stringValue ?? f.booleanValue ?? (f.integerValue !== undefined ? Number(f.integerValue) : f.doubleValue) : undefined);
 async function getDoc(idToken, path) {
   const res = await fetch(`${FS}/${path}`, { headers: { Authorization: `Bearer ${idToken}` } });
   if (!res.ok) return null;
@@ -828,14 +830,26 @@ async function takeReport(env, ctx, from, body) {
   if (isRestricted(await mustGet(env, `restricted/${from}`), now)) return { error: "restricted", status: 403 };
   // (A friend, or someone they have a chat with: the other one may have just ended the friendship.)
   if (!(await mustGet(env, `friends/${from}/list/${about}`)) && !(await find(env, "messages", { parent: `chats/${chatId(from, about)}`, limit: 1 })).length) return { error: "not friends", status: 403 };
-  // (Each report sends an email: the same player again only after an hour, and ten a day in all.)
+  // (Each report sends an email: the same player again only after 24 hours, and ten a day in all.)
   const mine = await find(env, "reports", { field: "by", value: from });
-  if (mine.some((r) => r.about === about && now - r.at < HOUR)) return { already: true, status: 200 };
+  const last = Math.max(0, ...mine.filter((r) => r.about === about).map((r) => r.at));
+  if (now - last < DAY) return { already: true, at: last, status: 200 };
   if (mine.filter((r) => now - r.at < DAY).length >= 10) return { error: "too many", status: 429 };
   const id = await adminAdd(env, "reports", { by: from, about, at: now, sent: 0, tries: 0 });
   if (!id) return { error: "could not save", status: 500 };
   ctx.waitUntil(sendReport(env, id).catch(() => {}));
-  return { ok: true, status: 200 };
+  return { ok: true, at: now, status: 200 };
+}
+
+/** How many friends a player has, and who they are unless they keep that private (or blocked the one who's looking). */
+async function showProfile(env, from, body) {
+  const uid = String(body?.uid ?? "");
+  if (!UID_RE.test(uid)) return { error: "bad request", status: 400 };
+  if (!env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
+  const [player, privacy, block, list] = await Promise.all([mustGet(env, `players/${uid}`), mustGet(env, `friends/${uid}/settings/privacy`), mustGet(env, `friends/${uid}/blocked/${from}`), find(env, "list", { parent: `friends/${uid}` })]);
+  if (!player) return { gone: true, status: 200 };
+  if (uid !== from && (privacy?.hideFriends || block)) return { count: list.length, hidden: true, status: 200 };
+  return { count: list.length, friends: list.map((f) => ({ uid: f.id, name: f.name.includes("/") ? "" : f.name, photo: f.photo ?? null })), status: 200 };
 }
 
 // The links in the email: "<report>.<player>.<signature>".
@@ -970,7 +984,7 @@ async function removeAccount(env, uid) {
   const plus = await plusDo(env, uid, { act: "delete" });
   if (plus.status !== 200) throw new Error("their subscription couldn't be stopped");
   await eraseChats(env, uid);
-  const subs = ["list", "requests", "sent", "invites", "blocked", "reported"];
+  const subs = ["list", "requests", "sent", "invites", "blocked", "reported", "settings"];
   const [lists, slots, names] = await Promise.all([Promise.all(subs.map((c) => find(env, c, { parent: `friends/${uid}`, names: true }))), find(env, "slots", { parent: `saves/${uid}`, names: true }), find(env, "usernames", { field: "uid", value: uid, names: true })]);
   const gone = [...lists.flat(), ...slots, ...names, ...known].map((d) => d.name);
   const other = { list: "list", requests: "sent", sent: "requests" }; // (the other player's side of each)
@@ -1029,7 +1043,7 @@ export default {
       const r = await replyFromNotification(env, body).catch((e) => ({ error: String(e?.message ?? e), status: 500 }));
       return json(r, r.status, origin);
     }
-    if (request.method !== "POST" || !["/notify", "/subscribe", "/subscribe-fcm", "/unsubscribe", "/forget", "/app", "/status", "/play-buy", "/stripe-start", "/stripe-check", "/plus", "/device", "/report", "/erase"].includes(url.pathname)) return json({ error: "not found" }, 404, origin);
+    if (request.method !== "POST" || !["/notify", "/subscribe", "/subscribe-fcm", "/unsubscribe", "/forget", "/app", "/status", "/play-buy", "/stripe-start", "/stripe-check", "/plus", "/device", "/report", "/erase", "/profile"].includes(url.pathname)) return json({ error: "not found" }, 404, origin);
     const idToken = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     let from;
     try { from = await verifyIdToken(idToken); } catch { return json({ error: "unauthorized" }, 401, origin); }
@@ -1085,8 +1099,8 @@ export default {
       const r = await (url.pathname === "/stripe-start" ? stripeStart : stripeCheck)(env, from, body).catch((e) => ({ error: String(e?.message ?? e), status: 500 }));
       return json(r, r.status, origin);
     }
-    if (url.pathname === "/device" || url.pathname === "/report" || url.pathname === "/erase") {
-      const run = url.pathname === "/device" ? () => noteDevice(env, from, tokenEmail(idToken), body) : url.pathname === "/report" ? () => takeReport(env, ctx, from, body)
+    if (url.pathname === "/device" || url.pathname === "/report" || url.pathname === "/erase" || url.pathname === "/profile") {
+      const run = url.pathname === "/device" ? () => noteDevice(env, from, tokenEmail(idToken), body) : url.pathname === "/report" ? () => takeReport(env, ctx, from, body) : url.pathname === "/profile" ? () => showProfile(env, from, body)
         : async () => { if (isRestricted(await mustGet(env, `restricted/${from}`))) return { error: "restricted", status: 403 }; await eraseChats(env, from); await adminCommit(env, [{ delete: `${ROOT}/devices/${from}` }]); return { ok: true, status: 200 }; };
       const r = await run().catch((e) => { console.log(url.pathname, String(e?.message ?? e)); return { error: "failed", status: 500 }; });
       return json(r, r.status, origin);

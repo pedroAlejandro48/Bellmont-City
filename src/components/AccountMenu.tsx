@@ -5,10 +5,11 @@ import { ArrowLeft, BadgeCheck, ChevronDown, Pencil, RotateCw, X } from "lucide-
 import { Button } from "@/components/ui/button";
 import { openPlus } from "@/components/Restores";
 import { plusActive, usePlus } from "@/platform/plus";
+import { PlayerProfile } from "@/components/PlayerProfile";
 import { LiveName } from "@/platform/liveNames";
 import { Avatar, AvatarPicker, EditableAvatar } from "@/components/Avatar";
 import { AccountError, changeUsername, chooseAvatar, deleteAccount, type Account } from "@/platform/account";
-import { blockPlayer, removeFriend, unblockPlayer, watchBlocked, watchReported, type Blocked } from "@/platform/friends";
+import { blockPlayer, removeFriend, setHideFriends, unblockPlayer, watchBlocked, watchHideFriends, watchReported, type Blocked } from "@/platform/friends";
 import { usernameSchema } from "@/lib/usernames";
 import { LANGS, LANGS_SORTED, currentLang, setLang } from "@/i18n";
 import { QUALITIES, readQuality, saveQuality, type Quality } from "@/game/quality";
@@ -50,16 +51,15 @@ export function AccountMenu({ account, friends, onAccount, onSignOut }: { accoun
       </ul>}
     </div>
     {panel === "profile" && <Profile account={account} friends={friends} onAccount={onAccount} onClose={() => setPanel(null)} />}
-    {panel === "settings" && <Settings account={account} onSignOut={onSignOut} onClose={() => setPanel(null)} />}
+    {panel === "settings" && <Settings account={account} friends={friends} onSignOut={onSignOut} onClose={() => setPanel(null)} />}
   </>;
 }
 
-function Sheet({ title, onClose, children, height }: { title: string; onClose: () => void; children: React.ReactNode; height?: number | undefined }) {
+function Sheet({ title, onClose, children, height, bare = false }: { bare?: boolean; title: string; onClose: () => void; children: React.ReactNode; height?: number | undefined }) {
   return <div className="install-help" role="dialog" aria-label={title} onClick={onClose}>
-    <div className="install-card sheet" style={height ? { height } : undefined} onClick={(e) => e.stopPropagation()}>
+    <div className={`install-card sheet${bare ? " bare" : ""}`} style={height ? { height } : undefined} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="install-x" aria-label="Close" onClick={onClose}><X size={18} /></button>
-      <b>{title}</b>
-      <div className="sheet-body">{children}</div>
+      {bare ? children : <><b>{title}</b><div className="sheet-body">{children}</div></>}
     </div>
   </div>;
 }
@@ -72,10 +72,8 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
   /** On the Change username page (with the profile's height to keep), or not (null). */
   const [renaming, setRenaming] = useState<number | null>(null);
   const body = useRef<HTMLDivElement>(null);
-  const [blocked, setBlocked] = useState<Blocked[]>([]);
-  const [reported, setReported] = useState<Blocked[]>([]), [blocking, setBlocking] = useState<string | null>(null);
-  useEffect(() => watchBlocked(account, setBlocked), [account]);
-  useEffect(() => watchReported(account, setReported), [account]);
+  /** The friends list unfolded; the friend whose profile is open in this box. */
+  const [unfolded, setUnfolded] = useState(false), [viewing, setViewing] = useState<Blocked | null>(null);
 
   async function rename(e: FormEvent) {
     e.preventDefault();
@@ -87,6 +85,7 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
     setBusy(false);
   }
 
+  if (viewing) return <Sheet title="Profile" onClose={onClose} bare><PlayerProfile account={account} start={viewing} onBack={() => setViewing(null)} /></Sheet>;
   // Changing the username: its own page in the same box, as tall as the profile was (so nothing moves).
   if (renaming !== null) return <Sheet title="Change username" onClose={onClose} height={renaming || undefined}>
     <div className="rename-page">
@@ -114,50 +113,62 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
       </div>
     </div>
 
-    <p className="sheet-label">Manage friends</p>
-    {friends.friends.length ? <ul className="friends-list">
-      {friends.friends.map((f) => <li key={f.uid} className="friends-row">
+    <Fold title="Friends" count={friends.friends.length} open={unfolded} onToggle={() => { setUnfolded((v) => !v); setUnadding(null); }} />
+    {unfolded && (friends.friends.length ? <ul className="friends-list">
+      {friends.friends.map((f) => <li key={f.uid} className={`friends-row${unadding === f.uid ? "" : " tap"}`} onClick={() => { if (unadding !== f.uid) setViewing(f); }}>
         <Avatar uid={f.uid} photo={f.photo} name={f.name} />
         {unadding === f.uid ? <>
           <span><b>Are you sure?</b></span>
-          <span className="sure-row"><button type="button" className="pill grey" onClick={() => setUnadding(null)}>No</button>
-          <button type="button" className="pill red" onClick={() => { setUnadding(null); void removeFriend(account, f.uid).catch(() => {}); }}>Yes</button></span>
+          <span className="sure-row"><button type="button" className="pill grey" onClick={(e) => { e.stopPropagation(); setUnadding(null); }}>No</button>
+          <button type="button" className="pill red" onClick={(e) => { e.stopPropagation(); setUnadding(null); void removeFriend(account, f.uid).catch(() => {}); }}>Yes</button></span>
         </> : <>
           <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
-          <button type="button" className="pill red" onClick={() => setUnadding(f.uid)}>Unadd</button>
+          <button type="button" className="pill red" onClick={(e) => { e.stopPropagation(); setUnadding(f.uid); }}>Unadd</button>
         </>}
       </li>)}
-    </ul> : <p className="text-xs text-muted-foreground">No friends yet.</p>}
-    <p className="sheet-label">Blocked players</p>
-    {blocked.length ? <ul className="friends-list">
-        {blocked.map((f) => <li key={f.uid} className="friends-row">
-          <Avatar uid={f.uid} photo={f.photo} name={f.name} />
-          <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
-          <button type="button" className="pill grey" onClick={() => void unblockPlayer(account, f.uid).catch(() => {})}>Unblock</button>
-        </li>)}
-      </ul> : <p className="text-xs text-muted-foreground">No blocked players.</p>}
-    <p className="sheet-label">Reported players</p>
-    {reported.length ? <ul className="friends-list">
-      {reported.map((f) => {
-        const out = blocked.some((b) => b.uid === f.uid), asking = blocking === f.uid && !out;
-        return <li key={f.uid} className="friends-row">
-          <Avatar uid={f.uid} photo={f.photo} name={f.name} />
-          {asking ? <>
-            <span><b>Are you sure?</b></span>
-            <span className="sure-row"><button type="button" className="pill grey" onClick={() => setBlocking(null)}>No</button>
-            <button type="button" className="pill red" onClick={() => { setBlocking(null); void blockPlayer(account, f).catch(() => {}); }}>Yes</button></span>
-          </> : <>
-            <span><b><LiveName uid={f.uid} fallback={f.name} /></b><small>{out ? "Blocked" : friends.friends.some((x) => x.uid === f.uid) ? "Not blocked, still your friend" : "Not blocked"}</small></span>
-            {out ? <button type="button" className="pill grey" onClick={() => void unblockPlayer(account, f.uid).catch(() => {})}>Unblock</button>
-              : <button type="button" className="pill red" onClick={() => setBlocking(f.uid)}>Block</button>}
-          </>}
-        </li>;
-      })}
-    </ul> : <p className="text-xs text-muted-foreground">No reported players.</p>}
+    </ul> : <p className="text-xs text-muted-foreground">No friends yet.</p>)}
 
     </div>
     {picking && <AvatarPicker current={account.photo} google={account.google} onPick={(url) => { void chooseAvatar(account, url).then((a) => { onAccount(a); setPicking(false); }).catch(() => {}); }} onClose={() => setPicking(false)} />}
   </Sheet>;
+}
+
+/** The title of a list that unfolds and folds back, with how many are in it. */
+function Fold({ title, count, open, onToggle }: { title: string; count: number; open: boolean; onToggle: () => void }) {
+  return <button type="button" className="fold" aria-expanded={open} onClick={onToggle}>
+    <span>{title}</span><small data-no-translate>{count}</small><ChevronDown size={17} className={`transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+  </button>;
+}
+
+/** Settings: the players this one has blocked, and the ones they've reported (blocked or not), each folded at first. */
+function PeopleLists({ account, friends, blocked, reported, open, setOpen, onOpen }: { account: Account; friends: ReturnType<typeof useFriends>; blocked: Blocked[]; reported: Blocked[]; open: { blocked: boolean; reported: boolean }; setOpen: (v: { blocked: boolean; reported: boolean }) => void; onOpen: (f: Blocked) => void }) {
+  return <>
+    <Fold title="Blocked players" count={blocked.length} open={open.blocked} onToggle={() => setOpen({ ...open, blocked: !open.blocked })} />
+    {open.blocked && (blocked.length ? <ul className="friends-list">{blocked.map((f) => <PersonRow key={f.uid} account={account} f={f} out onOpen={() => onOpen(f)} />)}</ul>
+      : <p className="text-xs text-muted-foreground">No blocked players.</p>)}
+    <Fold title="Reported players" count={reported.length} open={open.reported} onToggle={() => setOpen({ ...open, reported: !open.reported })} />
+    {open.reported && (reported.length ? <ul className="friends-list">{reported.map((f) => {
+      const out = blocked.some((b) => b.uid === f.uid);
+      return <PersonRow key={f.uid} account={account} f={f} out={out} note={out ? "Blocked" : friends.friends.some((x) => x.uid === f.uid) ? "Not blocked, still your friend" : "Not blocked"} onOpen={() => onOpen(f)} />;
+    })}</ul> : <p className="text-xs text-muted-foreground">No reported players.</p>)}
+  </>;
+}
+
+/** A blocked or reported player: their profile when tapped, Unblock or Block (asking first either way). */
+function PersonRow({ account, f, out, note, onOpen }: { account: Account; f: Blocked; out: boolean; note?: string; onOpen: () => void }) {
+  const [sure, setSure] = useState(false);
+  const tap = (what: () => void) => (e: { stopPropagation: () => void }) => { e.stopPropagation(); what(); };
+  return <li className={`friends-row${sure ? "" : " tap"}`} onClick={() => { if (!sure) onOpen(); }}>
+    <Avatar uid={f.uid} photo={f.photo} name={f.name} />
+    {sure ? <>
+      <span><b>Are you sure?</b></span>
+      <span className="sure-row"><button type="button" className="pill grey" onClick={tap(() => setSure(false))}>No</button>
+      <button type="button" className="pill red" onClick={tap(() => { setSure(false); void (out ? unblockPlayer(account, f.uid) : blockPlayer(account, f)).catch(() => {}); })}>Yes</button></span>
+    </> : <>
+      <span><b><LiveName uid={f.uid} fallback={f.name} /></b>{note && <small>{note}</small>}</span>
+      <button type="button" className={`pill ${out ? "grey" : "red"}`} onClick={tap(() => setSure(true))}>{out ? "Unblock" : "Block"}</button>
+    </>}
+  </li>;
 }
 
 const QLABEL: Record<Quality, string> = { low: "Low", medium: "Medium", high: "High" };
@@ -207,11 +218,18 @@ function LanguagePicker() {
   </div>;
 }
 
-function Settings({ account, onSignOut, onClose }: { account: Account; onSignOut: () => void; onClose: () => void }) {
+function Settings({ account, friends, onSignOut, onClose }: { account: Account; friends: ReturnType<typeof useFriends>; onSignOut: () => void; onClose: () => void }) {
   const [quality, setQuality] = useState<Quality>(readQuality);
   const [theme, setTheme] = useState<ThemePref>(themePref);
   const [perm, setPerm] = useState(pushPermission());
   const [notify, setNotify] = useState(notificationsOn);
+  const [hidden, setHidden] = useState(false);
+  // (Followed here, not in the lists: still there after a look at someone's profile.)
+  const [blocked, setBlocked] = useState<Blocked[]>([]), [reported, setReported] = useState<Blocked[]>([]);
+  useEffect(() => watchBlocked(account, setBlocked), [account]);
+  useEffect(() => watchReported(account, setReported), [account]);
+  const [lists, setLists] = useState({ blocked: false, reported: false }), [viewing, setViewing] = useState<Blocked | null>(null);
+  useEffect(() => watchHideFriends(account, setHidden), [account]);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false), [delPw, setDelPw] = useState(""), [delMsg, setDelMsg] = useState<string | null>(null);
   async function remove() {
@@ -220,6 +238,7 @@ function Settings({ account, onSignOut, onClose }: { account: Account; onSignOut
     catch (err) { setDelMsg(err instanceof AccountError ? err.message : "Could not delete your account. Please try again."); }
     setBusy(false);
   }
+  if (viewing) return <Sheet title="Profile" onClose={onClose} bare><PlayerProfile account={account} start={viewing} onBack={() => setViewing(null)} /></Sheet>;
   return <Sheet title="Settings" onClose={onClose}>
     <LanguagePicker />
     <p className="sheet-label">Theme</p>
@@ -236,10 +255,17 @@ function Settings({ account, onSignOut, onClose }: { account: Account; onSignOut
         : perm === "denied" && !appKind() ? "Blocked. Turn them on in your browser's or phone's settings for this site."
         : "On: friend requests, messages and room invitations reach this device, even with the game closed."}</p>
     </>}
+    <div className="setting-row">
+      <p className="sheet-label">Public friends list</p>
+      <button type="button" role="switch" aria-checked={!hidden} aria-label="Public friends list" className={`switch${hidden ? "" : " on"}`} onClick={() => void setHideFriends(account, !hidden).catch(() => {})}><span /></button>
+    </div>
+    <p className="text-sm text-muted-foreground">{hidden ? "Off: other players still see how many friends you have, but they can't open the list to see who they are."
+      : "On: other players can see who your friends are from your profile. If you turn it off, they'll only see how many you have."}</p>
+    <PeopleLists account={account} friends={friends} blocked={blocked} reported={reported} open={lists} setOpen={setLists} onOpen={setViewing} />
     <p className="sheet-label">Help</p>
     <Button asChild variant="outline" className="w-full"><a href="/support.html" target="_blank" rel="noreferrer">Support</a></Button>
     <p className="sheet-label">Legal</p>
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <Button asChild variant="outline" className="flex-1"><a href="/privacy.html" target="_blank" rel="noreferrer">Privacy policy</a></Button>
       <Button asChild variant="outline" className="flex-1"><a href="/terms.html" target="_blank" rel="noreferrer">Terms and conditions</a></Button>
     </div>

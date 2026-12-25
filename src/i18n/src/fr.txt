@@ -2035,3 +2035,13 @@
 2082|Aucun joueur signalé.
 2083|Non bloqué, toujours ton ami
 2084|Non bloqué
+2085|{0} amis
+2086|1 ami
+2087|Sa liste d'amis est privée.
+2088|Le compte de ce joueur n'existe plus.
+2089|Annuler la demande
+2090|Discuter avec {0}
+2091|Liste d'amis publique
+2092|Désactivé : les autres voient toujours combien d'amis tu as, mais ne peuvent pas ouvrir la liste pour voir qui ils sont.
+2093|Activé : les autres peuvent voir qui sont tes amis depuis ton profil. Si tu le désactives, ils verront seulement combien tu en as.
+2094|Signaler à nouveau dans {0}

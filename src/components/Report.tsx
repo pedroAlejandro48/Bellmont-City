@@ -1,14 +1,13 @@
 // Reporting a friend (from their profile in a chat, or the people list of a room), the page a restricted account
 // sees, and the notice that chats can be reviewed after a report.
 import { useEffect, useState } from "react";
-import { Ban, Check, ChevronLeft, Flag } from "lucide-react";
-import { Avatar } from "@/components/Avatar";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { currentLang } from "@/i18n";
-import { LiveName } from "@/platform/liveNames";
 import type { Account } from "@/platform/account";
-import { blockPlayer, noteReported, type Friend } from "@/platform/friends";
-import { reportPlayer, type Restriction } from "@/platform/reports";
+import { blockPlayer, noteReported, watchReported, type Friend } from "@/platform/friends";
+import { serverNow } from "@/lib/serverTime";
+import { REPORT_AGAIN_MS, reportPlayer, type Restriction } from "@/platform/reports";
 
 export const SUPPORT_EMAIL = "bellmontcity.support@gmail.com";
 
@@ -22,14 +21,40 @@ function note(text: string) {
   window.setTimeout(() => el.remove(), 4200);
 }
 
+/** How long until this player can be reported by you again ("23:59:59", ticking), or null when they can be now. */
+export function useReportWait(account: Account, uid: string): string | null {
+  const [at, setAt] = useState(0), [, tick] = useState(0);
+  useEffect(() => watchReported(account, (l) => setAt(l.find((r) => r.uid === uid)?.at ?? 0)), [account, uid]);
+  const left = Math.min(REPORT_AGAIN_MS, at + REPORT_AGAIN_MS - serverNow()), waiting = left > 0;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const t = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [waiting]);
+  if (!waiting) return null;
+  const s = Math.ceil(left / 1000);
+  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+/** "Are you sure?" with No and Yes under it (before a report, and before unblocking someone). */
+export function Sure({ busy = false, onNo, onYes }: { busy?: boolean; onNo: () => void; onYes: () => void }) {
+  return <div className="report-sure">
+    <b>Are you sure?</b>
+    <div className="report-row">
+      <button type="button" className="pill grey" disabled={busy} onClick={onNo}>No</button>
+      <button type="button" className="pill red" disabled={busy} onClick={onYes}>{busy ? "…" : "Yes"}</button>
+    </div>
+  </div>;
+}
+
 /** The question before a report: what happens, a box to block them too, Cancel and Report. */
 export function ReportForm({ account, friend, onDone }: { account: Account; friend: Pick<Friend, "uid" | "name" | "photo">; onDone: () => void }) {
-  const [block, setBlock] = useState(false), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
+  const [block, setBlock] = useState(false), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
   async function send() {
     setBusy(true); setFailed(false);
-    const r = await reportPlayer(friend.uid);
+    const { state: r, at } = await reportPlayer(friend.uid);
     if (r === "failed") { setBusy(false); setFailed(true); return; }
-    await noteReported(account, friend).catch(() => {});
+    await noteReported(account, friend, at).catch(() => {});
     // (The report first: only a friend can be reported.)
     const blocked = !block || await blockPlayer(account, friend).then(() => true, () => false);
     note(!blocked ? "Report sent, but they couldn't be blocked. Please try again." : r === "already" ? "You already reported them. We're looking into it." : "Report sent. Thank you.");
@@ -40,10 +65,10 @@ export function ReportForm({ account, friend, onDone }: { account: Account; frie
     <button type="button" role="checkbox" aria-checked={block} className="report-block" onClick={() => setBlock((v) => !v)}>
       <span className={`chat-check${block ? " on" : ""}`}>{block && <Check size={14} strokeWidth={3.2} />}</span><span>Block them too</span>
     </button>
-    <div className="report-row">
-      <button type="button" className="pill grey" disabled={busy} onClick={onDone}>Cancel</button>
-      <button type="button" className="pill red" disabled={busy} onClick={() => void send()}>{busy ? "…" : "Report"}</button>
-    </div>
+    {sure ? <Sure busy={busy} onNo={() => setSure(false)} onYes={() => void send()} /> : <div className="report-row">
+      <button type="button" className="pill grey" onClick={onDone}>Cancel</button>
+      <button type="button" className="pill red" onClick={() => setSure(true)}>Report</button>
+    </div>}
     {failed && <small role="alert">Could not send the report. Please try again.</small>}
   </div>;
 }
@@ -63,27 +88,6 @@ export function BlockForm({ account, friend, onDone }: { account: Account; frien
       <button type="button" className="pill red" disabled={busy} onClick={() => void go()}>{busy ? "…" : "Block"}</button>
     </div>
     {failed && <small role="alert">Something went wrong. Please try again.</small>}
-  </div>;
-}
-
-/** A friend's profile, in place of their chat: picture, name, Block, Report. */
-export function FriendProfile({ account, friend, onBack }: { account: Account; friend: Friend; onBack: () => void }) {
-  const [asking, setAsking] = useState<"report" | "block" | null>(null);
-  return <div className="chat">
-    <div className="chat-head">
-      <button type="button" className="chat-back" aria-label="Back" onClick={onBack}><ChevronLeft size={22} strokeWidth={2.6} /></button>
-      <b>Profile</b>
-    </div>
-    <div className="friend-profile">
-      <Avatar uid={friend.uid} photo={friend.photo} name={friend.name} size={88} />
-      <b><LiveName uid={friend.uid} fallback={friend.name} /></b>
-      {asking === "report" ? <ReportForm account={account} friend={friend} onDone={() => setAsking(null)} />
-        : asking === "block" ? <BlockForm account={account} friend={friend} onDone={() => setAsking(null)} />
-        : <div className="profile-acts">
-          <button type="button" className="report-open block" onClick={() => setAsking("block")}><Ban size={15} aria-hidden /> <span>Block</span></button>
-          <button type="button" className="report-open" onClick={() => setAsking("report")}><Flag size={15} aria-hidden /> <span>Report</span></button>
-        </div>}
-    </div>
   </div>;
 }
 

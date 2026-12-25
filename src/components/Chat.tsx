@@ -3,7 +3,7 @@ import { Check, ChevronLeft, Flag, Globe, Lock, Send } from "lucide-react";
 import { inviteClock, inviteRace, joinPrice, joinRaceInvite, joinedInvite, type RaceInvite } from "@/lib/raceInvite";
 import type { Account } from "@/platform/account";
 import { Avatar } from "@/components/Avatar";
-import { FriendProfile } from "@/components/Report";
+import { PlayerProfile } from "@/components/PlayerProfile";
 import { LiveName } from "@/platform/liveNames";
 import { MAX_MESSAGE, OPEN_RENEW_MS, markOpen, markSeen, sendMessage, unsendMessage, watchChat, cachedChat, type ChatMessage } from "@/platform/chat";
 import type { Friend } from "@/platform/friends";
@@ -111,7 +111,7 @@ export function Chat({ account, friend, friends, onBack }: { account: Account; f
 
   if (forwarding) return <Forward account={account} msg={forwarding} friends={friends.filter((f) => f.uid !== friend.uid)} onDone={() => setForwarding(null)} />;
 
-  if (profile) return <FriendProfile account={account} friend={friend} onBack={() => setProfile(false)} />;
+  if (profile) return <PlayerProfile account={account} start={friend} onBack={() => setProfile(false)} />;
 
   const mine = picked?.from === account.id;
   return <div className={`chat${picked ? " picking" : ""}`}>

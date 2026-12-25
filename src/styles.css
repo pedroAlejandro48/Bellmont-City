@@ -732,6 +732,8 @@ body.has-install-pc .quality-picker { right: calc(var(--install-w, 9rem) + 2.25r
 .account-drop button:hover { background: rgba(255,255,255,0.07); }
 .install-card.sheet { max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; }
 .sheet-body { overflow-y: auto; display: flex; flex-direction: column; gap: 0.55rem; padding-right: 0.15rem; }
+/* (Too much for the screen: it scrolls, nothing in it is squashed.) */
+.sheet-body > * { flex-shrink: 0; }
 .sheet-label { margin-top: 0.6rem; font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; opacity: 0.6; }
 .sheet-label.danger { color: #ff8a8a; opacity: 1; }
 .profile-head { display: flex; align-items: center; gap: 0.8rem; }
@@ -1844,3 +1846,21 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 .restricted-card h1 { font-size: 1.35rem; font-weight: 800; }
 .restricted-card a { color: #ffb547; overflow-wrap: anywhere; }
 .restricted-until { font-size: 1.05rem; font-weight: 800; color: #ffb547; }
+
+/* A player's profile: how many friends (tapped: who they are), and the list of them. */
+.profile-count { display: inline-flex; align-items: center; gap: 0.15rem; font-size: 0.85rem; font-weight: 700; opacity: 0.85; }
+.profile-count.tap { padding: 0.3rem 0.55rem 0.3rem 0.8rem; border: 0; border-radius: 999px; background: rgba(140,146,165,0.25); color: inherit; opacity: 1; cursor: pointer; }
+.report-open.add { background: #ffb547; color: #1a1205; }
+.report-open:disabled { opacity: 0.55; }
+.friends-list.profile-friends { flex: 1; min-height: 0; max-height: none; margin: 0; padding: 0.6rem; }
+.friends-row > svg { flex: none; }
+.friends-row button.chat-open .chat-badge { overflow: visible; }
+.install-card.sheet.bare { height: min(26rem, calc(100dvh - 2rem)); padding: 0.6rem; }
+.install-card.sheet.bare .chat { flex: 1; }
+.install-card.sheet.bare .chat-head { padding-right: 2.6rem; }
+.fold { display: flex; align-items: center; gap: 0.5rem; width: 100%; margin-top: 0.4rem; padding: 0.55rem 0.7rem; border: 0; border-radius: 0.6rem; background: rgba(140,146,165,0.18); color: inherit; font-size: 0.88rem; font-weight: 800; cursor: pointer; }
+.fold small { margin-right: auto; opacity: 0.65; font-size: 0.8rem; }
+.report-sure { display: flex; flex-direction: column; gap: 0.55rem; text-align: center; }
+.friends-row > span.sure-row { flex: none; flex-direction: row; }
+.friend-actions .pill:disabled { opacity: 0.55; }
+.report-open { font-variant-numeric: tabular-nums; }
