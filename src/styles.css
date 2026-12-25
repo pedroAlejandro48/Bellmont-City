@@ -1825,6 +1825,13 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 .friend-profile { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 0.7rem; padding: 1.4rem 1rem; }
 .friend-profile > b { font-size: 1.15rem; max-width: 100%; overflow-wrap: anywhere; }
 .report-open { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; padding: 0.5rem 1.1rem; border: 0; border-radius: 999px; background: #d93a3a; color: #fff; font-size: 0.85rem; font-weight: 800; cursor: pointer; }
+.profile-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
+.report-open.block { background: rgba(140,146,165,0.45); color: inherit; }
+.friend-risk { z-index: 95; }
+.friend-risk-name { font-size: 1rem; font-weight: 800; color: #ffb547; overflow-wrap: anywhere; }
+.friend-risk-text { font-size: 0.85rem; line-height: 1.45; margin: 0.35rem 0 0.8rem; }
+.report-row .pill.ok { background: #ffb547; color: #1a1205; }
+.friend-actions .report-form { max-width: none; }
 .report-form { width: 100%; max-width: 20rem; display: flex; flex-direction: column; gap: 0.7rem; font-size: 0.85rem; }
 .report-form small { color: #ff8a8a; text-align: center; }
 .report-block { display: flex; align-items: center; gap: 0.55rem; padding: 0.2rem 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }

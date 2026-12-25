@@ -2025,3 +2025,13 @@
 2072|Compris
 2073|Impossible de créer un compte sur cet appareil ou avec cet e-mail.
 2074|Vos messages n'ont pas pu être supprimés, votre compte non plus. Réessayez.
+2075|Ajouter cette personne ?
+2076|Tes amis peuvent t'envoyer des messages. N'ajoute que des gens de confiance : tu le fais à tes propres risques, et ce qu'ils écrivent ne dépend que d'eux. Si quelqu'un t'envoie quelque chose de violent ou d'inapproprié, tu peux toujours le signaler et le bloquer.
+2077|Bloquer
+2078|Bloqué
+2079|Vous ne serez plus amis, et cette personne ne pourra plus t'envoyer de messages ni de demandes d'ami. Rien n'est signalé.
+2080|Joueurs signalés
+2081|Aucun joueur bloqué.
+2082|Aucun joueur signalé.
+2083|Non bloqué, toujours ton ami
+2084|Non bloqué

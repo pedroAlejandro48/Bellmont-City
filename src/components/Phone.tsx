@@ -1,3 +1,4 @@
+import { confirmFriend } from "@/lib/friendRisk";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { PlusApp, hasPlusApp } from "./Plus";
 import { plusOf } from "@/platform/plus";
@@ -279,7 +280,7 @@ function Messages({ state, account, redraw, mailRows }: { state: GameState; acco
     {data.requests.map((r) => <li key={`r${r.uid}`} className="friends-row request">
       <Avatar uid={r.uid} photo={r.photo} name={r.name} />
       <span><b><LiveName uid={r.uid} fallback={r.name} /></b><small>wants to be friends</small></span>
-      <button type="button" className="ok" aria-label={`Accept ${r.name}`} onClick={() => void acceptRequest(account, r).catch(() => {})}><Check size={15} /></button>
+      <button type="button" className="ok" aria-label={`Accept ${r.name}`} onClick={() => void confirmFriend(r.name).then(async (go) => { if (go) await acceptRequest(account, r); }).catch(() => {})}><Check size={15} /></button>
       <button type="button" className="x-red" aria-label={`Discard ${r.name}'s request`} onClick={() => void discardRequest(account, r.uid).catch(() => {})}><X size={15} /></button>
     </li>)}
     {mailRows}

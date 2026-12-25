@@ -83,17 +83,26 @@ export async function removeFriend(me: Account, uid: string) {
 }
 
 export type Blocked = { uid: string; name: string; photo: string | null };
-/** Blocks a player: no longer friends (so no messages or invitations either), and they can't ask again. */
+/** Blocks a player: no longer friends (so no messages or invitations either), any request between the two is gone, and
+ *  they can't ask again. Nothing is reported. */
 export async function blockPlayer(me: Account, who: Blocked) {
   const b = writeBatch(firestore);
   b.set(doc(firestore, "friends", me.id, "blocked", who.uid), { name: who.name, photo: who.photo ?? null, at: Date.now() });
   b.delete(doc(firestore, "friends", me.id, "list", who.uid));
   b.delete(doc(firestore, "friends", who.uid, "list", me.id));
+  b.delete(doc(firestore, "friends", me.id, "requests", who.uid));
+  b.delete(doc(firestore, "friends", who.uid, "sent", me.id));
+  b.delete(doc(firestore, "friends", who.uid, "requests", me.id));
+  b.delete(doc(firestore, "friends", me.id, "sent", who.uid));
   await b.commit();
 }
+/** Keeps a reported player in this player's own list of them (blocked or not; a report alone changes no friendship). */
+export const noteReported = (me: Account, who: Blocked) => setDoc(doc(firestore, "friends", me.id, "reported", who.uid), { name: who.name, photo: who.photo ?? null, at: Date.now() });
 export const unblockPlayer = (me: Account, uid: string) => deleteDoc(doc(firestore, "friends", me.id, "blocked", uid));
-export function watchBlocked(me: Account, on: (list: Blocked[]) => void) {
-  return onSnapshot(collection(firestore, "friends", me.id, "blocked"), (s) => on(s.docs.map((d) => ({ uid: d.id, name: str(d.data()["name"]), photo: str(d.data()["photo"]) || null })).sort((a, b) => a.name.localeCompare(b.name))), () => {});
+export const watchBlocked = (me: Account, on: (list: Blocked[]) => void) => watchPlayers(me, "blocked", on);
+export const watchReported = (me: Account, on: (list: Blocked[]) => void) => watchPlayers(me, "reported", on);
+function watchPlayers(me: Account, list: "blocked" | "reported", on: (list: Blocked[]) => void) {
+  return onSnapshot(collection(firestore, "friends", me.id, list), (s) => on(s.docs.map((d) => ({ uid: d.id, name: str(d.data()["name"]), photo: str(d.data()["photo"]) || null })).sort((a, b) => a.name.localeCompare(b.name))), () => {});
 }
 
 /** Invites a friend to a room (shown under "Join a room" on their menu). */

@@ -8,7 +8,7 @@ import { plusActive, usePlus } from "@/platform/plus";
 import { LiveName } from "@/platform/liveNames";
 import { Avatar, AvatarPicker, EditableAvatar } from "@/components/Avatar";
 import { AccountError, changeUsername, chooseAvatar, deleteAccount, type Account } from "@/platform/account";
-import { removeFriend, unblockPlayer, watchBlocked, type Blocked } from "@/platform/friends";
+import { blockPlayer, removeFriend, unblockPlayer, watchBlocked, watchReported, type Blocked } from "@/platform/friends";
 import { usernameSchema } from "@/lib/usernames";
 import { LANGS, LANGS_SORTED, currentLang, setLang } from "@/i18n";
 import { QUALITIES, readQuality, saveQuality, type Quality } from "@/game/quality";
@@ -73,7 +73,9 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
   const [renaming, setRenaming] = useState<number | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const [blocked, setBlocked] = useState<Blocked[]>([]);
+  const [reported, setReported] = useState<Blocked[]>([]), [blocking, setBlocking] = useState<string | null>(null);
   useEffect(() => watchBlocked(account, setBlocked), [account]);
+  useEffect(() => watchReported(account, setReported), [account]);
 
   async function rename(e: FormEvent) {
     e.preventDefault();
@@ -126,16 +128,32 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
         </>}
       </li>)}
     </ul> : <p className="text-xs text-muted-foreground">No friends yet.</p>}
-    {blocked.length > 0 && <>
-      <p className="sheet-label">Blocked players</p>
-      <ul className="friends-list">
+    <p className="sheet-label">Blocked players</p>
+    {blocked.length ? <ul className="friends-list">
         {blocked.map((f) => <li key={f.uid} className="friends-row">
           <Avatar uid={f.uid} photo={f.photo} name={f.name} />
           <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
           <button type="button" className="pill grey" onClick={() => void unblockPlayer(account, f.uid).catch(() => {})}>Unblock</button>
         </li>)}
-      </ul>
-    </>}
+      </ul> : <p className="text-xs text-muted-foreground">No blocked players.</p>}
+    <p className="sheet-label">Reported players</p>
+    {reported.length ? <ul className="friends-list">
+      {reported.map((f) => {
+        const out = blocked.some((b) => b.uid === f.uid), asking = blocking === f.uid && !out;
+        return <li key={f.uid} className="friends-row">
+          <Avatar uid={f.uid} photo={f.photo} name={f.name} />
+          {asking ? <>
+            <span><b>Are you sure?</b></span>
+            <span className="sure-row"><button type="button" className="pill grey" onClick={() => setBlocking(null)}>No</button>
+            <button type="button" className="pill red" onClick={() => { setBlocking(null); void blockPlayer(account, f).catch(() => {}); }}>Yes</button></span>
+          </> : <>
+            <span><b><LiveName uid={f.uid} fallback={f.name} /></b><small>{out ? "Blocked" : friends.friends.some((x) => x.uid === f.uid) ? "Not blocked, still your friend" : "Not blocked"}</small></span>
+            {out ? <button type="button" className="pill grey" onClick={() => void unblockPlayer(account, f.uid).catch(() => {})}>Unblock</button>
+              : <button type="button" className="pill red" onClick={() => setBlocking(f.uid)}>Block</button>}
+          </>}
+        </li>;
+      })}
+    </ul> : <p className="text-xs text-muted-foreground">No reported players.</p>}
 
     </div>
     {picking && <AvatarPicker current={account.photo} google={account.google} onPick={(url) => { void chooseAvatar(account, url).then((a) => { onAccount(a); setPicking(false); }).catch(() => {}); }} onClose={() => setPicking(false)} />}
