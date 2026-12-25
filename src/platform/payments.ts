@@ -6,10 +6,11 @@ import type { Account } from "./account";
 import { auth } from "./firebase";
 import { playStoreApp } from "@/lib/appKind";
 
-export const ONE_PRICE = 0.5;
+export const ONE_PRICE = 0.75;
 export type Deal = { restores: number; price: number };
-// Four deals, each a set saving on the one-by-one price of 50¢ (21%, 23%, 25%, 28%), rounded to the cent.
-export const DEALS: Deal[] = [{ restores: 5, price: 1.98 }, { restores: 10, price: 3.85 }, { restores: 15, price: 5.63 }, { restores: 20, price: 7.2 }];
+// Four deals, each a set saving on the one-by-one price of 75¢ (21%, 23%, 25%, 28%), rounded to
+// the cent. The same everywhere: the website, the Windows app and the Google Play copy (these are its US prices there).
+export const DEALS: Deal[] = [{ restores: 5, price: 2.96 }, { restores: 10, price: 5.78 }, { restores: 15, price: 8.44 }, { restores: 20, price: 10.8 }];
 export type PayMethod = "card" | "google" | "apple" | "paypal" | "cashapp";
 
 const PAYMENTS_READY = false;
@@ -23,7 +24,7 @@ export async function buyRestores(account: Account, deal: Deal, method: PayMetho
 }
 
 // ---------- Google Play Billing (the Android app installed from Google Play) ----------
-// Google's rules: an app from Google Play sells its digital items only through Google Play Billing. The page reaches
+// The Google Play copy sells its digital items only through Google Play Billing (the owner's choice: no Stripe or web link there; Google keeps 15%). The page reaches
 // it through the Digital Goods API (prices, purchases) and Payment Request (the purchase sheet); the app's
 // BillingService (android/) connects them. Each deal is a consumable in-app product in the Play Console with the id
 // below; Google sets each country's price from it. After Google's sheet says paid, the game's server
@@ -33,10 +34,6 @@ export async function buyRestores(account: Account, deal: Deal, method: PayMetho
 const PLAY_METHOD = "https://play.google.com/billing";
 const SERVER = "https://bellmont-push.bellmont-city.workers.dev";
 export const playSku = (d: Deal) => `restores_${d.restores}`;
-/** The US prices to set in the Play Console: Google keeps 15%, so each is raised to leave the same as the website's
- *  price after Stripe's 2.9% + 30¢ (price × 0.971 − 0.30, over 0.85, rounded up to the cent). The 5-restore deal
- *  stays $1.98: on Google Play it already leaves more than Stripe would (Stripe's fixed 30¢ weighs on small sales). */
-export const PLAY_USD: Record<number, number> = { 5: 1.98, 10: 4.05, 15: 6.08, 20: 7.88 };
 type DGItem = { itemId: string; price: { currency: string; value: string } };
 type DGPurchase = { itemId: string; purchaseToken: string };
 type DGService = { getDetails(ids: string[]): Promise<DGItem[]>; listPurchases(): Promise<DGPurchase[]>; consume(token: string): Promise<void> };

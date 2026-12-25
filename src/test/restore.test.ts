@@ -31,8 +31,8 @@ describe("restores", () => {
     expect(s.accident).toBeNull();
   });
   it("deals: 5 for 4 and so on, at $0.25 a restore", () => {
-    expect(DEALS.map((d) => [d.restores, d.price])).toEqual([[5, 1.98], [10, 3.85], [15, 5.63], [20, 7.2]]);
-    expect(DEALS.map((d) => Math.round((1 - d.price / (d.restores * 0.5)) * 100))).toEqual([21, 23, 25, 28]);
+    expect(DEALS.map((d) => [d.restores, d.price])).toEqual([[5, 2.96], [10, 5.78], [15, 8.44], [20, 10.8]]);
+    expect(DEALS.map((d) => Math.round((1 - d.price / (d.restores * 0.75)) * 100))).toEqual([21, 23, 25, 28]);
   });
 });
 
