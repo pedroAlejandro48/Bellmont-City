@@ -1913,3 +1913,14 @@
 1960|Transporte une autre voiture. Elle ne peut pas être retirée.
 1961|La rampe ne peut pas se replier
 1962|Montez d'abord toute la voiture sur le plateau.
+1963|Impossible d'ouvrir la page de paiement. Rien n'a été débité. Réessayez.
+1964|Le paiement est encore en cours de traitement. Les restaurations seront ajoutées dès qu'il aboutira.
+1965|Le paiement a été annulé. Rien n'a été débité.
+1966|Terminez le paiement dans votre navigateur. Les restaurations seront ajoutées ici dès que le paiement sera autorisé.
+1967|Vous payez sur la page sécurisée de Stripe. Les restaurations sont ajoutées dès que le paiement est autorisé.
+1968|Continuer vers le paiement
+1969|Achats et remboursements
+1970|Les 30 premiers jours se paient à la location ; ensuite le loyer est prélevé sur votre banque tous les 30 jours. Les étages élevés coûtent plus cher. Les étages libres changent tous les deux jours.
+1971|Étage {0}. Votre clé est dans votre inventaire. Les 30 premiers jours sont payés.
+1972|{0}, étage {1} : 30 premiers jours (carte)
+1973|Petits appartements à louer, payés tous les 30 jours

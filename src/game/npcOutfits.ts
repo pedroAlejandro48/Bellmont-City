@@ -1,7 +1,7 @@
 // What the city's people wear (pure): every NPC and worker gets their own random combination of the store's pieces
 // for their gender, picked by their id, so the same person always wears the same clothes. No heeled shoes: NPC
 // bodies aren't lifted for heels. Also the free starter outfits players choose from.
-import { CLOTHES, type Piece } from "./clothes";
+import { CLOTHES, pieceByN, type Piece } from "./clothes";
 import { heelOf } from "./clothes3d";
 import { HAIR_STYLES, hairCode } from "./hair";
 
@@ -36,6 +36,14 @@ export function npcOutfit(gender: "female" | "male", id: number): readonly numbe
   const k = `${gender}${id | 0}`;
   let w = cache.get(k);
   if (!w) { w = outfit(gender, rng(Math.imul((id | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ (gender === "female" ? 0x5eed1 : 0x5eed2))); cache.set(k, w); }
+  return w;
+}
+const bare = new Map<string, readonly number[]>();
+/** The same person without their hat (sitting in a car). */
+export function npcOutfitNoHat(gender: "female" | "male", id: number): readonly number[] {
+  const k = `${gender}${id | 0}`;
+  let w = bare.get(k);
+  if (!w) { w = npcOutfit(gender, id).filter((n) => pieceByN(n)?.section !== "hats"); bare.set(k, w); }
   return w;
 }
 /** The gender a body colour stands for (NPCs are coloured by it). */

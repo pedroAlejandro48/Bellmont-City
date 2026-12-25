@@ -1,26 +1,59 @@
-// Buying restores. Prices: one restore is ONE_PRICE; every deal of five or more charges for only four in five.
-// The payment itself has to go through a payment provider (cards, Google Pay, Apple Pay, PayPal, Cash App Pay) and be
-// confirmed by a server, which then adds the restores (Firestore restores/<uid>, which the game itself can only
-// lower). That provider isn't connected yet (PAYMENTS_READY), so every attempt answers that nothing was charged.
+// Buying restores: the same prices everywhere. The Google Play copy of the app pays through Google Play Billing only;
+// everywhere else through Stripe only. Either way the server (push-worker) checks the payment and adds the restores
+// (Firestore restores/<uid>, which the game itself can only lower).
 import type { Account } from "./account";
 import { auth } from "./firebase";
-import { playStoreApp } from "@/lib/appKind";
+import { appKind, playStoreApp } from "@/lib/appKind";
 
 export const ONE_PRICE = 0.75;
 export type Deal = { restores: number; price: number };
 // Four deals, each a set saving on the one-by-one price of 75¢ (21%, 23%, 25%, 28%), rounded to
 // the cent. The same everywhere: the website, the Windows app and the Google Play copy (these are its US prices there).
 export const DEALS: Deal[] = [{ restores: 5, price: 2.96 }, { restores: 10, price: 5.78 }, { restores: 15, price: 8.44 }, { restores: 20, price: 10.8 }];
-export type PayMethod = "card" | "google" | "apple" | "paypal" | "cashapp";
 
-const PAYMENTS_READY = false;
+const SERVER = "https://bellmont-push.bellmont-city.workers.dev";
+async function ask(path: string, body: unknown): Promise<{ status: number; data: Record<string, unknown> } | null> {
+  const token = await auth.currentUser?.getIdToken().catch(() => null);
+  if (!token) return { status: 401, data: {} };
+  const res = await fetch(`${SERVER}${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  return res ? { status: res.status, data: (await res.json().catch(() => null) as Record<string, unknown> | null) ?? {} } : null;
+}
 
-/** Pays for a deal; resolves once the payment is authorized (restores added) or refused (why). */
-export async function buyRestores(account: Account, deal: Deal, method: PayMethod): Promise<{ ok: true } | { ok: false; error: string }> {
-  void account; void deal; void method;
-  await new Promise((r) => setTimeout(r, 900));
-  if (!PAYMENTS_READY) return { ok: false, error: "Payments aren't available yet, so nothing was charged. Please try again later." };
-  return { ok: false, error: "The payment was declined." };
+// ---------- Stripe (the website, the Windows app, the downloaded Android app; never the Google Play copy) ----------
+// The player pays on Stripe's own page (cards are never typed into ours). The server (push-worker /stripe-start) sets
+// the price; when it's paid, Stripe tells the server (/stripe-webhook) and the page asks too (/stripe-check): the
+// restores are added once whichever comes first. A payment under way is remembered on the device, so coming back from
+// Stripe's page — or opening the shop again — picks it up.
+const PENDING = "bellmont-stripe-pending";
+export type PendingPayment = { id: string; uid: string; restores: number; at: number };
+export function pendingPayment(account: Account): PendingPayment | null {
+  if (playStoreApp()) return null;
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING) ?? "null") as PendingPayment | null;
+    return p && typeof p.id === "string" && p.uid === account.id && Date.now() - p.at < 3 * 864e5 ? p : null;
+  } catch { return null; }
+}
+export function forgetPayment() { try { localStorage.removeItem(PENDING); } catch { /* */ } }
+/** Opens Stripe's page for a deal: in this tab (it comes back to the game), or from the Windows app in the computer's
+ *  browser while the shop waits ("away"). */
+export async function startPayment(account: Account, deal: Deal): Promise<{ ok: true; away: boolean } | { ok: false; error: string }> {
+  if (playStoreApp()) return { ok: false, error: "Google Play can't be reached here. Nothing was charged." };
+  const away = appKind() === "windows";
+  const r = await ask("/stripe-start", { restores: deal.restores, away });
+  if (r?.status === 401) return { ok: false, error: "Sign in again, then try again. You won't be charged twice." };
+  if (r?.status === 503) return { ok: false, error: "Payments aren't available yet, so nothing was charged. Please try again later." };
+  const { id, url } = r?.data ?? {};
+  if (r?.status !== 200 || typeof id !== "string" || typeof url !== "string" || !url.startsWith("https://")) return { ok: false, error: "Couldn't open the payment page. Nothing was charged. Please try again." };
+  try { localStorage.setItem(PENDING, JSON.stringify({ id, uid: account.id, restores: deal.restores, at: Date.now() })); } catch { /* */ }
+  if (away) window.open(url, "_blank"); else location.assign(url);
+  return { ok: true, away };
+}
+/** How a payment went ("unknown": couldn't ask just now). Paid: the restores are on the account. */
+export async function checkPayment(p: PendingPayment): Promise<"paid" | "processing" | "open" | "expired" | "unknown"> {
+  const r = await ask("/stripe-check", { id: p.id });
+  const st = r?.status === 200 ? r.data["state"] : null;
+  if (st === "paid" || st === "expired") forgetPayment();
+  return st === "paid" || st === "processing" || st === "open" || st === "expired" ? st : "unknown";
 }
 
 // ---------- Google Play Billing (the Android app installed from Google Play) ----------
@@ -32,7 +65,6 @@ export async function buyRestores(account: Account, deal: Deal, method: PayMetho
 // (restores/<uid>), and only then is the purchase consumed (so it can be bought again); a purchase never confirmed is
 // refunded by Google after 3 days.
 const PLAY_METHOD = "https://play.google.com/billing";
-const SERVER = "https://bellmont-push.bellmont-city.workers.dev";
 export const playSku = (d: Deal) => `restores_${d.restores}`;
 type DGItem = { itemId: string; price: { currency: string; value: string } };
 type DGPurchase = { itemId: string; purchaseToken: string };
@@ -64,12 +96,10 @@ export async function playPrices(): Promise<Map<number, { text: string; value: n
 }
 /** Tells the server about a paid purchase; it adds the restores once. True once they're on the account. */
 async function confirmPlay(p: DGPurchase): Promise<{ ok: true } | { ok: false; error: string }> {
-  const token = await auth.currentUser?.getIdToken().catch(() => null);
-  if (!token) return { ok: false, error: "Sign in again, then try again. You won't be charged twice." };
-  const res = await fetch(`${SERVER}/play-buy`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ token: p.purchaseToken, sku: p.itemId }) }).catch(() => null);
-  const j = res ? await res.json().catch(() => null) as { ok?: boolean; error?: string } | null : null;
-  if (res?.ok && j?.ok) return { ok: true };
-  return { ok: false, error: j?.error === "not paid" ? "Google Play says this payment isn't complete yet. The restores are added as soon as it is." : "The payment went through but we couldn't add the restores yet. Open the shop again later: they'll be added, and you won't be charged twice." };
+  const r = await ask("/play-buy", { token: p.purchaseToken, sku: p.itemId });
+  if (r?.status === 401) return { ok: false, error: "Sign in again, then try again. You won't be charged twice." };
+  if (r?.status === 200 && r.data["ok"]) return { ok: true };
+  return { ok: false, error: r?.data["error"] === "not paid" ? "Google Play says this payment isn't complete yet. The restores are added as soon as it is." : "The payment went through but we couldn't add the restores yet. Open the shop again later: they'll be added, and you won't be charged twice." };
 }
 /** Purchases paid but not yet added (the app closed mid-way): added now, then consumed. */
 export async function finishPlayPurchases(): Promise<number> {

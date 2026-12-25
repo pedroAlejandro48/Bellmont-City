@@ -1913,3 +1913,14 @@
 1960|Transportiert ein weiteres Auto. Er kann nicht abgenommen werden.
 1961|Die Rampe lässt sich nicht hochklappen
 1962|Fahr das Auto zuerst ganz auf die Ladefläche.
+1963|Die Zahlungsseite konnte nicht geöffnet werden. Es wurde nichts berechnet. Bitte versuche es erneut.
+1964|Die Zahlung wird noch verarbeitet. Die Wiederherstellungen werden hinzugefügt, sobald sie durch ist.
+1965|Die Zahlung wurde abgebrochen. Es wurde nichts berechnet.
+1966|Schließe die Zahlung in deinem Browser ab. Die Wiederherstellungen werden hier hinzugefügt, sobald die Zahlung bestätigt ist.
+1967|Du bezahlst auf der sicheren Seite von Stripe. Die Wiederherstellungen werden hinzugefügt, sobald die Zahlung bestätigt ist.
+1968|Weiter zur Zahlung
+1969|Käufe und Erstattungen
+1970|Die ersten 30 Tage zahlst du beim Mieten; danach wird die Miete alle 30 Tage von deiner Bank abgebucht. Höhere Etagen kosten mehr. Welche Etagen frei sind, ändert sich alle zwei Tage.
+1971|Etage {0}. Dein Schlüssel ist im Inventar. Die ersten 30 Tage sind bezahlt.
+1972|{0}, Etage {1}: erste 30 Tage (Karte)
+1973|Kleine Wohnungen zur Miete, Zahlung alle 30 Tage

@@ -13,7 +13,7 @@ export const GOALS: readonly Goal[] = [
   { id: "hired", text: "Get hired for a job", hint: "Apply in the phone's Jobs app, or at Fresh Market's counter.", reward: 25, xp: 40, done: (c) => c.life.hired.length > 0 || c.life.work.some((j) => j.hired) || c.life.jobsDone > 0 },
   { id: "shift", text: "Complete your first shift", hint: "Start a job from the Jobs app and finish it.", reward: 25, xp: 40, done: (c) => c.life.jobsDone >= 1 },
   { id: "restaurant", text: "Have a meal at a restaurant", hint: "Restaurants face the park.", reward: 20, xp: 30 },
-  { id: "rent", text: "Rent an apartment", hint: "At an apartment building's reception. The first week is free.", reward: 50, xp: 60, done: (c) => !!c.life.home },
+  { id: "rent", text: "Rent an apartment", hint: "At an apartment building's reception. The first 30 days are paid when you rent.", reward: 50, xp: 60, done: (c) => !!c.life.home },
   { id: "groceries", text: "Buy groceries at Fresh Market", hint: "Take a basket, fill it and pay at the till.", reward: 20, xp: 30 },
   { id: "cook", text: "Cook your own meal", hint: "Canned food from the fridge, a pot on your stove, then eat it at your table.", reward: 40, xp: 50 },
   { id: "sleep", text: "Sleep in your own bed", hint: "Between 9 PM and 5 AM.", reward: 20, xp: 30 },

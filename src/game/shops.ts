@@ -13,7 +13,7 @@ export const SHOPS: Record<ShopKind, { name: string; code: string; blurb: string
   salon: { name: "Shear Bliss Salon", code: "B4", blurb: "Haircuts and colour", color: "#b0478f", ink: "#ffffff", block: [1, -1] },
   dealer: { name: "Bellmont Motors", code: "D1", blurb: "Cars and motorcycles: buy or finance", color: "#c8102e", ink: "#ffffff", block: [-1, 1] },
   police: { name: "Police Station", code: "P7", blurb: "Pay fines, check your record", color: "#1d3b8a", ink: "#ffffff", block: [-1, -1] },
-  apartments: { name: "Bellmont Residences", code: "H1", blurb: "Small apartments to rent, first week free", color: "#6c3fc0", ink: "#ffffff", block: [2, -2] },
+  apartments: { name: "Bellmont Residences", code: "H1", blurb: "Small apartments to rent, paid every 30 days", color: "#6c3fc0", ink: "#ffffff", block: [2, -2] },
 };
 export const SHOP_KINDS = Object.keys(SHOPS) as ShopKind[];
 export const SHOP_REACH = 2.2;

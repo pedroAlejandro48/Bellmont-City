@@ -1913,3 +1913,14 @@
 1960|Leva outro carro. Não pode ser retirado.
 1961|A rampa não pode ser recolhida
 1962|Suba primeiro o carro inteiro na plataforma.
+1963|Não foi possível abrir a página de pagamento. Nada foi cobrado. Tente de novo.
+1964|O pagamento ainda está sendo processado. As restaurações serão adicionadas assim que for concluído.
+1965|O pagamento foi cancelado. Nada foi cobrado.
+1966|Termine de pagar no seu navegador. As restaurações serão adicionadas aqui assim que o pagamento for autorizado.
+1967|Você paga na página segura da Stripe. As restaurações são adicionadas assim que o pagamento é autorizado.
+1968|Continuar para o pagamento
+1969|Compras e reembolsos
+1970|Os primeiros 30 dias são pagos ao alugar; depois o aluguel sai do seu banco a cada 30 dias. Andares mais altos custam mais. Os andares livres mudam a cada dois dias.
+1971|Andar {0}. Sua chave está no inventário. Os primeiros 30 dias estão pagos.
+1972|{0}, andar {1}: primeiros 30 dias (cartão)
+1973|Apartamentos pequenos para alugar, pagos a cada 30 dias

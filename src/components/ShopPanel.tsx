@@ -233,7 +233,7 @@ function Hospital({ state, refresh }: Props) {
   </>;
 }
 
-/** The apartment building's reception: which floors are free today (higher ones cost less), renting one. */
+/** The apartment building's reception: which floors are free today (higher ones cost more), renting one. */
 function Reception({ state, refresh }: Props) {
   const life = state.life, day = today(state), building = state.interior?.key ?? "";
   // (Free today, and not anyone else's here: one apartment, one tenant, one key.)
@@ -244,17 +244,17 @@ function Reception({ state, refresh }: Props) {
     {mineHere && home && <div className="bank-card home"><span>You live here</span><b>Floor {home.floor}</b><span>{money(home.weekly)} every 30 days · next payment on day {home.nextRent}</span></div>}
     {mineHere && <p className="phone-note">Take the elevator (in the corner) to your floor. Your key (its number) locks and unlocks your door; open it with an empty hand. While it's unlocked anyone can come in.</p>}
     <p className="phone-label">{HOME_NAME}s · free floors today</p>
-    <p className="phone-note">The first week is free; then the rent comes out of your bank every 30 days. Higher floors cost less. Which floors are free changes every two days.</p>
+    <p className="phone-note">The first 30 days are paid when you rent; then the rent comes out of your bank every 30 days. Higher floors cost more. Which floors are free changes every two days.</p>
     <ul className="phone-list">{Array.from({ length: APT_FLOORS - 1 }, (_, k) => APT_FLOORS - k).map((f) => {
       const open = free.includes(f) && !(mineHere && home?.floor === f);
       return <li key={f} className={open ? "" : "taken"}>
         <span>Floor {f}<small>{money(rentFor(f))} / 30 days{mineHere && home?.floor === f ? " · yours" : open ? "" : " · taken"}</small></span>
-        <Sure disabled={!open || (!!home && !canMoveOut(life))} onYes={() => {
-          if (home && !canMoveOut(life)) { toast(state, "Not during your free week", "warn", "You can move out once you've paid your first rent."); return; }
-          if (home) moveOut(life, day);
-          const r = rentApartment(life, building, f, rentFor(f), day);
-          if (r === "full") { toast(state, "No room for the key", "warn", "Make space in your inventory first."); return; }
-          toast(state, "Welcome home!", "money", `Floor ${f}. Your key is in your inventory. The first week is free.`);
+        <Sure disabled={!open || (!!home && !canMoveOut(life))} cant={open && !affords(state, rentFor(f))} onYes={() => {
+          const r = rentApartment(life, state.cash, building, f, rentFor(f), day);
+          if (r.result === "full") { toast(state, "No room for the key", "warn", "Make space in your inventory first."); return; }
+          if (r.result === "money") return;
+          state.cash = r.cash;
+          toast(state, "Welcome home!", "money", `Floor ${f}. Your key is in your inventory. The first 30 days are paid.`);
           refresh();
         }}>Rent</Sure>
       </li>;

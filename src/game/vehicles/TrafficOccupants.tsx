@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { bodyColor } from "@/platform/account";
-import { CharacterBody, useBodyRig } from "../CharacterBody";
+import { BODY_PARTS, CharacterBody, useBodyRig, type BodyRig } from "../CharacterBody";
 import { NpcOutfit } from "../Outfit";
 import { quality } from "../quality";
 import { rng } from "../config";
@@ -10,6 +10,7 @@ import type { GameState } from "../state";
 import { buildCar, carSpec } from "./carModel";
 import { seatedPose } from "./carMoves";
 import { poseRig, type Pose } from "./rigIK";
+import { heightScale } from "../bodyHeight";
 import { bakeStatic } from "../bake";
 
 /**
@@ -44,7 +45,7 @@ export function occupantsOf(worldSeed: number, v: { id: number; kind: string }):
 /** Who that is: gender and a look (outfit) of their own. */
 function personOf(worldSeed: number, veh: number, seat: number) {
   const r = rng(worldSeed * 13 + veh * 977 + seat * 31 + 5);
-  return { color: bodyColor(r() < 0.5 ? "female" : "male"), id: 10000 + veh * 4 + seat };
+  return { color: bodyColor(r() < 0.5 ? "female" : "male"), id: 10000 + veh * 4 + seat, seat };
 }
 
 
@@ -69,6 +70,8 @@ export function TrafficOccupants({ state, vehicles, models, shown }: { state: Ga
     const want: Occupied[] = [];
     for (const c of near) if (want.length < size) want.push({ veh: c.i, seat: 0 });
     for (const c of near) for (let s = 1; s < c.n && want.length < size; s++) want.push({ veh: c.i, seat: s });
+    // (Test builds: everybody out, to see them come back.)
+    if ((globalThis as { __emptyCars?: boolean }).__emptyCars) want.length = 0;
     const key = (o: Occupied) => o.veh * 4 + o.seat, wanted = new Set(want.map(key));
     const next = slots.map((o) => (o && wanted.has(key(o)) ? o : null));
     const have = new Set(next.filter((o): o is Occupied => !!o).map(key));
@@ -83,6 +86,13 @@ export function TrafficOccupants({ state, vehicles, models, shown }: { state: Ga
   return <>{slots.map((o, k) => <Occupant key={k} state={state} at={o} vehicles={vehicles} models={models} shown={shown} />)}</>;
 }
 
+/** The height (bodyHeight.ts) of whoever sits there: smaller in the back, where a sports car's roof comes down. */
+export const sizeIn = (seat: number) => (seat >= 2 ? 1 : undefined);
+/** Whether all of a body's parts are mounted. */
+export const bodyReady = (rig: BodyRig) => BODY_PARTS.every((p) => !!rig[p].current);
+/** What a seated body was posed for: the car, the seat and the very body (a remounted one is a different key). */
+export const seatKey = (rig: BodyRig, veh: number, seat: number, spec: string) => `${veh}:${seat}:${spec}:${rig.root.current?.uuid}:${rig.thighL.current?.uuid}`;
+
 const Occupant = memo(function Occupant({ state, at, vehicles, models, shown }: { state: GameState; at: Occupied | null; vehicles: readonly CarLike[]; models: readonly (THREE.Group | null)[]; shown: (i: number) => boolean }) {
   const rig = useBodyRig();
   const holder = useRef<THREE.Group>(null);
@@ -94,14 +104,21 @@ const Occupant = memo(function Occupant({ state, at, vehicles, models, shown }: 
     const h = holder.current;
     if (!h) return;
     const model = at ? models[at.veh] : null, v = at ? vehicles[at.veh] : null;
-    h.visible = !!model && !!v && shown(at!.veh);
+    // (Never shown before it's sitting: until its parts are all there, nobody's in that seat yet.)
+    h.visible = !!model && !!v && shown(at!.veh) && bodyReady(rig);
     if (!h.visible || !model || !v || !at) return;
     // In the car's frame, every frame (after Traffic has placed it): one with it.
     model.updateWorldMatrix(true, false);
     h.matrix.copy(model.matrixWorld); h.matrixWorldNeedsUpdate = true;
     h.updateMatrixWorld(true);
-    const k = `${at.veh}:${at.seat}:${v.spec}`;
-    if (posed.current !== k) { poseRig(rig, h.matrixWorld, seatPoses(v.kind === "taxi" ? "metro" : v.spec)[at.seat]!); posed.current = k; }
+    // Seated again whenever the seat, the car or the body itself is another one: a slot emptied and given back to the
+    // same car has a brand-new body, which stands until it's posed (it stood there, head out through the roof). The
+    // last person's baked shape goes at once, or it would sit at the last car's height meanwhile.
+    // (Its size first: the pose depends on it.)
+    rig.root.current!.scale.setScalar(heightScale(sizeIn(at.seat)));
+    const k = seatKey(rig, at.veh, at.seat, v.spec), pose = () => poseRig(rig, h.matrixWorld, seatPoses(v.kind === "taxi" ? "metro" : v.spec)[at.seat]!);
+    if (posed.current !== k) { baked.current?.undo(); baked.current = null; tick.current = 0; pose(); posed.current = k; }
+    if (import.meta.env["VITE_TRAFFIC_AUDIT"]) ((window as unknown as { __seated?: Record<string, unknown> }).__seated ??= {})[k] = { rig, h, at, spec: v.spec };
     // Seated and still, so the body and clothes are baked into one mesh per material (hair left out: it sways).
     // Checked every few frames: a new seat, person or outfit (clothes are rebuilt near/far) bakes again.
     // (Never while the body is culled out of view: its matrices aren't kept up to date then, and baking them caught
@@ -112,7 +129,7 @@ const Occupant = memo(function Occupant({ state, at, vehicles, models, shown }: 
       inner.current.updateWorldMatrix(false, true);
       let sig = k;
       inner.current.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.name !== "baked") sig += `|${m.id}:${(m.material as THREE.Material).uuid}`; });
-      if (sig !== baked.current?.sig) { baked.current?.undo(); baked.current = { sig, undo: bakeStatic(inner.current, { skip: (o) => o.name === "hair" }) }; }
+      if (sig !== baked.current?.sig) { baked.current?.undo(); pose(); inner.current.updateWorldMatrix(false, true); baked.current = { sig, undo: bakeStatic(inner.current, { skip: (o) => o.name === "hair" }) }; }
     }
   // After Traffic has moved the cars this frame (children's frame callbacks would otherwise run first, a frame
   // behind: the people slid back as the car sped up), before the frame is drawn (RenderGate, priority 1).
@@ -120,7 +137,7 @@ const Occupant = memo(function Occupant({ state, at, vehicles, models, shown }: 
   return <group ref={holder} matrixAutoUpdate={false} visible={false}><group ref={inner}>
     {person && <>
       <CharacterBody rig={rig} color={person.color} />
-      <NpcOutfit key={person.id} rig={rig} color={person.color} id={person.id} />
+      <NpcOutfit key={person.id} rig={rig} color={person.color} id={person.id} noHat size={sizeIn(person.seat)} />
     </>}
   </group></group>;
 });

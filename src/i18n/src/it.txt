@@ -1913,3 +1913,14 @@
 1960|Trasporta un'altra auto. Non si può togliere.
 1961|La rampa non si può ripiegare
 1962|Porta prima tutta l'auto sul pianale.
+1963|Impossibile aprire la pagina di pagamento. Non è stato addebitato nulla. Riprova.
+1964|Il pagamento è ancora in elaborazione. I ripristini verranno aggiunti appena andrà a buon fine.
+1965|Il pagamento è stato annullato. Non è stato addebitato nulla.
+1966|Completa il pagamento nel browser. I ripristini verranno aggiunti qui appena il pagamento sarà autorizzato.
+1967|Paghi sulla pagina sicura di Stripe. I ripristini vengono aggiunti appena il pagamento è autorizzato.
+1968|Continua al pagamento
+1969|Acquisti e rimborsi
+1970|I primi 30 giorni si pagano quando affitti; poi l'affitto viene prelevato dalla banca ogni 30 giorni. I piani alti costano di più. I piani liberi cambiano ogni due giorni.
+1971|Piano {0}. La chiave è nel tuo inventario. I primi 30 giorni sono pagati.
+1972|{0}, piano {1}: primi 30 giorni (carta)
+1973|Piccoli appartamenti in affitto, pagati ogni 30 giorni

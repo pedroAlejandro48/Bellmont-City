@@ -8,7 +8,7 @@ import { isTrunkThing, type TrunkThing } from "./vehicles/trunkThings";
 import { BIKE_SPECS } from "./vehicles/bikeSpecs";
 import { CAR_SPECS } from "./vehicles/carModel";
 import { newInventory, readInventory, addItem, isItemKind, type Inventory, type ItemKind } from "./inventory";
-import { FREE_DAYS, type ApartmentHome } from "./apartments";
+import { type ApartmentHome } from "./apartments";
 import { KART_PRICES } from "./karting";
 import { CIRCUIT_PRICES } from "./circuit";
 import { BAG_SLOTS, isSuitcase, isWearableBag, mallItem, type MallKind } from "./mallShop";
@@ -428,7 +428,7 @@ export function repay(life: Life, amount: number, day: number) {
 // ---------- homes and bills ----------
 /** What renting is called (one kind of home for now). */
 export const HOME_NAME = "Small apartment";
-/** Rent is charged every RENT_DAYS days (the first FREE_DAYS are free). */
+/** Rent is charged every RENT_DAYS days (the first ones when renting). */
 export const RENT_DAYS = 30;
 
 /** Each new game day (at 6 am): rent, the health plan and the gym (every 30 days) and loan interest come out of
@@ -464,7 +464,7 @@ export function dailyBills(life: Life, day: number) {
       if (life.bank >= fee) { life.bank = round(life.bank - fee); lines.push({ day: d, label: "Ridgeway Racing Club membership (week)", amount: -fee }); circ.member += KART_WEEK; }
       else { circ.renew = false; lines.push({ day: d, label: "Ridgeway Racing Club membership ended (unpaid)", amount: 0 }); }
     }
-    // The rent, every 30 days (the first week was free) — from the bank only: if it can't be paid, you're
+    // The rent, every 30 days (the first when moving in) — from the bank only: if it can't be paid, you're
     // evicted, and everything in the apartment (the fridge's food, the kitchen, the closet) is lost.
     if (life.home && d >= life.home.nextRent) {
       const rent = life.home.weekly, floor = life.home.floor;
@@ -503,7 +503,8 @@ export function dailyBills(life: Life, day: number) {
     lines.push({ day, label: `Overdue fines (+25%, added to loan)`, amount: 0 });
   }
   life.billedDay = Math.max(life.billedDay, day);
-  for (const l of lines.reverse()) { life.ledger.unshift(l); }
+  // (Oldest first, so the newest ends on top and it's the oldest that drop off the end.)
+  for (const l of lines) life.ledger.unshift(l);
   if (life.ledger.length > 30) life.ledger.length = 30;
   return lines;
 }
@@ -601,18 +602,20 @@ export function spend(life: Life, cash: number, amount: number, day: number, lab
 }
 
 /**
- * Renting a small apartment on `floor` of a building: nothing to pay now (the first week is free), the key goes in
- * the inventory, and the week's rent comes out of the bank every seventh day from then. Moving here moves out of
- * any other place. "full" when there's no room for the key.
+ * Renting a small apartment on `floor` of a building: the first 30 days are paid now (cash first, then the card), the
+ * key goes in the inventory, and the rent comes out of the bank every RENT_DAYS from then. Moving here moves out of
+ * any other place. "money" when it can't be paid, "full" when there's no room for the key; nothing changes then.
  */
-export function rentApartment(life: Life, building: string, floor: number, weekly: number, day: number): "ok" | "full" {
-  const hadKey = life.inventory.includes("key");
-  if (!hadKey && addItem(life.inventory, "key") < 0) return "full";
-  life.home = { kind: "apartment", building, floor, since: day, nextRent: day + FREE_DAYS, weekly };
-  record(life, day, `${HOME_NAME}, floor ${floor}: first week free`, 0);
-  return "ok";
+export function rentApartment(life: Life, cash: number, building: string, floor: number, weekly: number, day: number): { result: "ok" | "money" | "full"; cash: number } {
+  if (!life.inventory.includes("key") && !life.inventory.some((k, i) => i > 0 && k === null)) return { result: "full", cash };
+  const paid = spend(life, cash, weekly, day, `${HOME_NAME}, floor ${floor}: first 30 days`);
+  if (!paid.ok) return { result: "money", cash };
+  if (life.home) moveOut(life, day);
+  if (!life.inventory.includes("key")) addItem(life.inventory, "key");
+  life.home = { kind: "apartment", building, floor, since: day, nextRent: day + RENT_DAYS, weekly, paid: 1 };
+  return { result: "ok", cash: paid.cash };
 }
-/** Moving out is only possible once a week's rent has been paid (not during the free week). */
+/** Moving out is only possible once a rent has been paid (always, but for homes rented when the first week was free). */
 export const canMoveOut = (life: Life) => !!life.home && (life.home.paid ?? 0) >= 1;
 /** Evicted (rent not paid): the key is taken, and everything left in the apartment is lost — the fridge, every
  * pot, plate and cup, what was cooking or on the table, the clothes in the closet. */
@@ -668,7 +671,7 @@ export const GUIDE = [
   { text: "Take cash out at an ATM (marked on the map)", hint: "Walk up to one and press E." },
   { text: "Buy something to eat at a restaurant", hint: "Restaurants face the park." },
   { text: "Do a job from the Jobs app", hint: "Playing music in the park needs no application; apply for the others." },
-  { text: "Rent an apartment at an apartment building's reception", hint: "Choose a floor; the first week is free. Find them on the Map." },
+  { text: "Rent an apartment at an apartment building's reception", hint: "Choose a floor; the first 30 days are paid when you rent. Find them on the Map." },
 ] as const;
 
 // ---------- jobs ----------
