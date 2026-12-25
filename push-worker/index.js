@@ -40,7 +40,8 @@
 // POST /erase  (the caller is deleting their account: the messages they sent, unsent copies included, go for good)
 // POST /profile { uid } → { count, friends? } | { count, hidden } | { gone }  (a player's friends: always how many, and who
 //   unless they turned off "Public friends list": friends/<uid>/settings/privacy.hideFriends)
-// GET, POST /mod  (the creator's page about a report, opened from the email's signed link: restrict, lift, remove)
+// GET, POST /mod  (the creator's page about a report, opened from the email's signed link: restrict, lift, remove; from it
+//   ?all=1 lists every account there has ever been, and ?u=<uid> is the same page about any of them)
 // Secrets: RESEND_API_KEY (resend.com, signed up with the support address), STRIPE_SECRET_KEY (sk_live_…), STRIPE_WEBHOOK_SECRET (whsec_…) — added by hand in Cloudflare; VAPID_PUBLIC, VAPID_PRIVATE_JWK, FCM_SERVICE_ACCOUNT (the Firebase project's service-account key JSON,
 // added by hand in Cloudflare: it lets this worker send through FCM).
 
@@ -771,11 +772,13 @@ async function sendBroadcast(env) {
 }
 
 // ---------- reports, restricted and removed accounts ----------
+// accounts/<uid> { name, names, first, left }: every account that has had a username, kept after it's deleted.
 // reports/<id> { by, about, at, sent, tries }, restricted/<uid> { until, hours, at, gone }, devices/<uid> { ids },
 // banned/e_<sha256 of an email> and banned/d_<sha256 of a device id>: all written only here (firestore.rules).
 const SUPPORT = "bellmontcity.support@gmail.com";
 const ROOT = `projects/${PROJECT}/databases/(default)/documents`, FSV = "https://firestore.googleapis.com/v1/";
-const FIRST_HOURS = 100, MORE = 1.2, FOREVER = 4102444800000;
+const FIRST_HOURS = 30 * 24, MORE = 2, FOREVER = 4102444800000;
+const inDays = (hours) => `${Math.round(hours / 2.4) / 10} days`;
 const SCOPE_AUTH = "https://www.googleapis.com/auth/identitytoolkit";
 const adminHead = async (env) => ({ Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_FS)}`, "Content-Type": "application/json" });
 const docFields = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fsVal(v)]));
@@ -807,6 +810,29 @@ async function findRaw(env, collectionId, { field, value, every = false, parent 
 }
 const find = async (env, collectionId, opts) => JSON.parse(await findRaw(env, collectionId, opts)).filter((x) => x.document)
   .map(({ document: d }) => ({ name: d.name, id: d.name.split("/").pop(), ...Object.fromEntries(Object.entries(d.fields ?? {}).map(([k, v]) => [k, val(v)])) }));
+/** One of the creator's lists as Firestore's raw answer, `limit` documents after the one called `after`. */
+async function listRaw(env, collectionId, fields, after, limit) {
+  const q = { from: [{ collectionId }], select: { fields: fields.map((fieldPath) => ({ fieldPath })) }, orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }], limit, ...(after ? { startAt: { values: [{ referenceValue: `${ROOT}/${collectionId}/${after}` }], before: false } } : {}) };
+  const r = await fetch(`${FS}:runQuery`, { method: "POST", headers: await adminHead(env), body: JSON.stringify({ structuredQuery: q }) });
+  if (!r.ok) throw new Error(`firestore ${r.status}`);
+  return r;
+}
+/** Keeps an account in the list of every account: its name (and the ones before it) and when it was first seen. */
+const noteWrite = (uid, name, first, more = {}) => ({
+  update: { name: `${ROOT}/accounts/${uid}`, fields: docFields({ name, ...more }) }, updateMask: { fieldPaths: ["name", ...Object.keys(more)] },
+  updateTransforms: [{ fieldPath: "names", appendMissingElements: { values: [{ stringValue: name }] } }, { fieldPath: "first", minimum: { integerValue: String(Math.round(first)) } }],
+});
+/** Once a day, a couple of hundred per run: every player there is goes into that list (names are also noted as they're
+ *  taken, changed or given up). */
+async function noteAccounts(env) {
+  if (!env.FCM_SERVICE_ACCOUNT) return;
+  const today = new Date().toISOString().slice(0, 10), at = JSON.parse((await env.SUBS.get("accounts-noted")) ?? "{}");
+  if (at.day === today) return;
+  const docs = (await (await listRaw(env, "players", ["username", "createdAt"], at.after, 200)).json()).filter((x) => x.document).map((x) => x.document);
+  const writes = docs.filter((d) => val(d.fields?.username)).map((d) => noteWrite(d.name.split("/").pop(), val(d.fields.username), Math.min(val(d.fields.createdAt) ?? Infinity, Date.parse(d.createTime))));
+  if (writes.length) await adminCommit(env, writes);
+  await env.SUBS.put("accounts-noted", JSON.stringify(docs.length < 200 ? { day: today } : { day: at.day, after: docs.at(-1).name.split("/").pop() }));
+}
 const isRestricted = (r, now = Date.now()) => !!r && (r.until ?? 0) > now;
 
 /** The device the caller plays on. A device or email of a removed account can't make a new one. */
@@ -814,11 +840,12 @@ async function noteDevice(env, uid, email, body) {
   const id = body?.id;
   if (typeof id !== "string" || !/^[a-z0-9-]{16,64}$/.test(id)) return { error: "bad request", status: 400 };
   if (!env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
-  if (!(await mustGet(env, `players/${uid}`))) {
+  const player = await mustGet(env, `players/${uid}`);
+  if (!player) {
     const [d, e] = await Promise.all([mustGet(env, `banned/d_${await sha256(id)}`), email ? mustGet(env, `banned/e_${await sha256(email.toLowerCase())}`) : null]);
     if (d || e) return { banned: true, status: 200 };
   }
-  await adminCommit(env, [{ transform: { document: `${ROOT}/devices/${uid}`, fieldTransforms: [{ fieldPath: "ids", appendMissingElements: { values: [{ stringValue: id }] } }] } }]);
+  await adminCommit(env, [{ transform: { document: `${ROOT}/devices/${uid}`, fieldTransforms: [{ fieldPath: "ids", appendMissingElements: { values: [{ stringValue: id }] } }] } }, ...(player?.username ? [noteWrite(uid, player.username, player.createdAt ?? Date.now())] : [])]);
   return { ok: true, status: 200 };
 }
 
@@ -903,7 +930,7 @@ async function sendReport(env, id) {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `report-${id}${light ? "-light" : ""}` },
     body: JSON.stringify({
       from: "Bellmont City <onboarding@resend.dev>", to: [SUPPORT], subject: `Report ${nth} about ${who}`,
-      html: `<div style="font:16px/1.5 system-ui,sans-serif;max-width:34rem"><h2>${esc(by)} reported ${esc(who)}</h2><p>${count} Sent ${utc(r.at)}.</p><p>${light ? "Their whole chat was too big to send, so the attached file has its latest messages." : "The attached file has a fresh copy of the whole chat between these two players, with unsent messages in red. Download it and open it in your browser."}</p><p><a href="${link}" style="display:inline-block;background:#ffb547;color:#1a1205;padding:.7rem 1.2rem;border-radius:.6rem;font-weight:700;text-decoration:none">Decide what to do</a></p><p style="color:#777;font-size:13px">Don't forward this email: anyone with the link can restrict this account.</p></div>`,
+      html: `<div style="font:16px/1.5 system-ui,sans-serif;max-width:34rem"><h2>${esc(by)} reported ${esc(who)}</h2><p>${count} Sent ${utc(r.at)}.</p><p>${light ? "Their whole chat was too big to send, so the attached file has its latest messages." : "The attached file has a fresh copy of the whole chat between these two players, with unsent messages in red. Download it and open it in your browser."}</p><p><a href="${link}" style="display:inline-block;background:#ffb547;color:#1a1205;padding:.7rem 1.2rem;border-radius:.6rem;font-weight:700;text-decoration:none">Decide what to do</a></p><p style="color:#777;font-size:13px">Don't forward this email: anyone with the link or the file can see every account, restrict them and remove them for good.</p></div>`,
       attachments: [{ filename: `chat-${who.replace(/[^a-z0-9_]/gi, "") || "player"}-report-${nth}.html`, content: parts.join("") }],
     }),
   });
@@ -920,23 +947,39 @@ async function retryReports(env) {
 
 /** Where a reported player stands, and what can be done now. */
 async function standing(env, uid) {
-  const [r, reports, player] = await Promise.all([mustGet(env, `restricted/${uid}`), find(env, "reports", { field: "about", value: uid }), mustGet(env, `players/${uid}`)]);
+  const [r, reports, player, kept] = await Promise.all([mustGet(env, `restricted/${uid}`), find(env, "reports", { field: "about", value: uid }), mustGet(env, `players/${uid}`), mustGet(env, `accounts/${uid}`)]);
   const now = Date.now(), last = Math.max(0, ...reports.map((x) => x.at)), on = isRestricted(r, now);
-  // Each restriction after a new report is 20% longer than the last one.
-  const newer = !r?.hours || last > (r.at ?? 0);
-  return { r, missing: !player && !r?.gone, name: player?.username ?? "", gone: !!r?.gone, done: !!r?.gone && !player, on, count: reports.length, hours: !r?.hours ? FIRST_HOURS : newer ? Math.round(r.hours * MORE) : r.hours, canRestrict: !on || newer, canRemove: reports.length >= 2, version: r?.at ?? 0 };
+  // The first is a month; each next one is twice as long as the last (and never under a month): after a new report, or
+  // once the last one ran its whole time (lifted early, the same again).
+  const newer = !r?.hours || last > (r.at ?? 0) || (!on && r.until >= (r.at ?? 0) + r.hours * HOUR);
+  return { r, missing: !player && !r?.gone, name: player?.username ?? "", was: player?.username ?? kept?.name ?? "", first: Math.min(player?.createdAt ?? Infinity, kept?.first ?? Infinity), left: r?.gone ? r.at : kept?.left, gone: !!r?.gone, done: !!r?.gone && !player, on, count: reports.length, hours: !r?.hours ? FIRST_HOURS : newer ? Math.max(FIRST_HOURS, r.hours * MORE) : r.hours, canRestrict: !on || newer, version: r?.at ?? 0 };
 }
 const modPage = (body, status = 200) => new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Bellmont City: report</title><style>
 body{margin:0;background:#0b1231;color:#e9ecf5;font:17px/1.5 system-ui,sans-serif}main{max-width:30rem;margin:0 auto;padding:2rem 1.2rem}h1{font-size:1.5rem;margin:0 0 .5rem}
 form{margin:.8rem 0}button,.b{display:block;width:100%;box-sizing:border-box;padding:.85rem;border:0;border-radius:.7rem;font:700 1rem system-ui;cursor:pointer;background:#ffb547;color:#1a1205;text-align:center;text-decoration:none}
 .red{background:#d93a3a;color:#fff}.grey{background:#38406a;color:#fff}input[type=text]{width:100%;box-sizing:border-box;padding:.8rem;margin:0 0 .7rem;border-radius:.6rem;border:1px solid #56609a;background:#141c44;color:#fff;font-size:1rem}
-.s{padding:.8rem 1rem;border-radius:.7rem;background:#161e48}small{color:#a9b1cf}</style><main>${body}</main></html>`, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" } });
+.s{padding:.8rem 1rem;border-radius:.7rem;background:#161e48}small{color:#a9b1cf}.back{color:#ffb547;font-weight:600;text-decoration:none}h1{margin-top:.8rem}summary{cursor:pointer;color:#ff9a9a;font-weight:600;padding:.8rem 0}hr{border:0;border-top:1px solid #2a3365;margin:1.6rem 0}</style><main>${body}</main></html>`, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Robots-Tag": "noindex", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" } });
+/** The list of every account (accounts-page.html, which asks for the lists itself). */
+function accountsPage(token) {
+  const nonce = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  return new Response(ACCOUNTS_PAGE.replace("/*NONCE*/", nonce).replace('/*TOKEN*/""', () => JSON.stringify(token)), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "X-Robots-Tag": "noindex", "Content-Security-Policy": `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src ${SITE} https://*.googleusercontent.com; frame-ancestors 'none'; base-uri 'none'` } });
+}
 /** The creator's page. Opening it never changes anything (mail scanners open links): only its buttons do. */
 async function modDo(env, request, url) {
   const form = request.method === "POST" ? await request.formData() : null;
   const token = String((form ? form.get("t") : url.searchParams.get("t")) ?? ""), who = await readModToken(env, token);
   if (!who) return modPage("<h1>This link doesn't work</h1><p>Open it again from the report's email.</p>", 403);
-  const { uid } = who;
+  // (The link opens the whole of it: the player it's about, the list of every account, and any of those.)
+  const list = form?.get("list");
+  if (list) {
+    const fields = { accounts: ["name", "names", "first", "left"], players: ["username", "photo", "createdAt"], restricted: ["until", "at", "gone"], reports: ["about", "by"] }[list], after = String(form.get("after") ?? "");
+    if (!fields || !/^[A-Za-z0-9]{0,64}$/.test(after)) return json({ error: "bad request" }, 400, "");
+    return new Response((await listRaw(env, list, fields, after, 1000)).body, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  }
+  if (!form && url.searchParams.get("all")) return accountsPage(token);
+  const uid = String((form ? form.get("u") : url.searchParams.get("u")) || who.uid), picked = uid !== who.uid;
+  if (!UID_RE.test(uid)) return modPage("<h1>There's no such account</h1>", 404);
+  const all = `/mod?t=${encodeURIComponent(token)}&amp;all=1`, back = picked ? `<a class="back" href="${all}">← All accounts</a>` : "", others = picked ? "" : `<hr><a class="b grey" href="${all}">See all accounts</a>`;
   let s = await standing(env, uid), note = "";
   const act = s.missing ? null : form?.get("act"), same = Number(form?.get("v")) === s.version;
   if (act && !s.done) {
@@ -944,22 +987,23 @@ async function modDo(env, request, url) {
     else if (act === "restrict" && !s.gone && s.canRestrict) {
       const at = Date.now();
       await adminCommit(env, [setWrite(`restricted/${uid}`, { until: at + s.hours * HOUR, hours: s.hours, at, gone: 0 })]);
-      note = `Done. Restricted for ${s.hours} hours.`;
+      note = `Done. Restricted for ${inDays(s.hours)}.`;
     } else if (act === "lift" && !s.gone && s.on) {
       await adminCommit(env, [patchWrite(`restricted/${uid}`, { until: Date.now() - 1 })]);
       note = "Done. They can use their account again.";
-    } else if (act === "remove" && s.canRemove) {
+    } else if (act === "remove") {
       if (!s.gone && String(form.get("name") ?? "").trim().toLowerCase() !== s.name) note = "The username didn't match, so nothing was removed.";
       else { await removeAccount(env, uid); note = "Done. The account was removed."; }
     }
     s = await standing(env, uid);
   }
-  const button = (a, text, cls = "", more = "") => `<form method="post" action="/mod"><input type="hidden" name="t" value="${esc(token)}"><input type="hidden" name="v" value="${s.version}"><input type="hidden" name="act" value="${a}">${more}<button class="${cls}">${text}</button></form>`;
-  const state = s.done ? "Removed for good." : s.gone ? "Being removed: it didn't finish." : s.on ? `Restricted until ${utc(s.r.until)}.` : s.r?.hours ? `Not restricted now. Last time: ${s.r.hours} hours.` : "Not restricted.";
-  if (s.missing) return modPage("<h1>This account doesn't exist any more</h1><p>Its player deleted it.</p>");
-  return modPage(`<h1>${esc(s.name || "Removed account")}</h1>${note ? `<p class="s"><b>${note}</b></p>` : ""}<p class="s">${state}<br><small>Reports about them: ${s.count}</small></p>
-${s.gone ? (s.done ? "" : button("remove", "Finish removing it", "red")) : `${s.on ? button("lift", "Lift the restriction now", "grey") : ""}${s.canRestrict ? button("restrict", `${s.on ? "Restrict again" : "Restrict"} for ${s.hours} hours${s.on ? ", from now" : ""}`) : ""}
-${s.canRemove ? `<hr style="border-color:#2a3365;margin:1.6rem 0"><p>Remove the account for good. This can't be undone. No new account can be made with its email, or on any device it was used on.</p>${button("remove", "Remove the account for good", "red", `<input type="text" name="name" autocomplete="off" autocapitalize="none" required placeholder="Type ${esc(s.name)} to confirm">`)}` : "<p><small>If they're reported again, you can also remove the account for good.</small></p>"}`}`);
+  const button = (a, text, cls = "", more = "") => `<form method="post" action="/mod"><input type="hidden" name="t" value="${esc(token)}"><input type="hidden" name="u" value="${esc(uid)}"><input type="hidden" name="v" value="${s.version}"><input type="hidden" name="act" value="${a}">${more}<button class="${cls}">${text}</button></form>`;
+  const state = s.done ? "Removed for good." : s.gone ? "Being removed: it didn't finish." : s.on ? `Restricted until ${utc(s.r.until)}.` : s.r?.hours ? `Not restricted now. Last time: ${inDays(s.r.hours)}.` : "Not restricted.";
+  const joined = Number.isFinite(s.first) ? `<br><small>Joined ${utc(s.first).slice(0, 10)}</small>` : "", ended = s.left ? `<br><small>${s.gone ? "Removed" : "Deleted"} ${utc(s.left).slice(0, 10)}</small>` : "";
+  if (s.missing) return modPage(`${back}<h1>${esc(s.was || "This account doesn't exist any more")}</h1><p class="s">Its player deleted this account.${joined}${ended}</p>${others}`);
+  return modPage(`${back}<h1>${esc(s.was || "Removed account")}</h1>${note ? `<p class="s"><b>${note}</b></p>` : ""}<p class="s">${state}<br><small>Reports about them: ${s.count}</small>${joined}${s.gone ? ended : ""}</p>
+${s.gone ? (s.done ? "" : button("remove", "Finish removing it", "red")) : `${s.on ? button("lift", "Lift the restriction now", "grey") : ""}${s.canRestrict ? button("restrict", `${s.on ? "Restrict again" : "Restrict"} for ${inDays(s.hours)}${s.on ? ", from now" : ""}`) : ""}
+<details${form?.get("act") === "remove" ? " open" : ""}><summary>Remove this account for good…</summary><p>This can't be undone. No new account can be made with its email, or on any device it was used on.</p>${button("remove", "Remove the account for good", "red", `<input type="text" name="name" autocomplete="off" autocapitalize="none" required placeholder="Type ${esc(s.name)} to confirm">`)}</details>`}${others}`);
 }
 const authApi = async (env, act, body) => fetch(`https://identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:${act}`, { method: "POST", headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_AUTH)}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 /** The messages a player sent, unsent copies too, and their "seen" marks. */
@@ -970,7 +1014,8 @@ async function eraseChats(env, uid) {
 }
 /** Removes an account for good. Safe to run again if it stopped half way: the sign-in goes last. */
 async function removeAccount(env, uid) {
-  const now = Date.now(), old = await mustGet(env, `restricted/${uid}`);
+  const now = Date.now(), [old, player] = await Promise.all([mustGet(env, `restricted/${uid}`), mustGet(env, `players/${uid}`)]);
+  if (player?.username) await adminCommit(env, [noteWrite(uid, player.username, player.createdAt ?? now, { left: now })]);
   await adminCommit(env, [setWrite(`restricted/${uid}`, { until: FOREVER, hours: old?.hours ?? 0, at: now, gone: 1 })]);
   // Its emails and devices can't make a new account.
   const look = await authApi(env, "lookup", { localId: [uid] });
@@ -1004,7 +1049,7 @@ async function forgetPlayer(env, uid) {
 
 export default {
   async scheduled(event, env, ctx) {
-    if (Math.floor((event?.scheduledTime ?? Date.now()) / 60e3) % 5 === 0) ctx.waitUntil(retryReports(env).catch(() => {}));
+    if (Math.floor((event?.scheduledTime ?? Date.now()) / 60e3) % 5 === 0) { ctx.waitUntil(retryReports(env).catch(() => {})); ctx.waitUntil(noteAccounts(env).catch((e) => console.log("accounts", String(e?.message ?? e)))); }
     ctx.waitUntil(sendBroadcast(env));
   },
   async fetch(request, env, ctx) {
@@ -1103,7 +1148,7 @@ export default {
     }
     if (url.pathname === "/device" || url.pathname === "/report" || url.pathname === "/erase" || url.pathname === "/profile") {
       const run = url.pathname === "/device" ? () => noteDevice(env, from, tokenEmail(idToken), body) : url.pathname === "/report" ? () => takeReport(env, ctx, from, body) : url.pathname === "/profile" ? () => showProfile(env, from, body)
-        : async () => { if (isRestricted(await mustGet(env, `restricted/${from}`))) return { error: "restricted", status: 403 }; await eraseChats(env, from); await adminCommit(env, [{ delete: `${ROOT}/devices/${from}` }]); return { ok: true, status: 200 }; };
+        : async () => { if (isRestricted(await mustGet(env, `restricted/${from}`))) return { error: "restricted", status: 403 }; const p = await mustGet(env, `players/${from}`); await eraseChats(env, from); await adminCommit(env, [{ delete: `${ROOT}/devices/${from}` }, ...(p?.username ? [noteWrite(from, p.username, p.createdAt ?? Date.now(), { left: Date.now() })] : [])]); return { ok: true, status: 200 }; };
       const r = await run().catch((e) => { console.log(url.pathname, String(e?.message ?? e)); return { error: "failed", status: 500 }; });
       return json(r, r.status, origin);
     }
