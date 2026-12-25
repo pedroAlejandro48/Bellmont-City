@@ -775,7 +775,8 @@ async function sendBroadcast(env) {
 // banned/e_<sha256 of an email> and banned/d_<sha256 of a device id>: all written only here (firestore.rules).
 const SUPPORT = "bellmontcity.support@gmail.com";
 const ROOT = `projects/${PROJECT}/databases/(default)/documents`, FSV = "https://firestore.googleapis.com/v1/";
-const FIRST_HOURS = 100, MORE = 1.2, FOREVER = 4102444800000;
+const FIRST_HOURS = 30 * 24, MORE = 2, FOREVER = 4102444800000;
+const inDays = (hours) => `${Math.round(hours / 2.4) / 10} days`;
 const SCOPE_AUTH = "https://www.googleapis.com/auth/identitytoolkit";
 const adminHead = async (env) => ({ Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_FS)}`, "Content-Type": "application/json" });
 const docFields = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fsVal(v)]));
@@ -922,9 +923,9 @@ async function retryReports(env) {
 async function standing(env, uid) {
   const [r, reports, player] = await Promise.all([mustGet(env, `restricted/${uid}`), find(env, "reports", { field: "about", value: uid }), mustGet(env, `players/${uid}`)]);
   const now = Date.now(), last = Math.max(0, ...reports.map((x) => x.at)), on = isRestricted(r, now);
-  // Each restriction after a new report is 20% longer than the last one.
+  // The first is a month; each one after a new report is twice as long as the last (and never under a month).
   const newer = !r?.hours || last > (r.at ?? 0);
-  return { r, missing: !player && !r?.gone, name: player?.username ?? "", gone: !!r?.gone, done: !!r?.gone && !player, on, count: reports.length, hours: !r?.hours ? FIRST_HOURS : newer ? Math.round(r.hours * MORE) : r.hours, canRestrict: !on || newer, canRemove: reports.length >= 2, version: r?.at ?? 0 };
+  return { r, missing: !player && !r?.gone, name: player?.username ?? "", gone: !!r?.gone, done: !!r?.gone && !player, on, count: reports.length, hours: !r?.hours ? FIRST_HOURS : newer ? Math.max(FIRST_HOURS, r.hours * MORE) : r.hours, canRestrict: !on || newer, canRemove: reports.length >= 2, version: r?.at ?? 0 };
 }
 const modPage = (body, status = 200) => new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Bellmont City: report</title><style>
 body{margin:0;background:#0b1231;color:#e9ecf5;font:17px/1.5 system-ui,sans-serif}main{max-width:30rem;margin:0 auto;padding:2rem 1.2rem}h1{font-size:1.5rem;margin:0 0 .5rem}
@@ -944,7 +945,7 @@ async function modDo(env, request, url) {
     else if (act === "restrict" && !s.gone && s.canRestrict) {
       const at = Date.now();
       await adminCommit(env, [setWrite(`restricted/${uid}`, { until: at + s.hours * HOUR, hours: s.hours, at, gone: 0 })]);
-      note = `Done. Restricted for ${s.hours} hours.`;
+      note = `Done. Restricted for ${inDays(s.hours)}.`;
     } else if (act === "lift" && !s.gone && s.on) {
       await adminCommit(env, [patchWrite(`restricted/${uid}`, { until: Date.now() - 1 })]);
       note = "Done. They can use their account again.";
@@ -955,10 +956,10 @@ async function modDo(env, request, url) {
     s = await standing(env, uid);
   }
   const button = (a, text, cls = "", more = "") => `<form method="post" action="/mod"><input type="hidden" name="t" value="${esc(token)}"><input type="hidden" name="v" value="${s.version}"><input type="hidden" name="act" value="${a}">${more}<button class="${cls}">${text}</button></form>`;
-  const state = s.done ? "Removed for good." : s.gone ? "Being removed: it didn't finish." : s.on ? `Restricted until ${utc(s.r.until)}.` : s.r?.hours ? `Not restricted now. Last time: ${s.r.hours} hours.` : "Not restricted.";
+  const state = s.done ? "Removed for good." : s.gone ? "Being removed: it didn't finish." : s.on ? `Restricted until ${utc(s.r.until)}.` : s.r?.hours ? `Not restricted now. Last time: ${inDays(s.r.hours)}.` : "Not restricted.";
   if (s.missing) return modPage("<h1>This account doesn't exist any more</h1><p>Its player deleted it.</p>");
   return modPage(`<h1>${esc(s.name || "Removed account")}</h1>${note ? `<p class="s"><b>${note}</b></p>` : ""}<p class="s">${state}<br><small>Reports about them: ${s.count}</small></p>
-${s.gone ? (s.done ? "" : button("remove", "Finish removing it", "red")) : `${s.on ? button("lift", "Lift the restriction now", "grey") : ""}${s.canRestrict ? button("restrict", `${s.on ? "Restrict again" : "Restrict"} for ${s.hours} hours${s.on ? ", from now" : ""}`) : ""}
+${s.gone ? (s.done ? "" : button("remove", "Finish removing it", "red")) : `${s.on ? button("lift", "Lift the restriction now", "grey") : ""}${s.canRestrict ? button("restrict", `${s.on ? "Restrict again" : "Restrict"} for ${inDays(s.hours)}${s.on ? ", from now" : ""}`) : ""}
 ${s.canRemove ? `<hr style="border-color:#2a3365;margin:1.6rem 0"><p>Remove the account for good. This can't be undone. No new account can be made with its email, or on any device it was used on.</p>${button("remove", "Remove the account for good", "red", `<input type="text" name="name" autocomplete="off" autocapitalize="none" required placeholder="Type ${esc(s.name)} to confirm">`)}` : "<p><small>If they're reported again, you can also remove the account for good.</small></p>"}`}`);
 }
 const authApi = async (env, act, body) => fetch(`https://identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:${act}`, { method: "POST", headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_AUTH)}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
