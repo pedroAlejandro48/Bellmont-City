@@ -136,7 +136,7 @@ export async function deleteAccount(account: Account, password: string | null) {
   const list = await mine(["friends", account.id, "list"]);
   await forgetDevices(); // (the notification sender drops this player's phones and computers)
   for (const f of list?.docs ?? []) { await deleteDoc(doc(firestore, "friends", f.id, "list", account.id)).catch(() => {}); await deleteDoc(f.ref).catch(() => {}); }
-  for (const sub of ["requests", "sent", "invites", "blocked", "reported"]) for (const d of (await mine(["friends", account.id, sub]))?.docs ?? []) {
+  for (const sub of ["requests", "sent", "invites", "blocked", "reported", "settings"]) for (const d of (await mine(["friends", account.id, sub]))?.docs ?? []) {
     if (sub === "sent") await deleteDoc(doc(firestore, "friends", d.id, "requests", account.id)).catch(() => {});
     await deleteDoc(d.ref).catch(() => {});
   }

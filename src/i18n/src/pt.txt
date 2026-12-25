@@ -2035,3 +2035,13 @@
 2082|Nenhum jogador denunciado.
 2083|Não bloqueado, ainda é seu amigo
 2084|Não bloqueado
+2085|{0} amigos
+2086|1 amigo
+2087|A lista de amigos é privada.
+2088|A conta deste jogador não existe mais.
+2089|Cancelar pedido
+2090|Conversar com {0}
+2091|Lista de amigos pública
+2092|Desativado: os outros ainda veem quantos amigos você tem, mas não podem abrir a lista para ver quem são.
+2093|Ativado: os outros podem ver quem são seus amigos no seu perfil. Se desativar, verão apenas quantos você tem.
+2094|Denunciar de novo em {0}

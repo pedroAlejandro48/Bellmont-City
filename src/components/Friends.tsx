@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useBack } from "@/lib/useBack";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Plus, User, UserPlus, X } from "lucide-react";
+import { Check, ChevronDown, MessageCircle, Plus, User, UserPlus, X } from "lucide-react";
 import { Chat } from "@/components/Chat";
 import { watchUnread } from "@/platform/chat";
 import { appKind, keyboardNavExtra } from "@/lib/appKind";
@@ -9,9 +9,10 @@ import { Button } from "@/components/ui/button";
 import type { Account } from "@/platform/account";
 import { LiveName } from "@/platform/liveNames";
 import { Avatar } from "@/components/Avatar";
-import { BlockForm, ReportForm } from "@/components/Report";
+import { PlayerProfile } from "@/components/PlayerProfile";
+import { BlockForm, ReportForm, useReportWait } from "@/components/Report";
 import { confirmFriend } from "@/lib/friendRisk";
-import { acceptRequest, cancelRequest, discardInvite, discardRequest, findPlayer, inviteToRoom, removeFriend, sendRequest, unblockPlayer, watchBlocked, watchFriends, type Friend, type FriendRequest, type RoomInvite } from "@/platform/friends";
+import { acceptRequest, cancelRequest, discardInvite, discardRequest, findPlayer, inviteToRoom, removeFriend, sendRequest, unblockPlayer, watchBlocked, watchFriends, type Blocked as Person, type Friend, type FriendRequest, type RoomInvite } from "@/platform/friends";
 // (Open the site with ?kbdebug=1 to see, in a chat on a phone, what the browser says about its screen and keyboard.)
 const kbDebug = (() => { try { if (new URLSearchParams(location.search).has("kbdebug")) sessionStorage.setItem("kbdebug", "1"); return sessionStorage.getItem("kbdebug") === "1"; } catch { return false; } })();
 
@@ -51,18 +52,19 @@ export function FriendsMenu({ account, data }: { account: Account; data: ReturnT
   const [query, setQuery] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [unadding, setUnadding] = useState<string | null>(null);
   /** The friend whose chat is open in the list's place (or null). */
   const [chatting, setChatting] = useState<string | null>(null);
+  /** Whose profile is open in the list's place (or null). */
+  const [viewing, setViewing] = useState<Person | null>(null);
   // (Join a room opening closes this list, and the chat in it.)
-  useEffect(() => { const close = () => { setOpen(false); setChatting(null); }; window.addEventListener("bellmont-join-open", close); return () => window.removeEventListener("bellmont-join-open", close); }, []);
+  useEffect(() => { const close = () => { setOpen(false); setChatting(null); setViewing(null); }; window.addEventListener("bellmont-join-open", close); return () => window.removeEventListener("bellmont-join-open", close); }, []);
   // The phone's back button: out of a chat (and the friends list) straight back to the menu.
   useBack(chatting !== null, () => { setChatting(null); setOpen(false); });
   const { friends, requests, sent } = data;
   const chatFriend = chatting ? friends.find((f) => f.uid === chatting) ?? null : null;
   // Clicking a message card in the Windows app opens that chat.
   useEffect(() => {
-    const open = (e: Event) => { const uid = (e as CustomEvent<string>).detail; if (friends.some((f) => f.uid === uid)) { setChatting(uid); setOpen(true); } };
+    const open = (e: Event) => { const uid = (e as CustomEvent<string>).detail; if (friends.some((f) => f.uid === uid)) { setViewing(null); setChatting(uid); setOpen(true); } };
     window.addEventListener("bellmont-open-chat", open);
     return () => window.removeEventListener("bellmont-open-chat", open);
   }, [friends]);
@@ -99,22 +101,23 @@ export function FriendsMenu({ account, data }: { account: Account; data: ReturnT
     <div className="flex gap-2">
       {/* The list drops down from the Friends button over the page (nothing below moves), as one box with it. */}
       <div className={`friends-drop ${open ? "open" : ""}`}>
-        <Button type="button" variant={open ? "secondary" : "outline"} className="friends-toggle w-full justify-between" aria-expanded={open} onClick={() => { if (!open) window.dispatchEvent(new Event("bellmont-friends-open")); setOpen((v) => !v); setUnadding(null); setChatting(null); }}>
+        <Button type="button" variant={open ? "secondary" : "outline"} className="friends-toggle w-full justify-between" aria-expanded={open} onClick={() => { if (!open) window.dispatchEvent(new Event("bellmont-friends-open")); setOpen((v) => !v); setChatting(null); setViewing(null); }}>
           <span>Friends{requests.length ? <span className="friends-badge">{requests.length}</span> : null}</span>
           <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
         </Button>
         {open && chatFriend && <ChatPopup><Chat account={account} friend={chatFriend} friends={friends} onBack={() => setChatting(null)} /></ChatPopup>}
-        {open && !chatFriend && <ul className="friends-list friends-popup">
+        {open && !chatFriend && viewing && <ChatPopup><PlayerProfile account={account} start={viewing} onBack={() => setViewing(null)} /></ChatPopup>}
+        {open && !chatFriend && !viewing && <ul className="friends-list friends-popup">
           {requests.map((r) => <li key={`r${r.uid}`} className="friends-row request">
             <Avatar uid={r.uid} photo={r.photo} name={r.name} />
             <span><b><LiveName uid={r.uid} fallback={r.name} /></b><small>wants to be friends</small></span>
             <button type="button" className="ok" aria-label={`Accept ${r.name}`} onClick={() => void confirmFriend(r.name).then(async (go) => { if (go) await acceptRequest(account, r); }).catch(() => setMsg("Could not accept. Please try again."))}><Check size={15} /></button>
             <button type="button" aria-label={`Discard ${r.name}'s request`} onClick={() => void discardRequest(account, r.uid).catch(() => {})}><X size={15} /></button>
           </li>)}
-          {friends.map((f) => <li key={f.uid} className="friends-row tap" onClick={() => setChatting(f.uid)}>
+          {friends.map((f) => <li key={f.uid} className="friends-row tap" onClick={() => setViewing(f)}>
             <Avatar uid={f.uid} photo={f.photo} name={f.name} />
             <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
-            <ChatBadge account={account} friend={f} />
+            <ChatIcon account={account} friend={f} onClick={() => setChatting(f.uid)} />
           </li>)}
           {sent.map((r) => <li key={`s${r.uid}`} className="friends-row">
             <Avatar uid={r.uid} photo={r.photo} name={r.name} />
@@ -275,9 +278,22 @@ export function ChatPopup({ children, lift = 0 }: { children: React.ReactNode; l
 
 /** A friend row's yellow count of the messages from them not seen yet (gone once opened); tapping the row opens the chat. */
 export function ChatBadge({ account, friend }: { account: Account; friend: Friend }) {
-  const [unread, setUnread] = useState(0);
-  useEffect(() => watchUnread(account, friend.uid, setUnread), [account, friend.uid]);
+  const unread = useUnread(account, friend.uid);
   return unread > 0 ? <span className="chat-count" aria-label={`${unread} new`}>{unread > 99 ? "99+" : unread}</span> : null;
+}
+
+function useUnread(account: Account, uid: string) {
+  const [unread, setUnread] = useState(0);
+  useEffect(() => watchUnread(account, uid, setUnread), [account, uid]);
+  return unread;
+}
+/** Opens the chat with a friend (the rest of their row opens their profile), with how many messages wait there. */
+function ChatIcon({ account, friend, onClick }: { account: Account; friend: Friend; onClick: () => void }) {
+  const unread = useUnread(account, friend.uid);
+  return <button type="button" className="chat-open" aria-label={`Chat with ${friend.name}`} onClick={(e) => { e.stopPropagation(); onClick(); }}>
+    <MessageCircle size={21} strokeWidth={2.2} aria-hidden />
+    {unread > 0 && <span className="chat-badge">{unread > 99 ? "99+" : unread}</span>}
+  </button>;
 }
 
 /** What you can do about another player (in a room's people list): add them, accept or discard their request, take
@@ -287,13 +303,17 @@ export function FriendActions({ account, uid, name, data }: { account: Account; 
   useEffect(() => watchBlocked(account, (l) => setBlocked(l.some((b) => b.uid === uid))), [account, uid]);
   const [note, setNote] = useState<string | null>(null);
   const friend = data.friends.some((f) => f.uid === uid), theirs = data.requests.find((r) => r.uid === uid), mine = data.sent.some((r) => r.uid === uid);
+  const wait = useReportWait(account, uid);
   const fail = () => setNote("Something went wrong. Please try again.");
   const who = { uid, name, photo: data.friends.find((f) => f.uid === uid)?.photo ?? null };
   if (asking === "block" || (friend && asking)) return <div className="friend-actions">{asking === "block" ? <BlockForm account={account} friend={who} onDone={() => setAsking(null)} /> : <ReportForm account={account} friend={who} onDone={() => setAsking(null)} />}</div>;
   const block = <button type="button" className="pill grey" onClick={() => setAsking("block")}>Block</button>;
   if (blocked) return <div className="friend-actions">
-    <span>Blocked</span>
-    <button type="button" className="pill grey" onClick={() => void unblockPlayer(account, uid).catch(fail)}>Unblock</button>
+    {sure ? <>
+      <span>Are you sure?</span>
+      <span className="sure-row"><button type="button" className="pill grey" onClick={() => setSure(false)}>No</button>
+      <button type="button" className="pill red" onClick={() => { setSure(false); void unblockPlayer(account, uid).catch(fail); }}>Yes</button></span>
+    </> : <><span>Blocked</span><button type="button" className="pill grey" onClick={() => setSure(true)}>Unblock</button></>}
     {note && <small>{note}</small>}
   </div>;
   return <div className="friend-actions">
@@ -301,7 +321,7 @@ export function FriendActions({ account, uid, name, data }: { account: Account; 
       <span>Are you sure?</span>
       <span className="sure-row"><button type="button" className="pill grey" onClick={() => setSure(false)}>No</button>
       <button type="button" className="pill red" onClick={() => { setSure(false); void removeFriend(account, uid).catch(fail); }}>Yes</button></span>
-    </> : <><span>Friends</span><button type="button" className="pill grey" onClick={() => setAsking("report")}>Report</button>{block}<button type="button" className="pill red" onClick={() => setSure(true)}>Unadd</button></>)
+    </> : <><span>Friends</span><button type="button" className="pill grey" disabled={!!wait} onClick={() => setAsking("report")}>{wait ? `Report again in ${wait}` : "Report"}</button>{block}<button type="button" className="pill red" onClick={() => setSure(true)}>Unadd</button></>)
       : theirs ? <>
         <span>Wants to be friends</span>
         <button type="button" className="pill ok" onClick={() => void confirmFriend(name).then(async (go) => { if (go) await acceptRequest(account, theirs); }).catch(fail)}>Add</button>
