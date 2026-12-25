@@ -9,6 +9,7 @@
 //    (tubes along paths that stay clear of the head and shoulders), hair ties.
 // Under a hat only what shows below its band is built. Every mesh is named "hair" (the raised hood hides them).
 import * as THREE from "three";
+import { onForget } from "./gpuOnly";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { HAIR_COLORS, type Hair } from "./hair";
 import { SHOULDER, TORSO_SHAPE } from "./bodyShape";
@@ -516,6 +517,7 @@ function hairMat(color: number, tex: HairTexKind, rough: number) {
 /** The same look, for hair that swings: its vertices below `uSwayTop` move by `uSway` per metre they hang (set per
  * person by hairSway, on their own copy of the material — the shader program is shared). */
 const swayMats = new Map<string, THREE.Material>();
+onForget(() => { mats.clear(); swayMats.clear(); });
 function swayMat(color: number, tex: HairTexKind, rough: number) {
   const key = `${color}|${tex}|${rough}`;
   let m = swayMats.get(key);

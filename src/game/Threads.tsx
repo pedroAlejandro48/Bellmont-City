@@ -23,6 +23,7 @@ import { InteractionPrompt, SIGN_NAME } from "./InteractionPrompt";
 import { record, spend } from "./life";
 import { goalEvent } from "./lifeRuntime";
 import { mergeColored } from "./mergeModel";
+import { shapeOnce, smallNormals } from "./gpuOnly";
 import { quality } from "./quality";
 import { INTERIOR_REACH } from "./Restaurants";
 import { nearDoorInside, toLocal, toWorld, worldYaw, type Frame } from "./restaurantRoom";
@@ -112,7 +113,7 @@ export function Threads({ state, city }: { state: GameState; city: City }) {
       loose.add(o);
     }
     const merged = mergeColored(loose);
-    if (merged) { const mm = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); mm.castShadow = true; group.add(mm); }
+    if (merged) { const mm = new THREE.Mesh(shapeOnce(smallNormals(merged)), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); mm.castShadow = true; group.add(mm); }
     return group;
   }, [T, layout]);
   useEffect(() => () => { displays?.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); }); }, [displays]);

@@ -11,7 +11,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { simplifierReady } from "./mergeModel";
 
 /** Every model the game uses (file names in public/models, without .glb). */
@@ -170,6 +170,15 @@ export function modelParts(file: string, node?: string): ModelPart[] | null {
   const out = [...by].map(([material, gs]) => ({ geometry: mergeGeometries(gs) ?? gs[0]!, material, name: material.name }));
   for (const p of out) { p.geometry.computeBoundingSphere(); p.geometry.userData["shared"] = true; }
   partsCache.set(key, out);
+  return out;
+}
+const welded = new Map<string, ModelPart[]>();
+/** modelParts with shared corners stored once (half the size), for shapes stacked by the hundred. */
+export function weldedParts(file: string, node: string): ModelPart[] | null {
+  const key = `${file}#${node}`, have = welded.get(key); if (have) return have;
+  const parts = modelParts(file, node); if (!parts) return null;
+  const out = parts.map((p) => ({ ...p, geometry: mergeVertices(p.geometry, 1e-5) }));
+  welded.set(key, out);
   return out;
 }
 /** All of a part's shapes as one geometry (whatever their materials), or only those of one material. */
