@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { carSpec, CAR_SPECS } from "@/game/vehicles/carModel";
-import { fitsDeck, followHitch, hitchOf, MAX_BEND, onDeck, RAMP_DOWN, towPull, trailerBehind, trailerSurface, TRAILER, towsTrailer, keepOnDeck, rampBox, inLane, trailerSolids, trailerWire, readTrailerWire, readCarried } from "@/game/vehicles/trailer";
+import { fitsDeck, followHitch, hitchOf, MAX_BEND, onDeck, RAMP_DOWN, towPull, trailerBehind, trailerSurface, TRAILER, towsTrailer, keepOnDeck, rampBox, inLane, trailerSolids, trailerWire, readTrailerWire, readCarried, rampShape } from "@/game/vehicles/trailer";
 import { carSpeed, carYawStep, DRIVE } from "@/game/vehicles/carDrive";
 import { readCars } from "@/game/life";
 
@@ -91,7 +91,7 @@ describe("car trailer", () => {
     const r = trailerSolids(down)[1]!;
     expect(r.y).toBeGreaterThan(0); expect(r.y).toBeLessThan(TRAILER.DECK);
     const up = trailerSolids(t)[1]!;
-    expect(up.y).toBeGreaterThan(TRAILER.DECK + 0.5); // folded: standing up behind the deck
+    expect(up.y).toBeGreaterThan(TRAILER.DECK + 0.4); // folded: standing up behind the deck
   });
   it("goes out to other players whole (where, ramp, which way it's going, what rides on it)", () => {
     const t = { ...trailerBehind(carSpec("haul"), 3, 4, 0.5), ramp: 0.4, want: 1 as const };
@@ -99,5 +99,18 @@ describe("car trailer", () => {
     expect(back.want).toBe(1); expect(back.ramp).toBeCloseTo(0.4, 3); expect(back.x).toBeCloseTo(t.x, 3);
     expect(readCarried("u1~a|0.5|0|3.14")).toEqual({ gid: "u1~a", lx: 0.5, lz: 0, ryaw: 3.14 });
     expect(readCarried("")).toBeNull();
+  });
+  it("folds the ramp in half: low when folded, never into the ground on the way, flat when down", () => {
+    let top = 0;
+    for (let k = 0; k <= 1.0001; k += 0.02) {
+      const r = rampShape(k);
+      for (const p of [r.innerEnd, r.mid, r.outerStart, r.tip]) { expect(p[1]).toBeGreaterThan(-0.12); top = Math.max(top, p[1]); }
+      expect(Math.min(r.innerEnd[0], r.tip[0])).toBeLessThan(TRAILER.DR + 0.2); // always behind the deck
+    }
+    expect(top).toBeLessThan(TRAILER.DECK + TRAILER.RAMP / 2 + 0.1); // never taller than half the ramp over the deck
+    const up = rampShape(0), down = rampShape(1);
+    expect(up.innerEnd[1]).toBeCloseTo(TRAILER.DECK + TRAILER.RAMP / 2, 1);
+    expect(up.tip[1]).toBeGreaterThan(TRAILER.DECK - 0.1); expect(up.tip[1]).toBeLessThan(up.innerEnd[1]); // hangs down behind it
+    expect(down.tip[1]).toBeCloseTo(0, 2); expect(down.b).toBeCloseTo(down.a, 6); // one straight slope to the ground
   });
 });

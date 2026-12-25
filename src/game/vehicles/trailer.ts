@@ -42,7 +42,31 @@ export type TrailerState = {
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const smooth = (k: number) => k * k * (3 - 2 * k);
 export const rampAngle = (k: number) => RAMP_UP + (RAMP_DOWN - RAMP_UP) * smooth(Math.max(0, Math.min(1, k)));
-
+/**
+ * The ramp folds in half like an accordion: its outer half is hinged RAMP_FOLD under the inner half's end and turns
+ * (rad, about the trailer's cross axis like rampAngle) from straight on (down) to π, swung round underneath so it
+ * hangs flat behind the inner half standing up. Both move together, so the ramp never stands taller than its half.
+ */
+export const RAMP_FOLD = -0.08;
+export const foldAngle = (k: number) => Math.PI * (1 - smooth(Math.max(0, Math.min(1, k))));
+/** The ramp in the trailer frame (x along, y up from the axle's ground, before pitch): the inner half's angle and
+ * the outer half's (a + fold), the fold's hinge, and the top surface's points — the inner half's end, the outer
+ * half's start and its lip. */
+export function rampShape(k: number) {
+  const a = rampAngle(k), f = foldAngle(k), b = a + f, half = TRAILER.RAMP / 2;
+  const rot = (th: number, x: number, y: number) => [x * Math.cos(th) - y * Math.sin(th), x * Math.sin(th) + y * Math.cos(th)] as const;
+  const at = (ox: number, oy: number, th: number, x: number, y: number) => { const [dx, dy] = rot(th, x, y); return [ox + dx, oy + dy] as const; };
+  const mid = at(TRAILER.DR, TRAILER.DECK, a, -half, RAMP_FOLD);
+  return {
+    a, b, mid,
+    innerEnd: at(TRAILER.DR, TRAILER.DECK, a, -half, 0),
+    outerStart: at(mid[0], mid[1], b, 0, -RAMP_FOLD),
+    tip: at(mid[0], mid[1], b, -half, -RAMP_FOLD),
+    /** A point in either half's frame (from its hinge; the outer one's from the fold) in the trailer frame. */
+    inner: (x: number, y: number) => at(TRAILER.DR, TRAILER.DECK, a, x, y),
+    outer: (x: number, y: number) => at(mid[0], mid[1], b, x, y),
+  };
+}
 /** A new trailer straight behind its truck (truck middle x, z, heading yaw). */
 export function trailerBehind(spec: CarSpec, x: number, z: number, yaw: number, y = 0, bend = 0, ramp: 0 | 1 = 0): TrailerState {
   const h = hitchOf(spec), hx = x + Math.sin(yaw) * h.x, hz = z + Math.cos(yaw) * h.x, ty = yaw + Math.max(-MAX_BEND, Math.min(MAX_BEND, bend));
@@ -86,10 +110,12 @@ export const deckY = (t: TrailerState, lx: number, lz = 0) => t.y + TRAILER.DECK
 export function trailerSurface(t: TrailerState, x: number, z: number): number | null {
   const [lx, lz] = toTrailer(t, x, z);
   if (lx >= TRAILER.DR && lx <= TRAILER.DF && Math.abs(lz) <= TRAILER.DW + 0.04) return deckY(t, lx, lz);
-  const a = rampAngle(t.ramp);
-  if (a > 0.02 && lx < TRAILER.DR && Math.abs(lz) <= TRAILER.RAMP_W / 2) {
-    const back = TRAILER.DR - lx, reach = TRAILER.RAMP * Math.cos(a);
-    if (back <= reach) return deckY(t, TRAILER.DR, lz) - back * Math.tan(a);
+  // (Along its two halves: the inner one from the hinge to the fold, then the outer one to the lip.)
+  const r = rampShape(t.ramp);
+  if (r.a > 0.02 && lx < TRAILER.DR && Math.abs(lz) <= TRAILER.RAMP_W / 2) {
+    const top = deckY(t, TRAILER.DR, lz) - TRAILER.DECK * Math.cos(t.pitch), seg = (x0: number, y0: number, x1: number, y1: number) => (lx <= x0 && lx >= x1 && x0 - x1 > 1e-6 ? y0 + (y1 - y0) * (x0 - lx) / (x0 - x1) : null);
+    const hy = seg(TRAILER.DR, TRAILER.DECK, r.innerEnd[0], r.innerEnd[1]) ?? seg(r.outerStart[0], r.outerStart[1], r.tip[0], r.tip[1]);
+    if (hy !== null) return top + hy * Math.cos(t.pitch);
   }
   return null;
 }
@@ -144,7 +170,7 @@ export function towPull(truck: string, load: string | null) {
 
 /** The lowered (or lowering) ramp's footprint behind the deck, or null while it stands folded up. */
 export function rampBox(t: TrailerState): SolidBox | null {
-  const ext = TRAILER.RAMP * Math.cos(rampAngle(t.ramp));
+  const r = rampShape(t.ramp), ext = TRAILER.DR - Math.min(TRAILER.DR, r.mid[0], r.innerEnd[0], r.outerStart[0], r.tip[0]);
   if (ext < 0.25) return null;
   const [x, z] = fromTrailer(t, TRAILER.DR - ext / 2, 0);
   return { x, z, hx: TRAILER.RAMP_W / 2, hz: ext / 2, yaw: t.yaw };
@@ -164,9 +190,15 @@ export function trailerSolids(t: TrailerState): TrailerSolid[] {
   const mid = (TRAILER.DF + TRAILER.DR) / 2, sp = Math.sin(t.pitch), cp = Math.cos(t.pitch);
   const [bx, bz] = fromTrailer(t, mid, 0);
   const out: TrailerSolid[] = [{ x: bx, y: t.y + 0.62 * cp + mid * sp, z: bz, hl: (TRAILER.DF - TRAILER.DR) / 2, hh: 0.3, hw: TRAILER.HALF_W, yaw: t.yaw, tilt: t.pitch }];
-  const a = rampAngle(t.ramp), along = 1.05, lx = TRAILER.DR - along * Math.cos(a), ly = TRAILER.DECK - along * Math.sin(a);
-  const [rx, rz] = fromTrailer(t, lx, 0);
-  out.push({ x: rx, y: t.y + ly * cp + lx * sp, z: rz, hl: 0.85, hh: 0.035, hw: TRAILER.RAMP_W / 2, yaw: t.yaw, tilt: t.pitch + a });
+  // (Each half of the ramp: its plate's middle, a little in from its ends — the outer one stops short of its lip,
+  // which rests on the ground.)
+  const r = rampShape(t.ramp), put = (lx: number, ly: number, hl: number, ang: number) => {
+    const [x, z] = fromTrailer(t, lx, 0);
+    out.push({ x, y: t.y + ly * cp + lx * sp, z, hl, hh: 0.035, hw: TRAILER.RAMP_W / 2, yaw: t.yaw, tilt: t.pitch + ang });
+  };
+  const ci = r.inner(-0.5, -0.025), co = r.outer(-0.45, -RAMP_FOLD - 0.025);
+  put(ci[0], ci[1], 0.45, r.a);
+  put(co[0], co[1], 0.4, r.b);
   return out;
 }
 /** A trailer as others see it: "x,z,y,yaw,pitch,roll,ramp,spin,want" (CarWire [19]). */
