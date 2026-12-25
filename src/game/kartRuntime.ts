@@ -453,7 +453,7 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
         // (Re-placed each frame until GO: nobody creeps off the grid.)
         const g = gridSpot(mine.grid), p = pointAt(g.s), w = trackWorld(g.u, g.v, p.h);
         c.pos.x = w.x; c.pos.z = w.z; c.speed = 0; c.yaw = carYaw(p.tu, p.tv); c.engine = true; c.gear = 3;
-        if (state.inAuto !== run.car) { state.inAuto = run.car; c.seat = 0; c.act = null; }
+        if (state.inAuto !== run.car || c.seat !== 0) { state.inAuto = run.car; c.seat = 0; c.act = null; } // (A club kart just added has nobody in it yet.)
       } else if (mine.finished === null) {
         const [u, v] = toClub(c.pos.x, c.pos.z);
         followKart(mine, u, v, c.pos.y - KART_CLUB.base, c.speed, simNow);

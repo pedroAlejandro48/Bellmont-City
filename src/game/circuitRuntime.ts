@@ -224,7 +224,7 @@ export function stepCircuitRace(state: GameState, dt: number) {
       if (go < 0) {
         const g = gridSpot(mine.grid), w = circWorld(g.u, g.v);
         c.pos.x = w.x; c.pos.z = w.z; c.speed = 0; c.yaw = yawOf(g.tu, g.tv); c.engine = true; c.gear = 3; c.park = false;
-        if (state.inAuto !== run.car) { state.inAuto = run.car; c.seat = 0; c.act = null; }
+        if (state.inAuto !== run.car || c.seat !== 0) { state.inAuto = run.car; c.seat = 0; c.act = null; } // (A club kart just added has nobody in it yet.)
       } else if (mine.finished === null) {
         const [u, v] = toCirc(c.pos.x, c.pos.z);
         followCar(mine, u, v, c.speed, simNow);
