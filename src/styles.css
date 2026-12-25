@@ -234,6 +234,7 @@
   .order-summary .order-lines { max-height: none; overflow-y: auto; }
   .order-foot { grid-column: 2; grid-row: 3; padding-top: 0.5rem; }
 }
+.order-close { position: absolute; top: 0.6rem; right: 0.7rem; }
 .order-plus, .order-minus { display: grid; place-items: center; flex: none; border-radius: 999px; background: var(--color-primary); color: var(--color-primary-foreground); transition: transform 0.1s ease, filter 0.15s ease; }
 .order-plus { width: 1.5rem; height: 1.5rem; }
 .order-minus { width: 1.15rem; height: 1.15rem; background: rgba(255,255,255,0.14); color: inherit; }
@@ -1641,6 +1642,12 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 @media (min-width: 640px) {
   .kart-chrono { top: 1.25rem; height: 3.1rem; line-height: 3.1rem; padding: 0 1.4rem; font-size: 2rem; }
 }
+/* Valleystop's chronometer: small, in the top left corner (under a room's people button). */
+.lap-chrono { position: fixed; left: 1rem; z-index: 19; padding: 0.3rem 0.6rem 0.35rem; display: flex; flex-direction: column; gap: 0.1rem; pointer-events: none; color: #fff;
+  font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; white-space: nowrap; line-height: 1.1; }
+.lap-chrono b { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.02em; }
+.lap-chrono span { font-size: 0.68rem; font-weight: 700; opacity: 0.8; display: flex; gap: 0.35em; }
+.lap-chrono.stopped b, .lap-chrono.fresh span { color: #ffd60a; opacity: 1; }
 /* Race results: each podium place with its time, you marked; your time apart when off the podium, and your best. */
 .kart-podium li.mine { margin-top: 0.35rem; position: relative; }
 .kart-podium li.mine::before { content: ""; position: absolute; left: 1rem; right: 1rem; top: -0.4rem; border-top: 1px dashed rgba(255,255,255,0.25); }

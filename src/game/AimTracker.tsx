@@ -17,6 +17,6 @@ export function AimTracker() {
 /** The white dot (first person, nothing open over the view). */
 export function AimDot({ state }: { state: GameState }) {
   const [on, setOn] = useState(false);
-  useEffect(() => { const id = window.setInterval(() => setOn(state.firstPerson && !uiCaptured(state) && state.health > 0 && !state.accident), 120); return () => window.clearInterval(id); }, [state]);
+  useEffect(() => { const id = window.setInterval(() => setOn(state.firstPerson && state.inAuto === null && !state.scooter.riding && !state.pillion && !uiCaptured(state) && state.health > 0 && !state.accident), 120); return () => window.clearInterval(id); }, [state]);
   return on ? <div className="aim-dot" aria-hidden="true" /> : null;
 }

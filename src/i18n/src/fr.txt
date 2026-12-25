@@ -1924,3 +1924,7 @@
 1971|Étage {0}. Votre clé est dans votre inventaire. Les 30 premiers jours sont payés.
 1972|{0}, étage {1} : 30 premiers jours (carte)
 1973|Petits appartements à louer, payés tous les 30 jours
+1974|Record
+1975|16 octobre 1955
+1976|TOUR LE PLUS RAPIDE
+1977|Temps au tour

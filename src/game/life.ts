@@ -239,13 +239,13 @@ export const newKartLife = (): KartLife => ({ member: 0, renew: false, ticket: 0
  * `paid` what a non-member paid for it, refunded if cancelled), results (races, wins, podiums, prize money, best time
  * in ms over three laps).
  */
-export type CircuitLife = { member: number; renew: boolean; ticket: number; booked: { day: number; paid?: number }[]; races: number; wins: number; podiums: number; prize: number; best: number };
-export const newCircuitLife = (): CircuitLife => ({ member: 0, renew: false, ticket: 0, booked: [], races: 0, wins: 0, podiums: 0, prize: 0, best: 0 });
+export type CircuitLife = { member: number; renew: boolean; ticket: number; booked: { day: number; paid?: number }[]; races: number; wins: number; podiums: number; prize: number; best: number; /** Valleystop: the best lap by its chronometer (ms, 0: none). */ lap: number };
+export const newCircuitLife = (): CircuitLife => ({ member: 0, renew: false, ticket: 0, booked: [], races: 0, wins: 0, podiums: 0, prize: 0, best: 0, lap: 0 });
 export function readCircuitLife(v: unknown): CircuitLife {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, c = newCircuitLife();
   const n = (x: unknown, lo: number, hi: number) => (typeof x === "number" && Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : 0);
   c.member = n(o["member"], 0, 1e6); c.ticket = n(o["ticket"], 0, 1e6); c.races = n(o["races"], 0, 1e6); c.wins = n(o["wins"], 0, 1e6);
-  c.podiums = n(o["podiums"], 0, 1e6); c.prize = n(o["prize"], 0, 1e9); c.best = n(o["best"], 0, 1e8);
+  c.podiums = n(o["podiums"], 0, 1e6); c.prize = n(o["prize"], 0, 1e9); c.best = n(o["best"], 0, 1e8); c.lap = n(o["lap"], 0, 1e8);
   c.renew = c.member > 0 && o["renew"] !== false;
   if (Array.isArray(o["booked"])) c.booked = (o["booked"] as unknown[]).flatMap((b) => {
     const r = b as { day?: unknown; paid?: unknown };
@@ -541,7 +541,7 @@ export function payCarAhead(life: Life, index: number) {
   if (c.loan.left <= 0) delete c.loan;
 }
 /**
- * Buying a car at the dealership: paid in full (`finance` false: cash first, then the card) or financed (the first
+ * Buying a car at the dealership: paid in full (`finance` false) or financed (the first
  * payment now, the rest every BILL_DAYS from the bank). The car is added where it's waiting with its own key in the
  * inventory. "money" when it can't be paid, "full" when there's no room for the key.
  */
@@ -584,25 +584,30 @@ export function addFine(life: Life, day: number, reason: string, amount: number)
   if (life.fines.length > 20) life.fines.length = 20;
 }
 export const finesOwed = (life: Life) => round(life.fines.reduce((a, f) => a + f.amount, 0));
-/** Pays every ticket from the bank, if there's enough; true if paid. */
-export function payFines(life: Life, day: number) {
+/** Pays every ticket (like any purchase: see spend), if there's enough. */
+export function payFines(life: Life, cash: number, day: number): { ok: boolean; cash: number } {
   const owed = finesOwed(life);
-  if (owed <= 0 || life.bank < owed) return false;
-  life.bank = round(life.bank - owed); record(life, day, `Fines paid (${life.fines.length})`, -owed); life.fines = [];
-  return true;
+  if (owed <= 0) return { ok: false, cash };
+  const paid = spend(life, cash, owed, day, `Fines paid (${life.fines.length})`);
+  if (paid.ok) life.fines = [];
+  return paid;
 }
 
 // ---------- spending ----------
-/** Pays `amount` with cash first, then the bank card; false (nothing taken) if both together aren't enough. */
+/**
+ * How every purchase is paid. What the cash on you covers whole is paid in cash. Anything bigger goes on the bank card and the
+ * cash isn't touched; only when the bank can't cover it all is everything in the bank taken and the rest made up in
+ * cash (never the other way round). False, with nothing taken, if both together aren't enough.
+ */
 export function spend(life: Life, cash: number, amount: number, day: number, label: string): { ok: boolean; cash: number } {
   if (cash + life.bank < amount - 1e-9) return { ok: false, cash };
-  const fromCash = Math.min(cash, amount), fromBank = round(amount - fromCash);
+  const fromBank = cash >= amount - 1e-9 ? 0 : Math.min(life.bank, amount), fromCash = round(amount - fromBank);
   if (fromBank > 0) { life.bank = round(life.bank - fromBank); record(life, day, `${label} (card)`, -fromBank); }
-  return { ok: true, cash: round(cash - fromCash) };
+  return { ok: true, cash: Math.max(0, round(cash - fromCash)) };
 }
 
 /**
- * Renting a small apartment on `floor` of a building: the first 30 days are paid now (cash first, then the card), the
+ * Renting a small apartment on `floor` of a building: the first 30 days are paid now, the
  * key goes in the inventory, and the rent comes out of the bank every RENT_DAYS from then. Moving here moves out of
  * any other place. "money" when it can't be paid, "full" when there's no room for the key; nothing changes then.
  */

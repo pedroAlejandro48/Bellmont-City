@@ -69,7 +69,7 @@ import { FOOD_SCALE, biteCount } from "./dishes";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { drinkHeight } from "./InventoryWorld";
-import { SIGNAL_POLES, benchJoints, benchPose, floorHeight, cameraRelativeVelocity, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, type City, PARK_SOLIDS, circleBoxPush, bikePushShare, scooterFootprint, scooterSide, SCOOTER_TIP, BENCH_SEATS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, benchStandHeight, BENCH_SEAT_TOP, BENCH_BACK_TOP, BENCH_BACKRESTS, FALLEN_BIKE_TOP, fallenBikeStandHeight, PARK_BINS, BIN, PARKING_LOTS } from "./config";
+import { SIGNAL_POLES, benchJoints, benchPose, floorHeight, cameraRelativeVelocity, SCOOTER_MOUNT_SECONDS, SCOOTER_PICKUP_SECONDS, type City, PARK_SOLIDS, circleBoxPush, bikePushShare, scooterFootprint, scooterSide, SCOOTER_TIP, BENCH_SEATS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, benchStandHeight, BENCH_SEAT_TOP, BENCH_BACK_TOP, BENCH_BACKRESTS, FALLEN_BIKE_TOP, fallenBikeStandHeight, PARK_BINS, BIN, DEALER, PARKING_LOTS } from "./config";
 import { groundAt, solidBikes } from "./state";
 import { HANDOVER } from "../multiplayer/HandOver";
 import type { GameState } from "./state";
@@ -221,6 +221,9 @@ export function Player({ state, city }: { state: GameState; city: City }) {
         ...city.lamps.map((l) => ({ x: l.x, z: l.z, r: 0.15 })),
         ...SIGNAL_POLES.map((l) => ({ x: l.x, z: l.z, r: 0.15 })),
         ...PARKING_LOTS.flatMap((lot) => lot.poles.map((p) => ({ x: p.x, z: p.z, r: 0.3 }))),
+        // (The FREE P signs by the lots' driveways and the dealership's pylon.)
+        ...PARKING_LOTS.map((lot) => ({ x: lot.sign.x, z: lot.sign.z, r: 0.1 })),
+        { x: DEALER.drive.x1 + 1.2, z: DEALER.drive.z0 - 0.6, r: 0.22 },
         ...PARK_BINS.map((b) => ({ x: b.x, z: b.z, r: BIN.r })),
         ...ATMS.map((a) => ({ x: a.x, z: a.z, r: 0.45 })),
       ],
@@ -594,7 +597,7 @@ export function Player({ state, city }: { state: GameState; city: City }) {
       const site = siteAt(p.x, p.z, 2);
       if (site) {
         const B = siteY(site);
-        for (const w of CIRC_SOLIDS.get(site.id)!) { if (p.y >= B + w.y1 - 0.02 || p.y + 1.8 <= B + w.y0) continue; const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
+        for (const w of CIRC_SOLIDS.get(site.id)!) { const far = w.hx + w.hz + 1; if (Math.abs(p.x - w.x) > far || Math.abs(p.z - w.z) > far || p.y >= B + w.y1 - 0.02 || p.y + 1.8 <= B + w.y0) continue; const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }
         if (!site.abandoned) { const f = fenceSlide(p.x - CIRCUIT.cx, p.z - CIRCUIT.cz, RADIUS, false); if (f) { p.x += f.du; p.z += f.dv; } }
       }
       for (const w of state.gateBoxes) if (p.y < w.y + GARAGE.armY + 0.05 && p.y > w.y - 1.5) { const [wx, wz] = circleBoxPush(p.x, p.z, RADIUS, w); p.x += wx; p.z += wz; }

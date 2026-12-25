@@ -1924,3 +1924,7 @@
 1971|Piano {0}. La chiave è nel tuo inventario. I primi 30 giorni sono pagati.
 1972|{0}, piano {1}: primi 30 giorni (carta)
 1973|Piccoli appartamenti in affitto, pagati ogni 30 giorni
+1974|Migliore
+1975|16 ottobre 1955
+1976|GIRO PIÙ VELOCE
+1977|Tempo sul giro

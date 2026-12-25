@@ -14,7 +14,7 @@ import { canvas, cityAsphalt, makeGlow } from "./textures";
 import {
   CABINS, CIRCUIT, CIRCUIT_PRICES, CIRCUIT_PRIZES, CIRCUIT_SOLIDS, ENTRANCE, GRID_COLS, LAPS, LIGHT_POLES, LOT, PAINT_BAY, PAVED, ROW_D, ROW_H, SEATS, SEAT_AT, SIGN, SLOTS, STAIR_W,
   STANDS, STAND_STEPS, START_S, TRACK, TRACK_LENGTH, TREAD, STEP_RISE, ACCESS, circuitY, fromCirc, gridSpot, lotBays, pointAt, standDepth, standLen, standUV, stairsStart, zoneHalf, inZone, onPad,
-  VALLEY_JUNK, poleFallen, poleLean, seatState, siteSolids, siteY, fromSite, toSite, siteYaw, onSite, wear,
+  VALLEY_JUNK, BOARD, LAP_RECORD, FENCE_EVERY, FENCE_H, POSTER_BOARDS, STRING_POSTS, fenceWear, poleFallen, poleLean, seatState, siteSolids, siteY, fromSite, toSite, siteYaw, onSite, wear,
   type CSeat, type Stand, type CTrackPoint, type CircuitSite,
 } from "./circuit";
 import { CITY_GROUND_SIZE, MAIN_ROAD_WIDTH, clockHour, timeInfo } from "./config";
@@ -30,12 +30,14 @@ import { bodyColor } from "@/platform/account";
 import { standing } from "./vehicles/bikeMount";
 import { carPlace } from "./circuitRace";
 import { GRID, COUNT } from "./circuitRace";
+import { stepLap } from "./lapChrono";
 import { atCircuitCabin, circuitOpenNow, mayWatch, stepCircuitRace } from "./circuitRuntime";
 import { aimBox, rayBox, type AimBox } from "./aim";
 import { InteractionPrompt } from "./InteractionPrompt";
 import { CHAIR } from "./restaurantRoom";
 import { DESK_DELAY } from "./deskGreet";
 import { modelReady } from "./models";
+import { edgeGeometry, fadeWidth, softEdge } from "./softEdge";
 
 // ─── Materials and pictures ─────────────────────────────────────────────────────────────────────────────────────
 const SEAT_COLOR = "#1f56b8";
@@ -97,12 +99,14 @@ function crackedAsphalt() {
   const img = g.createImageData(N, N), d = img.data;
   for (let i = 0; i < N * N; i++) { const v = 104 + (r() - 0.5) * 30; d[i * 4] = v * 1.02; d[i * 4 + 1] = v; d[i * 4 + 2] = v * 0.95; d[i * 4 + 3] = 255; }
   g.putImageData(img, 0, 0);
+  // (Everything big is drawn wrapped round the tile's edges, so the repeats never show as straight lines.)
+  const wrap = (draw: () => void) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { g.save(); g.translate(ox, oy); draw(); g.restore(); } };
   // Dust and sand blown over it, in soft drifts.
-  for (let i = 0; i < 40; i++) { const x = r() * N, y = r() * N, R = 80 + r() * 260, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(168,140,104,${0.15 + r() * 0.25})`); gr.addColorStop(1, "rgba(168,140,104,0)"); g.fillStyle = gr; g.fillRect(x - R, y - R, 2 * R, 2 * R); }
+  for (let i = 0; i < 40; i++) { const x = r() * N, y = r() * N, R = 80 + r() * 260, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, `rgba(168,140,104,${0.15 + r() * 0.25})`); gr.addColorStop(1, "rgba(168,140,104,0)"); wrap(() => { g.fillStyle = gr; g.fillRect(x - R, y - R, 2 * R, 2 * R); }); }
   // Old patches, a darker grey.
-  for (let i = 0; i < 2; i++) { g.fillStyle = `rgba(80,80,78,${0.16 + r() * 0.1})`; g.save(); g.translate(r() * N, r() * N); g.rotate(r() * 3); g.fillRect(-120 - r() * 80, -60 - r() * 50, 240 + r() * 160, 120 + r() * 100); g.restore(); }
+  for (let i = 0; i < 2; i++) { const s = `rgba(80,80,78,${0.16 + r() * 0.1})`, x = r() * N, y = r() * N, t = r() * 3, w = 120 + r() * 80, h = 60 + r() * 50; wrap(() => { g.fillStyle = s; g.translate(x, y); g.rotate(t); g.fillRect(-w, -h, w * 2, h * 2); }); }
   // Oil stains.
-  for (let i = 0; i < 3; i++) { const x = r() * N, y = r() * N, R = 10 + r() * 35; g.fillStyle = `rgba(30,28,26,${0.2 + r() * 0.25})`; g.beginPath(); g.ellipse(x, y, R, R * (0.5 + r() * 0.5), r() * 3, 0, Math.PI * 2); g.fill(); }
+  for (let i = 0; i < 3; i++) { const x = r() * N, y = r() * N, R = 10 + r() * 35, s = `rgba(30,28,26,${0.2 + r() * 0.25})`, k = 0.5 + r() * 0.5, t = r() * 3; wrap(() => { g.fillStyle = s; g.beginPath(); g.ellipse(x, y, R, R * k, t, 0, Math.PI * 2); g.fill(); }); }
   // Cracks: wandering branching lines (wrapped round the tile's edges so it repeats seamlessly).
   const crack = (x: number, y: number, a: number, len: number, w: number, depth: number) => {
     g.strokeStyle = `rgba(28,26,24,${0.75})`; g.lineWidth = w; g.lineCap = "round";
@@ -139,7 +143,7 @@ function stainTexture() {
 }
 /** Ages a drawn picture: bleached and yellowed by the sun, grime, peeling and torn away in places (see-through), a
  * spray-painted tag. */
-function ageCanvas(g: CanvasRenderingContext2D, W: number, H: number, seed: number, tear = true) {
+function ageCanvas(g: CanvasRenderingContext2D, W: number, H: number, seed: number, tear = true, tagged = true) {
   const r = rnd(seed);
   g.globalCompositeOperation = "saturation"; g.fillStyle = "rgba(128,128,128,0.65)"; g.fillRect(0, 0, W, H);
   g.globalCompositeOperation = "multiply"; g.fillStyle = "#d9c49a"; g.fillRect(0, 0, W, H);
@@ -150,8 +154,8 @@ function ageCanvas(g: CanvasRenderingContext2D, W: number, H: number, seed: numb
   // A spray-painted tag.
   g.save(); g.translate(W * (0.15 + r() * 0.6), H * (0.45 + r() * 0.35)); g.rotate((r() - 0.5) * 0.5);
   g.font = `italic 900 ${Math.round(H * 0.2)}px 'Arial Black', Arial, sans-serif`; g.lineWidth = H * 0.018; g.lineJoin = "round";
-  const tag = ["RIP", "KZ", "NOX", "VLY", "ZERO", "OLD"][Math.floor(r() * 6)]!, col = ["#2c9a4a", "#d64ab0", "#2f6fd6", "#1a1a1a"][Math.floor(r() * 4)]!;
-  g.strokeStyle = "rgba(15,15,15,0.85)"; g.strokeText(tag, 0, 0); g.fillStyle = col; g.globalAlpha = 0.85; g.fillText(tag, 0, 0); g.restore(); g.globalAlpha = 1;
+  const tag = ["RIP", "KZ", "NOX", "VLY", "ZERO", "JINX"][Math.floor(r() * 6)]!, col = ["#2c9a4a", "#d64ab0", "#2f6fd6", "#1a1a1a"][Math.floor(r() * 4)]!;
+  if (tagged) { g.strokeStyle = "rgba(15,15,15,0.85)"; g.strokeText(tag, 0, 0); g.fillStyle = col; g.globalAlpha = 0.85; g.fillText(tag, 0, 0); } g.restore(); g.globalAlpha = 1;
   if (!tear) return;
   // Torn and peeled away: jagged holes from the edges (transparent).
   g.globalCompositeOperation = "destination-out";
@@ -271,8 +275,8 @@ function oldPosters(): Poster[] {
       g.fillStyle = "#0f1626"; g.fillRect(0, 0, W, H); checker(g, 0, 0, W, 36, 0);
       center(g, "GRAND PRIX", H * 0.26, `${fit(g, "GRAND PRIX", (p) => `${p}px Bungee, sans-serif`, 92, W * 0.9)}px Bungee, sans-serif`, "#ffcf45", W);
       center(g, "Last race of the season", H * 0.5, "700 44px Arial, sans-serif", "#ffffff", W);
-      center(g, "Sunday at 3 PM", H * 0.68, "700 38px Arial, sans-serif", "#cfe1ff", W);
-      ageCanvas(g, W, H, 11);
+      center(g, "October 16, 1955", H * 0.7, "800 52px Arial, sans-serif", "#ffe9b0", W);
+      ageCanvas(g, W, H, 11, true, false);
     } },
     { w: 6, h: 3, draw: (g, W, H) => {
       g.fillStyle = "#efe6d2"; g.fillRect(0, 0, W, H);
@@ -295,6 +299,36 @@ function oldPosters(): Poster[] {
       ageCanvas(g, W, H, 14);
     } },
   ];
+}
+/** Valleystop's old leaderboard: painted by hand long ago, dusty and stained, a corner broken away. Only the record
+ * on top can still be read; the names under it have flaked off. */
+function boardPicture() {
+  return pic(BOARD.w, BOARD.h, (g, W, H) => {
+    const r = rnd(55);
+    g.fillStyle = "#1d2a22"; g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#cbbf9c"; g.lineWidth = 10; g.strokeRect(18, 18, W - 36, H - 36);
+    center(g, "FASTEST LAP", H * 0.14, `${fit(g, "FASTEST LAP", (p) => `${p}px Bungee, 'Arial Black', sans-serif`, 84, W * 0.7)}px Bungee, 'Arial Black', sans-serif`, "#ffcf45", W);
+    g.fillStyle = "#cbbf9c"; g.fillRect(W * 0.06, H * 0.245, W * 0.88, 5);
+    const cs = Math.floor(LAP_RECORD.ms / 10), two = (n: number) => String(n).padStart(2, "0"), time = `${two(Math.floor(cs / 6000))}:${two(Math.floor(cs / 100) % 60)}:${two(cs % 100)}`;
+    const name = "\u2060" + LAP_RECORD.name, np = fit(g, name, (p) => `800 ${p}px Arial, sans-serif`, 74, W * 0.86);
+    g.fillStyle = "#fff6dd"; g.font = `800 ${np}px Arial, sans-serif`; g.textAlign = "center"; g.fillText(name, W / 2, H * 0.37);
+    center(g, time, H * 0.56, "900 128px 'Arial Black', Arial, sans-serif", "#ffffff", W);
+    // The places under it: numbers, and what's left of the names (flakes of paint).
+    for (let i = 0; i < 3; i++) {
+      const y = H * (0.73 + i * 0.085);
+      g.textAlign = "left"; g.font = "800 34px Arial, sans-serif"; g.fillStyle = "rgba(230,220,190,0.65)"; g.fillText(`${i + 2}`, W * 0.1, y);
+      for (let k = 0; k < 60; k++) { const x = W * (0.17 + r() * 0.62); g.fillStyle = `rgba(230,220,190,${0.12 + r() * 0.4})`; g.fillRect(x, y - 13 + r() * 24, 2 + r() * 15, 2 + r() * 5); }
+    }
+    ageCanvas(g, W, H, 61, false, false);
+    // Dust settled over it, thickest at the bottom, and long scratches.
+    const d = g.createLinearGradient(0, H * 0.35, 0, H); d.addColorStop(0, "rgba(176,150,112,0)"); d.addColorStop(1, "rgba(176,150,112,0.5)"); g.fillStyle = d; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 16; i++) { const x = r() * W, y = r() * H; g.strokeStyle = `rgba(20,16,10,${0.2 + r() * 0.35})`; g.lineWidth = 1 + r() * 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 260, y + (r() - 0.5) * 90); g.stroke(); }
+    // The broken corner (bottom right) and a bite out of the top edge.
+    g.globalCompositeOperation = "destination-out";
+    g.beginPath(); g.moveTo(W, H * 0.66); g.lineTo(W * 0.93, H * 0.72); g.lineTo(W * 0.9, H * 0.86); g.lineTo(W * 0.8, H * 0.91); g.lineTo(W * 0.77, H); g.lineTo(W, H); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(W * 0.1, 0); g.lineTo(W * 0.13, H * 0.05); g.lineTo(W * 0.17, H * 0.03); g.lineTo(W * 0.2, 0); g.closePath(); g.fill();
+    g.globalCompositeOperation = "source-over";
+  }, 1536);
 }
 /** A plank with CLOSED painted on it by hand, nailed over the cabins' windows. */
 function closedPlank() {
@@ -405,8 +439,8 @@ const merge = (list: THREE.BufferGeometry[]) => { const g = mergeGeometries(list
 /** The catch fence: posts and a chain-link panel along both edges of the closed zone, wherever that edge isn't
  * inside another part of the zone (the inside of a hairpin), so it never crosses the track. */
 function fenceGeometry(ab = false) {
-  const H = 3.2, posts: THREE.Matrix4[] = [], panel: number[] = [], puv: number[] = [], pidx: number[] = [], rails: THREE.BufferGeometry[] = [];
-  const n = TRACK.length, every = 3;
+  const H = FENCE_H, posts: THREE.Matrix4[] = [], panel: number[] = [], puv: number[] = [], pidx: number[] = [], rails: THREE.BufferGeometry[] = [];
+  const n = TRACK.length, every = FENCE_EVERY;
   for (const side of [-1, 1]) {
     let prev: [number, number, number] | null = null, along = 0;
     for (let k = 0; k <= n; k += every) {
@@ -414,8 +448,7 @@ function fenceGeometry(ab = false) {
       const u = p.u - p.tv * off, v = p.v + p.tu * off;
       if (inZone(u, v, -0.6)) { prev = null; continue; }
       // (Valleystop's: whole runs fallen or gone, others leaning out and sagging.)
-      const seg = Math.floor(k / (every * 4)) * 2 + (side > 0 ? 1 : 0), wr = wear(seg, 1);
-      const gone = ab && wr < 0.42, lean = ab && wr > 0.72 ? (wr - 0.72) * 4.5 : 0, ox = -p.tv * side * lean, oz = p.tu * side * lean, top = H - lean * 0.45;
+      const wr = fenceWear(k, side, p), gone = ab && wr.gone, lean = ab ? wr.lean : 0, ox = -p.tv * side * lean, oz = p.tu * side * lean, top = H - lean * 0.45;
       if (gone) { prev = [u, v, along]; continue; }
       if (prev && Math.hypot(u - prev[0], v - prev[1]) < every * 3.5) {
         const d = Math.hypot(u - prev[0], v - prev[1]), base = panel.length / 3;
@@ -465,6 +498,10 @@ function standGeometry(s: Stand, ab = false, si = 0) {
   for (let x = -half - STAIR_W; x <= half + 1e-6; x += 8) steel.push(box(0.3, 4.2, 0.3, x, top + 2.1, D + 0.15));
   if (!ab) roof.push(box(L + STAIR_W + 0.6, 0.18, D + 1.6, -STAIR_W / 2, top + 4.2, D / 2 - 0.4));
   else {
+    // What the sheets lie on: a beam along the back posts, one along the front, and a rafter out from every post.
+    const xa = -half - STAIR_W, Lb = half - xa + 0.3, mx = (xa + half) / 2;
+    steel.push(box(Lb, 0.22, 0.2, mx, top + 4.06, D + 0.15), box(Lb, 0.14, 0.12, mx, top + 4.1, -1.05), box(0.3, 4.2, 0.3, half, top + 2.1, D + 0.15), box(0.14, 0.2, D + 1.3, half, top + 4.07, D / 2 - 0.45));
+    for (let x = xa; x <= half + 1e-6; x += 8) steel.push(box(0.14, 0.2, D + 1.3, x, top + 4.07, D / 2 - 0.45));
     // (Valleystop's roof: rusty sheets 4 m wide, many blown away; a few sag down at the front.)
     const W0 = L + STAIR_W + 0.6, n = Math.ceil(W0 / 4);
     for (let k = 0; k < n; k++) {
@@ -483,10 +520,35 @@ function seatGeometry() {
   return merge(parts);
 }
 
+/** The strips where the pavement breaks up into the dirt: both edges of the track, and round every paved rectangle. */
+function pavementEdges() {
+  const uv = (u: number, v: number) => [(u + CIRCUIT.cx) / CITY_GROUND_SIZE, (v + CIRCUIT.cz) / CITY_GROUND_SIZE] as const;
+  type P3 = readonly [number, number, number];
+  const rows: ([P3, P3] | null)[] = [], Y0 = 0.05, Y1 = 0.03, n = TRACK.length;
+  for (const side of [-1, 1]) {
+    for (let k = 0; k <= n; k++) {
+      const p = TRACK[k % n]!, a = side * p.w / 2, b = side * (p.w / 2 + fadeWidth(k % n, side));
+      rows.push([[p.u - p.tv * a, Y0, p.v + p.tu * a], [p.u - p.tv * b, Y1, p.v + p.tu * b]]);
+    }
+    rows.push(null);
+  }
+  for (const [ri, q] of PAVED.entries()) {
+    // (Round the rectangle, the corners cut off so the strip turns with them.)
+    const corner = [[q.u0, q.v0], [q.u1, q.v0], [q.u1, q.v1], [q.u0, q.v1]] as const, out = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+    for (let s = 0; s <= 4; s++) {
+      const [ax, az] = corner[s % 4]!, [bx, bz] = corner[(s + 1) % 4]!, [nx, nz] = out[s % 4]!, L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.ceil(L / 2));
+      for (let k = 0; k <= (s === 4 ? 0 : m); k++) { const f = k / m, u = ax + (bx - ax) * f, v = az + (bz - az) * f, w = fadeWidth(f * L, ri * 3 + s % 4); rows.push([[u, Y0, v], [u + nx * w, Y1, v + nz * w]]); }
+    }
+    rows.push(null);
+  }
+  return edgeGeometry(rows, uv);
+}
+
 // ─── The circuit, drawn ──────────────────────────────────────────────────────────────────────────────────────────
 export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state: GameState; site: CircuitSite }) {
   const ab = site.abandoned;
   const m = useMemo(() => mats(ab), [ab]);
+  const edgeMat = useMemo(() => softEdge(m.asphalt as THREE.MeshStandardMaterial, "circuit"), [m]);
   const root = useRef<THREE.Group>(null);
   const geo = useMemo(() => {
     const curbAt = (p: CTrackPoint) => Math.abs(p.k) > 1 / 70;
@@ -514,6 +576,7 @@ export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state:
       track: strip((p) => -p.w / 2, (p) => p.w / 2, 0.05),
       curbs: merge([strip((p) => -p.w / 2 - 1.2, (p) => -p.w / 2, 0.058, (p, i) => curbAt(p) && worn(12, 0.7)(p, i), stripe), strip((p) => p.w / 2, (p) => p.w / 2 + 1.2, 0.058, (p, i) => curbAt(p) && worn(13, 0.7)(p, i), stripe)]),
       lines: merge(lines),
+      edges: pavementEdges(),
       paved: merge([...PAVED.map((r) => quad(r.u0, r.u1, r.v0, r.v1, 0.05))]),
       start: { u: start.u, v: start.v, yaw: Math.atan2(start.tu, start.tv), w: start.w },
       fence,
@@ -527,8 +590,8 @@ export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state:
     SEATS.forEach((s, i) => {
       const st = ab ? seatState(i) : 0;
       if (st === 1) return;
-      // (A broken-off seat lies on the row in front of where it was.)
-      if (st === 2) mesh.setMatrixAt(n++, mt.compose(new THREE.Vector3(s.u + Math.sin(s.yaw) * 0.55, s.y - 0.18, s.v + Math.cos(s.yaw) * 0.55), q.setFromEuler(e.set(1.35, s.yaw + Math.PI + (wear(i, 4) - 0.5) * 2, 0.2)), one));
+      // (A broken-off seat lies tipped over where it stood.)
+      if (st === 2) mesh.setMatrixAt(n++, mt.compose(new THREE.Vector3(s.u - Math.sin(s.yaw) * 0.12, s.y + 0.06, s.v - Math.cos(s.yaw) * 0.12), q.setFromEuler(e.set(1.35, s.yaw + Math.PI + (wear(i, 4) - 0.5) * 0.7, 0.1)), one));
       else mesh.setMatrixAt(n++, mt.compose(new THREE.Vector3(s.u, s.y, s.v), q.setFromEuler(e.set(0, s.yaw + Math.PI, 0)), one));
     });
     mesh.count = n;
@@ -543,6 +606,7 @@ export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state:
   // Light poles: a mast, a cross arm and four LED heads each; every glow in the place is one batch of sprites.
   const poles = useMemo(() => {
     const mast = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.22, 1, 8).translate(0, 0.5, 0), m.steel, LIGHT_POLES.length);
+    const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(2.66, 0.1, 0.1), m.steel, LIGHT_POLES.length);
     const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.16, 0.38), m.led, LIGHT_POLES.length * 4);
     const glowPts: number[] = [], mt = new THREE.Matrix4();
     let nh = 0;
@@ -552,6 +616,7 @@ export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state:
       const tilt = fallen ? Math.PI / 2 - 0.04 : lean.t > 0.09 ? lean.t : 0, axis = new THREE.Vector3(Math.cos(lean.a), 0, Math.sin(lean.a));
       const base = new THREE.Matrix4().makeTranslation(l.u, fallen ? 0.22 : 0, l.v).multiply(new THREE.Matrix4().makeRotationAxis(axis, tilt));
       mast.setMatrixAt(i, base.clone().multiply(new THREE.Matrix4().makeScale(1, l.h, 1)));
+      arm.setMatrixAt(i, base.clone().multiply(mt.makeTranslation(0, l.h - 0.02, 0)));
       for (let k = 0; k < 4; k++) {
         if (ab && wear(i * 4 + k, 14) < 0.35) continue;
         const x = (k - 1.5) * 0.7;
@@ -561,11 +626,11 @@ export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state:
     });
     head.count = nh;
     // (The start gantry's lamps and the plaza's string lights glow too.)
-    if (!ab) for (let u = -24; u <= 124; u += 2.2) glowPts.push(u, 4.6 + Math.sin(u * 0.7) * 0.12, 247.5);
-    mast.computeBoundingSphere(); head.computeBoundingSphere();
+    if (!ab) for (let u = -24; u <= 124; u += 1.85) glowPts.push(u, stringY(u), 247.5);
+    mast.computeBoundingSphere(); arm.computeBoundingSphere(); head.computeBoundingSphere();
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(glowPts, 3));
     const pm = new THREE.PointsMaterial({ map: makeGlow(), color: "#dfe8ff", size: 3.2, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: false });
-    return { mast, head, glow: new THREE.Points(g, pm), pm };
+    return { mast, arm, head, glow: new THREE.Points(g, pm), pm };
   }, [m, ab]);
   const pics = useMemo(() => ({ sign: ab ? valleySignPicture() : signPicture(), posters: (ab ? oldPosters() : posters()).map(posterTex), tickets: cabinSign("TICKETS", "#c8102e", ab), paint: cabinSign("PAINT SHOP", "#1f56b8", ab), checker: checkerTex(), plank: ab ? closedPlank() : null }), [ab]);
   const signMat = useMemo(() => ab
@@ -583,7 +648,7 @@ export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state:
     const r = root.current;
     if (r) r.position.y = siteY(site);
     if (ab) return;
-    if (!asphaltReal.current && modelReady("park")) { asphaltReal.current = true; m.asphalt.map?.dispose(); m.asphalt.map = cityAsphalt(); m.asphalt.needsUpdate = true; }
+    if (!asphaltReal.current && modelReady("park")) { asphaltReal.current = true; m.asphalt.map?.dispose(); m.asphalt.map = cityAsphalt(); m.asphalt.needsUpdate = true; edgeMat.map = m.asphalt.map; edgeMat.needsUpdate = true; }
     const d = state.darkness;
     m.led.emissiveIntensity = 0.6 + d * 5;
     poles.pm.opacity = 0.12 + d * 0.85;
@@ -602,15 +667,29 @@ export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state:
     if (ab) return null;
     const zEnd = roadCenter("x", CIRCUIT.cx + ACCESS.u) - MAIN_ROAD_WIDTH / 2 + 0.6, v1 = zEnd - CIRCUIT.cz;
     accessLen.current = v1 - CIRCUIT.hv;
-    return v1 > CIRCUIT.hv ? quad(ACCESS.u - ACCESS.half, ACCESS.u + ACCESS.half, CIRCUIT.hv - 1, v1, 0.05) : null;
+    if (v1 <= CIRCUIT.hv) return null;
+    const rows: ([readonly [number, number, number], readonly [number, number, number]] | null)[] = [];
+    for (const s of [-1, 1]) {
+      for (let v = CIRCUIT.hv - 1; ; v = Math.min(v1, v + 2)) { const u = ACCESS.u + s * ACCESS.half; rows.push([[u, 0.05, v], [u + s * fadeWidth(v, s), 0.03, v]]); if (v >= v1) break; }
+      rows.push(null);
+    }
+    return { road: quad(ACCESS.u - ACCESS.half, ACCESS.u + ACCESS.half, CIRCUIT.hv - 1, v1, 0.05), edges: edgeGeometry(rows, (u, v) => [(u + CIRCUIT.cx) / CITY_GROUND_SIZE, (v + CIRCUIT.cz) / CITY_GROUND_SIZE] as const) };
   }, [ab]);
   const redMats = useMemo(() => startBulbs.map(() => m.startRed.clone()), [startBulbs, m]);
   useEffect(() => { lights.current = redMats; }, [redMats]);
+  const canopyFrame = useMemo(() => {
+    const W = PAINT_BAY.u1 - PAINT_BAY.u0, D = PAINT_BAY.v1 - PAINT_BAY.v0;
+    return merge([...[-1, 1].map((s) => box(W + 0.3, 0.2, 0.2, 0, 4.7, s * D / 2)), ...[-1, -0.5, 0, 0.5, 1].map((s) => box(0.2, 0.2, D + 0.1, s * W / 2, 4.7, 0))]);
+  }, []);
+  const board = useMemo(() => (ab ? new THREE.MeshStandardMaterial({ map: boardPicture(), alphaTest: 0.5, roughness: 0.95 }) : null), [ab]);
+  const boardBack = useMemo(() => new THREE.MeshStandardMaterial({ color: "#4a4034", alphaMap: null, map: board?.map ?? null, alphaTest: 0.5, roughness: 1, side: THREE.DoubleSide }), [board]);
   const start = geo.start, half = zoneHalf({ w: start.w }) + 1.5;
   return <group ref={root} position={[site.cx, 0, site.cz]} rotation={[0, site.rot ? Math.PI : 0, 0]}>
     <mesh geometry={geo.track} material={m.asphalt} receiveShadow />
     <mesh geometry={geo.paved} material={m.asphalt} receiveShadow />
-    {access && <mesh geometry={access} material={m.asphalt} receiveShadow />}
+    <mesh geometry={geo.edges} material={edgeMat} receiveShadow renderOrder={1} />
+    {access && <mesh geometry={access.edges} material={edgeMat} receiveShadow renderOrder={1} />}
+    {access && <mesh geometry={access.road} material={m.asphalt} receiveShadow />}
     <mesh geometry={geo.curbs} material={m.curb} receiveShadow />
     <mesh geometry={geo.lines} material={m.paint} receiveShadow />
     {/* The start/finish line: a checkered band across the track. */}
@@ -623,7 +702,7 @@ export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state:
       <mesh position={[0, 8.6, 0]} material={m.white} castShadow><boxGeometry args={[half * 2 + 0.6, 1.1, 0.7]} /></mesh>
       <mesh position={[0, 8.6, -0.36]} rotation={[0, Math.PI, 0]}><planeGeometry args={[half * 2, 1.0]} /><meshStandardMaterial map={pics.checker} color={ab ? "#857c6e" : "#ffffff"} /></mesh>
       <group position={[0, 7.3, 0]}>
-        <mesh material={m.cabin}><boxGeometry args={[6.4, 1.4, 0.5]} /></mesh>
+        <mesh position={[0, 0.06, 0]} material={m.cabin}><boxGeometry args={[6.4, 1.52, 0.5]} /></mesh>
         {startBulbs.filter((i) => !ab || i % 3 !== 1).map((i) => <group key={i} position={[(i - 2) * 1.2, 0, 0.27]}>
           <mesh position={[0, 0.3, 0]} rotation={[Math.PI / 2, 0, 0]} material={redMats[i]!}><cylinderGeometry args={[0.22, 0.22, 0.06, 14]} /></mesh>
           <mesh position={[0, -0.3, 0]} rotation={[Math.PI / 2, 0, 0]} material={m.startGreen}><cylinderGeometry args={[0.22, 0.22, 0.06, 14]} /></mesh>
@@ -648,38 +727,52 @@ export const CircuitWorld = memo(function CircuitWorld({ state, site }: { state:
     })}
     <primitive object={seatMesh} />
     {/* Light poles and every glow. */}
-    <primitive object={poles.mast} /><primitive object={poles.head} />{!ab && <primitive object={poles.glow} />}
+    <primitive object={poles.mast} /><primitive object={poles.arm} /><primitive object={poles.head} />{!ab && <primitive object={poles.glow} />}
     {/* The plaza's string of lights between two posts (at Valleystop one post leans and the string hangs down). */}
-    {[-24, 124].map((u) => <mesh key={u} position={[u, 2.4, 247.5]} rotation={[0, 0, ab && u > 0 ? 0.28 : 0]} material={m.steel}><cylinderGeometry args={[0.08, 0.08, 4.8, 6]} /></mesh>)}
-    {ab && <StringDangling m={m} />}
+    {STRING_POSTS.map((u) => <mesh key={u} position={[u, 2.4, 247.5]} rotation={[0, 0, ab && u > 100 ? 0.28 : 0]} material={m.steel}><cylinderGeometry args={[0.08, 0.08, 4.8, 6]} /></mesh>)}
+    <PlazaString m={m} ab={ab} />
     {/* The cabins and the paint shop's canopy. */}
     {(["tickets", "paint"] as const).map((k) => <Cabin key={k} kind={k} m={m} sign={k === "tickets" ? pics.tickets : pics.paint} plank={pics.plank} />)}
     <group position={[(PAINT_BAY.u0 + PAINT_BAY.u1) / 2, 0, (PAINT_BAY.v0 + PAINT_BAY.v1) / 2]}>
       {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => <mesh key={`${a}${b}`} position={[a! * (PAINT_BAY.u1 - PAINT_BAY.u0) / 2, 2.3, b! * (PAINT_BAY.v1 - PAINT_BAY.v0) / 2]} material={m.steel} castShadow><boxGeometry args={[0.3, 4.6, 0.3]} /></mesh>)}
-      {!ab ? <mesh position={[0, 4.7, 0]} material={m.roof} castShadow><boxGeometry args={[PAINT_BAY.u1 - PAINT_BAY.u0 + 1, 0.2, PAINT_BAY.v1 - PAINT_BAY.v0 + 1]} /></mesh>
-        : <>{/* (Half its sheets gone, one hanging off the edge.) */}
-          <mesh position={[-(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) * 3 / 8, 4.7, 0]} material={m.roof} castShadow><boxGeometry args={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) / 4, 0.08, PAINT_BAY.v1 - PAINT_BAY.v0 + 1]} /></mesh>
-          <mesh position={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) / 8, 4.7, 0]} material={m.roof} castShadow><boxGeometry args={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) / 4, 0.08, PAINT_BAY.v1 - PAINT_BAY.v0 + 1]} /></mesh>
-          <mesh position={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) * 0.5 + 0.4, 3.2, 3]} rotation={[0, 0, 1.25]} material={m.roof} castShadow><boxGeometry args={[3.2, 0.08, 6]} /></mesh></>}
+      {/* The frame on the posts' tops: beams all round and three across, so every roof sheet lies on something. */}
+      <mesh geometry={canopyFrame} material={m.steel} castShadow />
+      {!ab ? <mesh position={[0, 4.88, 0]} material={m.roof} castShadow><boxGeometry args={[PAINT_BAY.u1 - PAINT_BAY.u0 + 1, 0.16, PAINT_BAY.v1 - PAINT_BAY.v0 + 1]} /></mesh>
+        : <>{/* (Half its sheets gone, one torn loose and hanging down from the frame's edge.) */}
+          <mesh position={[-(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) * 3 / 8, 4.84, 0]} material={m.roof} castShadow><boxGeometry args={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) / 4, 0.08, PAINT_BAY.v1 - PAINT_BAY.v0 + 1]} /></mesh>
+          <mesh position={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) / 8, 4.84, 0]} material={m.roof} castShadow><boxGeometry args={[(PAINT_BAY.u1 - PAINT_BAY.u0 + 1) / 4, 0.08, PAINT_BAY.v1 - PAINT_BAY.v0 + 1]} /></mesh>
+          <mesh position={[12.65, 3.16, 3]} rotation={[0, 0, -1.25]} material={m.roof} castShadow><boxGeometry args={[3.2, 0.06, 6]} /></mesh></>}
       <mesh position={[0, 0.062, 0]} rotation={[-Math.PI / 2, 0, 0]} material={m.paint}><ringGeometry args={[5, 5.3, 40]} /></mesh>
+      <mesh position={[0, 5.2, (PAINT_BAY.v1 - PAINT_BAY.v0) / 2 + 0.49]} material={m.cabin}><boxGeometry args={[6.6, 1.6, 0.1]} /></mesh>
+      {[-2.6, 2.6].map((x) => <mesh key={x} position={[x, 5.0, (PAINT_BAY.v1 - PAINT_BAY.v0) / 2 + 0.2]} material={m.steel}><boxGeometry args={[0.12, 0.7, 0.5]} /></mesh>)}
       <mesh position={[0, 5.2, (PAINT_BAY.v1 - PAINT_BAY.v0) / 2 + 0.55]}><planeGeometry args={[6.4, 1.4]} /><meshStandardMaterial map={pics.paint} /></mesh>
     </group>
     {/* Posters on boards along the plaza, facing the lot and the road. */}
-    {posterMats.map((pm, i) => <group key={i} position={[-12 + i * 30, 0, 304]} rotation={[0, 0, 0]}>
+    {posterMats.map((pm, i) => <group key={i} position={[POSTER_BOARDS[i]!.u, 0, POSTER_BOARDS[i]!.v]} rotation={[0, 0, 0]}>
       {[-2.7, 2.7].map((x) => <mesh key={x} position={[x, 2.2, -0.1]} material={m.steel}><boxGeometry args={[0.16, 4.4, 0.16]} /></mesh>)}
       <mesh position={[0, 3.2, 0]} material={pm}><planeGeometry args={[6, 3]} /></mesh>
       <mesh position={[0, 3.2, -0.06]} rotation={[0, Math.PI, 0]} material={posterMats[(i + 2) % posterMats.length]!}><planeGeometry args={[6, 3]} /></mesh>
       <mesh position={[0, 3.2, -0.03]} material={m.cabin}><boxGeometry args={[6.2, 3.2, 0.05]} /></mesh>
     </group>)}
-    {/* The big sign by the entrance, on two pylons, facing the road. */}
+    {/* The big sign by the entrance, on two pylons set deep in the ground (Valleystop's leans: neither may lift off it), facing the road. */}
     <group position={[SIGN.u, 0, SIGN.v]} rotation={[ab ? 0.02 : 0, 0, ab ? 0.035 : 0]}>
-      {[-1, 1].map((s) => <mesh key={s} position={[s * SIGN.w / 2, SIGN.top / 2, 0]} material={m.cabin} castShadow><boxGeometry args={[1.2, SIGN.top, 1.2]} /></mesh>)}
+      {[-1, 1].map((s) => <mesh key={s} position={[s * SIGN.w / 2, SIGN.top / 2 - 0.75, 0]} material={m.cabin} castShadow><boxGeometry args={[1.2, SIGN.top + 1.5, 1.2]} /></mesh>)}
       <mesh position={[0, SIGN.top - SIGN.h / 2 - 0.4, 0]} material={m.cabin} castShadow><boxGeometry args={[SIGN.w, SIGN.h + 0.6, 0.6]} /></mesh>
       <mesh position={[0, SIGN.top - SIGN.h / 2 - 0.4, 0.31]} material={signMat}><planeGeometry args={[SIGN.w - 0.4, SIGN.h]} /></mesh>
       <mesh position={[0, SIGN.top - SIGN.h / 2 - 0.4, -0.31]} rotation={[0, Math.PI, 0]} material={signMat}><planeGeometry args={[SIGN.w - 0.4, SIGN.h]} /></mesh>
     </group>
     {/* Flags along the main straight's grandstands. */}
     <Flags ab={ab} />
+    {[-1, 1].map((s) => <mesh key={s} position={[SIGN.u + s * SIGN.w / 2, 0.12, SIGN.v]} material={m.darkConcrete} receiveShadow><boxGeometry args={[2, 0.4, 2]} /></mesh>)}
+    {/* Valleystop's leaderboard: tipped to one side on its two legs, a brace knocked loose. */}
+    {board && <group position={[BOARD.u, 0, BOARD.v]} rotation={[0, BOARD.yaw, 0]}><group rotation={[0.03, 0, BOARD.lean]}>
+      {[-1, 1].map((s) => <mesh key={s} position={[s * (BOARD.w / 2 - 0.7), (BOARD.bottom + BOARD.h) / 2 - 0.8, -0.16]} material={m.steel} castShadow><boxGeometry args={[0.24, BOARD.bottom + BOARD.h + 1.6, 0.24]} /></mesh>)}
+      <mesh position={[0, BOARD.bottom + 0.4, -0.16]} material={m.steel} castShadow><boxGeometry args={[BOARD.w - 1.4, 0.16, 0.14]} /></mesh>
+      <mesh position={[0, BOARD.bottom + BOARD.h - 0.4, -0.16]} material={m.steel} castShadow><boxGeometry args={[BOARD.w - 1.4, 0.16, 0.14]} /></mesh>
+      <mesh position={[0, BOARD.bottom / 2, -0.16]} rotation={[0, 0, 0.42]} material={m.steel} castShadow><boxGeometry args={[BOARD.w - 0.9, 0.1, 0.1]} /></mesh>
+      <mesh position={[0, BOARD.bottom + BOARD.h / 2, 0]} material={board} castShadow><planeGeometry args={[BOARD.w, BOARD.h]} /></mesh>
+      <mesh position={[0, BOARD.bottom + BOARD.h / 2, -0.03]} rotation={[0, Math.PI, 0]} scale={[-1, 1, 1]} material={boardBack}><planeGeometry args={[BOARD.w, BOARD.h]} /></mesh>
+    </group></group>}
     {ab && <><ValleyJunk m={m} /><Weeds /></>}
     <group position={[ENTRANCE.u, 0, ENTRANCE.v]} />
   </group>;
@@ -709,14 +802,26 @@ function Cabin({ kind, m, sign, plank }: { kind: "tickets" | "paint"; m: Mats; s
   </group>;
 }
 
-/** Valleystop's plaza string: fallen off its leaning post, hanging down in a loop to the ground. */
-function StringDangling({ m }: { m: Mats }) {
-  const geo = useMemo(() => {
-    const pts: THREE.Vector3[] = [];
-    for (let k = 0; k <= 40; k++) { const t = k / 40, u = -24 + t * 136, y = 4.6 - Math.sin(t * Math.PI) * 3.2 - t * t * 1.2; pts.push(new THREE.Vector3(u, Math.max(0.05, y), 247.5 + Math.sin(t * 9) * 0.4)); }
-    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.02, 4);
-  }, []);
-  return <mesh geometry={geo} material={m.lampHead} />;
+/** The height of the plaza's string of lights at u: tied to the posts' tops, sagging between them. */
+function stringY(u: number) {
+  const n = STRING_POSTS.length;
+  for (let i = 0; i < n - 1; i++) { const a = STRING_POSTS[i]!, b = STRING_POSTS[i + 1]!; if (u <= b) { const f = Math.max(0, (u - a) / (b - a)); return 4.74 - 4 * f * (1 - f) * 0.7; } }
+  return 4.74;
+}
+/** The plaza's string of lights on its posts, with a bulb at each glow. At Valleystop only its first span still hangs
+ * from a post; the rest came down long ago and lies on the ground. */
+function PlazaString({ m, ab }: { m: Mats; ab: boolean }) {
+  const { wire, bulbs } = useMemo(() => {
+    const pts: THREE.Vector3[] = [], bulb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 8, 6), ab ? m.lampHead : m.led, 90), at = new THREE.Matrix4();
+    const y = (u: number) => (ab ? Math.max(0.07, 4.74 * (1 - (u + 24) / 9) ** 2 * (u < -15 ? 1 : 0)) : stringY(u));
+    const z = (u: number) => 247.5 + (ab && u > -15 ? Math.sin(u * 0.21) * 0.9 * Math.min(1, (u + 15) / 10) : 0);
+    for (let u = -24; u <= 124; u += ab ? 1 : 1.85) pts.push(new THREE.Vector3(u, y(u), z(u)));
+    let n = 0;
+    for (let u = -24; u <= 124; u += 1.85) { if (ab && wear(Math.round(u * 10) + 900, 28) < 0.4) continue; bulb.setMatrixAt(n++, at.makeTranslation(u, y(u) - (ab && u > -15 ? 0 : 0.06), z(u))); }
+    bulb.count = n; bulb.computeBoundingSphere();
+    return { wire: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 220, 0.02, 4), bulbs: bulb };
+  }, [m, ab]);
+  return <><mesh geometry={wire} material={m.lampHead} /><primitive object={bulbs} /></>;
 }
 /** Valleystop's junk: rusted car shells left in the lot, heaps of old tyres, rusty oil drums (some knocked over),
  * broken pallets — the same pieces as its solids (circuit.ts VALLEY_JUNK). */
@@ -734,8 +839,10 @@ function ValleyJunk({ m }: { m: Mats }) {
     VALLEY_JUNK.forEach((j, n) => {
       const c = Math.cos(j.yaw), s = Math.sin(j.yaw), at = (a: number, b: number): [number, number] => [j.u + a * c + b * s, j.v - a * s + b * c];
       if (j.kind === "tyres") {
-        // A heap: stacks leaning together and a few rolled off.
-        for (let k = 0; k < 14; k++) { const a = (wear(n * 20 + k, 20) - 0.5) * j.hu * 1.4, b = (wear(n * 20 + k, 21) - 0.5) * j.hv * 1.4, lay = Math.floor(wear(n * 20 + k, 22) * 4), [x, z] = at(a, b); tyres.push(M(x, 0.13 + lay * 0.26, z, (wear(k, 23) - 0.5) * 0.4, 0, (wear(k, 24) - 0.5) * 0.4)); }
+        // A heap: five stacks side by side, each tyre lying on the one under it, and a few rolled off.
+        const tall = Math.max(2, Math.round((j.h - 0.1) / 0.26));
+        for (const [q, [a, b]] of ([[-0.42, -0.42], [0.4, -0.38], [-0.36, 0.4], [0.42, 0.42], [1.12, 0.05]] as const).entries())
+          for (let lay = 0, n1 = Math.max(1, tall - Math.floor(wear(n * 20 + q, 22) * 3)); lay < n1; lay++) { const [x, z] = at(a + (wear(n * 20 + q * 5 + lay, 20) - 0.5) * 0.14, b + (wear(n * 20 + q * 5 + lay, 21) - 0.5) * 0.14); tyres.push(M(x, 0.13 + lay * 0.255, z)); }
         for (let k = 0; k < 3; k++) { const [x, z] = at(j.hu + 0.6 + k * 0.5, (k - 1) * 0.9); tyres.push(M(x, 0.33, z, 0, wear(k, 25) * 3, Math.PI / 2)); }
       } else if (j.kind === "drums") {
         for (let k = 0; k < 4; k++) {
@@ -744,11 +851,14 @@ function ValleyJunk({ m }: { m: Mats }) {
           else drums.push(M(x, 0.45, z, (wear(k, 26) - 0.5) * 0.08, wear(k, 27) * 3, 0));
         }
       } else if (j.kind === "pallets") {
-        for (let k = 0; k < 7; k++) { const [x, z] = at(0, (k - 3) * 0.19); planks.push(M(x, 0.12 + (k % 3 === 1 ? 0.02 : 0), z, 0, j.yaw + (k === 5 ? 0.4 : 0), k === 2 ? 0.15 : 0)); }
-        if (j.h > 0.4) for (let k = 0; k < 7; k++) { const [x, z] = at(0.1, (k - 3) * 0.19); planks.push(M(x, 0.36, z, 0.1, j.yaw + 0.3, 0.05)); }
+        for (let k = 0; k < 7; k++) { const [x, z] = at(0, (k - 3) * 0.19); planks.push(M(x, 0.135, z, 0, j.yaw + (k === 5 ? 0.12 : 0), 0)); }
+        const bearers = (y: number, yaw: number) => { for (const a of [-0.5, 0, 0.5]) { const [x, z] = at(a, 0); planks.push(M(x, y, z, 0, yaw + Math.PI / 2, 0).multiply(new THREE.Matrix4().makeScale(1.05, 4, 1))); } };
+        bearers(0.06, j.yaw);
+        if (j.h > 0.4) for (let k = 0; k < 7; k++) { const [x, z] = at(0.1, (k - 3) * 0.19); planks.push(M(x, 0.285, z, 0, j.yaw + 0.04, 0)); }
+        if (j.h > 0.4) bearers(0.21, j.yaw + 0.04);
       } else {
         // A car shell: the shape of a car, rusted through, its glass gone, sitting low on flat tyres.
-        const b = buildCar(carSpec(n ? "avenue" : "metro")), g = b.group;
+        const b = buildCar(carSpec(j.model ?? "apex")), g = b.group;
         g.traverse((o) => {
           if (!(o instanceof THREE.Mesh)) return;
           const mat = o.material as THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[];
@@ -770,7 +880,7 @@ function ValleyJunk({ m }: { m: Mats }) {
   }, [m]);
   return <>
     <primitive object={parts.tyres} /><primitive object={parts.drums} /><primitive object={parts.planks} />
-    {parts.cars.map((c, i) => <group key={i} position={[c.u, -0.14, c.v]} rotation={[0.03, c.yaw, -0.04]}><primitive object={c.model} /></group>)}
+    {parts.cars.map((c, i) => <group key={i} position={[c.u, -0.09, c.v]} rotation={[0.015, c.yaw, -0.012]}><primitive object={c.model} /></group>)}
   </>;
 }
 /** Weeds pushing up through the cracks and all over the pad, dry tufts, a few tumbleweeds blown against things. */
@@ -812,10 +922,19 @@ function Flags({ ab = false }: { ab?: boolean }) {
     // (Valleystop's: sun-bleached, torn to rags, many gone.)
     const cols = ab ? ["#8f5a52", "#b8a774", "#5f6e88", "#bdb6a8", "#6f8a72"] : ["#d11f2f", "#ffcf45", "#1f56b8", "#f4f4f4", "#18a058"], parts: THREE.BufferGeometry[] = [], colours: number[] = [];
     for (const s of STANDS.filter((x) => x.fv === -1)) {
-      const L = standLen(s), y0 = s.rows * ROW_H + 4.7;
-      for (let k = 0; k < L / 1.2; k++) {
+      const L = standLen(s), y0 = s.rows * ROW_H + 4.75, hang = (k: number) => Math.sin(((k % 10) / 10) * Math.PI) * (ab ? 0.4 : 0.35);
+      // The rope they hang from, tied to a short mast on the roof's front edge every ten flags.
+      const N = Math.ceil(L / 1.2) - 1, last = Math.floor(N / 10) * 10, put = (x: THREE.BufferGeometry) => { const q = x.index ? x.toNonIndexed() : x; q.deleteAttribute("uv"); for (let j = 0; j < q.getAttribute("position").count; j++) colours.push(0.3, 0.28, 0.26); parts.push(q); };
+      for (let k = 0; k <= last; k++) {
+        const [u, v] = standUV(s, -L / 2 + k * 1.2, -1.1), y = y0 - hang(k);
+        if (k % 10 === 0) put(box(0.07, y0 - s.rows * ROW_H - 4.05, 0.07, u, (y0 + s.rows * ROW_H + 4.05) / 2, v));
+        if (k === last) break;
+        const [u2, v2] = standUV(s, -L / 2 + (k + 1) * 1.2, -1.1), y2 = y0 - hang(k + 1), d = new THREE.Vector3(u2 - u, y2 - y, v2 - v), g = new THREE.CylinderGeometry(0.018, 0.018, d.length(), 4);
+        g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())); g.translate((u + u2) / 2, (y + y2) / 2, (v + v2) / 2); put(g);
+      }
+      for (let k = 0; k <= last; k++) {
         if (ab && wear(k + Math.round(s.u), 16) < 0.55) continue;
-        const a = -L / 2 + k * 1.2, [u, v] = standUV(s, a, -1.25), sag = Math.sin(((k % 10) / 10) * Math.PI) * (ab ? 0.9 : 0.5);
+        const a = -L / 2 + k * 1.2, [u, v] = standUV(s, a, -1.1), sag = hang(k);
         const g = new THREE.BufferGeometry(), len = ab ? 0.25 + wear(k, 17) * 0.35 : 0.7, w = ab ? 0.25 + wear(k, 18) * 0.15 : 0.4, sk = ab ? (wear(k, 19) - 0.5) * 0.3 : 0;
         g.setAttribute("position", new THREE.Float32BufferAttribute([u - w, y0 - sag, v, u + w, y0 - sag, v, u + sk, y0 - sag - len, v], 3));
         g.computeVertexNormals();
@@ -834,10 +953,13 @@ function Flags({ ab = false }: { ab?: boolean }) {
 // ─── Physics: the solid parts as fixed boxes ─────────────────────────────────────────────────────────────────────
 export function CircuitPhysics({ near, site }: { near: boolean; site: CircuitSite }) {
   if (!near) return null;
-  const y = siteY(site);
-  return <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "circuit"; }}>
-    {siteSolids(site).map((b, i) => { const [x, z] = fromSite(site, b.u, b.v); return <CuboidCollider key={i} args={[b.hu, (b.y1 - b.y0) / 2, b.hv]} position={[x, y + (b.y0 + b.y1) / 2, z]} rotation={[0, siteYaw(site, b.yaw), 0]} />; })}
-  </RigidBody>;
+  const y = siteY(site), all = siteSolids(site);
+  const put = (list: typeof all) => list.map((b, i) => { const [x, z] = fromSite(site, b.u, b.v); return <CuboidCollider key={i} args={[b.hu, (b.y1 - b.y0) / 2, b.hv]} position={[x, y + (b.y0 + b.y1) / 2, z]} rotation={[0, siteYaw(site, b.yaw), 0]} />; });
+  // (The old fence is a body of its own: solid to everything, but the camera sees through chain-link.)
+  return <>
+    <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "circuit"; }}>{put(all.filter((b) => b.kind !== "fence"))}</RigidBody>
+    <RigidBody type="fixed" colliders={false} ref={(b) => { if (b) b.userData = "mesh-fence"; }}>{put(all.filter((b) => b.kind === "fence"))}</RigidBody>
+  </>;
 }
 
 // ─── The race at run time and the people ─────────────────────────────────────────────────────────────────────────
@@ -851,6 +973,7 @@ export function CircuitRace({ state }: { state: GameState }) {
   useFrame((_, raw) => {
     const total = Math.min(raw, 0.25), steps = Math.max(1, Math.ceil(total / 0.05));
     for (let i = 0; i < steps; i++) stepCircuitRace(state, total / steps);
+    stepLap(state, Math.min(raw, 0.05));
     // The cabins: the worker says hello, then the panel comes up.
     const at = atCircuitCabin(state), now = performance.now() / 1000;
     if (at && shown.current !== at && state.inAuto === null && circuitOpenNow(state)) {

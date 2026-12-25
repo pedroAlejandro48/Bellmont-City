@@ -1,6 +1,7 @@
 // The dirt road to Valleystop, drawn: a strip of packed brown earth lying on the land (whose own triangles carry the
 // road's bumps and ruts, terrain.ts), two worn wheel tracks, loose stones, ragged edges fading into the grass. Built
-// for the stretch round the character (within REACH), rebuilt every ANCHOR moved. No painted line.
+// for the stretch round the character (within REACH), rebuilt every ANCHOR moved. No painted line. At both ends it spreads out over the pavement it meets and
+// thins away (aEdge), like dirt carried onto the asphalt.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -8,8 +9,14 @@ import { DIRT_HALF, dirtNear, dirtPath } from "./dirtRoad";
 import { landTri, terrainSeed } from "./terrain";
 import { canvas } from "./textures";
 import { shadeByMountains } from "./mountainShadow";
+import { fadeByEdge } from "./softEdge";
+import { VALLEY_SITE, onPaved, siteY, toSite } from "./circuit";
+import { MAIN_ROAD_WIDTH } from "./config";
 import type { GameState } from "./state";
 
+/** Where the road starts showing over the country road's edge and where it's solid; how far it runs on past its end,
+ * over the circuit's asphalt, and where it starts thinning there. */
+const IN0 = MAIN_ROAD_WIDTH / 2 - 5, IN1 = MAIN_ROAD_WIDTH / 2 + 2, OUT0 = 5, OUT1 = 19;
 const REACH = 700, ANCHOR = 150, SUB = 2;
 /** Across the strip: offsets (m) from the middle and the texture's u there (edges reach a little past the road). */
 const ACROSS = [-DIRT_HALF - 1.4, -DIRT_HALF, -1.5, 0, 1.5, DIRT_HALF, DIRT_HALF + 1.4];
@@ -45,7 +52,7 @@ function dirtTexture() {
 if (import.meta.env["VITE_TRAFFIC_AUDIT"]) (window as unknown as { __dirtPath: () => unknown }).__dirtPath = () => dirtPath(terrainSeed());
 
 export function DirtRoad({ state }: { state: GameState }) {
-  const mat = useMemo(() => shadeByMountains(new THREE.MeshStandardMaterial({ map: dirtTexture(), roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), "dirt"), []);
+  const mat = useMemo(() => fadeByEdge(shadeByMountains(new THREE.MeshStandardMaterial({ map: dirtTexture(), roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), "dirt"), "dirt"), []);
   const [anchor, setAnchor] = useState<[number, number] | null>(null);
   const t = useRef(0);
   useFrame((_, dt) => {
@@ -56,15 +63,27 @@ export function DirtRoad({ state }: { state: GameState }) {
   });
   const geo = useMemo(() => {
     if (!anchor) return null;
-    const P = dirtPath(terrainSeed()), n = P.x.length, pos: number[] = [], uv: number[] = [], idx: number[] = [], C = ACROSS.length;
+    const P = dirtPath(terrainSeed()), n = P.x.length, pos: number[] = [], uv: number[] = [], edge: number[] = [], idx: number[] = [], C = ACROSS.length;
+    // The line's points: the road's own, then on into the circuit, turning straight down its access road.
+    const line: { x: number; z: number; s: number }[] = [];
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < SUB; k++) { const f = k / SUB; line.push({ x: P.x[i]! + (P.x[i + 1]! - P.x[i]!) * f, z: P.z[i]! + (P.z[i + 1]! - P.z[i]!) * f, s: P.s[i]! + (P.s[i + 1]! - P.s[i]!) * f }); }
+    { let x = P.x[n - 1]!, z = P.z[n - 1]!, tx = x - P.x[n - 2]!, tz = z - P.z[n - 2]!; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+      for (let d = 0; d <= OUT1; d++) { line.push({ x, z, s: P.length + d }); tx *= 0.86; tz += (1 - tz) * 0.14; const q = Math.hypot(tx, tz); tx /= q; tz /= q; x += tx; z += tz; } }
+    const pad = siteY(VALLEY_SITE), ease = (a: number, b: number, v: number) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
     let prevRow = -1;
-    for (let i = 0; i < n - 1; i++) for (let k = 0; k < SUB; k++) {
-      const f = k / SUB, x = P.x[i]! + (P.x[i + 1]! - P.x[i]!) * f, z = P.z[i]! + (P.z[i + 1]! - P.z[i]!) * f, s = P.s[i]! + (P.s[i + 1]! - P.s[i]!) * f;
-      if (s < 11 || Math.hypot(x - anchor[0], z - anchor[1]) > REACH) { prevRow = -1; continue; }
-      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), tx = P.x[b]! - P.x[a]!, tz = P.z[b]! - P.z[a]!, l = Math.hypot(tx, tz) || 1, nx = -tz / l, nz = tx / l;
-      const row = pos.length / 3;
-      // (It starts at the country road's edge: nothing drawn over the asphalt.)
-      ACROSS.forEach((o, j) => { const px = x + nx * o, pz = z + nz * o; pos.push(px, landTri(px, pz) + 0.03, pz); uv.push(j / (C - 1), s / 9); });
+    for (let i = 0; i < line.length; i++) {
+      const { x, z, s } = line[i]!;
+      if (s < IN0 || Math.hypot(x - anchor[0], z - anchor[1]) > REACH) { prevRow = -1; continue; }
+      const a = line[Math.max(0, i - 2)]!, b = line[Math.min(line.length - 1, i + 2)]!, tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1, nx = -tz / l, nz = tx / l;
+      const row = pos.length / 3, past = s - P.length;
+      // (Its mouths are wider than the road, and gone where aEdge reaches 1.)
+      const wide = 1 + 1.1 * (1 - ease(IN1, IN1 + 16, s)) + 0.75 * ease(-22, 2, past), gone = Math.max(1 - ease(IN0, IN1, s), ease(OUT0, OUT1, past));
+      ACROSS.forEach((o, j) => {
+        const px = x + nx * o * wide, pz = z + nz * o * wide; let y = landTri(px, pz) + 0.03;
+        if (s < 40) y += 0.035;
+        if (past > -6) { const [u, v] = toSite(VALLEY_SITE, px, pz); if (onPaved(u, v)) y = Math.max(y, pad + 0.075); }
+        pos.push(px, y, pz); uv.push(j / (C - 1), s / 9); edge.push(gone);
+      });
       if (prevRow >= 0) for (let j = 0; j < C - 1; j++) { const A = prevRow + j, B = row + j; idx.push(A, B, A + 1, A + 1, B, B + 1); }
       prevRow = row;
     }
@@ -72,6 +91,7 @@ export function DirtRoad({ state }: { state: GameState }) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute("aEdge", new THREE.Float32BufferAttribute(edge, 1));
     g.setIndex(idx); g.computeVertexNormals();
     // (Facing up whichever way the rows ran.)
     const nor = g.getAttribute("normal") as THREE.BufferAttribute;
@@ -81,5 +101,5 @@ export function DirtRoad({ state }: { state: GameState }) {
   }, [anchor]);
   useEffect(() => () => { geo?.dispose(); }, [geo]);
   if (!geo) return null;
-  return <mesh geometry={geo} material={mat} receiveShadow renderOrder={1} />;
+  return <mesh geometry={geo} material={mat} receiveShadow renderOrder={1.5} />;
 }

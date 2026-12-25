@@ -1977,3 +1977,7 @@
 1971|Piso {0}. Tu llave está en tu inventario. Los primeros 30 días están pagados.
 1972|{0}, piso {1}: primeros 30 días (tarjeta)
 1973|Apartamentos pequeños en alquiler, pago cada 30 días
+1974|Mejor
+1975|16 de octubre de 1955
+1976|VUELTA MÁS RÁPIDA
+1977|Tiempo de vuelta

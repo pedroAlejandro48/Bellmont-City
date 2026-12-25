@@ -12,6 +12,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { modelParts } from "./models";
 import { BENCH_SEATS, BENCH_SEAT_TOP, BIN, GAME_MINUTE, PARK_BINS, RESTAURANTS, SIDEWALK_H, businessHours, floorHeight, generateCity, timeInfo, type RestaurantKind } from "./config";
+import { spend } from "./life";
 import { commutePath, commutePose, shiftAt, shiftWindow } from "./staffShift";
 import { OPENER_PASS } from "./doors";
 import { canConsume, consume } from "./needs";
@@ -152,7 +153,9 @@ export function Food({ state }: { state: GameState }) {
     const standing = !state.seat && !state.script && !state.accident && state.health > 0;
     const atIt = !!(place && lp && standing && atCounter(place.places, lp[0], lp[1]));
     const session = place ? view.sessions.get(place.key) : undefined;
-    if (atIt && place) {
+    // (Closed with its ✕: the cashier lets you be until you've stepped away from the counter.)
+    if (!atIt) state.foodUi.closed = null;
+    if (atIt && place && state.foodUi.closed !== place.key) {
       const ours = session?.by === me;
       if (!session && (m.greeted !== place.key || Date.now() - m.greetAt > 2500)) {
         m.greeted = place.key; m.greetAt = Date.now();
@@ -197,9 +200,10 @@ export function Food({ state }: { state: GameState }) {
       state.foodOrder = null;
       if (place && atIt && session?.by === me) {
         const total = orderTotal(place.kind, order.names);
-        if (total > state.cash + 1e-9) state.foodUi.note = "Not enough cash";
+        const paid = spend(state.life, state.cash, total, timeInfo(state.elapsed).day, RESTAURANTS[place.kind].name);
+        if (!paid.ok) state.foodUi.note = "Not enough money";
         else {
-          state.cash = cents(state.cash - total);
+          state.cash = paid.cash;
           state.foodUi.open = false; state.foodUi.note = null;
           link.send({ type: "order", key: place.key, kind: place.kind, names: order.names, mode: order.mode, text: toldLine(order.mode) });
         }

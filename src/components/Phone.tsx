@@ -378,7 +378,7 @@ function BankApp({ state, atm }: { state: GameState; atm: boolean }) {
     {life.fines.length > 0 && <>
       <p className="phone-label">Tickets</p>
       <div className="phone-stat"><span>{life.fines.length} unpaid (due within {FINE_DAYS} days)</span><b className="bad">{money(finesOwed(life))}</b></div>
-      <Sure cant={life.bank < finesOwed(life)} onYes={() => { payFines(life, day); refresh(); }}>Pay all tickets</Sure>
+      <Sure cant={state.cash + life.bank < finesOwed(life)} onYes={() => { state.cash = payFines(life, state.cash, day).cash; refresh(); }}>Pay all tickets</Sure>
     </>}
     <p className="phone-label">Credit and loans</p>
     <div className="phone-stat"><span>Credit score</span><b className={life.credit >= 700 ? "good" : life.credit < 580 ? "bad" : ""}>{life.credit}</b></div>
@@ -442,7 +442,7 @@ function BillsApp({ state }: { state: GameState }) {
     {owed > 0 && <div className="phone-job bill">
       <BillIcon id="fines" />
       <div><b>{`Traffic tickets (${life.fines.length})`}</b><p>{`${money(owed)} · on the loan +25% if unpaid`}</p><small className="bad">{left(FINE_DAYS - (day - oldest))}</small></div>
-      <Sure cant={life.bank < owed} onYes={() => { if (!payFines(life, day)) toast(state, "Not enough money", "warn", `Tickets cost ${money(owed)} from your bank.`); refresh((n) => n + 1); }}>Pay</Sure>
+      <Sure cant={state.cash + life.bank < owed} onYes={() => { state.cash = payFines(life, state.cash, day).cash; refresh((n) => n + 1); }}>Pay</Sure>
     </div>}
     {life.cars.map((c, i) => c.loan && <div key={`car${i}`} className="phone-job bill">
       <BillIcon id="car" />

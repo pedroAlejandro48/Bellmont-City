@@ -53,10 +53,10 @@ export const slopeGrip = (grade: number, climb = false) => {
   const g = Math.abs(grade), lo = climb ? 0.34 : 0.22, hi = climb ? 0.62 : 0.45;
   return g <= lo ? 1 : g >= hi ? 0 : 1 - (g - lo) / (hi - lo);
 };
-/** Paved: the city and the country roads (with a little to spare at their edges). */
+/** Paved: the city and the country roads, right up to their edges — a tyre past the edge is on the dirt at once. */
 export function paved(x: number, z: number, seed: number) {
   // (The city's asphalt reaches CITY_GROUND_SIZE / 2: the ring road round the city's edge is paved all across.)
-  return Math.max(Math.abs(x), Math.abs(z)) <= CITY_GROUND_SIZE / 2 || isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 4) || circuitPaved(x, z);
+  return Math.max(Math.abs(x), Math.abs(z)) <= CITY_GROUND_SIZE / 2 || isWildernessRoad(x, z, seed, MAIN_ROAD_WIDTH / 2 + 0.2) || circuitPaved(x, z);
 }
 /** Off the paved roads an ordinary car is slow (OFFROAD_MPH at most, OFFROAD_PULL of its pull); pickups aren't. */
 export const OFFROAD_MPH = 38, OFFROAD_PULL = 0.55, OFFROAD_DRAG = 3.5;

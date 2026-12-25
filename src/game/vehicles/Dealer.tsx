@@ -163,6 +163,7 @@ function DisplaySolids({ state }: { state: GameState }) {
       }),
       ...DEALER.bikes.map((s) => { const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(s.x, SIDEWALK_H + 0.5, s.z)); world.createCollider(rapier.ColliderDesc.cuboid(0.22, 0.5, 1.0), body); return body; }),
       // The price cards on their stands.
+      (() => { const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(DEALER.drive.x1 + 1.2, SIDEWALK_H + 2.5, DEALER.drive.z0 - 0.6)); world.createCollider(rapier.ColliderDesc.cuboid(0.15, 2.5, 0.15), body); return body; })(),
       ...priceStands().map((b) => { const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(b.x, SIDEWALK_H + 0.55, b.z).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, b.yaw, 0)))); world.createCollider(rapier.ColliderDesc.cuboid(b.hx, 0.55, b.hz), body); return body; }),
     ];
     return () => { for (const b of bodies) try { if (b.isValid()) world.removeRigidBody(b); } catch { /* the world is gone */ } };

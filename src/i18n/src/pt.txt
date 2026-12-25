@@ -1924,3 +1924,7 @@
 1971|Andar {0}. Sua chave está no inventário. Os primeiros 30 dias estão pagos.
 1972|{0}, andar {1}: primeiros 30 dias (cartão)
 1973|Apartamentos pequenos para alugar, pagos a cada 30 dias
+1974|Melhor
+1975|16 de outubro de 1955
+1976|VOLTA MAIS RÁPIDA
+1977|Tempo da volta

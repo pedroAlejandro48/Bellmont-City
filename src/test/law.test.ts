@@ -41,12 +41,19 @@ describe("fines and spending", () => {
     expect(life.loan).toBeGreaterThanOrEqual(85 * 1.25);
     expect(loanLimit(life)).toBeLessThan(limit);
     const l2 = newLife(1); addFine(l2, 1, "Speeding", 35);
-    expect(payFines(l2, 1)).toBe(true); expect(l2.bank).toBe(965);
+    expect(payFines(l2, 10, 1)).toEqual({ ok: true, cash: 10 }); expect(l2.bank).toBe(965); expect(l2.fines).toHaveLength(0);
   });
-  it("spends cash first, then the card", () => {
+  it("pays small things in cash, bigger ones by card, and only tops up with cash when the bank runs out", () => {
     const life = newLife(1);
-    expect(spend(life, 10, 25, 1, "Shop")).toEqual({ ok: true, cash: 0 });
-    expect(life.bank).toBe(985);
-    expect(spend(life, 0, 1000, 1, "Shop").ok).toBe(false);
+    // Covered by the cash on you (to the cent too): cash only.
+    expect(spend(life, 40, 25, 1, "Shop")).toEqual({ ok: true, cash: 15 }); expect(life.bank).toBe(1000);
+    expect(spend(life, 25, 25, 1, "Shop")).toEqual({ ok: true, cash: 0 }); expect(life.bank).toBe(1000);
+    // More than the cash: the bank pays all of it, the cash isn't touched.
+    expect(spend(life, 10, 25, 1, "Shop")).toEqual({ ok: true, cash: 10 }); expect(life.bank).toBe(975);
+    // More than the bank has: all of the bank, the rest in cash.
+    expect(spend(life, 100, 1000, 1, "Shop")).toEqual({ ok: true, cash: 75 }); expect(life.bank).toBe(0);
+    // Not enough together: nothing taken.
+    life.bank = 20;
+    expect(spend(life, 10, 31, 1, "Shop")).toEqual({ ok: false, cash: 10 }); expect(life.bank).toBe(20);
   });
 });

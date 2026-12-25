@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { timeInfo } from "./config";
 import { toast, type GameState } from "./state";
-import { gainXp, record } from "./life";
+import { gainXp, record, spend } from "./life";
 import { CABINS, CIRCUIT, CIRCUIT_PRICES, LAPS, PAINT_BAY, START_S, TRACK_LENGTH, circuitPrize, circuitY, fromCirc, gridSpot, inZone, lotBays, onPad, pointAt, toCirc, type CabinKind } from "./circuit";
 import { COUNT, GRID, MEMBER_DAYS, carPlace, circuitRaceNow, followCar, raceStart, goAt, gridCars, order, playerSlot, stepRace, type RaceCar, type RacePhase } from "./circuitRace";
 import { isKartModel } from "./vehicles/kartBuild";
@@ -31,11 +31,9 @@ export const isMember = (s: GameState) => s.life.circuit.member >= day(s);
 export const mayWatch = (s: GameState) => isMember(s) || s.life.circuit.ticket === day(s) || s.life.circuit.booked.some((b) => b.day === day(s));
 
 function payNow(state: GameState, amount: number, label: string) {
-  const life = state.life, cash = state.cash;
-  if (cash + life.bank < amount - 1e-9) { toast(state, "Not enough money", "warn"); return false; }
-  const fromCash = Math.min(cash, amount), fromBank = amount - fromCash;
-  state.cash = cash - fromCash;
-  if (fromBank > 0) { life.bank -= fromBank; record(life, day(state), `${label} (card)`, -fromBank); }
+  const paid = spend(state.life, state.cash, amount, day(state), label);
+  if (!paid.ok) { toast(state, "Not enough money", "warn"); return false; }
+  state.cash = paid.cash;
   return true;
 }
 // ─── The ticket cabin ─────────────────────────────────────────────────────────────────────────────────────────────

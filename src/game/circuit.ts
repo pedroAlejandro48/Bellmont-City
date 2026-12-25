@@ -266,10 +266,10 @@ export const PAVED: Rect[] = [
 export const onPaved = (u: number, v: number) => PAVED.some((r) => u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1);
 /** On the circuit's asphalt (the track, the lot, the plaza, the access road) — world coordinates. */
 export function circuitPaved(x: number, z: number) {
-  if (onSite(VALLEY_SITE, x, z, 4)) { const [u, v] = toSite(VALLEY_SITE, x, z); return onPaved(u, v) || onAsphalt(u, v, 0.6); }
-  if (!onPad(x, z, 4)) return Math.abs(x - ACCESS_X) < ACCESS.half + 1 && z > CIRCUIT.cz && z < CIRCUIT.cz + CIRCUIT.hv + 260;
+  if (onSite(VALLEY_SITE, x, z, 4)) { const [u, v] = toSite(VALLEY_SITE, x, z); return onPaved(u, v) || onAsphalt(u, v, 0.2); }
+  if (!onPad(x, z, 4)) return Math.abs(x - ACCESS_X) < ACCESS.half + 0.2 && z > CIRCUIT.cz && z < CIRCUIT.cz + CIRCUIT.hv + 260;
   const [u, v] = toCirc(x, z);
-  return onPaved(u, v) || onAsphalt(u, v, 0.6);
+  return onPaved(u, v) || onAsphalt(u, v, 0.2);
 }
 /** Cabins: a small room with a service window on its south side and a counter, the worker inside. */
 export type Cabin = { u0: number; u1: number; v0: number; v1: number; h: number; service: { u: number; v: number }; staff: { u: number; v: number }; title: string };
@@ -310,6 +310,11 @@ export const LIGHT_POLES: { u: number; v: number; h: number }[] = (() => {
   return out;
 })();
 
+/** The posts of the plaza's string of lights (along v = 247.5). */
+export const STRING_POSTS = [-24, 13, 50, 87, 124];
+/** The posters' boards along the plaza (their middles; both sites). */
+export const POSTER_BOARDS = [0, 1, 2, 3].map((i) => ({ u: -12 + i * 30, v: 304 }));
+
 // ─── Solids ───────────────────────────────────────────────────────────────────────────────────────────────────────
 export type CBox = { u: number; v: number; hu: number; hv: number; yaw: number; y0: number; y1: number; kind: string; pole?: number };
 export function circuitSolids(): CBox[] {
@@ -330,6 +335,7 @@ export function circuitSolids(): CBox[] {
     };
     add(-half - STAIR_W, half, D, D + 0.3, top + 1.2, "stand");
     add(half, half + 0.25, 0, D, top + 1.0, "stand");
+    add(-half, half, 0.03, 0.13, ROW_H + 1.02, "rail", ROW_H);
     add(-half - STAIR_W - 0.2, -half - STAIR_W, stairsStart, D, top + 1.0, "stand");
     for (let r = 0; r < s.rows; r++) {
       const d0 = r * ROW_D, y = (r + 1) * ROW_H;
@@ -338,6 +344,19 @@ export function circuitSolids(): CBox[] {
     }
   }
   LIGHT_POLES.forEach((l, i) => out.push({ ...box(l.u - 0.25, l.u + 0.25, l.v - 0.25, l.v + 0.25, l.h, "pole"), pole: i }));
+  // The start gantry's towers and its truss.
+  {
+    const p = pointAt(START_S), half = zoneHalf({ w: p.w }) + 1.5, yaw = Math.atan2(p.tu, p.tv);
+    for (const s of [-1, 1]) out.push({ u: p.u - p.tv * half * s, v: p.v + p.tu * half * s, hu: 0.3, hv: 0.3, yaw, y0: 0, y1: 9, kind: "gantry" });
+    out.push({ u: p.u, v: p.v, hu: half, hv: 0.35, yaw, y0: 6.6, y1: 9.15, kind: "gantry" });
+  }
+  // The posts of the plaza's string of lights, the posters' boards on their legs, the big sign's board.
+  for (const u of STRING_POSTS) out.push(box(u - 0.1, u + 0.1, 247.4, 247.6, 4.8, "post"));
+  for (const b of POSTER_BOARDS) {
+    for (const x of [-2.7, 2.7]) out.push(box(b.u + x - 0.1, b.u + x + 0.1, b.v - 0.2, b.v, 4.4, "poster"));
+    out.push(box(b.u - 3.1, b.u + 3.1, b.v - 0.12, b.v + 0.06, 4.8, "poster", 1.6));
+  }
+  out.push(box(SIGN.u - SIGN.w / 2, SIGN.u + SIGN.w / 2, SIGN.v - 0.35, SIGN.v + 0.35, SIGN.top, "sign", SIGN.top - SIGN.h - 0.9));
   // The sign's pylons.
   for (const a of [-1, 1]) out.push(box(SIGN.u + a * SIGN.w / 2 - 0.6, SIGN.u + a * SIGN.w / 2 + 0.6, SIGN.v - 0.6, SIGN.v + 0.6, SIGN.top, "sign"));
   return out;
@@ -351,11 +370,12 @@ export const poleLean = (i: number) => { const h = Math.imul(i * 40503 + 17, 224
 export const wear = (i: number, k = 0) => (Math.imul(Math.imul(i + 1, 2654435761) ^ Math.imul(k + 7, 40503), 2246822519) >>> 0) / 4294967296;
 /** A grandstand seat at Valleystop: 0 still there, 1 gone (only its stump), 2 broken off and lying in front of it. */
 export const seatState = (i: number) => { const h = wear(i, 3); return h < 0.13 ? 1 : h < 0.17 ? 2 : 0; };
-/** Valleystop's junk (club frame): a rusted car shell in the lot, heaps of old tyres, rusty drums, broken pallets. */
-export type Junk = { kind: "car" | "tyres" | "drums" | "pallets"; u: number; v: number; yaw: number; hu: number; hv: number; h: number };
+/** Valleystop's junk (club frame): rusted shells of the two sports cars in the lot (their length along their own x,
+ * like every car model), heaps of old tyres, rusty drums, broken pallets. */
+export type Junk = { kind: "car" | "tyres" | "drums" | "pallets"; u: number; v: number; yaw: number; hu: number; hv: number; h: number; model?: string };
 export const VALLEY_JUNK: Junk[] = [
-  { kind: "car", u: -205, v: 232, yaw: 0.35, hu: 0.95, hv: 2.25, h: 1.4 },
-  { kind: "car", u: -80, v: 281, yaw: 2.6, hu: 0.95, hv: 2.25, h: 1.4 },
+  { kind: "car", u: -205, v: 232, yaw: 0.35, hu: 2.5, hv: 1.0, h: 0.8, model: "apex" },
+  { kind: "car", u: -80, v: 281, yaw: 2.6, hu: 2.48, hv: 0.98, h: 0.84, model: "vento" },
   { kind: "tyres", u: -36, v: 244, yaw: 0, hu: 1.6, hv: 1.6, h: 1.4 },
   { kind: "tyres", u: 118, v: 252, yaw: 0, hu: 1.4, hv: 1.4, h: 1.1 },
   { kind: "tyres", u: -322, v: 210, yaw: 0, hu: 1.5, hv: 1.5, h: 1.2 },
@@ -366,10 +386,81 @@ export const VALLEY_JUNK: Junk[] = [
   { kind: "pallets", u: 24, v: 288, yaw: 0.8, hu: 0.7, hv: 0.6, h: 0.5 },
   { kind: "pallets", u: -300, v: 296, yaw: 0.2, hu: 0.7, hv: 0.6, h: 0.35 },
 ];
-/** A site's solids (club frame): Valleystop's fallen poles lie on the ground, not standing, and its junk is solid. */
-export const siteSolids = (s: CircuitSite): CBox[] => (s.abandoned
-  ? [...CIRCUIT_SOLIDS.filter((b) => b.pole === undefined || !poleFallen(b.pole)), ...VALLEY_JUNK.map((j) => ({ u: j.u, v: j.v, hu: j.hu, hv: j.hv, yaw: j.yaw, y0: 0, y1: j.h, kind: "junk" }))]
-  : CIRCUIT_SOLIDS);
+/** Valleystop's old leaderboard (club frame): on the infield just past the start line, turned to whoever waits behind
+ * the line; w × h its board, `bottom` its lower edge, `lean` how far it's tipped to one side. The time on it is the
+ * quickest lap the track allows from a standing start: the quickest car (the Apex SR) on its best line, always at the
+ * limit of its pull, brakes and steering (worked out offline: 77.55 s). */
+export const BOARD = { u: 104, v: 111, yaw: -0.62, w: 9.6, h: 5.2, bottom: 3.6, lean: 0.11 } as const;
+export const LAP_RECORD = { name: "Orrin Quillfeather", ms: 77550 } as const;
+
+// Valleystop's old catch fence, what's left of it: panels every FENCE_EVERY points of the track along both edges of
+// the zone, whole runs gone, others leaning out. The same list draws it and makes it solid.
+export const FENCE_EVERY = 3, FENCE_H = 3.2;
+/** One run of fence: gone or not, and how far its top leans out (m). A gap by the entrance is always open, so a car can
+ * be driven in from the plaza. */
+export function fenceWear(k: number, side: number, p: CTrackPoint) {
+  const wr = wear(Math.floor(k / (FENCE_EVERY * 4)) * 2 + (side > 0 ? 1 : 0), 1);
+  const way = side > 0 && p.v > 120 && p.u > 4 && p.u < 48;
+  return { gone: way || wr < 0.42, lean: wr > 0.72 ? (wr - 0.72) * 4.5 : 0 };
+}
+function oldFenceSolids(): CBox[] {
+  const out: CBox[] = [], n = TRACK.length;
+  type Run = { a: [number, number]; b: [number, number]; ou: number; ov: number; lean: number; dir: number };
+  const flush = (r: Run | null) => {
+    if (!r) return;
+    const du = r.b[0] - r.a[0], dv = r.b[1] - r.a[1], L = Math.hypot(du, dv);
+    if (L < 0.5) return;
+    // (As far out as it leans at chest height.)
+    const off = r.lean * 0.3;
+    out.push({ u: (r.a[0] + r.b[0]) / 2 + r.ou * off, v: (r.a[1] + r.b[1]) / 2 + r.ov * off, hu: L / 2, hv: 0.06 + off, yaw: -Math.atan2(dv, du), y0: 0, y1: FENCE_H - r.lean * 0.45, kind: "fence" });
+  };
+  for (const side of [-1, 1]) {
+    let prev: [number, number] | null = null, run: Run | null = null;
+    for (let k = 0; k <= n; k += FENCE_EVERY) {
+      const p = TRACK[k % n]!, off = zoneHalf(p) * side, at: [number, number] = [p.u - p.tv * off, p.v + p.tu * off];
+      if (inZone(at[0], at[1], -0.6)) { flush(run); run = null; prev = null; continue; }
+      const { gone, lean } = fenceWear(k, side, p);
+      if (gone) { flush(run); run = null; prev = at; continue; }
+      if (prev && Math.hypot(at[0] - prev[0], at[1] - prev[1]) < FENCE_EVERY * 3.5) {
+        const dir = Math.atan2(at[1] - prev[1], at[0] - prev[0]);
+        // (Straight on from the last panel: one longer box.)
+        if (run && run.lean === lean && Math.abs(Math.atan2(Math.sin(dir - run.dir), Math.cos(dir - run.dir))) < 0.03 && Math.hypot(at[0] - run.a[0], at[1] - run.a[1]) < 30) run.b = at;
+        else { flush(run); run = { a: prev, b: at, ou: -p.tv * side, ov: p.tu * side, lean, dir }; }
+      } else { flush(run); run = null; }
+      prev = at;
+    }
+    flush(run);
+  }
+  return out;
+}
+/** What only Valleystop has: its fallen poles lying on the ground, its fence, its junk, the leaderboard, the paint
+ * canopy's hanging sheet. (Nothing solid is lower than LOW: a car's body passes over what lies under its sill.) */
+const LOW = 0.6;
+function valleySolids(): CBox[] {
+  const out: CBox[] = [];
+  const turned = (j: { u: number; v: number; yaw: number }, a: number, b: number, hu: number, hv: number, y1: number, kind: string, y0 = 0): CBox => {
+    const c = Math.cos(j.yaw), s = Math.sin(j.yaw);
+    return { u: j.u + a * c + b * s, v: j.v - a * s + b * c, hu, hv, yaw: j.yaw, y0, y1, kind };
+  };
+  LIGHT_POLES.forEach((l, i) => {
+    if (!poleFallen(i)) return;
+    const a = poleLean(i).a, du = -Math.sin(a), dv = Math.cos(a);
+    out.push({ u: l.u + du * l.h / 2, v: l.v + dv * l.h / 2, hu: 0.25, hv: l.h / 2 + 0.2, yaw: -a, y0: 0, y1: LOW, kind: "fallen" });
+  });
+  for (const j of VALLEY_JUNK) {
+    out.push(turned(j, 0, 0, j.hu, j.hv, Math.max(LOW, j.h), "junk"));
+    if (j.kind === "car") out.push(turned(j, -0.35, 0, 1.25, j.hv - 0.18, 1.25, "junk", j.h));
+    if (j.kind === "tyres") out.push(turned(j, j.hu + 1.1, 0, 0.85, 1.1, 0.66, "junk"));
+    if (j.kind === "drums") out.push(turned(j, 1.4, 0.4, 0.5, 0.5, LOW, "junk"));
+  }
+  for (const s of [-1, 1]) out.push(turned(BOARD, s * (BOARD.w / 2 - 0.7), 0, 0.2, 0.2, BOARD.bottom + BOARD.h, "board"));
+  out.push(turned(BOARD, 0, 0, BOARD.w / 2, 0.25, BOARD.bottom + BOARD.h, "board", BOARD.bottom - 0.5));
+  out.push({ u: (PAINT_BAY.u0 + PAINT_BAY.u1) / 2 + 12.65, v: (PAINT_BAY.v0 + PAINT_BAY.v1) / 2 + 3, hu: 0.55, hv: 3, yaw: 0, y0: 1.55, y1: 4.6, kind: "sheet" });
+  return [...out, ...oldFenceSolids()];
+}
+const VALLEY_SOLIDS: CBox[] = [...CIRCUIT_SOLIDS.filter((b) => b.pole === undefined || !poleFallen(b.pole)), ...valleySolids()];
+/** A site's solids (club frame). */
+export const siteSolids = (s: CircuitSite): CBox[] => (s.abandoned ? VALLEY_SOLIDS : CIRCUIT_SOLIDS);
 /** A site's solids in the world (x, z, a three yaw), relative to the pad's height. */
 export function siteWorldSolids(s: CircuitSite) {
   return siteSolids(s).map((b) => { const [x, z] = fromSite(s, b.u, b.v); return { x, z, hx: b.hu, hz: b.hv, yaw: siteYaw(s, b.yaw), y0: b.y0, y1: b.y1 }; });
