@@ -2001,3 +2001,5 @@
 2048|Schwarzer Diamantmantel
 2049|Platin-Paillettenjacke
 2050|Plus
+2051|Hilfe
+2052|Support

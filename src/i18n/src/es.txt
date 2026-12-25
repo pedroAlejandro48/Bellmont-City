@@ -2054,3 +2054,5 @@
 2048|Abrigo diamante negro
 2049|Chaqueta de lentejuelas platino
 2050|Plus
+2051|Ayuda
+2052|Asistencia
