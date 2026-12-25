@@ -144,7 +144,9 @@ export type Life = {
    *  "carKey") opens them. A save without this gets the Metro parked by the park and its key. */
   cars: OwnedCar[];
 };
-export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean; /** Sank with someone in it: the door they swam out of stays open for good (seat index). */ flood?: number; /** Another player's car you hold the key of (rooms): its "uid~id"; never saved — its owner keeps it. */ from?: string; /** The club's kart you're racing in (no kart of your own): never saved, gone after the race. */ race?: boolean };
+export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean; /** Sank with someone in it: the door they swam out of stays open for good (seat index). */ flood?: number; /** Another player's car you hold the key of (rooms): its "uid~id"; never saved — its owner keeps it. */ from?: string; /** The club's kart you're racing in (no kart of your own): never saved, gone after the race. */ race?: boolean;
+  /** A pickup's car trailer (bought with it, never taken off): its heading and whether its ramp is down. */ trailer?: { yaw: number; ramp: 0 | 1 };
+  /** Carried on a trailer (its ramp up behind it): the truck (its id, "" for the first car), where it stands on the deck and which way it faces there. */ on?: { car: string; lx: number; lz: number; ryaw: number } };
 /** A motorcycle of yours that isn't the one in use: where it stands and how it looks. */
 export const DESK_MAX = 12;
 export type ParkedBike = { id: string; model: string; paint: string | null; x: number; y: number; z: number; yaw: number; fallen?: boolean; side?: 1 | -1; keyIn?: boolean };
@@ -211,7 +213,9 @@ export function readCars(v: unknown): OwnedCar[] | null {
   return (v as OwnedCar[]).filter((c) => c && typeof c.model === "string" && ok(c.x) && ok(c.y) && ok(c.z) && ok(c.yaw)).slice(0, 12)
     .map((c) => {
       const l = c.loan, loan = l && ok(l.each) && ok(l.left) && ok(l.due) && l.left > 0 ? { each: l.each, left: Math.round(l.left), due: l.due, name: typeof l.name === "string" ? l.name : "Car" } : undefined;
-      return { ...(typeof c.id === "string" && c.id ? { id: c.id } : {}), ...(loan ? { loan } : {}), model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false, trunk: Array.isArray(c.trunk) ? c.trunk.filter(isTrunkThing).slice(0, 10) : [], ...(c.keyIn === true ? { keyIn: true } : {}), ...(typeof c.flood === "number" && c.flood >= 0 && c.flood < 4 ? { flood: Math.round(c.flood) } : {}) };
+      return { ...(typeof c.id === "string" && c.id ? { id: c.id } : {}), ...(loan ? { loan } : {}), model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false, trunk: Array.isArray(c.trunk) ? c.trunk.filter(isTrunkThing).slice(0, 10) : [], ...(c.keyIn === true ? { keyIn: true } : {}), ...(typeof c.flood === "number" && c.flood >= 0 && c.flood < 4 ? { flood: Math.round(c.flood) } : {}),
+        ...(c.trailer && ok(c.trailer.yaw) ? { trailer: { yaw: c.trailer.yaw, ramp: c.trailer.ramp === 1 ? 1 as const : 0 as const } } : {}),
+        ...(c.on && typeof c.on.car === "string" && ok(c.on.lx) && ok(c.on.lz) && ok(c.on.ryaw) ? { on: { car: c.on.car, lx: c.on.lx, lz: c.on.lz, ryaw: c.on.ryaw } } : {}) };
     });
 }
 export type Clothing = { name: string; part: "upper" | "lower"; color: string };
@@ -540,12 +544,12 @@ export function payCarAhead(life: Life, index: number) {
  * payment now, the rest every BILL_DAYS from the bank). The car is added where it's waiting with its own key in the
  * inventory. "money" when it can't be paid, "full" when there's no room for the key.
  */
-export function buyCar(life: Life, cash: number, day: number, car: { model: string; name: string; price: number; x: number; z: number; yaw: number }, finance: { n: number; each: number } | null, id: string): { result: "ok" | "money" | "full"; cash: number } {
+export function buyCar(life: Life, cash: number, day: number, car: { model: string; name: string; price: number; x: number; z: number; yaw: number; trailer?: boolean }, finance: { n: number; each: number } | null, id: string): { result: "ok" | "money" | "full"; cash: number } {
   if (!life.inventory.some((k, i) => i > 0 && k === null)) return { result: "full", cash };
   const now = finance ? finance.each : car.price;
   const paid = spend(life, cash, now, day, finance ? `${car.name}: first payment` : car.name);
   if (!paid.ok) return { result: "money", cash };
-  const owned: OwnedCar = { id, model: car.model, x: car.x, y: 0.15, z: car.z, yaw: car.yaw, locked: true, park: true, trunk: [] };
+  const owned: OwnedCar = { id, model: car.model, x: car.x, y: 0.15, z: car.z, yaw: car.yaw, locked: true, park: true, trunk: [], ...(car.trailer ? { trailer: { yaw: car.yaw, ramp: 0 as const } } : {}) };
   if (finance && finance.n > 1) owned.loan = { each: finance.each, left: finance.n - 1, due: day + BILL_DAYS, name: car.name };
   life.cars.push(owned);
   return { result: "ok", cash: paid.cash };

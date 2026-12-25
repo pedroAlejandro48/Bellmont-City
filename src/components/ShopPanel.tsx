@@ -1,4 +1,5 @@
 import { FOR_SALE, financePlan } from "@/game/vehicles/dealer";
+import { TRAILER_PRICE, towsTrailer } from "@/game/vehicles/trailer";
 import { needFreeHands } from "@/game/handsHeld";
 import { DYE_PRICE, HAIR_COLORS, HAIR_STYLES, hairPrice, type Hair } from "@/game/hair";
 import { ItemIcon } from "@/components/ItemIcon";
@@ -286,11 +287,14 @@ function Dealership({ state, refresh }: Props) {
   useEffect(() => () => releaseVehiclePictures(), []);
   const list = FOR_SALE.filter((v) => v.kind === kind), i = Math.min(at[kind], list.length - 1), v = list[i]!;
   const owned = new Set([...state.life.cars.map((c) => c.model), state.life.bike, ...state.life.bikes.map((b) => b.model)]);
-  const buy = (id: string, finance: boolean) => { if (state.dealerDeal) return; state.dealerAsk = { id, finance }; refresh(); };
+  // (A pickup can come with a car trailer: on for good once bought, its price added to the truck's.)
+  const [trailer, setTrailer] = useState(false);
+  const tows = v.kind === "car" && towsTrailer(v.id), withT = tows && trailer;
+  const buy = (id: string, finance: boolean) => { if (state.dealerDeal) return; state.dealerAsk = { id, finance, ...(withT ? { trailer: true } : {}) }; refresh(); };
   const go = (d: number) => setAt((a) => ({ ...a, [kind]: Math.max(0, Math.min(list.length - 1, i + d)) }));
-  const plan = financePlan(v.price), have = state.cash + state.life.bank;
+  const price = v.price + (withT ? TRAILER_PRICE : 0), plan = financePlan(price), have = state.cash + state.life.bank;
   // (Each way of paying is only offered if it can be paid now: in full from cash and the bank, or the first payment.)
-  const canCash = have >= v.price - 1e-9, canPlan = have >= plan.each - 1e-9;
+  const canCash = have >= price - 1e-9, canPlan = have >= plan.each - 1e-9;
   const pic = useMemo(() => vehiclePicture(v.id, v.kind, v.color), [v.id, v.kind, v.color]);
   return <>
     <div className="dealer-tabs"><button type="button" className={kind === "car" ? "on" : ""} onClick={() => setKind("car")}>Cars</button><button type="button" className={kind === "bike" ? "on" : ""} onClick={() => setKind("bike")}>Motorcycles</button></div>
@@ -305,8 +309,12 @@ function Dealership({ state, refresh }: Props) {
       <small data-no-translate>{`${v.mph} mph · 0–60 ${v.z60 ?? "—"} s · ${v.hp} hp`}</small>
       <small className="dealer-count" data-no-translate>{`${i + 1} / ${list.length}`}</small>
     </div>
+    {tows && <label className="dealer-option">
+      <input type="checkbox" checked={trailer} onChange={(e) => setTrailer(e.target.checked)} />
+      <span><span>Car trailer</span> <span data-no-translate>{`+${dollars(TRAILER_PRICE)}`}</span><small>Carries another car. It can't be taken off.</small></span>
+    </label>}
     <div className="dealer-buy">
-      <Sure cant={!canCash} onYes={() => buy(v.id, false)}><span>Buy</span> · <span data-no-translate>{dollars(v.price)}</span></Sure>
+      <Sure cant={!canCash} onYes={() => buy(v.id, false)}><span>Buy</span> · <span data-no-translate>{dollars(price)}</span></Sure>
       <Sure className="phone-btn ghost" cant={!canPlan} onYes={() => buy(v.id, true)}><span data-no-translate>{`${money(plan.each)} × ${plan.n}`}</span></Sure>
     </div>
     <p className="phone-note">Pay in full, or finance it: a fixed payment every 30 days from your bank until it's paid off (the first one today).</p>

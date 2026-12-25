@@ -1909,3 +1909,7 @@
 1956|VENDESI
 1957|Terreno ed edifici
 1958|Pista · Tribune · Parcheggio
+1959|Carrello portauto
+1960|Trasporta un'altra auto. Non si può togliere.
+1961|La rampa non si può ripiegare
+1962|Porta prima tutta l'auto sul pianale.

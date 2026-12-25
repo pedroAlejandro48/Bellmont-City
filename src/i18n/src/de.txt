@@ -1909,3 +1909,7 @@
 1956|ZU VERKAUFEN
 1957|Grundstück und Gebäude
 1958|Strecke · Tribünen · Parkplatz
+1959|Autoanhänger
+1960|Transportiert ein weiteres Auto. Er kann nicht abgenommen werden.
+1961|Die Rampe lässt sich nicht hochklappen
+1962|Fahr das Auto zuerst ganz auf die Ladefläche.
