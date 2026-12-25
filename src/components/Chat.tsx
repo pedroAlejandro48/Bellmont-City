@@ -3,6 +3,7 @@ import { Check, ChevronLeft, Flag, Globe, Lock, Send } from "lucide-react";
 import { inviteClock, inviteRace, joinPrice, joinRaceInvite, joinedInvite, type RaceInvite } from "@/lib/raceInvite";
 import type { Account } from "@/platform/account";
 import { Avatar } from "@/components/Avatar";
+import { FriendProfile } from "@/components/Report";
 import { LiveName } from "@/platform/liveNames";
 import { MAX_MESSAGE, OPEN_RENEW_MS, markOpen, markSeen, sendMessage, unsendMessage, watchChat, cachedChat, type ChatMessage } from "@/platform/chat";
 import type { Friend } from "@/platform/friends";
@@ -45,6 +46,8 @@ export function Chat({ account, friend, friends, onBack }: { account: Account; f
   const [picked, setPicked] = useState<ChatMessage | null>(null);
   const [sure, setSure] = useState(false);
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
+  /** The friend's profile, in the chat's place (their picture or name tapped). */
+  const [profile, setProfile] = useState(false);
   const log = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null);
   const atEnd = useRef(true);
   const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
@@ -63,15 +66,15 @@ export function Chat({ account, friend, friends, onBack }: { account: Account; f
   // Opening the chat takes its notifications away on the player's phones (and computers watch "seen" themselves).
   useEffect(() => { setOpenChat(friend.uid); notifySeen(friend.uid); return () => { setOpenChat(null); markSeen(account, friend.uid); }; }, [account, friend.uid]);
   // (Kept at the newest message, unless the player scrolled up to read.)
-  useLayoutEffect(() => { const el = log.current; if (el && atEnd.current) el.scrollTop = el.scrollHeight; }, [msgs, forwarding]);
+  useLayoutEffect(() => { const el = log.current; if (el && atEnd.current) el.scrollTop = el.scrollHeight; }, [msgs, forwarding, profile]);
   // The text box grows with what's typed, up to five lines (no scroll bar of its own).
   useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 120)}px`; }, [text, forwarding]);
   // On a computer the text box is ready to type in as soon as the chat opens (and on coming back from Forward); on a
   // touch screen the keyboard stays down until the box is tapped.
   useEffect(() => {
-    if (forwarding || matchMedia("(pointer: coarse)").matches) return;
+    if (forwarding || profile || matchMedia("(pointer: coarse)").matches) return;
     box.current?.focus({ preventScroll: true });
-  }, [friend.uid, forwarding]);
+  }, [friend.uid, forwarding, profile]);
   // A held message is moved up above its options if they'd cover it (room is made under the messages while held).
   const menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -108,12 +111,16 @@ export function Chat({ account, friend, friends, onBack }: { account: Account; f
 
   if (forwarding) return <Forward account={account} msg={forwarding} friends={friends.filter((f) => f.uid !== friend.uid)} onDone={() => setForwarding(null)} />;
 
+  if (profile) return <FriendProfile account={account} friend={friend} onBack={() => setProfile(false)} />;
+
   const mine = picked?.from === account.id;
   return <div className={`chat${picked ? " picking" : ""}`}>
     <div className="chat-head">
       <button type="button" className="chat-back" aria-label="Back to your friends" onClick={onBack}><ChevronLeft size={22} strokeWidth={2.6} /></button>
-      <Avatar uid={friend.uid} photo={friend.photo} name={friend.name} size={30} />
-      <b><LiveName uid={friend.uid} fallback={friend.name} /></b>
+      <button type="button" className="chat-who" onClick={() => { close(); setProfile(true); }}>
+        <Avatar uid={friend.uid} photo={friend.photo} name={friend.name} size={30} />
+        <b><LiveName uid={friend.uid} fallback={friend.name} /></b>
+      </button>
     </div>
     <div className="chat-log" ref={log} onScroll={(e) => { const el = e.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
       {!msgs.length && <p className="chat-empty">No messages yet. Say hi!</p>}

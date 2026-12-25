@@ -16,6 +16,8 @@ import { appKind, backgroundPage } from "@/lib/appKind";
 import { syncServerTime } from "@/lib/serverTime";
 import { cachedAccount, isSignedIn, rememberAccount, signOutAccount, watchAccount, type Account } from "@/platform/account";
 import { normalizeRoomCode } from "@/platform/rooms";
+import { ChatsNotice, RestrictedPage } from "@/components/Report";
+import { noteDevice, watchRestriction, type Restriction } from "@/platform/reports";
 import { PackGate } from "@/components/PackGate";
 import { keepPackForOffline, runningPack } from "@/lib/pack";
 import "./styles.css";
@@ -59,6 +61,11 @@ function App() {
   useEffect(() => (account?.username ? watchNotifications(account) : undefined), [account]);
   // Bellmont Plus: followed on the pages and in the game.
   useEffect(() => (account?.username ? followPlus(account) : undefined), [account]);
+  // Restricted after a report: only the notice shows, wherever they were, until the time is up.
+  const uid = account?.username ? account.id : null;
+  const [restricted, setRestricted] = useState<Restriction | null>(null);
+  useEffect(() => { setRestricted(null); if (!uid) return undefined; void noteDevice(uid); return watchRestriction(uid, setRestricted); }, [uid]);
+  useEffect(() => { if (restricted) setView((v) => (v.name === "menu" || v.name === "guest" ? v : { name: "menu" })); }, [restricted]);
   const toMenu = useCallback((message?: string) => { setMenuMessage(message); setView({ name: "menu" }); }, []);
 
   useEffect(() => watchAccount(
@@ -111,9 +118,11 @@ function App() {
   </>);
   if (!account.username || !account.gender) return <UsernameForm account={account} password={password} onSignOut={() => void signOut()} onComplete={(named) => { setAccount(named); setPassword(null); toMenu(); }} />;
 
+  if (restricted) return <RestrictedPage r={restricted} onSignOut={() => void signOut()} />;
+
   if (view.name === "city") return <Suspense fallback={<GameLoading />}><CloudGame account={account} onExit={() => toMenu()} /></Suspense>;
   if (view.name === "room") return <Suspense fallback={<GameLoading />}><RoomEntry account={account} request={view.request} onExit={toMenu} /></Suspense>;
-  return <><InstallApp /><MainMenu account={account} onAccount={setAccount} username={account.username} message={menuMessage} onSignOut={() => void signOut()} onCity={() => setView({ name: "city" })} onRoom={(request) => { setMenuMessage(undefined); setView({ name: "room", request }); }} /></>;
+  return <><InstallApp />{account.photo && <ChatsNotice />}<MainMenu account={account} onAccount={setAccount} username={account.username} message={menuMessage} onSignOut={() => void signOut()} onCity={() => setView({ name: "city" })} onRoom={(request) => { setMenuMessage(undefined); setView({ name: "room", request }); }} /></>;
 }
 
 /** The Windows app's hidden page: no game, just the signed-in player's notifications (shown by Windows). */

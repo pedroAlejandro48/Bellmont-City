@@ -25,7 +25,8 @@ if (!kv) kv = await call(`${BASE}/storage/kv/namespaces`, jsonInit("POST", { tit
 
 const form = new FormData();
 form.append("metadata", JSON.stringify({ main_module: "index.js", compatibility_date: "2024-11-01", keep_bindings: ["secret_text"], bindings: [{ type: "kv_namespace", name: "SUBS", namespace_id: kv.id }] }));
-const source = `const TEXTS = ${JSON.stringify(TEXTS)};\n` + readFileSync("push-worker/index.js", "utf8");
+// (chat-page.html: the file with a reported player's chats, attached to each report's email.)
+const source = `const TEXTS = ${JSON.stringify(TEXTS)};\nconst CHAT_PAGE = ${JSON.stringify(readFileSync("push-worker/chat-page.html", "utf8"))};\n` + readFileSync("push-worker/index.js", "utf8");
 form.append("index.js", new Blob([source], { type: "application/javascript+module" }), "index.js");
 await call(API, { method: "PUT", headers: auth, body: form }, "upload");
 await call(`${API}/subdomain`, jsonInit("POST", { enabled: true }), "workers.dev");

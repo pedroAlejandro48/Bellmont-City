@@ -1818,3 +1818,22 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 .auth-page .pw-field > .pw-eye, .pw-field > .pw-eye { position: absolute; top: 0; bottom: 0; height: 100%; inset-inline-end: 0; width: 2.75rem; display: grid; place-items: center; color: var(--color-muted-foreground); border-radius: var(--radius-md); touch-action: manipulation; }
 .pw-field > .pw-eye:hover { color: var(--color-foreground); }
 .pw-field > .pw-eye:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
+
+/* Reporting a friend: their profile in the chat's place, the form (there and in a room's people list), and the page a
+   restricted account sees. */
+.chat-who { display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.friend-profile { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 0.7rem; padding: 1.4rem 1rem; }
+.friend-profile > b { font-size: 1.15rem; max-width: 100%; overflow-wrap: anywhere; }
+.report-open { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; padding: 0.5rem 1.1rem; border: 0; border-radius: 999px; background: #d93a3a; color: #fff; font-size: 0.85rem; font-weight: 800; cursor: pointer; }
+.report-form { width: 100%; max-width: 20rem; display: flex; flex-direction: column; gap: 0.7rem; font-size: 0.85rem; }
+.report-form small { color: #ff8a8a; text-align: center; }
+.report-block { display: flex; align-items: center; gap: 0.55rem; padding: 0.2rem 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.report-row { display: flex; gap: 0.5rem; }
+.report-row .pill { flex: 1; height: 2.1rem; padding: 0 0.7rem; border: 0; border-radius: 999px; font-size: 0.8rem; font-weight: 800; cursor: pointer; }
+.report-row .pill.red { background: #d93a3a; color: #fff; }
+.report-row .pill.grey { background: rgba(140,146,165,0.45); color: inherit; }
+.report-row .pill:disabled { opacity: 0.55; }
+.restricted-card { width: 100%; max-width: 24rem; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 0.8rem; padding: 1.4rem; border-radius: 1rem; background: rgba(12,17,42,0.92); color: #f2f3f7; text-align: center; }
+.restricted-card h1 { font-size: 1.35rem; font-weight: 800; }
+.restricted-card a { color: #ffb547; overflow-wrap: anywhere; }
+.restricted-until { font-size: 1.05rem; font-weight: 800; color: #ffb547; }

@@ -43,6 +43,8 @@ export async function findPlayer(query: string): Promise<{ uid: string; name: st
 /** Asks `to` to be friends (it shows at the top of their list until they accept or discard it). */
 export async function sendRequest(me: Account, to: string) {
   const at = Date.now();
+  // (Asking someone you had blocked lifts the block.)
+  await deleteDoc(doc(firestore, "friends", me.id, "blocked", to)).catch(() => {});
   await setDoc(doc(firestore, "friends", to, "requests", me.id), { from: me.id, name: me.username ?? "", photo: me.photo ?? null, at });
   const who = await getDoc(doc(firestore, "players", to)).catch(() => null);
   await setDoc(doc(firestore, "friends", me.id, "sent", to), { name: str(who?.data()?.["username"]), photo: who?.data()?.["photo"] ?? null, at }).catch(() => {});
@@ -78,6 +80,20 @@ export async function removeFriend(me: Account, uid: string) {
   b.delete(doc(firestore, "friends", me.id, "list", uid));
   b.delete(doc(firestore, "friends", uid, "list", me.id));
   await b.commit();
+}
+
+export type Blocked = { uid: string; name: string; photo: string | null };
+/** Blocks a player: no longer friends (so no messages or invitations either), and they can't ask again. */
+export async function blockPlayer(me: Account, who: Blocked) {
+  const b = writeBatch(firestore);
+  b.set(doc(firestore, "friends", me.id, "blocked", who.uid), { name: who.name, photo: who.photo ?? null, at: Date.now() });
+  b.delete(doc(firestore, "friends", me.id, "list", who.uid));
+  b.delete(doc(firestore, "friends", who.uid, "list", me.id));
+  await b.commit();
+}
+export const unblockPlayer = (me: Account, uid: string) => deleteDoc(doc(firestore, "friends", me.id, "blocked", uid));
+export function watchBlocked(me: Account, on: (list: Blocked[]) => void) {
+  return onSnapshot(collection(firestore, "friends", me.id, "blocked"), (s) => on(s.docs.map((d) => ({ uid: d.id, name: str(d.data()["name"]), photo: str(d.data()["photo"]) || null })).sort((a, b) => a.name.localeCompare(b.name))), () => {});
 }
 
 /** Invites a friend to a room (shown under "Join a room" on their menu). */

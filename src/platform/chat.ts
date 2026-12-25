@@ -3,7 +3,7 @@
 // Sending one also asks the notification sender (push-worker) to tell the friend (their Android phone, or a browser on
 // Windows); on the Android app they can answer from the notification itself. Unsending deletes the message for both
 // and takes it out of the friend's notification.
-import { addDoc, collection, deleteDoc, doc, limitToLast, onSnapshot, orderBy, query, setDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, limitToLast, onSnapshot, orderBy, query, setDoc, where, writeBatch } from "firebase/firestore";
 import { firestore } from "./firebase";
 import type { Account } from "./account";
 import { notifyMessage, notifyUnsend } from "./push";
@@ -123,9 +123,15 @@ export async function sendRaceInvite(me: Account, friend: string, inv: RaceInvit
   notifyMessage(friend, ref.id);
 }
 
-/** Deletes one of this player's messages for both of them (and from the friend's notification). */
+/** Unsends one of this player's messages: gone for both of them (and from the friend's notification). The server keeps
+ * a copy no player can read, for the creator if one of the two is reported (public/privacy.html says so). */
 export async function unsendMessage(me: Account, friend: string, id: string) {
-  await deleteDoc(doc(messages(me.id, friend), id));
+  const ref = doc(messages(me.id, friend), id), m = await getDoc(ref);
+  if (!m.exists()) return;
+  const b = writeBatch(firestore);
+  b.set(doc(firestore, "chats", chatId(me.id, friend), "unsent", id), { ...m.data(), unsentAt: serverNow() });
+  b.delete(ref);
+  await b.commit();
   notifyUnsend(friend, id);
 }
 
