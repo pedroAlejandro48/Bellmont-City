@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HOUR_S, atClock, type Mail, type WorkJob } from "@/game/work";
-import { ASK_LATE, BAN_DAYS, CHECK_AFTER, WARN_LATE, bannedAt, chatOf, coworkerReply, chooseOption, makeOptions, newChat, readMessage, sendToCoworker, stepWorkTalk, type WorkLife } from "@/game/workTalk";
+import { ASK_LATE, BAN_DAYS, CHECK_AFTER, WARN_LATE, bannedAt, chatOf, coworkerReply, chooseOption, makeOptions, newChat, readCowork, readMessage, sendToCoworker, stepWorkTalk, type WorkLife } from "@/game/workTalk";
 
 const rng = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const job = (): WorkJob => ({ place: "burger", pattern: "odd", hours: 2, start: 12, applied: 0, anchor: 1, hired: true, read: true, first: 1 });
@@ -100,4 +100,18 @@ describe("the coworker's chat", () => {
     expect(["cars", "food"]).toContain(c.invited);
   });
   it("chatOf makes one per place", () => { const L = life(); expect(chatOf(L, "pizza")).toBe(chatOf(L, "pizza")); });
+});
+
+describe("mean answers", () => {
+  it("are never sexual, not even ones an old save was offering", () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) for (const o of makeOptions(newChat())) if (o.tone === "mean") seen.add(o.text);
+    expect(seen.size).toBeGreaterThan(5);
+    for (const x of seen) expect(x).not.toMatch(/hot|pic of|tonight|😏/i);
+    const asked = { ...newChat(), topic: { k: "check" as const } }, c = { ...asked, options: makeOptions(asked) };
+    c.options.find((o) => o.tone === "mean")!.text = "You're kinda hot, come over tonight 😏";
+    const back = readCowork({ cafe: c }).cafe!;
+    expect(back.options!.map((o) => o.text).join()).not.toContain("hot");
+    expect(back.options!.filter((o) => o.tone === "mean").length).toBe(1);
+  });
 });
