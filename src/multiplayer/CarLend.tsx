@@ -12,6 +12,7 @@ import { useFrame } from "@react-three/fiber";
 import { carGid, keyOwner } from "../game/life";
 import { isTrunkThing } from "../game/vehicles/trunkThings";
 import { carSpec } from "../game/vehicles/carModel";
+import { readTrailerWire } from "../game/vehicles/trailer";
 import { footprintBlocked, type SolidBox } from "../game/config";
 import type { CarWire } from "../game/vehicles/Car";
 import type { GameState } from "../game/state";
@@ -128,7 +129,8 @@ export function CarLend({ state, channel }: { state: GameState; channel: NamedRo
       const near = Math.hypot(w[1] - state.pos.x, w[3] - state.pos.z) < ASK + 2;
       if (lentBy.get(gid) === me && near) {
         const f = typeof w[18] === "number" ? w[18] : 3;
-        state.life.cars.push({ from: gid, model: w[0], x: w[1], y: w[2], z: w[3], yaw: w[4], locked: (f & 1) === 1, park: (f & 2) === 2, trunk: typeof w[16] === "string" && w[16] ? w[16].split(",").filter(isTrunkThing) : [] });
+        const tw = readTrailerWire(w[19]);
+        state.life.cars.push({ from: gid, model: w[0], x: w[1], y: w[2], z: w[3], yaw: w[4], locked: (f & 1) === 1, park: (f & 2) === 2, trunk: typeof w[16] === "string" && w[16] ? w[16].split(",").filter(isTrunkThing) : [], ...(tw ? { trailer: { yaw: tw.yaw, ramp: tw.want } } : {}) });
         since.current.set(gid, now);
         want = gid; break;
       }
