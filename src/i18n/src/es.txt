@@ -146,7 +146,7 @@
 145|Chrome
 146|Edge
 147|Brave
-148|y pulsa Instalar app allí.
+148|y pulsa Descargar la app allí.
 149|Enlace copiado
 150|Copiar el enlace
 151|Haz clic en el icono de instalar al final de la barra de direcciones, o abre el menú del navegador

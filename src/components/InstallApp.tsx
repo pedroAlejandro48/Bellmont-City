@@ -49,7 +49,7 @@ function desktopBrowser() {
  * (left of Device speed; on the menu between your picture and it), in the top-right corner on a computer (the
  * device-speed picker moves left for it). */
 const RELEASE = "https://github.com/pedroAlejandro48/Bellmont-City/releases/download/latest";
-const APK_URL = `${RELEASE}/Bellmont-City.apk`, EXE_URL = `${RELEASE}/Bellmont-City-Setup.exe`;
+const APK_URL = `${RELEASE}/Bellmont-City.apk`;
 
 export function InstallApp() {
   const [, tick] = useState(0);
@@ -57,13 +57,19 @@ export function InstallApp() {
   const [copied, setCopied] = useState(false);
   useEffect(() => { const f = () => tick((n) => n + 1); listeners.add(f); return () => { listeners.delete(f); }; }, []);
   const mobile = isMobile(), show = !installed();
+  const btn = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    document.body.classList.toggle("has-install-pc", show && !mobile);
-    return () => { document.body.classList.remove("has-install-pc"); };
+    if (!show || mobile) return;
+    // Device speed sits to the button's left, with room between them however long the button's words are.
+    const el = btn.current, room = () => { if (el) document.body.style.setProperty("--install-w", `${el.offsetWidth}px`); };
+    document.body.classList.add("has-install-pc");
+    room();
+    const ro = new ResizeObserver(room);
+    if (el) ro.observe(el);
+    return () => { ro.disconnect(); document.body.classList.remove("has-install-pc"); };
   }, [show, mobile]);
   // Phones and tablets: in the top row, as tall as Device speed — just left of it (sign-in pages), or halfway between
   // your picture and it (the menu).
-  const btn = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!show || !mobile) return;
     const place = () => {
@@ -101,14 +107,14 @@ export function InstallApp() {
     setHelp(true);
   };
   const ios = isIOS(), browser = ios ? iosBrowser() : null;
-  // Android phones and Windows computers get the real app: the button downloads its file (the APK / the installer).
-  const download = /Android/i.test(ua()) ? APK_URL : !mobile && /Windows/.test(ua()) ? EXE_URL : null;
+  // Android phones download the real app (the APK). Computers install the game from the browser (there's no .exe).
+  const download = /Android/i.test(ua()) ? APK_URL : null;
   const copy = async () => { try { await navigator.clipboard.writeText(window.location.origin); setCopied(true); } catch { /* shown below anyway */ } };
 
   return <>
     {download
       ? <a ref={(e) => { btn.current = e; }} className={`install-app ${mobile ? "top" : "pc"}`} href={download} download><Download size={16} /> Download app</a>
-      : <button ref={(e) => { btn.current = e; }} type="button" className={`install-app ${mobile ? "top" : "pc"}`} onClick={() => void install()}><SquarePlus size={16} /> Install app</button>}
+      : <button ref={(e) => { btn.current = e; }} type="button" className={`install-app ${mobile ? "top" : "pc"}`} onClick={() => void install()}>{mobile ? <><SquarePlus size={16} /> Install app</> : <><Download size={16} /> Download app</>}</button>}
     {help && <div className="install-help" role="dialog" aria-label="Install the app" onClick={() => setHelp(false)}>
       <div className="install-card" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="install-x" aria-label="Close" onClick={() => setHelp(false)}><X size={18} /></button>
@@ -117,7 +123,7 @@ export function InstallApp() {
           <li>In the menu bar, open <b>File</b>.</li>
           <li>Choose <b>Add to Dock…</b>, then <b>Add</b>. Bellmont opens from the Dock like an app.</li>
         </ol> : b === "firefox" ? <>
-          <p className="install-note" style={{ marginTop: 0 }}>Firefox can't install websites as apps. Open the game in <b>Chrome</b>, <b>Edge</b> or <b>Brave</b> and press Install app there.</p>
+          <p className="install-note" style={{ marginTop: 0 }}>Firefox can't install websites as apps. Open the game in <b>Chrome</b>, <b>Edge</b> or <b>Brave</b> and press Download app there.</p>
           <button type="button" className="install-copy" onClick={() => void copy()}>{copied ? "Link copied" : "Copy the link"}</button>
         </> : <ol>
           <li>Click the install icon at the right end of the address bar, or open the browser's menu <b>⋮</b> (<b>…</b> in Edge).</li>
