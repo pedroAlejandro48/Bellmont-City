@@ -35,8 +35,8 @@
 //   Restores are added once per payment (purchases/stripe_<session id>).
 // POST /device { id }  (the device the caller plays on, kept in devices/<uid>; { banned: true } if no account may be
 //   made on it, or with their email)
-// POST /report { uid }  (a friend reported: kept in reports/<id>, then emailed to the creator with a copy of all the
-//   reported player's chats — unsent messages too — and links to /mod)
+// POST /report { uid }  (a friend reported: kept in reports/<id>, then emailed to the creator with a copy of the
+//   whole chat between the two players — unsent messages too — and links to /mod)
 // POST /erase  (the caller is deleting their account: the messages they sent, unsent copies included, go for good)
 // GET, POST /mod  (the creator's page about a report, opened from the email's signed link: restrict, lift, remove)
 // Secrets: RESEND_API_KEY (resend.com, signed up with the support address), STRIPE_SECRET_KEY (sk_live_…), STRIPE_WEBHOOK_SECRET (whsec_…) — added by hand in Cloudflare; VAPID_PUBLIC, VAPID_PRIVATE_JWK, FCM_SERVICE_ACCOUNT (the Firebase project's service-account key JSON,
@@ -854,7 +854,7 @@ async function readModToken(env, token) {
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const utc = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
-/** Every player in those chats: { uid: username }. */
+/** The two players' names: { uid: username }. */
 async function namesOf(env, uids) {
   const out = {};
   const r = await fetch(`${FS}:batchGet`, { method: "POST", headers: await adminHead(env), body: JSON.stringify({ documents: uids.map((u) => `${ROOT}/players/${u}`), mask: { fieldPaths: ["username"] } }) });
@@ -862,26 +862,23 @@ async function namesOf(env, uids) {
   for (const x of await r.json()) if (x.found) out[x.found.name.split("/").pop()] = val(x.found.fields?.username) ?? "";
   return out;
 }
-/** All of a player's chats, sent and received, unsent ones too, as Firestore's raw answers. (`light`: only the latest
- *  hundred with the one who reported — when the whole history was too much to send.) */
-async function chatsOf(env, uid, by, light) {
-  if (light) return Promise.all(["messages", "unsent"].map((c) => findRaw(env, c, { parent: `chats/${chatId(uid, by)}`, latest: "at", limit: 100 })));
-  return Promise.all(["messages", "unsent"].flatMap((c) => ["from", "to"].map((field) => findRaw(env, c, { every: true, field, value: uid }))));
+/** The whole chat between the reported player and the one who reported them, unsent messages too, as Firestore's raw
+ *  answers; never their chats with anyone else. (`light`: only its latest hundred, when all of it was too much to send.) */
+async function chatOf(env, uid, by, light) {
+  return Promise.all(["messages", "unsent"].map((c) => findRaw(env, c, { parent: `chats/${chatId(uid, by)}`, ...(light ? { latest: "at", limit: 100 } : {}) })));
 }
 async function sendReport(env, id) {
   const key = (env.RESEND_API_KEY ?? "").trim(), r = await mustGet(env, `reports/${id}`);
   if (!key || !r || r.sent) return;
   const tries = (r.tries ?? 0) + 1;
   await adminCommit(env, [patchWrite(`reports/${id}`, { tries })]); // (counted first: a try that dies still counts)
-  const light = tries > 3, raw = await chatsOf(env, r.about, r.by, light);
+  const light = tries > 3, raw = await chatOf(env, r.about, r.by, light);
   const all = (await find(env, "reports", { field: "about", value: r.about })).sort((a, b) => a.at - b.at);
-  const uids = new Set([r.about, r.by, ...all.map((x) => x.by)]);
-  for (const t of raw) for (const m of t.matchAll(/\/documents\/chats\/([A-Za-z0-9]+)_([A-Za-z0-9]+)\//g)) { uids.add(m[1]); uids.add(m[2]); }
-  const names = await namesOf(env, [...uids].slice(0, 1000));
+  const names = await namesOf(env, [r.about, r.by]);
   const nth = Math.max(1, all.findIndex((x) => x.id === id) + 1), who = names[r.about] || "Deleted account", by = names[r.by] || "Deleted account";
   const link = `${WORKER}/mod?t=${await modToken(env, id, r.about)}`;
   const safe = (t) => t.replaceAll("<", "\\u003c");
-  const info = safe(JSON.stringify({ about: r.about, by: r.by, names, at: r.at, nth, link, light, reports: all.map((x) => ({ by: x.by, at: x.at })) }));
+  const info = safe(JSON.stringify({ about: r.about, by: r.by, names, at: r.at, nth, link, light }));
   const page = CHAT_PAGE.replace("/*INFO*/", () => info).replace("/*RAW*/", () => raw.map(safe).join(","));
   const bytes = enc.encode(page), parts = [];
   for (let i = 0; i < bytes.length; i += 32766) parts.push(btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + 32766))));
@@ -890,8 +887,8 @@ async function sendReport(env, id) {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `report-${id}${light ? "-light" : ""}` },
     body: JSON.stringify({
       from: "Bellmont City <onboarding@resend.dev>", to: [SUPPORT], subject: `Report ${nth} about ${who}`,
-      html: `<div style="font:16px/1.5 system-ui,sans-serif;max-width:34rem"><h2>${esc(by)} reported ${esc(who)}</h2><p>${count} Sent ${utc(r.at)}.</p><p>${light ? "Their whole history was too big to send, so the attached file has the latest messages between these two players." : "The attached file has a fresh copy of all their chats, with unsent messages in red. Download it and open it in your browser."}</p><p><a href="${link}" style="display:inline-block;background:#ffb547;color:#1a1205;padding:.7rem 1.2rem;border-radius:.6rem;font-weight:700;text-decoration:none">Decide what to do</a></p><p style="color:#777;font-size:13px">Don't forward this email: anyone with the link can restrict this account.</p></div>`,
-      attachments: [{ filename: `chats-${who.replace(/[^a-z0-9_]/gi, "") || "player"}-report-${nth}.html`, content: parts.join("") }],
+      html: `<div style="font:16px/1.5 system-ui,sans-serif;max-width:34rem"><h2>${esc(by)} reported ${esc(who)}</h2><p>${count} Sent ${utc(r.at)}.</p><p>${light ? "Their whole chat was too big to send, so the attached file has its latest messages." : "The attached file has a fresh copy of the whole chat between these two players, with unsent messages in red. Download it and open it in your browser."}</p><p><a href="${link}" style="display:inline-block;background:#ffb547;color:#1a1205;padding:.7rem 1.2rem;border-radius:.6rem;font-weight:700;text-decoration:none">Decide what to do</a></p><p style="color:#777;font-size:13px">Don't forward this email: anyone with the link can restrict this account.</p></div>`,
+      attachments: [{ filename: `chat-${who.replace(/[^a-z0-9_]/gi, "") || "player"}-report-${nth}.html`, content: parts.join("") }],
     }),
   });
   // (409: this same report already went out.)
@@ -1012,7 +1009,7 @@ export default {
       const wh = (env.STRIPE_WEBHOOK_SECRET ?? "").trim();
       // (Whether reports can be emailed, and accounts removed.)
       const accounts = env.FCM_SERVICE_ACCOUNT ? await authApi(env, "lookup", { localId: ["nobody"] }).then((r) => (r.ok ? "ok" : `refused (${r.status})`), (e) => String(e?.message ?? e).slice(0, 200)) : "-";
-      const chats = env.FCM_SERVICE_ACCOUNT ? await chatsOf(env, "nobody", "nobody", false).then(() => "ok", (e) => String(e?.message ?? e).slice(0, 300)) : "-";
+      const chats = env.FCM_SERVICE_ACCOUNT ? await find(env, "unsent", { every: true, field: "from", value: "nobody" }).then(() => "ok", (e) => String(e?.message ?? e).slice(0, 300)) : "-";
       return json({ reports: (env.RESEND_API_KEY ?? "").trim().startsWith("re_") ? "ok" : "RESEND_API_KEY is missing", accounts, chats, stripe: stripeState, stripeWebhook: !wh ? "missing" : wh.startsWith("whsec_") ? "ok" : "not a signing secret", key: keyShape, fcm: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_FCM) : "-", firestore: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_FS) : "-", play: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_PLAY) : "-" }, 200, origin);
     }
     if (request.method === "GET" && url.pathname === "/broadcast") {

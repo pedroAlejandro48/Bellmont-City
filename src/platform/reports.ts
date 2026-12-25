@@ -1,5 +1,5 @@
 // Reporting players, and what comes of it. A report goes to the game's server (push-worker), which emails the creator a
-// copy of the reported player's chats; they can restrict the account for a while (restricted/<uid>, followed here: the
+// copy of the chat between the two players; they can restrict the account for a while (restricted/<uid>, followed here: the
 // game shows only a notice until then) or remove it for good (then no new account can be made with its email, or on a
 // device it was used on: devices are known by an id kept in the browser).
 import { doc, onSnapshot } from "firebase/firestore";

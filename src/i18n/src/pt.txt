@@ -2008,7 +2008,7 @@
 2055|Mudar para o Plus
 2056|Denunciar
 2057|Bloquear também
-2058|As conversas dessa pessoa serão enviadas ao criador de Bellmont City para análise.
+2058|Toda a sua conversa com este jogador, incluindo mensagens apagadas, será enviada ao criador de Bellmont City para análise.
 2059|Denúncia enviada. Obrigado.
 2060|Denúncia enviada, mas não foi possível bloquear. Tente de novo.
 2061|Você já denunciou essa pessoa. Estamos analisando.
@@ -2021,7 +2021,7 @@
 2068|Você foi denunciado por violar as regras. Você poderá jogar de novo em:
 2069|Se você acha que é um engano, escreva para nós:
 2070|Nossa política de privacidade mudou
-2071|Agora você pode denunciar amigos que violam as regras. Quando um jogador é denunciado, o criador de Bellmont City recebe uma cópia de todas as conversas dele para analisar. Isso inclui as mensagens que você enviou a ele e as mensagens com envio cancelado.
+2071|Agora você pode denunciar amigos que quebram as regras. Quando alguém denuncia um amigo, o criador de Bellmont City recebe uma cópia de toda a conversa entre os dois para análise, incluindo mensagens apagadas. As conversas com outros amigos não são enviadas.
 2072|Entendi
 2073|Não é possível criar uma conta neste dispositivo ou com este e-mail.
 2074|Não foi possível apagar suas mensagens, então sua conta também não foi apagada. Tente de novo.

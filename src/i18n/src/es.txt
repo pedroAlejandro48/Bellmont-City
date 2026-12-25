@@ -2061,7 +2061,7 @@
 2055|Pásate a Plus
 2056|Denunciar
 2057|Bloquear también
-2058|Sus chats se enviarán al creador de Bellmont City para que los revise.
+2058|Todo tu chat con este jugador, incluidos los mensajes anulados, se enviará al creador de Bellmont City para que lo revise.
 2059|Denuncia enviada. Gracias.
 2060|Denuncia enviada, pero no se pudo bloquear. Inténtalo de nuevo.
 2061|Ya has denunciado a este jugador. Lo estamos revisando.
@@ -2074,7 +2074,7 @@
 2068|Te denunciaron por incumplir las normas. Podrás volver a jugar el:
 2069|Si crees que es un error, escríbenos:
 2070|Nuestra política de privacidad ha cambiado
-2071|Ahora puedes denunciar a los amigos que incumplan las normas. Cuando se denuncia a un jugador, el creador de Bellmont City recibe una copia de todos sus chats para revisarlos. Eso incluye los mensajes que tú le enviaste y los mensajes anulados.
+2071|Ahora puedes denunciar a los amigos que incumplan las normas. Cuando alguien denuncia a un amigo, el creador de Bellmont City recibe una copia de todo el chat entre los dos para revisarlo, incluidos los mensajes anulados. Los chats con otros amigos no se envían.
 2072|Entendido
 2073|No se puede crear una cuenta en este dispositivo ni con este correo.
 2074|No se pudieron borrar tus mensajes, así que tu cuenta tampoco se borró. Inténtalo de nuevo.
