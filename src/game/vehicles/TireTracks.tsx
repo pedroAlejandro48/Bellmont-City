@@ -9,14 +9,16 @@ import type { GameState } from "../state";
 import { floorHeight } from "../config";
 import { garageGround } from "../garage";
 import { waterAt } from "../terrain";
+import { setTracksReady, worldReady } from "../loading";
 import { carSpec } from "./carModel";
 import { bikeWheels } from "./bikeModel";
 import { CHUNK, DRIFT_STRENGTH, OFFROAD_STRENGTH, TRACK_DAY, TRACK_FADE, TrackStore, dirtAt, packTracks, strokeStrip, unpackTracks } from "./tireTracks";
 
 /** How dark a full-strength track makes the ground (its own colour, this much darker). */
 const DARK = 0.34;
-/** Chunks of tracks drawn this far round the camera (m). */
-const DRAW = 240;
+/** Tracks are drawn as far as the land's finest ground reaches (m), thinning away over the last stretch, so they're
+ * always already in the ground you drive toward and none ever pops in. */
+const DRAW = 380, THIN = 90;
 
 // ---------- the tread ----------
 let treadTex: THREE.CanvasTexture | null = null;
@@ -63,6 +65,10 @@ function trackMaterial() {
         float k = clamp((uNow - aBorn - ${TRACK_DAY.toFixed(1)}) / ${TRACK_FADE.toFixed(1)}, 0.0, 1.0);
         vA = aStr * (aDirt > 0.5 ? 1.0 : 1.0 - k * k * (3.0 - 2.0 * k));
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        float far = length(mvPosition.xyz);
+        vA *= 1.0 - smoothstep(${(DRAW - THIN).toFixed(1)}, ${DRAW.toFixed(1)}, far);
+        // (Drawn a hair nearer along the line of sight, more the farther: never swallowed by the ground it lies on.)
+        mvPosition.xyz *= 1.0 - min(0.005, far * 0.00002);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
@@ -239,31 +245,31 @@ export function TireTracks({ state }: { state: GameState }) {
     // (A vehicle gone this frame ends its tracks.)
     for (const k of io.prev.keys()) if (!seen.has(k)) io.prev.delete(k);
 
-    // ----- drawing: the chunks near the camera, one rebuilt a frame (the one being laid in more often) -----
-    const cx = Math.floor(camera.position.x / CHUNK), cz = Math.floor(camera.position.z / CHUNK), reach = Math.ceil(DRAW / CHUNK);
-    for (const [ck, m] of meshes) {
-      const [i, j] = ck.split(",").map(Number) as [number, number];
-      if (Math.abs(i - cx) > reach || Math.abs(j - cz) > reach || !store.chunks.has(ck)) { scene.remove(m); m.geometry.dispose(); meshes.delete(ck); }
-    }
-    let budget = 2;
-    for (const ck of store.dirty) {
-      if (budget <= 0) break;
-      const [i, j] = ck.split(",").map(Number) as [number, number];
-      if (Math.abs(i - cx) > reach || Math.abs(j - cz) > reach) { store.dirty.delete(ck); continue; }
-      // (A chunk being laid in is rebuilt at most ~7 times a second.)
-      if (meshes.has(ck) && t - io.liveAt < 0.14) continue;
-      store.dirty.delete(ck); budget--; io.liveAt = t;
+    // ----- drawing: every chunk the land's fine ground reaches is part of it, built long before you get there -----
+    const px = camera.position.x / CHUNK - 0.5, pz = camera.position.z / CHUNK - 0.5, reach = DRAW / CHUNK + 1;
+    const away = (ck: string) => { const c = ck.indexOf(","); return Math.max(Math.abs(Number(ck.slice(0, c)) - px), Math.abs(Number(ck.slice(c + 1)) - pz)); };
+    for (const [ck, m] of meshes) if (!store.chunks.has(ck) || away(ck) > reach + 1) { scene.remove(m); m.geometry.dispose(); meshes.delete(ck); }
+    const build = (ck: string) => {
+      store.dirty.delete(ck);
       const old = meshes.get(ck);
-      if (!store.chunks.has(ck)) { if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(ck); } continue; }
+      if (!store.chunks.has(ck)) { if (old) { scene.remove(old); old.geometry.dispose(); meshes.delete(ck); } return; }
       const geo = chunkGeometry(store, ck);
       if (old) { old.geometry.dispose(); old.geometry = geo; }
-      else { const m = new THREE.Mesh(geo, material); m.renderOrder = 1; m.name = "tyre-tracks"; meshes.set(ck, m); scene.add(m); }
+      else { const m = new THREE.Mesh(geo, material); m.renderOrder = 2; m.name = "tyre-tracks"; meshes.set(ck, m); scene.add(m); }
+    };
+    // Chunks not drawn yet (nearest first, a few milliseconds a frame; all of them at once behind the loading sign).
+    const wait: { ck: string; d: number }[] = [];
+    for (const ck of store.chunks.keys()) if (!meshes.has(ck)) { const d = away(ck); if (d <= reach) wait.push({ ck, d }); }
+    if (wait.length) {
+      wait.sort((a, b) => a.d - b.d);
+      const until = performance.now() + (worldReady() ? 3 : 60);
+      for (const w of wait) { build(w.ck); if (performance.now() > until) break; }
     }
-    // (Chunks that came back into reach are drawn again.)
-    for (const ck of store.chunks.keys()) {
-      if (meshes.has(ck) || store.dirty.has(ck)) continue;
-      const [i, j] = ck.split(",").map(Number) as [number, number];
-      if (Math.abs(i - cx) <= reach && Math.abs(j - cz) <= reach) store.dirty.add(ck);
+    if (io.loaded && !wait.length) setTracksReady();
+    // The chunks being laid in: rebuilt ~7 times a second.
+    if (t - io.liveAt >= 0.14 && store.dirty.size) {
+      io.liveAt = t;
+      for (const ck of [...store.dirty]) { if (meshes.has(ck) || !store.chunks.has(ck)) build(ck); else if (away(ck) > reach) store.dirty.delete(ck); }
     }
   });
   return <primitive object={warm} />;

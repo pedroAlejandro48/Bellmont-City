@@ -27,10 +27,10 @@ describe("life: money", () => {
     const life = newLife(1);
     life.bank = 2000;
     const r = rentApartment(life, 50, "56:-72", 9, 950, 1);
-    expect(r).toEqual({ result: "ok", cash: 0 }); expect(life.bank).toBe(1100);
+    expect(r).toEqual({ result: "ok", cash: 50 }); expect(life.bank).toBe(1050);
     expect(life.inventory).toContain("key"); expect(life.home?.nextRent).toBe(31);
     dailyBills(life, 30);
-    expect(life.bank).toBeGreaterThanOrEqual(1100);
+    expect(life.bank).toBeGreaterThanOrEqual(1050);
     dailyBills(life, 31);
     expect(life.home?.nextRent).toBe(61);
     expect(life.ledger.some((t) => t.label.startsWith("Rent") && t.amount === -950)).toBe(true);

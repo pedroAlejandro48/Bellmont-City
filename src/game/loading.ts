@@ -13,7 +13,11 @@ const done = new Set<number>();
 let ready = false, compiled = false, compileSteps = 0, finishing = 0, grown = 0, models = 0;
 const listeners = new Set<Listener>();
 
-export function resetLoading() { done.clear(); ready = false; compiled = false; compileSteps = 0; finishing = 0; grown = 0; listeners.forEach((l) => l()); }
+/** The tyre tracks kept for this world are read and drawn round you (part of the ground when the sign lifts). */
+let tracks = false;
+export const tracksReady = () => tracks;
+export const setTracksReady = () => { tracks = true; };
+export function resetLoading() { tracks = false; done.clear(); ready = false; compiled = false; compileSteps = 0; finishing = 0; grown = 0; listeners.forEach((l) => l()); }
 export function partLoaded(at: number) { done.add(at); }
 /** How many of the Blender models (models.ts) are in, 0..1. */
 export function setModelsProgress(k: number) { models = Math.max(models, Math.min(1, k)); }

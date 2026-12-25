@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
 import { memo, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { BENCH_SEATS, BENCH_SEAT_TOP, BIN, PARK_BINS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, HALF, PARK_LAMPS, SIGNAL_POLES, THROW_DISTANCE, benchJoints, benchPose, blockIndex, timeInfo, circleBoxPush, floorHeight, rng, scooterFootprint, type City, PARKING_LOTS } from "./config";
+import { BENCH_SEATS, BENCH_SEAT_TOP, BIN, PARK_BINS, BENCH_SIT_SECONDS, BENCH_STAND_SECONDS, HALF, PARK_LAMPS, SIGNAL_POLES, THROW_DISTANCE, benchJoints, benchPose, blockIndex, timeInfo, circleBoxPush, floorHeight, rng, scooterFootprint, type City, DEALER, PARKING_LOTS } from "./config";
 import { bodyColor } from "@/platform/account";
 import { CharacterBody, useBodyRig } from "./CharacterBody";
 import { RagdollBody, type RagdollSubject } from "./Ragdoll";
@@ -161,6 +161,8 @@ export function Pedestrians({ state, city }: { state: GameState; city: City }) {
     ...city.lamps.map((l) => ({ x: l.x, z: l.z, r: 0.15 })),
     ...SIGNAL_POLES.map((s) => ({ x: s.x, z: s.z, r: 0.15 })),
     ...PARKING_LOTS.flatMap((lot) => lot.poles.map((p) => ({ x: p.x, z: p.z, r: 0.32 }))),
+    ...PARKING_LOTS.map((lot) => ({ x: lot.sign.x, z: lot.sign.z, r: 0.12 })),
+    { x: DEALER.drive.x1 + 1.2, z: DEALER.drive.z0 - 0.6, r: 0.24 },
     ...PARK_LAMPS.map((l) => ({ x: l.x, z: l.z, r: 0.12 })),
     ...ATMS.map((a) => ({ x: a.x, z: a.z, r: 0.5 })),
   ], [city]);

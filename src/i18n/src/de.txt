@@ -1924,3 +1924,7 @@
 1971|Etage {0}. Dein Schlüssel ist im Inventar. Die ersten 30 Tage sind bezahlt.
 1972|{0}, Etage {1}: erste 30 Tage (Karte)
 1973|Kleine Wohnungen zur Miete, Zahlung alle 30 Tage
+1974|Bestzeit
+1975|16. Oktober 1955
+1976|SCHNELLSTE RUNDE
+1977|Rundenzeit

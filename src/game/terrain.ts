@@ -10,7 +10,7 @@
 import * as THREE from "three";
 import { CIRCUIT, PAD_BLEND, ACCESS, ACCESS_X, setCircuitBase, RIDGEWAY_SITE, VALLEY_SITE, siteDist } from "./circuit";
 import { DIRT_HALF, DIRT_STEP, dirtNear, dirtPath } from "./dirtRoad";
-import { BRIDGE_PAST, BRIDGE_X, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF, RIVER_W, WORLD_HALF, outsideChanged, setOutsideHeight, wildernessCenter, type SolidBox } from "./config";
+import { BRIDGE_PAST, BRIDGE_X, MAIN_ROAD_CENTER, MAIN_ROAD_WIDTH, RIVER_OFF, RIVER_W, WORLD_HALF, addTreeClear, outsideChanged, setOutsideHeight, wildernessCenter, type SolidBox } from "./config";
 export { RIVER_W, RIVER_OFF, BRIDGE_PAST };
 
 /** The water's surface, and how deep the river gets in the middle (about four people). */
@@ -314,14 +314,16 @@ export function dirtRoadHeight(s: number) {
   if (i >= t.length - 1) return t[t.length - 1]!;
   return t[i]! + (t[i + 1]! - t[i]!) * (f - i);
 }
-/** The dirt road's unevenness: humps, dips and ruts (zero where it leaves the country road). */
+/** The dirt road's unevenness: humps, dips and ruts (none where it leaves the country road or comes onto Valleystop's level pad). */
 export function dirtBumps(s: number, lat: number) {
   const rut = Math.exp(-(((Math.abs(lat) - 0.95) / 0.35) ** 2)) * -0.07;
-  return (vnoise(s / 9, lat / 4, SEED + 61) * 0.2 + vnoise(s / 3.1, lat / 1.7, SEED + 62) * 0.07 + rut) * sstep(15, 60, s);
+  return (vnoise(s / 9, lat / 4, SEED + 61) * 0.2 + vnoise(s / 3.1, lat / 1.7, SEED + 62) * 0.07 + rut) * sstep(15, 60, s) * sstep(10, 55, dirtPath(SEED).length - s);
 }
 /** Valleystop's pad height: where its dirt road ends. */
 export const valleyBase = () => dirtRoadHeight(1e9);
 setCircuitBase(circuitBase, valleyBase);
+// No tree grows on the dirt road or close enough for its crown to reach over it (rocks may lie on its shoulders).
+addTreeClear((x, z) => x > WORLD_HALF + RIVER_OFF && dirtNear(SEED, x, z, 40).d < DIRT_HALF + 4);
 /** How far under the deck's surface the land stays, and the embankment's slope (rise per metre) at the bridge's ends. */
 export const DECK_UNDER = 1.6, EMBANK = 0.6;
 /** Height of the ground at (x, z) outside the city: the land, or the bridge deck over the river. */

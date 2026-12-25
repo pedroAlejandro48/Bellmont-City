@@ -25,7 +25,7 @@ const money = (n: number) => `$${n.toFixed(2)}`;
 
 /**
  * The counter of the shop the player is at (state.shop): slides up from the bottom, closes with ✕, Escape or by
- * walking away. Payment is cash first, then the bank card.
+ * walking away. Payment follows life.ts spend (cash for what it covers whole, else the bank).
  */
 export function ShopPanel({ state }: { state: GameState }) {
   const [, tick] = useState(0);
@@ -272,7 +272,7 @@ function Police({ state, refresh }: Props) {
     <p className="phone-label">Unpaid tickets</p>
     {life.fines.length === 0 ? <p className="phone-note">Nothing to pay. Ride under 30 mph and stop at red lights to keep it that way.</p> :
       <ul className="phone-list">{life.fines.map((f, i) => <li key={i}><span>{f.reason}<small>Day {f.day} · due by day {f.day + FINE_DAYS}</small></span><b className="bad">{money(f.amount)}</b></li>)}</ul>}
-    <Sure disabled={owed <= 0} cant={owed > 0 && life.bank < owed} onYes={() => { payFines(life, day); refresh(); }}>Pay {money(owed)} from the bank</Sure>
+    <Sure disabled={owed <= 0} cant={owed > 0 && !affords(state, owed)} onYes={() => { state.cash = payFines(life, state.cash, day).cash; refresh(); }}>Pay {money(owed)}</Sure>
     <p className="phone-note">Tickets not paid within {FINE_DAYS} days go on your loan with 25% extra and on your record, which lowers what the bank will lend.</p>
   </>;
 }

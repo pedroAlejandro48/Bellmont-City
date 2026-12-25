@@ -8,6 +8,7 @@ import { KartHud } from "@/components/KartHud";
 import { CircuitWorld, CircuitRace, CircuitStand, CircuitPhysics } from "./Circuit";
 import { CircuitPanel } from "@/components/CircuitPanel";
 import { CircuitHud } from "@/components/CircuitHud";
+import { LapChrono } from "@/components/LapChrono";
 import { RIDGEWAY_SITE, VALLEY_SITE, type CircuitSite } from "./circuit";
 import { DirtRoad } from "./DirtRoad";
 import { KART_CLUB } from "./karting";
@@ -41,7 +42,7 @@ import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, u
 import { roomShadowsFailed, wallShadowPass } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
 import { primeHorn } from "./horn";
-import { allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady, setModelsProgress } from "./loading";
+import { allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, tracksReady, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady, setModelsProgress } from "./loading";
 import { modelsLoaded, modelsProgress } from "./models";
 import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
@@ -117,6 +118,9 @@ function SceneHook() {
     if (import.meta.env["VITE_TRAFFIC_AUDIT"] !== "1") return;
     Object.assign(window, { __scene: scene, __camera: camera, __gl: gl, __THREE: THREE, __screenMirror: screenMirror, __stepMirrors: stepMirrors });
     // ?norender: run the game without drawing it, so logic checks see a realistic frame rate.
+    // (window.__draw(): one real frame of it, for a picture.)
+    const draw = gl.render.bind(gl);
+    Object.assign(window, { __draw: (c: THREE.Camera) => { keepLightCounts(scene, c); draw(scene, c); return gl.domElement.toDataURL("image/jpeg", 0.85); } });
     if (new URLSearchParams(location.search).has("norender")) gl.render = (s, c) => { if ((s as THREE.Scene).isScene) keepLightCounts(s as THREE.Scene, c); };
   }, [scene, camera, gl]);
   return null;
@@ -345,7 +349,7 @@ function ReadyWatch({ state }: { state: GameState }) {
     if (now - m.progAt > 45000 || now - m.start > 300000) { m.phase = 3; setWorldReady(); return; }
     if (m.phase === 0) {
       setModelsProgress(modelsProgress());
-      if (!nearPartsLoaded() || !allCompiled() || !cityGrown() || !modelsLoaded()) return;
+      if (!nearPartsLoaded() || !allCompiled() || !cityGrown() || !modelsLoaded() || !(tracksReady() || now - m.start > 20000)) return;
       m.phase = 1;
       const done = () => { m.phase = 2; m.from = performance.now(); setFinishing(0.4); };
       const timer = window.setTimeout(done, 8000);
@@ -899,7 +903,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
       <OrderMenu state={state} />
       {!dead && <MiniMap state={state} />}
       {!dead && <Toasts state={state} />}
-      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><KartPanel state={state} /><KartHud state={state} /><CircuitPanel state={state} /><CircuitHud state={state} /><RaceFade state={state} /><ThreadsPanels state={state} /><MallCheckout state={state} /><MoonTalk state={state} /><WallPicker state={state} />
+      <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><KartPanel state={state} /><KartHud state={state} /><CircuitPanel state={state} /><CircuitHud state={state} />{!dead && <LapChrono state={state} />}<RaceFade state={state} /><ThreadsPanels state={state} /><MallCheckout state={state} /><MoonTalk state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
       <LoadingCover key={`cover${coverKey}`} />

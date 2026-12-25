@@ -44,6 +44,7 @@ export function PhysicsGround({ city, x, z, state }: { city: City; x: number; z:
     {city.trees.filter((t) => near(t.x, t.z)).map((t) => <CuboidCollider key={`t${t.x}:${t.z}`} args={[0.25, 2, 0.25]} position={[t.x, 2 + floorHeight(t.x, t.z), t.z]} />)}
     {city.lamps.filter((l) => near(l.x, l.z)).map((l) => <CuboidCollider key={`l${l.x}:${l.z}`} args={[0.15, 3, 0.15]} position={[l.x, 3 + (l.y ?? 0), l.z]} />)}
     {PARKING_LOTS.filter((l) => near((l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2)).map((l) => <group key={`lot${l.i},${l.j}`}>
+      <CuboidCollider args={[0.1, 1.3, 0.1]} position={[l.sign.x, SIDEWALK_H + 1.3, l.sign.z]} />
       {l.poles.map((p, i) => <CuboidCollider key={i} args={[0.2, LOT.pole / 2, 0.2]} position={[p.x, SIDEWALK_H + LOT.pole / 2, p.z]} />)}
     </group>)}
     {parkNear && city.blocks.some((b) => b.x === 0 && b.z === 0) && <>

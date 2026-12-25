@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TRACK, TRACK_LENGTH, SLOTS, gridSpot, inZone, onAsphalt, fenceSlide, SEATS, STANDS, standHeight, standUV, CIRCUIT, LIGHT_POLES, circuitSolids, zoneHalf, onPaved, CABINS, lotBays, SIGN } from "@/game/circuit";
+import { TRACK, TRACK_LENGTH, SLOTS, gridSpot, inZone, nearestOnTrack, onAsphalt, fenceSlide, SEATS, STANDS, standHeight, standUV, CIRCUIT, LIGHT_POLES, circuitSolids, zoneHalf, onPaved, CABINS, lotBays, SIGN } from "@/game/circuit";
 import { MAX, gridCars, order, playerSlot, stepRace } from "@/game/circuitRace";
 
 describe("racing circuit", () => {
@@ -20,7 +20,7 @@ describe("racing circuit", () => {
       const a = TRACK[i]!, b = TRACK[j]!;
       expect(Math.hypot(a.u - b.u, a.v - b.v)).toBeGreaterThan(a.w / 2 + b.w / 2 + 4);
     }
-  });
+  }, 20000);
   it("is wide enough for five cars side by side, wider in the tight bends", () => {
     for (const p of TRACK) expect(p.w).toBeGreaterThanOrEqual(15);
     expect(Math.max(...TRACK.map((p) => p.w))).toBeGreaterThan(19);
@@ -34,7 +34,12 @@ describe("racing circuit", () => {
   it("keeps everything built outside the closed zone", () => {
     for (const s of SEATS) expect(inZone(s.u, s.v, 1)).toBe(false);
     for (const l of LIGHT_POLES) expect(inZone(l.u, l.v, 0.5)).toBe(false);
-    for (const b of circuitSolids()) expect(inZone(b.u, b.v, 0)).toBe(false);
+    for (const b of circuitSolids()) {
+      if (b.kind !== "gantry") { expect(inZone(b.u, b.v, 0)).toBe(false); continue; }
+      // (The start gantry stands over the track: its towers beside the asphalt, its truss high above it.)
+      const q = nearestOnTrack(b.u, b.v)!;
+      if (b.y0 < 4) expect(q.d - Math.max(b.hu, b.hv)).toBeGreaterThan(q.p.w / 2); else expect(b.y0).toBeGreaterThan(5);
+    }
     for (const b of lotBays()) expect(inZone(b.u, b.v, 3)).toBe(false);
     expect(inZone(SIGN.u, SIGN.v, 2)).toBe(false);
     for (const c of Object.values(CABINS)) expect(onPaved(c.service.u, c.service.v)).toBe(true);

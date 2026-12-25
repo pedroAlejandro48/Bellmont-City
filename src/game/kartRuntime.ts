@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { timeInfo } from "./config";
 import { toast, type GameState } from "./state";
 import { addEvent } from "./calendar";
-import { BILL_DAYS, gainXp, record } from "./life";
+import { BILL_DAYS, gainXp, record, spend } from "./life";
 import { financePlan } from "./vehicles/carModel";
 import { CABINS, CLUB_KARTS, KART_CLUB, KART_PRICES, PAINT_BAY, PARKING, PRIZES, RACE_NAMES, fromClub, freeBays, gridSpot, parkingBay, pointAt, toClub, insideKartFence, TRACK_LENGTH, LAPS } from "./karting";
 import { COUNT, GRID, MAX, MEMBER_DAYS, RESULTS, followKart, goAt, gridKarts, kartPlace, order, raceAt, raceNow, stepRace, type RaceKart } from "./kartRace";
@@ -51,11 +51,9 @@ export function buyKart(state: GameState, finance = false) {
   return true;
 }
 function payNow(state: GameState, amount: number, label: string) {
-  const life = state.life, cash = state.cash;
-  if (cash + life.bank < amount - 1e-9) { toast(state, "Not enough money", "warn"); return false; }
-  const fromCash = Math.min(cash, amount), fromBank = amount - fromCash;
-  state.cash = cash - fromCash;
-  if (fromBank > 0) { life.bank -= fromBank; record(life, day(state), `${label} (card)`, -fromBank); }
+  const paid = spend(state.life, state.cash, amount, day(state), label);
+  if (!paid.ok) { toast(state, "Not enough money", "warn"); return false; }
+  state.cash = paid.cash;
   return true;
 }
 const bayAt = (x: number, z: number) => {
