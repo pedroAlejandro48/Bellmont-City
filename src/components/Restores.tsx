@@ -179,7 +179,6 @@ function RestoreShop({ account, count, toPlus, onClose }: { account: Account; co
             <span className="restore-deal-price" data-no-translate>{local ? local.text : money(price)}</span>
             <s className="restore-deal-was" data-no-translate>{show(full)}</s>
             <span className="restore-deal-save"><span>Save</span> <span data-no-translate>{show(save)}</span></span>
-            <small className="restore-deal-each"><span data-no-translate>{show(price / d.restores)}</span> <span>each</span></small>
             {playBusy === d.restores && <Loader2 size={18} className="restore-spin restore-deal-spin" />}
           </button>;
         })}
