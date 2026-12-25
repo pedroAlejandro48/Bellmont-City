@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import type { Account } from "@/platform/account";
 import { LiveName } from "@/platform/liveNames";
 import { Avatar } from "@/components/Avatar";
-import { ReportForm } from "@/components/Report";
-import { acceptRequest, cancelRequest, discardInvite, discardRequest, findPlayer, inviteToRoom, removeFriend, sendRequest, watchFriends, type Friend, type FriendRequest, type RoomInvite } from "@/platform/friends";
+import { BlockForm, ReportForm } from "@/components/Report";
+import { confirmFriend } from "@/lib/friendRisk";
+import { acceptRequest, cancelRequest, discardInvite, discardRequest, findPlayer, inviteToRoom, removeFriend, sendRequest, unblockPlayer, watchBlocked, watchFriends, type Friend, type FriendRequest, type RoomInvite } from "@/platform/friends";
 // (Open the site with ?kbdebug=1 to see, in a chat on a phone, what the browser says about its screen and keyboard.)
 const kbDebug = (() => { try { if (new URLSearchParams(location.search).has("kbdebug")) sessionStorage.setItem("kbdebug", "1"); return sessionStorage.getItem("kbdebug") === "1"; } catch { return false; } })();
 
@@ -85,6 +86,7 @@ export function FriendsMenu({ account, data }: { account: Account; data: ReturnT
       else {
         // (They already asked you: that's a yes.)
         const theirs = requests.find((r) => r.uid === who.uid);
+        if (!(await confirmFriend(who.name))) { setBusy(false); return; }
         if (theirs) { await acceptRequest(account, theirs); setMsg(`You and ${who.name} are friends now.`); }
         else { await sendRequest(account, who.uid); setMsg(`Friend request sent to ${who.name}.`); }
         setQuery("");
@@ -106,7 +108,7 @@ export function FriendsMenu({ account, data }: { account: Account; data: ReturnT
           {requests.map((r) => <li key={`r${r.uid}`} className="friends-row request">
             <Avatar uid={r.uid} photo={r.photo} name={r.name} />
             <span><b><LiveName uid={r.uid} fallback={r.name} /></b><small>wants to be friends</small></span>
-            <button type="button" className="ok" aria-label={`Accept ${r.name}`} onClick={() => void acceptRequest(account, r).catch(() => setMsg("Could not accept. Please try again."))}><Check size={15} /></button>
+            <button type="button" className="ok" aria-label={`Accept ${r.name}`} onClick={() => void confirmFriend(r.name).then(async (go) => { if (go) await acceptRequest(account, r); }).catch(() => setMsg("Could not accept. Please try again."))}><Check size={15} /></button>
             <button type="button" aria-label={`Discard ${r.name}'s request`} onClick={() => void discardRequest(account, r.uid).catch(() => {})}><X size={15} /></button>
           </li>)}
           {friends.map((f) => <li key={f.uid} className="friends-row tap" onClick={() => setChatting(f.uid)}>
@@ -279,27 +281,35 @@ export function ChatBadge({ account, friend }: { account: Account; friend: Frien
 }
 
 /** What you can do about another player (in a room's people list): add them, accept or discard their request, take
- * back yours, or unadd or report them (asking first). */
+ * back yours, or unadd, block or report them (asking first). */
 export function FriendActions({ account, uid, name, data }: { account: Account; uid: string; name: string; data: ReturnType<typeof useFriends> }) {
-  const [sure, setSure] = useState(false), [reporting, setReporting] = useState(false);
+  const [sure, setSure] = useState(false), [asking, setAsking] = useState<"report" | "block" | null>(null), [blocked, setBlocked] = useState(false);
+  useEffect(() => watchBlocked(account, (l) => setBlocked(l.some((b) => b.uid === uid))), [account, uid]);
   const [note, setNote] = useState<string | null>(null);
   const friend = data.friends.some((f) => f.uid === uid), theirs = data.requests.find((r) => r.uid === uid), mine = data.sent.some((r) => r.uid === uid);
   const fail = () => setNote("Something went wrong. Please try again.");
-  if (friend && reporting) return <div className="friend-actions"><ReportForm account={account} friend={{ uid, name, photo: data.friends.find((f) => f.uid === uid)?.photo ?? null }} onDone={() => setReporting(false)} /></div>;
+  const who = { uid, name, photo: data.friends.find((f) => f.uid === uid)?.photo ?? null };
+  if (asking === "block" || (friend && asking)) return <div className="friend-actions">{asking === "block" ? <BlockForm account={account} friend={who} onDone={() => setAsking(null)} /> : <ReportForm account={account} friend={who} onDone={() => setAsking(null)} />}</div>;
+  const block = <button type="button" className="pill grey" onClick={() => setAsking("block")}>Block</button>;
+  if (blocked) return <div className="friend-actions">
+    <span>Blocked</span>
+    <button type="button" className="pill grey" onClick={() => void unblockPlayer(account, uid).catch(fail)}>Unblock</button>
+    {note && <small>{note}</small>}
+  </div>;
   return <div className="friend-actions">
     {friend ? (sure ? <>
       <span>Are you sure?</span>
       <span className="sure-row"><button type="button" className="pill grey" onClick={() => setSure(false)}>No</button>
       <button type="button" className="pill red" onClick={() => { setSure(false); void removeFriend(account, uid).catch(fail); }}>Yes</button></span>
-    </> : <><span>Friends</span><button type="button" className="pill grey" onClick={() => setReporting(true)}>Report</button><button type="button" className="pill red" onClick={() => setSure(true)}>Unadd</button></>)
+    </> : <><span>Friends</span><button type="button" className="pill grey" onClick={() => setAsking("report")}>Report</button>{block}<button type="button" className="pill red" onClick={() => setSure(true)}>Unadd</button></>)
       : theirs ? <>
         <span>Wants to be friends</span>
-        <button type="button" className="pill ok" onClick={() => void acceptRequest(account, theirs).catch(fail)}>Add</button>
-        <button type="button" className="pill grey" onClick={() => void discardRequest(account, uid).catch(fail)}>Discard</button>
+        <button type="button" className="pill ok" onClick={() => void confirmFriend(name).then(async (go) => { if (go) await acceptRequest(account, theirs); }).catch(fail)}>Add</button>
+        <button type="button" className="pill grey" onClick={() => void discardRequest(account, uid).catch(fail)}>Discard</button>{block}
       </> : mine ? <>
         <span>Request sent</span>
-        <button type="button" className="pill grey" onClick={() => void cancelRequest(account, uid).catch(fail)}>Cancel</button>
-      </> : <button type="button" className="pill ok" onClick={() => void sendRequest(account, uid).then(() => setNote(`Request sent to ${name}.`)).catch(fail)}>Add friend</button>}
+        <button type="button" className="pill grey" onClick={() => void cancelRequest(account, uid).catch(fail)}>Cancel</button>{block}
+      </> : <><button type="button" className="pill ok" onClick={() => void confirmFriend(name).then(async (go) => { if (go) await sendRequest(account, uid).then(() => setNote(`Request sent to ${name}.`)); }).catch(fail)}>Add friend</button>{block}</>}
     {note && <small>{note}</small>}
   </div>;
 }

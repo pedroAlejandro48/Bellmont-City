@@ -2025,3 +2025,13 @@
 2072|Verstanden
 2073|Auf diesem Gerät oder mit dieser E-Mail-Adresse kann kein Konto erstellt werden.
 2074|Deine Nachrichten konnten nicht gelöscht werden, dein Konto daher auch nicht. Bitte versuche es noch einmal.
+2075|Diese Person hinzufügen?
+2076|Freunde können dir Nachrichten schicken. Füge nur Leute hinzu, denen du vertraust: Das geschieht auf eigenes Risiko, und was sie schreiben, liegt bei ihnen. Schickt dir jemand etwas Gewalttätiges oder Unangemessenes, kannst du die Person jederzeit melden und blockieren.
+2077|Blockieren
+2078|Blockiert
+2079|Ihr seid dann keine Freunde mehr, und diese Person kann dir keine Nachrichten oder Freundschaftsanfragen schicken. Es wird nichts gemeldet.
+2080|Gemeldete Spieler
+2081|Keine blockierten Spieler.
+2082|Keine gemeldeten Spieler.
+2083|Nicht blockiert, noch befreundet
+2084|Nicht blockiert

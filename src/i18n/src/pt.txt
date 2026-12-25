@@ -2025,3 +2025,13 @@
 2072|Entendi
 2073|Não é possível criar uma conta neste dispositivo ou com este e-mail.
 2074|Não foi possível apagar suas mensagens, então sua conta também não foi apagada. Tente de novo.
+2075|Adicionar esta pessoa?
+2076|Seus amigos podem enviar mensagens para você. Adicione só quem você confia: é por sua conta e risco, e o que escrevem é responsabilidade deles. Se alguém enviar algo violento ou impróprio, você sempre pode denunciar e bloquear.
+2077|Bloquear
+2078|Bloqueado
+2079|Vocês deixarão de ser amigos, e essa pessoa não poderá enviar mensagens nem pedidos de amizade. Nada é denunciado.
+2080|Jogadores denunciados
+2081|Nenhum jogador bloqueado.
+2082|Nenhum jogador denunciado.
+2083|Não bloqueado, ainda é seu amigo
+2084|Não bloqueado

@@ -2078,3 +2078,13 @@
 2072|Entendido
 2073|No se puede crear una cuenta en este dispositivo ni con este correo.
 2074|No se pudieron borrar tus mensajes, así que tu cuenta tampoco se borró. Inténtalo de nuevo.
+2075|¿Agregar a esta persona?
+2076|Tus amigos pueden enviarte mensajes. Agrega solo a gente de confianza: lo haces bajo tu propio riesgo, y lo que escriben es cosa suya. Si alguien te envía algo violento o inapropiado, siempre puedes reportarlo y bloquearlo.
+2077|Bloquear
+2078|Bloqueado
+2079|Dejarán de ser amigos y no podrá enviarte mensajes ni solicitudes de amistad. No se reporta nada.
+2080|Jugadores reportados
+2081|No hay jugadores bloqueados.
+2082|No hay jugadores reportados.
+2083|Sin bloquear, sigue siendo tu amigo
+2084|Sin bloquear

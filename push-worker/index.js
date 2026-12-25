@@ -973,7 +973,7 @@ async function removeAccount(env, uid) {
   const plus = await plusDo(env, uid, { act: "delete" });
   if (plus.status !== 200) throw new Error("their subscription couldn't be stopped");
   await eraseChats(env, uid);
-  const subs = ["list", "requests", "sent", "invites", "blocked"];
+  const subs = ["list", "requests", "sent", "invites", "blocked", "reported"];
   const [lists, slots, names] = await Promise.all([Promise.all(subs.map((c) => find(env, c, { parent: `friends/${uid}`, names: true }))), find(env, "slots", { parent: `saves/${uid}`, names: true }), find(env, "usernames", { field: "uid", value: uid, names: true })]);
   const gone = [...lists.flat(), ...slots, ...names, ...known].map((d) => d.name);
   const other = { list: "list", requests: "sent", sent: "requests" }; // (the other player's side of each)

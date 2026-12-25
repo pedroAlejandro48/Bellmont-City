@@ -1,13 +1,13 @@
 // Reporting a friend (from their profile in a chat, or the people list of a room), the page a restricted account
 // sees, and the notice that chats can be reviewed after a report.
 import { useEffect, useState } from "react";
-import { Check, ChevronLeft, Flag } from "lucide-react";
+import { Ban, Check, ChevronLeft, Flag } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { currentLang } from "@/i18n";
 import { LiveName } from "@/platform/liveNames";
 import type { Account } from "@/platform/account";
-import { blockPlayer, type Friend } from "@/platform/friends";
+import { blockPlayer, noteReported, type Friend } from "@/platform/friends";
 import { reportPlayer, type Restriction } from "@/platform/reports";
 
 export const SUPPORT_EMAIL = "bellmontcity.support@gmail.com";
@@ -29,6 +29,7 @@ export function ReportForm({ account, friend, onDone }: { account: Account; frie
     setBusy(true); setFailed(false);
     const r = await reportPlayer(friend.uid);
     if (r === "failed") { setBusy(false); setFailed(true); return; }
+    await noteReported(account, friend).catch(() => {});
     // (The report first: only a friend can be reported.)
     const blocked = !block || await blockPlayer(account, friend).then(() => true, () => false);
     note(!blocked ? "Report sent, but they couldn't be blocked. Please try again." : r === "already" ? "You already reported them. We're looking into it." : "Report sent. Thank you.");
@@ -47,9 +48,27 @@ export function ReportForm({ account, friend, onDone }: { account: Account; frie
   </div>;
 }
 
-/** A friend's profile, in place of their chat: picture, name, Report. */
+/** The question before blocking someone (without reporting them): what it does, Cancel and Block. */
+export function BlockForm({ account, friend, onDone }: { account: Account; friend: Pick<Friend, "uid" | "name" | "photo">; onDone: () => void }) {
+  const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
+  async function go() {
+    setBusy(true); setFailed(false);
+    if (!(await blockPlayer(account, friend).then(() => true, () => false))) { setBusy(false); setFailed(true); return; }
+    onDone();
+  }
+  return <div className="report-form">
+    <p>You won't be friends any more, and they can't send you messages or friend requests. Nothing is reported.</p>
+    <div className="report-row">
+      <button type="button" className="pill grey" disabled={busy} onClick={onDone}>Cancel</button>
+      <button type="button" className="pill red" disabled={busy} onClick={() => void go()}>{busy ? "…" : "Block"}</button>
+    </div>
+    {failed && <small role="alert">Something went wrong. Please try again.</small>}
+  </div>;
+}
+
+/** A friend's profile, in place of their chat: picture, name, Block, Report. */
 export function FriendProfile({ account, friend, onBack }: { account: Account; friend: Friend; onBack: () => void }) {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<"report" | "block" | null>(null);
   return <div className="chat">
     <div className="chat-head">
       <button type="button" className="chat-back" aria-label="Back" onClick={onBack}><ChevronLeft size={22} strokeWidth={2.6} /></button>
@@ -58,8 +77,12 @@ export function FriendProfile({ account, friend, onBack }: { account: Account; f
     <div className="friend-profile">
       <Avatar uid={friend.uid} photo={friend.photo} name={friend.name} size={88} />
       <b><LiveName uid={friend.uid} fallback={friend.name} /></b>
-      {asking ? <ReportForm account={account} friend={friend} onDone={() => setAsking(false)} />
-        : <button type="button" className="report-open" onClick={() => setAsking(true)}><Flag size={15} aria-hidden /> <span>Report</span></button>}
+      {asking === "report" ? <ReportForm account={account} friend={friend} onDone={() => setAsking(null)} />
+        : asking === "block" ? <BlockForm account={account} friend={friend} onDone={() => setAsking(null)} />
+        : <div className="profile-acts">
+          <button type="button" className="report-open block" onClick={() => setAsking("block")}><Ban size={15} aria-hidden /> <span>Block</span></button>
+          <button type="button" className="report-open" onClick={() => setAsking("report")}><Flag size={15} aria-hidden /> <span>Report</span></button>
+        </div>}
     </div>
   </div>;
 }
