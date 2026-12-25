@@ -50,6 +50,8 @@ import { Dust, DustTrails, DUST_EVERY, puffDust } from "./Dust";
 import { TireTracks } from "./TireTracks";
 import { keepBed } from "./beds";
 import { isTrunkThing, type TrunkThing } from "./trunkThings";
+import { deckY, fitsDeck, followHitch, fromTrailer, hitchOf, keepOnDeck, onDeck, RAMP_SECONDS, toTrailer, towPull, trailerBehind, trailerBox, trailerSurface, TRAILER, type TrailerState } from "./trailer";
+import { buildTrailer, type BuiltTrailer } from "./trailerModel";
 import { atBoot, stepTrunk, trunkDistance, trunkE, trunkSign, trunkUsable, TrunkItems, sendTrunkOp, type TrunkCar } from "./Trunk";
 /** As far as traffic's headlights reach (Traffic HEADLIGHT_REACH). */
 const HEADLIGHT_REACH = 130;
@@ -67,7 +69,41 @@ function runOf(c: OwnedCar): CarRun {
     model: c.model, pos: new THREE.Vector3(c.x, c.y, c.z), yaw: c.yaw, speed: 0, steer: 0, spin: 0, engine: false, park: c.park, gear: c.park ? 0 : 2, locked: c.locked,
     braking: false, accel: 0, doors: [0, 0, 0, 0], seat: null, act: null, susp: { h: c.y, hv: 0, p: 0, pv: 0, r: 0, rv: 0 }, flashUntil: 0, view: null, pose: null, lid: 0,
     ...(c.flood !== undefined ? { flood: c.flood } : {}),
+    ...(c.trailer ? { trailer: trailerBehind(carSpec(c.model), c.x, c.z, c.yaw, c.y, Math.atan2(Math.sin(c.trailer.yaw - c.yaw), Math.cos(c.trailer.yaw - c.yaw)), c.trailer.ramp) } : {}),
   };
+}
+
+// ----- trailers (pickups': vehicles/trailer.ts) -----
+/** A car's own id among yours ("" for the first car): what a carried car names its truck by. */
+const carRef = (c: OwnedCar | undefined) => c?.id ?? "";
+/** Your trailers this frame (truck index → trailer), for the ground under your other cars and keeping them on a deck. */
+const trailersNow: { truck: number; t: TrailerState }[] = [];
+/** Which of state.carBoxes are trailers, and whose (own truck index; −1 another player's). */
+const trailerBoxes = new Map<number, number>();
+/** The truck (index) carrying car i on its trailer, or −1. */
+function carrierOf(state: GameState, i: number) {
+  const on = state.life.cars[i]?.on;
+  if (!on) return -1;
+  return state.life.cars.findIndex((c, j) => j !== i && !!c.trailer && carRef(c) === on.car);
+}
+/** The highest deck or ramp of your trailers under (x, z) (not the truck's own), or null. */
+function trailerGround(x: number, z: number, except: number): number | null {
+  let best: number | null = null;
+  for (const { truck, t } of trailersNow) {
+    if (truck === except) continue;
+    const h = trailerSurface(t, x, z);
+    if (h !== null && (best === null || h > best)) best = h;
+  }
+  return best;
+}
+/** A trailer as others see it: "x,z,y,yaw,pitch,roll,ramp,spin" (CarWire [19]). */
+const trailerWire = (t: TrailerState) => [t.x, t.z, t.y, t.yaw, t.pitch, t.roll, t.ramp, t.spin % (Math.PI * 2)].map((n) => Math.round(n * 1000) / 1000).join(",");
+export function readTrailerWire(v: unknown): TrailerState | null {
+  if (typeof v !== "string" || !v) return null;
+  const n = v.split(",").map(Number);
+  if (n.length < 8 || n.some((x) => !Number.isFinite(x))) return null;
+  const [x, z, y, yaw, pitch, roll, ramp, spin] = n as [number, number, number, number, number, number, number, number];
+  return { x, z, y, yaw, pitch, roll, ramp, want: ramp > 0.5 ? 1 : 0, spin };
 }
 
 /** A point of the car's figure frame (x forward, y up, z right) in the world, flat (ignoring the springs' tilt). */
@@ -181,14 +217,32 @@ function doorAt(s: GameState, run: CarRun): { seat: number; d: number; side: num
   return best;
 }
 
+/** Standing behind a trailer, by its ramp. */
+function nearRamp(s: GameState, t: TrailerState) {
+  const [lx, lz] = toTrailer(t, s.pos.x, s.pos.z);
+  return lx > TRAILER.DR - TRAILER.RAMP - 0.8 && lx < TRAILER.DR + 0.4 && Math.abs(lz) < TRAILER.DW + 0.5 && Math.abs(s.pos.y - t.y) < 1.5;
+}
+/**
+ * Whether car `me`, moving to (x, z) facing `yaw`, may pass box i: the truck isn't stopped by its own trailer nor by
+ * the car on it; a car lined up with a trailer drives up its lowered ramp onto the deck (and stays on it).
+ */
+function letsThrough(s: GameState, me: number, i: number, x: number, z: number, yaw: number) {
+  const tr = trailerBoxes.get(i);
+  if (tr === undefined) return i < s.cars.length && carrierOf(s, i) === me;
+  if (tr === me) return true;
+  const t = tr >= 0 ? s.cars[tr]?.trailer : undefined;
+  if (!t) return false;
+  const [lx, lz] = toTrailer(t, x, z), ry = yaw - t.yaw;
+  return Math.abs(Math.cos(ry)) > Math.cos(0.5) && Math.abs(lz) < TRAILER.DW - 0.2 && (t.ramp > 0.9 || lx > TRAILER.DR);
+}
 /** A car as the others in a room see it: model, x, body height, z, yaw, pitch, roll, steer, wheel turn, the four
  * doors (0..1), engine on, braking. Sent ~10×/s while anything changes (RoomScene `cars`). */
-export type CarWire = [string, number, number, number, number, number, number, number, number, number, number, number, number, 0 | 1, number, number?, string?, string?, number?];
+export type CarWire = [string, number, number, number, number, number, number, number, number, number, number, number, number, 0 | 1, number, number?, string?, string?, number?, string?];
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 export function carsWire(state: GameState): CarWire[] {
-  // ([17] the car's id across the room, [18] 1 locked + 2 Park. A car lent to whoever holds its key goes out with
+  // ([17] the car's id across the room, [18] 1 locked + 2 Park, [19] its trailer (trailerWire) or "". A car lent to whoever holds its key goes out with
   // no model: they send it now, and nobody draws it twice.)
-  return state.cars.map((c, i) => [state.lent.has(i) ? "" : c.model, r3(c.pos.x), r3(c.susp.h), r3(c.pos.z), r3(c.yaw), r3(c.susp.p), r3(c.susp.r), r3(c.show ?? c.steer), r3(c.spin % (Math.PI * 2)), r3(c.doors[0]), r3(c.doors[1]), r3(c.doors[2]), r3(c.doors[3]), c.engine ? 1 : 0, (c.braking ? 1 : 0) + (c.engine && (c.gear === REVERSE || c.speed < -0.3) ? 2 : 0), r3(c.lid), (state.life.cars[i]?.trunk ?? []).join(","), state.life.cars[i] ? carGid(state.myUid ?? "", state.life.cars[i]!) : "", (c.locked ? 1 : 0) + (c.park ? 2 : 0)]);
+  return state.cars.map((c, i) => [state.lent.has(i) ? "" : c.model, r3(c.pos.x), r3(c.susp.h), r3(c.pos.z), r3(c.yaw), r3(c.susp.p), r3(c.susp.r), r3(c.show ?? c.steer), r3(c.spin % (Math.PI * 2)), r3(c.doors[0]), r3(c.doors[1]), r3(c.doors[2]), r3(c.doors[3]), c.engine ? 1 : 0, (c.braking ? 1 : 0) + (c.engine && (c.gear === REVERSE || c.speed < -0.3) ? 2 : 0), r3(c.lid), (state.life.cars[i]?.trunk ?? []).join(","), state.life.cars[i] ? carGid(state.myUid ?? "", state.life.cars[i]!) : "", (c.locked ? 1 : 0) + (c.park ? 2 : 0), c.trailer && !state.lent.has(i) ? trailerWire(c.trailer) : ""]);
 }
 export function isCarWire(v: unknown): v is CarWire[] {
   return Array.isArray(v) && v.every((r) => Array.isArray(r) && r.length >= 15 && typeof r[0] === "string" && r.slice(1, 13).every((n) => typeof n === "number" && Number.isFinite(n)));
@@ -226,7 +280,7 @@ export function Cars({ state }: { state: GameState }) {
       state.carBoxes.push(b);
       outlineSpots(state, `car${i}`, run.pos.x, run.pos.z, run.yaw, spec.L, spec.W, run.speed);
       // Kept in the save as it is.
-      const own = life[i]; if (own) { own.x = run.pos.x; own.y = run.pos.y; own.z = run.pos.z; own.yaw = run.yaw; own.locked = run.locked; own.park = run.park; own.model = run.model; if (run.flood !== undefined) own.flood = run.flood; }
+      const own = life[i]; if (own) { own.x = run.pos.x; own.y = run.pos.y; own.z = run.pos.z; own.yaw = run.yaw; own.locked = run.locked; own.park = run.park; own.model = run.model; if (run.flood !== undefined) own.flood = run.flood; if (run.trailer) own.trailer = { yaw: run.trailer.yaw, ramp: run.trailer.want }; }
     });
     // Other players' cars (rooms): solid, and seen by traffic.
     for (const [peer, rows] of state.remoteCars) rows.forEach((w, i) => {
@@ -235,11 +289,43 @@ export function Cars({ state }: { state: GameState }) {
       state.carBoxes.push({ x: w[1], z: w[3], hx: spec.W / 2, hz: spec.L / 2 + 0.03, yaw: w[4] }); boxWho.push({ peer, i });
       outlineSpots(state, `rc${peer}:${i}`, w[1], w[3], w[4], spec.L, spec.W, 0);
     });
+    // Trailers: solid to people on foot, other cars and traffic (their deck and ramp are ground for your cars).
+    trailersNow.length = 0; trailerBoxes.clear();
+    state.cars.forEach((run, i) => {
+      if (!run.trailer || state.lent.has(i)) return;
+      trailersNow.push({ truck: i, t: run.trailer });
+      const b = trailerBox(run.trailer);
+      trailerBoxes.set(state.carBoxes.length, i); state.carBoxes.push(b); boxWho.push(null);
+      outlineSpots(state, `tr${i}`, b.x, b.z, b.yaw, b.hz * 2, b.hx * 2, 0);
+    });
+    for (const [peer, rows] of state.remoteCars) rows.forEach((w, i) => {
+      const t = w[0] ? readTrailerWire(w[19]) : null;
+      if (!t) return;
+      const b = trailerBox(t);
+      trailerBoxes.set(state.carBoxes.length, -1); state.carBoxes.push(b); boxWho.push(null);
+      outlineSpots(state, `rtr${peer}:${i}`, b.x, b.z, b.yaw, b.hz * 2, b.hx * 2, 0);
+    });
     const keys = [...state.remoteCars].flatMap(([peer, rows]) => rows.flatMap((w, i) => (w[0] ? [`${peer}|${i}|${w[0]}`] : []))).join(",");
     const ownKeys = state.cars.map((r, i) => `${i}:${r.model}:${state.life.cars[i]?.from ?? ""}`).join(",");
     if (ownKeys !== viewKeys) setViewKeys(ownKeys);
     if (keys !== remoteKeys) setRemoteKeys(keys);
   }, -0.975);
+  // Cars carried on a trailer: put on its deck where they stand there, after every car (and so every truck) has
+  // moved this frame — exactly with the trailer, never a frame behind.
+  useFrame(() => {
+    state.cars.forEach((run, i) => {
+      const own = state.life.cars[i], on = own?.on;
+      if (!on) return;
+      const k = carrierOf(state, i), t = k >= 0 ? state.cars[k]?.trailer : undefined;
+      if (!t) { delete own.on; return; }
+      const [x, z] = fromTrailer(t, on.lx, on.lz), y = deckY(t, on.lx, on.lz), c = Math.cos(on.ryaw);
+      run.pos.set(x, y, z); run.yaw = t.yaw + on.ryaw; run.speed = 0;
+      run.susp.h = y; run.susp.hv = 0; run.susp.p = t.pitch * c; run.susp.pv = 0; run.susp.r = t.roll * c; run.susp.rv = 0;
+      delete run.kick; delete run.drift; run.air = false; run.vy = 0;
+      const v = run.view;
+      if (v?.outer && v.tilt) { v.outer.position.set(x, y, z); v.outer.rotation.y = run.yaw; v.tilt.rotation.set(run.susp.r, 0, run.susp.p, "XYZ"); v.outer.updateMatrixWorld(true); }
+    });
+  }, -0.969);
   // (What was pressed for a car and not used by one is let go.)
   useFrame(() => { state.carEngineQueued = false; state.carParkQueued = false; state.carLockQueued = false; state.carGearStep = 0; state.carGearTo = null; }, -0.96);
   return <>
@@ -257,6 +343,9 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   const built = useMemo<BuiltCar>(() => buildCar(carSpec(run0.model)), [run0.model]);
   const outer = useRef<THREE.Group>(null), tilt = useRef<THREE.Group>(null);
   useEffect(() => () => built.dispose(), [built]);
+  // Its trailer, if it has one (made when first needed: the model file is in by then).
+  const trailerHold = useRef<THREE.Group>(null), trailerView = useRef<BuiltTrailer | null>(null);
+  useEffect(() => () => { trailerView.current?.dispose(); trailerView.current = null; }, [built]);
   const bodyRef = useRef<ReturnType<typeof world.createRigidBody> | null>(null);
   useEffect(() => {
     const run = state.cars[index]!, b = built.box;
@@ -350,6 +439,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     // Lent to whoever holds its key (rooms, multiplayer/CarLend): it's where they've driven it, drawn by them.
     const lent = state.lent.get(index);
     outer.current.visible = !lent;
+    if (trailerHold.current) trailerHold.current.visible = !lent;
     if (lent) {
       const w = lent.row;
       if (w) { run.pos.set(w[1], w[2], w[3]); run.yaw = w[4]; run.susp.h = w[2]; run.susp.p = w[5]; run.susp.r = w[6]; }
@@ -358,7 +448,9 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       return;
     }
     const dt = Math.min(raw, 0.05), now = state.simulationTime, spec = built.spec, mine = state.inAuto === index;
-    run.view = { built, frame: built.group };
+    run.view = { built, frame: built.group, outer: outer.current, tilt: tilt.current };
+    // (Carried on a trailer: it stays where it stands on the deck — the truck moves it.)
+    const carried = carrierOf(state, index) >= 0;
     // ----- the river: deep water kills the engine and floods the car; once it's over the roof it's lost for good
     // (nobody can get in or at the boot), whoever's inside opens the door and swims out, and it rolls on down the
     // riverbed out of gear until the bottom levels off. -----
@@ -416,6 +508,28 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     if (state.inAuto === null) {
       const near = Math.hypot(run.pos.x - state.pos.x, run.pos.z - state.pos.z) < 14;
       if (state.carLockQueued && near && !sunk && keyHeld(state, index) && !run.locked) { state.carLockQueued = false; run.locked = true; run.flashUntil = now + 0.7; }
+      // The trailer's ramp: E behind it lowers it (stopped), E again folds it up — carrying whatever car is on the deck.
+      const tr = run.trailer;
+      if (tr && state.interactQueued && !busy(state) && !state.trunk && !sunk && nearRamp(state, tr) && Math.abs(run.speed) < 0.3) {
+        state.interactQueued = false;
+        if (tr.want === 1) {
+          // Up: every car of yours on the deck is carried; one only part way on (on the ramp, too long) stops it.
+          const on: { j: number; at: NonNullable<ReturnType<typeof onDeck>> }[] = [];
+          let blocked = false;
+          state.cars.forEach((c, j) => {
+            if (j === index || state.lent.has(j)) return;
+            const cs = carSpec(c.model), [lx, lz] = toTrailer(tr, c.pos.x, c.pos.z);
+            if (Math.abs(lz) > TRAILER.DW + 0.3 || lx < TRAILER.DR - TRAILER.RAMP - cs.L / 2 || lx > TRAILER.DF + 0.3) return;
+            const at = onDeck(tr, c.pos.x, c.pos.z, c.yaw);
+            if (at && fitsDeck(at, cs.L, cs.W)) on.push({ j, at }); else blocked = true;
+          });
+          if (blocked) toast(state, "The ramp can't fold up", "warn", "Drive the car all the way onto the deck first.");
+          else { tr.want = 0; for (const { j, at } of on) state.life.cars[j]!.on = { car: carRef(state.life.cars[index]), lx: at.lx, lz: at.lz, ryaw: at.ryaw }; }
+        } else {
+          tr.want = 1;
+          for (const c of state.life.cars) if (c.on && c.on.car === carRef(state.life.cars[index])) delete c.on;
+        }
+      }
       if (state.interactQueued && !busy(state) && !state.trunk && !sunk) {
         const door0 = doorAt(state, run), dT = trunkDistance(state, run, built);
         // The boot when you're nearer it than any door.
@@ -561,7 +675,9 @@ function CarView({ state, index }: { state: GameState; index: number }) {
         driftYaw = r.yaw;
         if (!r.on) { run.yaw = r.yaw; endDrift(run); }
       } else if (!run.air) {
-        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0, (spec.grip ? 1 : offRoadGrip(run.pos.x, run.pos.z, run.grade ?? 0, state.worldSeed, !!spec.climb)), built.wheels.every((w) => { const q = carToWorld(run, w.x, 0, w.z, tmp.v); return !paved(q.x, q.z, state.worldSeed); }));
+        // (Towing, the engine's push also moves the trailer and the car on it: less of it speeds the truck up.)
+        const load = run.trailer ? towPull(run.model, state.life.cars.find((c) => c.on?.car === carRef(state.life.cars[index]))?.model ?? null) : 1;
+        const r = carSpeed(spec, run.speed, inp, run.engine, run.gear, dt, run.grade ?? 0, (spec.grip ? 1 : offRoadGrip(run.pos.x, run.pos.z, run.grade ?? 0, state.worldSeed, !!spec.climb)), built.wheels.every((w) => { const q = carToWorld(run, w.x, 0, w.z, tmp.v); return !paved(q.x, q.z, state.worldSeed); }), load);
         // (Slowed off road only once all four wheels are on the dirt.)
         run.speed = r.v; run.braking = r.braking;
         run.steer = carSteer(run.steer, inp.steer, run.speed, dt, !!spec.kart);
@@ -591,6 +707,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       run.show = Math.abs(want - cur) <= step ? want : cur + Math.sign(want - cur) * step;
     }
     if (!driving && run.drift) endDrift(run);
+    if (carried) { run.speed = 0; delete run.drift; delete run.kick; }
     if (run.speed !== 0 || run.drift) {
       // (Drifting, the car goes along the drift's way at its speed, the body turned to its own yaw.)
       const d = run.drift;
@@ -620,7 +737,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       // Vehicles it runs into: traffic, its owner's other cars, other players' cars (the dealer's display ones are fixed).
       const hitVeh = solid ? null : state.vehicles.find((v) => blocks(v.box)) ?? null;
       let hitCar = -1;
-      if (!solid && !hitVeh) for (let i = 0; i < state.carBoxes.length; i++) if (i !== index && blocks(state.carBoxes[i]!)) { hitCar = i; break; }
+      if (!solid && !hitVeh) for (let i = 0; i < state.carBoxes.length; i++) if (i !== index && !letsThrough(state, index, i, nx, nz, yaw) && blocks(state.carBoxes[i]!)) { hitCar = i; break; }
       // (The wall test's box is tilted with the car: level, a long car's front on a ramp would hit what's over it.)
       tmp.q.setFromEuler(pitched.set(0, yaw - Math.PI / 2, run.susp.p, "YXZ"));
       const g = run.air ? run.pos.y : garageGround(nx, nz, run.pos.y) ?? floorHeight(nx, nz);
@@ -641,7 +758,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
           const near = (o: { x: number; z: number }) => Math.hypot(x - o.x, z - o.z) < Math.hypot(run.pos.x - o.x, run.pos.z - o.z) - 1e-4;
           const bl = (o: SolidBox) => footprintBlocked(b, [], [o]) && (!footprintBlocked(cur, [], [o]) || near(o));
           if (others.some((o) => footprintBlocked(b, [o], []) && (!footprintBlocked(cur, [o], []) || near(o))) || bikes.some(bl)
-            || state.vehicles.some((v) => bl(v.box)) || state.carBoxes.some((c, i) => i !== index && bl(c))) return false;
+            || state.vehicles.some((v) => bl(v.box)) || state.carBoxes.some((c, i) => i !== index && !letsThrough(state, index, i, x, z, yw) && bl(c))) return false;
           tmp.q.setFromEuler(pitched.set(0, yw - Math.PI / 2, run.susp.p, "YXZ"));
           const gy = garageGround(x, z, run.pos.y) ?? floorHeight(x, z);
           for (const sh of wallShapes) if (world.intersectionWithShape({ x, y: gy, z }, tmp.q, sh, undefined, undefined, undefined, bodyRef.current ?? undefined,
@@ -694,7 +811,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const nearer = (o: SolidBox) => Math.hypot(kx - o.x, kz - o.z) < Math.hypot(run.pos.x - o.x, run.pos.z - o.z);
       const hits = (o: SolidBox) => footprintBlocked(kb, [], [o]) && (!footprintBlocked(kc, [], [o]) || nearer(o));
       tmp.q.setFromEuler(pitched.set(0, ky - Math.PI / 2, run.susp.p, "YXZ"));
-      let blocked = state.vehicles.some((v) => hits(v.box)) || state.carBoxes.some((b, i) => i !== index && hits(b));
+      let blocked = state.vehicles.some((v) => hits(v.box)) || state.carBoxes.some((b, i) => i !== index && !letsThrough(state, index, i, kx, kz, ky) && hits(b));
       for (const sh of blocked ? [] : wallShapes) {
         if (world.intersectionWithShape({ x: kx, y: run.pos.y, z: kz }, tmp.q, sh, undefined, undefined, undefined, bodyRef.current ?? undefined,
           (c) => { const o = c.parent()?.userData; return o !== "ragdoll" && o !== "vehicle" && o !== "scooter" && o !== "car" && o !== "ground" && o !== "barrier" && (c.shape.type !== rapier.ShapeType.Cuboid || c.halfExtents().y > 0.2 && c.halfExtents().y < 100); })) { blocked = true; break; }
@@ -704,6 +821,19 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const sp = Math.hypot(k.vx, k.vz), cut = Math.max(0, sp - KICK_SCRUB * dt) / (sp || 1);
       k.vx *= cut; k.vz *= cut; k.spin *= Math.exp(-2.5 * dt);
       if (sp < 0.05 && Math.abs(k.spin) < 0.02) delete run.kick;
+    }
+    // On one of your trailers' decks (driven up its ramp): its rails at the sides, the headboard ahead and, while up,
+    // the ramp behind keep the car on it.
+    if (!carried) for (const { truck, t } of trailersNow) {
+      if (truck === index) continue;
+      const at = onDeck(t, run.pos.x, run.pos.z, run.yaw);
+      if (!at || at.lx < TRAILER.DR - 0.3) continue;
+      const k = keepOnDeck(t, at, spec.L, spec.W);
+      if (k.lx === at.lx && k.lz === at.lz) continue;
+      const [x, z] = fromTrailer(t, k.lx, k.lz);
+      const into = (k.lx - at.lx) * Math.cos(at.ryaw) * run.speed;
+      run.pos.x = x; run.pos.z = z;
+      if (k.stop && into < 0) { run.speed = 0; delete run.drift; }
     }
     // A kart, car or truck against the track's barriers slides along them (they're left out of its wall test): moved just clear,
     // the part of its motion into the barrier taken away (a little speed scrubbed), and turned toward the way it now
@@ -771,7 +901,11 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     const cfx = Math.sin(run.yaw), cfz = Math.cos(run.yaw);
     let slide = 0;
     // (The ground: the street's, or a garage's ramp and floor for a car at its height.)
-    const yNow = run.pos.y, ground = (x: number, z: number) => garageGround(x, z, yNow) ?? floorHeight(x, z);
+    // (Your trailers' decks and lowered ramps are ground too, for every car but the truck pulling it.)
+    const yNow = run.pos.y, ground = (x: number, z: number) => {
+      const b = garageGround(x, z, yNow) ?? floorHeight(x, z), d = trailersNow.length ? trailerGround(x, z, index) : null;
+      return d !== null && d > b - 0.05 && d < yNow + 1 ? d : b;
+    };
     const gAt = (x: number, z: number) => { const w = carToWorld(run, x, 0, z, tmp.v), g = wheelGround(ground, w.x, w.z, cfx, cfz, spec.r); slide += g.slide; return g.h; };
     const gFL = gAt(fa, -hw), gFR = gAt(fa, hw), gRL = gAt(-fa, -hw), gRR = gAt(-fa, hw);
     if (slide !== 0) { const sv = Math.sign(slide) * Math.min(1.2, 0.5 + Math.abs(run.speed) * 0.1) * dt; run.pos.x += cfz * sv; run.pos.z -= cfx * sv; }
@@ -800,6 +934,20 @@ function CarView({ state, index }: { state: GameState; index: number }) {
     const hs = run.air ? { x: run.pos.y, v: run.vy ?? 0 } : spring(run.susp.h, run.susp.hv, hTarget - (run.vy ?? 0) * dt, dt, 260, 16, run.vy ?? 0); run.susp.h = run.air ? hs.x : Math.max(hTarget - 0.06, Math.min(hTarget + 0.12, hs.x)); run.susp.hv = hs.v;
     const ps = spring(run.susp.p, run.susp.pv, run.air ? run.susp.p : pTarget, dt); run.susp.p = ps.x; run.susp.pv = ps.v;
     const rs = spring(run.susp.r, run.susp.rv, run.air ? run.susp.r : rTarget, dt); run.susp.r = rs.x; run.susp.rv = rs.v;
+    // ----- the trailer: dragged after the ball, on the ground under its wheels, pitched to the ball's height -----
+    const tr = run.trailer;
+    if (tr) {
+      const h = hitchOf(spec), hw = carToWorld(run, h.x, 0, 0, tmp.v);
+      tr.spin += followHitch(tr, hw.x, hw.z, run.yaw) / TRAILER.WR;
+      const [xl, zl] = fromTrailer(tr, 0, -TRAILER.WZ), [xr, zr] = fromTrailer(tr, 0, TRAILER.WZ);
+      const gL = garageGround(xl, zl, tr.y) ?? floorHeight(xl, zl), gR = garageGround(xr, zr, tr.y) ?? floorHeight(xr, zr);
+      tr.y = (gL + gR) / 2; tr.roll = Math.atan2(gL - gR, 2 * TRAILER.WZ);
+      const hy = run.susp.h + h.y + h.x * Math.sin(run.susp.p);
+      tr.pitch = Math.asin(Math.max(-0.35, Math.min(0.35, (hy - tr.y - TRAILER.HY) / TRAILER.HX)));
+      tr.ramp += Math.sign(tr.want - tr.ramp) * Math.min(Math.abs(tr.want - tr.ramp), dt / RAMP_SECONDS);
+      if (!trailerView.current && trailerHold.current) { trailerView.current = buildTrailer(built); trailerHold.current.add(trailerView.current.outer); }
+      trailerView.current?.place(tr);
+    }
     // ----- drawing -----
     outer.current.position.set(run.pos.x, run.susp.h, run.pos.z); outer.current.rotation.y = run.yaw;
     tilt.current.rotation.set(run.susp.r, 0, run.susp.p, "XYZ");
@@ -862,6 +1010,14 @@ function CarView({ state, index }: { state: GameState; index: number }) {
   };
   return <>
     <group ref={outer}><group rotation-y={-Math.PI / 2}><group ref={tilt}><primitive object={built.group} /></group></group></group>
+    <group ref={trailerHold} />
+    <InteractionPrompt state={state} sample={() => {
+      const run = state.cars[index], t = run?.trailer;
+      if (!run || !t || state.lent.has(index)) return { visible: false, x: 0, y: 0, z: 0, time: 0 };
+      const [x, z] = fromTrailer(t, TRAILER.DR - 0.1, 0);
+      const show = state.inAuto === null && !busy(state) && !state.trunk && nearRamp(state, t) && Math.abs(run.speed) < 0.3;
+      return { visible: show, x, y: deckY(t, TRAILER.DR) + 0.45, z, time: state.simulationTime, box: aimBox(x, t.y, z, TRAILER.RAMP_W, TRAILER.DECK + 1.2, 1.2, t.yaw) };
+    }} />
     <primitive object={beamTarget} />
     <spotLight ref={beam} target={beamTarget} color="#fff0cd" intensity={0} distance={HEADLIGHT_REACH} angle={0.42} penumbra={0.55} decay={1} />
     {[0, 1, 2, 3].map((i) => <InteractionPrompt key={i} state={state} sample={door(i)} />)}
@@ -885,6 +1041,9 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
   useEffect(() => () => built.dispose(), [built]);
   const outer = useRef<THREE.Group>(null), tilt = useRef<THREE.Group>(null);
   const cur = useRef<number[] | null>(null), lidNow = useRef(0);
+  // (Its trailer as they send it: made when it first shows up, put where they have it.)
+  const trailerHold = useRef<THREE.Group>(null), trailerView = useRef<BuiltTrailer | null>(null), trailerAt = useRef<TrailerState | null>(null);
+  useEffect(() => () => { trailerView.current?.dispose(); trailerView.current = null; }, [built]);
   // (Solid here too, as it's drawn: people knocked down hit it and can land on it.)
   const { world, rapier } = useRapier();
   const bodyRef = useRef<ReturnType<typeof world.createRigidBody> | null>(null);
@@ -953,6 +1112,19 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
       rbeam.current.visible = dark > 0.03 && !isKartModel(spec.id);
     }
     outer.current.updateMatrixWorld(true);
+    const twr = readTrailerWire(w[19]);
+    if (twr && trailerHold.current) {
+      if (!trailerView.current) { trailerView.current = buildTrailer(built); trailerHold.current.add(trailerView.current.outer); }
+      // (Eased toward what they sent, like the truck — jumps snap.)
+      const a = trailerAt.current;
+      if (!a || Math.hypot(a.x - twr.x, a.z - twr.z) > 6) trailerAt.current = { ...twr };
+      else {
+        a.x += (twr.x - a.x) * k; a.z += (twr.z - a.z) * k; a.y += (twr.y - a.y) * k; a.pitch += (twr.pitch - a.pitch) * k; a.roll += (twr.roll - a.roll) * k; a.ramp += (twr.ramp - a.ramp) * k;
+        a.yaw += Math.atan2(Math.sin(twr.yaw - a.yaw), Math.cos(twr.yaw - a.yaw)) * k; a.spin += Math.atan2(Math.sin(twr.spin - a.spin), Math.cos(twr.spin - a.spin)) * k;
+      }
+      trailerHold.current.visible = true;
+      trailerView.current.place(trailerAt.current!);
+    } else if (trailerHold.current) trailerHold.current.visible = false;
     const kb = bodyRef.current;
     if (kb) { kb.setNextKinematicTranslation({ x, y: h, z }); kb.setNextKinematicRotation(kq.q.setFromEuler(kq.e.set(0, yaw - Math.PI / 2, 0))); }
     // (The boot: where, how fast, the lid, what's in it.)
@@ -969,6 +1141,7 @@ function RemoteCarView({ state, peer, index, model }: { state: GameState; peer: 
     <group ref={outer}><group rotation-y={-Math.PI / 2}><group ref={tilt}><primitive object={built.group} /></group></group></group>
     <InteractionPrompt state={state} sample={() => trunkSign(state, tcar, built, state.inAuto === null && !busy(state))} />
     <TrunkItems built={built} state={state} hand={state.trunk?.car === tkey} kinds={tcar.items} />
+    <group ref={trailerHold} />
     <primitive object={rbeamTarget} />
     <spotLight ref={rbeam} target={rbeamTarget} color="#fff0cd" intensity={0} distance={HEADLIGHT_REACH} angle={0.42} penumbra={0.55} decay={1} />
   </>;

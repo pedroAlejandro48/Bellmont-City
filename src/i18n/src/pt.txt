@@ -1909,3 +1909,7 @@
 1956|VENDE-SE
 1957|Terreno e edifícios
 1958|Pista · Arquibancadas · Estacionamento
+1959|Reboque para carros
+1960|Leva outro carro. Não pode ser retirado.
+1961|A rampa não pode ser recolhida
+1962|Suba primeiro o carro inteiro na plataforma.

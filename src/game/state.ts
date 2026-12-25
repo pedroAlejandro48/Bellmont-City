@@ -490,7 +490,7 @@ export type GameState = {
   foodScript: Script | null;
   /** Bellmont Motors: a model asked for at the desk (paid in full or financed), and the sale being handed over (the key
    * passed across the desk): started at simulationTime t0, in the dealership room `room`, for owned car `car`. */
-  dealerAsk: { id: string; finance: boolean } | null;
+  dealerAsk: { id: string; finance: boolean; trailer?: boolean } | null;
   dealerDeal: { t0: number; room: string; car: number; keyGiven: boolean } | null;
   /** Sends a request to the shared food (set by Food every frame), for things outside it (the home fridge). */
   foodSend: ((req: import("./food").FoodRequest) => void) | null;
@@ -798,7 +798,9 @@ export type CarRun = {
   /** The door someone swam out of once it sank (seat index): left open for good (saved as OwnedCar.flood). */
   flood?: number;
   /** The drawn model and its figure-frame group (set by Car.tsx), and the pose for the body in it this frame. */
-  view: { built: import("./vehicles/carModel").BuiltCar; frame: THREE.Object3D } | null;
+  view: { built: import("./vehicles/carModel").BuiltCar; frame: THREE.Object3D; outer?: THREE.Object3D; tilt?: THREE.Object3D } | null;
+  /** A pickup's car trailer (vehicles/trailer.ts), following the ball under its bed. */
+  trailer?: import("./vehicles/trailer").TrailerState;
   pose: import("./vehicles/rigIK").Pose | null;
   /** The body's tilt and bounce on its springs: height, pitch (+ nose up), roll (+ left up), with their speeds. */
   susp: { h: number; hv: number; p: number; pv: number; r: number; rv: number };

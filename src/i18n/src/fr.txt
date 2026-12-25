@@ -1909,3 +1909,7 @@
 1956|À VENDRE
 1957|Terrain et bâtiments
 1958|Piste · Tribunes · Parking
+1959|Remorque porte-voiture
+1960|Transporte une autre voiture. Elle ne peut pas être retirée.
+1961|La rampe ne peut pas se replier
+1962|Montez d'abord toute la voiture sur le plateau.

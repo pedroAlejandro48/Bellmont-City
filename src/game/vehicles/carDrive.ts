@@ -67,11 +67,13 @@ export function offRoadGrip(x: number, z: number, grade: number, seed: number, c
   return slopeGrip(grade, climb);
 }
 
-export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, gear: Gear, dt: number, grade = 0, grip = 1, dirt = false) {
+export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: boolean, gear: Gear, dt: number, grade = 0, grip = 1, dirt = false, load = 1) {
+  // (`load`: the share of the engine's push left to speed the car itself up — a trailer, and a car on it, take the
+  // rest (trailer.ts towPull). Its brakes and top speed are unchanged.)
   // (On dirt an ordinary car tops out at OFFROAD_MPH with less pull, and anything faster is dragged down to it;
   // pickups (spec.offroad) go as fast as on the road.)
   const slow = dirt && !spec.offroad;
-  const top = slow ? Math.min(spec.mph, OFFROAD_MPH) * MPH_TO_MPS : spec.mph * MPH_TO_MPS, a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15 * (slow ? OFFROAD_PULL : 1);
+  const top = slow ? Math.min(spec.mph, OFFROAD_MPH) * MPH_TO_MPS : spec.mph * MPH_TO_MPS, a0 = (60 * MPH_TO_MPS) / spec.z60 * 1.15 * (slow ? OFFROAD_PULL : 1) * load;
   const BRAKE = spec.brake ?? CAR_BRAKE;
   if (slow && Math.abs(v) > top) v -= Math.sign(v) * Math.min(Math.abs(v) - top, OFFROAD_DRAG * dt);
   const toward = (x: number, target: number, rate: number) => (x < target ? Math.min(target, x + rate * dt) : Math.max(target, x - rate * dt));
@@ -84,7 +86,7 @@ export function carSpeed(spec: CarSpec, v: number, inp: DriveInput, engine: bool
   const dir = !engine ? 0 : gear === DRIVE ? 1 : gear === REVERSE ? -1 : 0;
   // (Low gear: on the gas up a slope the engine also carries the slope, up to CLIMB m/s² — a steep garage ramp
   // is climbed at the car's usual pull.)
-  if (dir !== 0 && inp.gas && !inp.brake && dir * v0 >= -0.05 && dir * grade > 0) v += dir * Math.min(GRAVITY * Math.abs(grade), spec.grip ? GRAVITY : CLIMB) * inp.throttle * grip * dt;
+  if (dir !== 0 && inp.gas && !inp.brake && dir * v0 >= -0.05 && dir * grade > 0) v += dir * Math.min(GRAVITY * Math.abs(grade), (spec.grip ? GRAVITY : CLIMB) * load) * inp.throttle * grip * dt;
   // (On a slope only the tyres' rolling resistance holds it back, so it keeps rolling downhill.)
   const sloped = Math.abs(grade) > SLOPE_ROLLS, coast = sloped ? CAR_ROLL : CAR_COAST;
   // (The brake bites at once: even a light pull on the stick brakes at least half as hard as a full press.)

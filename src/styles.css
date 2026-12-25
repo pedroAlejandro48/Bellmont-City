@@ -1246,6 +1246,10 @@ body:has(.car-pedals) .car-hud { bottom: calc(132px + 4.2rem + 0.75rem + env(saf
 .dealer-arrow.right { right: 0; }
 .dealer-info { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.1rem; margin: 0.2rem 0 0.55rem; }
 .dealer-info b { font-size: 1.1rem; }
+.dealer-option { display: flex; align-items: center; gap: 0.55rem; margin: 0 0 0.55rem; padding: 0.45rem 0.6rem; border-radius: 0.6rem; background: rgba(255,255,255,0.07); font-size: 0.85rem; cursor: pointer; }
+.dealer-option input { width: 1.1rem; height: 1.1rem; accent-color: #f2c94c; flex: none; }
+.dealer-option > span { display: flex; flex-wrap: wrap; column-gap: 0.3rem; }
+.dealer-option small { flex-basis: 100%; opacity: 0.7; font-size: 0.72rem; }
 .dealer-info em { font-style: normal; color: #5fd08a; }
 .dealer-count { opacity: 0.6; }
 .dealer-buy { flex-direction: row; }

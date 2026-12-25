@@ -1962,3 +1962,7 @@
 1956|SE VENDE
 1957|Terreno y edificios
 1958|Pista · Tribunas · Aparcamiento
+1959|Remolque para coches
+1960|Lleva otro coche. No se puede quitar.
+1961|La rampa no se puede plegar
+1962|Sube primero el coche entero a la plataforma.

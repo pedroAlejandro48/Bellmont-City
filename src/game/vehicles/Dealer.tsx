@@ -13,6 +13,7 @@ import { Instances, LotPole, groundRect, makeLotMats, rampGeo } from "../Lots";
 import { toWorld, worldYaw } from "../restaurantRoom";
 import { venueService } from "../venueRoom";
 import { buyBike, buyCar, carKeyOf } from "../life";
+import { TRAILER_PRICE, towsTrailer } from "./trailer";
 import { addItem } from "../inventory";
 import { toast, type GameState } from "../state";
 import { carHulls, carSpec, trafficCar } from "./carModel";
@@ -225,10 +226,11 @@ function useDealerSale(state: GameState) {
         }
       }
       if (v && v.kind === "car" && room?.venue === "dealer" && !state.dealerDeal) {
-        const spot = freeSpot(state), day = timeInfo(state.elapsed).day, plan = ask.finance ? financePlan(v.price) : null;
-        const r = buyCar(state.life, state.cash, day, { model: v.id, name: v.name, price: v.price, ...spot }, plan, newId());
+        const trailer = !!ask.trailer && towsTrailer(v.id), price = v.price + (trailer ? TRAILER_PRICE : 0);
+        const spot = freeSpot(state), day = timeInfo(state.elapsed).day, plan = ask.finance ? financePlan(price) : null;
+        const r = buyCar(state.life, state.cash, day, { model: v.id, name: trailer ? `${v.name} + trailer` : v.name, price, trailer, ...spot }, plan, newId());
         if (r.result === "full") toast(state, "No room for the key", "warn", "Make space in your inventory first.");
-        else if (r.result === "money") toast(state, "Not enough money", "warn", plan ? `The first payment is ${money(plan.each)}.` : `You need ${money(v.price)} in cash and in the bank.`);
+        else if (r.result === "money") toast(state, "Not enough money", "warn", plan ? `The first payment is ${money(plan.each)}.` : `You need ${money(price)} in cash and in the bank.`);
         else {
           state.cash = r.cash; state.shop = null;
           state.dealerDeal = { t0: state.simulationTime, room: room.key, car: state.life.cars.length - 1, keyGiven: false };
