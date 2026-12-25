@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { Account } from "@/platform/account";
 import { LiveName } from "@/platform/liveNames";
 import { Avatar } from "@/components/Avatar";
+import { ReportForm } from "@/components/Report";
 import { acceptRequest, cancelRequest, discardInvite, discardRequest, findPlayer, inviteToRoom, removeFriend, sendRequest, watchFriends, type Friend, type FriendRequest, type RoomInvite } from "@/platform/friends";
 // (Open the site with ?kbdebug=1 to see, in a chat on a phone, what the browser says about its screen and keyboard.)
 const kbDebug = (() => { try { if (new URLSearchParams(location.search).has("kbdebug")) sessionStorage.setItem("kbdebug", "1"); return sessionStorage.getItem("kbdebug") === "1"; } catch { return false; } })();
@@ -278,18 +279,19 @@ export function ChatBadge({ account, friend }: { account: Account; friend: Frien
 }
 
 /** What you can do about another player (in a room's people list): add them, accept or discard their request, take
- * back yours, or unadd them (asking first). */
+ * back yours, or unadd or report them (asking first). */
 export function FriendActions({ account, uid, name, data }: { account: Account; uid: string; name: string; data: ReturnType<typeof useFriends> }) {
-  const [sure, setSure] = useState(false);
+  const [sure, setSure] = useState(false), [reporting, setReporting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const friend = data.friends.some((f) => f.uid === uid), theirs = data.requests.find((r) => r.uid === uid), mine = data.sent.some((r) => r.uid === uid);
   const fail = () => setNote("Something went wrong. Please try again.");
+  if (friend && reporting) return <div className="friend-actions"><ReportForm account={account} friend={{ uid, name, photo: data.friends.find((f) => f.uid === uid)?.photo ?? null }} onDone={() => setReporting(false)} /></div>;
   return <div className="friend-actions">
     {friend ? (sure ? <>
       <span>Are you sure?</span>
       <span className="sure-row"><button type="button" className="pill grey" onClick={() => setSure(false)}>No</button>
       <button type="button" className="pill red" onClick={() => { setSure(false); void removeFriend(account, uid).catch(fail); }}>Yes</button></span>
-    </> : <><span>Friends</span><button type="button" className="pill red" onClick={() => setSure(true)}>Unadd</button></>)
+    </> : <><span>Friends</span><button type="button" className="pill grey" onClick={() => setReporting(true)}>Report</button><button type="button" className="pill red" onClick={() => setSure(true)}>Unadd</button></>)
       : theirs ? <>
         <span>Wants to be friends</span>
         <button type="button" className="pill ok" onClick={() => void acceptRequest(account, theirs).catch(fail)}>Add</button>

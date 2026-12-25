@@ -6,8 +6,9 @@ import {
   createUserWithEmailAndPassword, EmailAuthProvider, GoogleAuthProvider, linkWithCredential, onAuthStateChanged, reauthenticateWithCredential, reauthenticateWithPopup,
   sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, type User,
 } from "firebase/auth";
-import { collection, deleteDoc, doc, getDoc, getDocs, query, runTransaction, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, runTransaction, setDoc, updateDoc } from "firebase/firestore";
 import { forgetDevices } from "./push";
+import { eraseChats, noteDevice } from "./reports";
 import { deleteUser } from "firebase/auth";
 import { auth, firestore } from "./firebase";
 import { isEmailLock, lockEmail, unlockEmail } from "./emailLock";
@@ -129,18 +130,13 @@ export async function deleteAccount(account: Account, password: string | null) {
   const user = await confirmIdentity(account, password);
   // (A running subscription is stopped first: nobody without an account may go on being charged.)
   if (!(await closePlus())) throw new AccountError("Your subscription couldn't be stopped, so nothing was deleted. Please try again.");
+  // The messages this player sent, the kept copies of unsent ones too (the server does it: players can't read those).
+  if (!(await eraseChats())) throw new AccountError("Your messages couldn't be deleted, so your account wasn't either. Please try again.");
   const mine = (path: string[]) => getDocs(collection(firestore, ...(path as [string, ...string[]]))).catch(() => null);
   const list = await mine(["friends", account.id, "list"]);
-  // The messages this player sent (and their "seen" marks), in the chat with each friend.
-  for (const f of list?.docs ?? []) {
-    const pair = account.id < f.id ? `${account.id}_${f.id}` : `${f.id}_${account.id}`;
-    const sent = await getDocs(query(collection(firestore, "chats", pair, "messages"), where("from", "==", account.id))).catch(() => null);
-    for (const m of sent?.docs ?? []) await deleteDoc(m.ref).catch(() => {});
-    await deleteDoc(doc(firestore, "chats", pair, "seen", account.id)).catch(() => {});
-  }
   await forgetDevices(); // (the notification sender drops this player's phones and computers)
   for (const f of list?.docs ?? []) { await deleteDoc(doc(firestore, "friends", f.id, "list", account.id)).catch(() => {}); await deleteDoc(f.ref).catch(() => {}); }
-  for (const sub of ["requests", "sent", "invites"]) for (const d of (await mine(["friends", account.id, sub]))?.docs ?? []) {
+  for (const sub of ["requests", "sent", "invites", "blocked"]) for (const d of (await mine(["friends", account.id, sub]))?.docs ?? []) {
     if (sub === "sent") await deleteDoc(doc(firestore, "friends", d.id, "requests", account.id)).catch(() => {});
     await deleteDoc(d.ref).catch(() => {});
   }
@@ -270,6 +266,7 @@ export async function claimUsername(account: Account, username: string, gender: 
   const user = auth.currentUser;
   if (!user || user.uid !== account.id) throw new AccountError("Your sign-in expired. Please sign in again.");
   if (account.username) return chooseGender(account, gender);
+  if ((await noteDevice(account.id, true)) === "banned") throw new AccountError("An account can't be made on this device or with this email.");
   let lock = null;
   if (account.usesPassword) {
     if (!password || !account.email) throw new AccountError("Enter your password.");

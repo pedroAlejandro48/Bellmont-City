@@ -8,7 +8,7 @@ import { plusActive, usePlus } from "@/platform/plus";
 import { LiveName } from "@/platform/liveNames";
 import { Avatar, AvatarPicker, EditableAvatar } from "@/components/Avatar";
 import { AccountError, changeUsername, chooseAvatar, deleteAccount, type Account } from "@/platform/account";
-import { removeFriend } from "@/platform/friends";
+import { removeFriend, unblockPlayer, watchBlocked, type Blocked } from "@/platform/friends";
 import { usernameSchema } from "@/lib/usernames";
 import { LANGS, LANGS_SORTED, currentLang, setLang } from "@/i18n";
 import { QUALITIES, readQuality, saveQuality, type Quality } from "@/game/quality";
@@ -72,6 +72,8 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
   /** On the Change username page (with the profile's height to keep), or not (null). */
   const [renaming, setRenaming] = useState<number | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  const [blocked, setBlocked] = useState<Blocked[]>([]);
+  useEffect(() => watchBlocked(account, setBlocked), [account]);
 
   async function rename(e: FormEvent) {
     e.preventDefault();
@@ -124,6 +126,16 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
         </>}
       </li>)}
     </ul> : <p className="text-xs text-muted-foreground">No friends yet.</p>}
+    {blocked.length > 0 && <>
+      <p className="sheet-label">Blocked players</p>
+      <ul className="friends-list">
+        {blocked.map((f) => <li key={f.uid} className="friends-row">
+          <Avatar uid={f.uid} photo={f.photo} name={f.name} />
+          <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
+          <button type="button" className="pill grey" onClick={() => void unblockPlayer(account, f.uid).catch(() => {})}>Unblock</button>
+        </li>)}
+      </ul>
+    </>}
 
     </div>
     {picking && <AvatarPicker current={account.photo} google={account.google} onPick={(url) => { void chooseAvatar(account, url).then((a) => { onAccount(a); setPicking(false); }).catch(() => {}); }} onClose={() => setPicking(false)} />}

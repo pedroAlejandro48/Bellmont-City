@@ -2006,3 +2006,22 @@
 2053|Mostra password
 2054|Nascondi password
 2055|Passa a Plus
+2056|Segnala
+2057|Blocca anche
+2058|Le sue chat saranno inviate al creatore di Bellmont City per essere esaminate.
+2059|Segnalazione inviata. Grazie.
+2060|Segnalazione inviata, ma il blocco non è riuscito. Riprova.
+2061|Hai già segnalato questa persona. Stiamo controllando.
+2062|Impossibile inviare la segnalazione. Riprova.
+2063|Giocatori bloccati
+2064|Sblocca
+2065|Il tuo account è limitato
+2066|Il tuo account è stato rimosso
+2067|Ha violato le regole di Bellmont City e non può più essere usato.
+2068|Sei stato segnalato per aver violato le regole. Potrai giocare di nuovo il:
+2069|Se pensi che sia un errore, scrivici:
+2070|La nostra informativa sulla privacy è cambiata
+2071|Ora puoi segnalare gli amici che violano le regole. Quando un giocatore viene segnalato, il creatore di Bellmont City riceve una copia di tutte le sue chat per esaminarle. Sono compresi i messaggi che gli hai inviato e i messaggi annullati.
+2072|Ho capito
+2073|Non è possibile creare un account su questo dispositivo o con questa email.
+2074|Non è stato possibile eliminare i tuoi messaggi, quindi nemmeno il tuo account. Riprova.

@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reported player's chats</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#0b1231;color:#e9ecf5;font:15px/1.45 system-ui,sans-serif}
+header{padding:.8rem 1rem;background:#141c44;display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center}h1{font-size:1.15rem;margin:0}small{color:#a9b1cf}header div{flex:1;min-width:14rem}
+a.b{background:#ffb547;color:#1a1205;font-weight:700;padding:.55rem 1rem;border-radius:.6rem;text-decoration:none}
+.bar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;padding:.6rem 1rem;align-items:center;border-bottom:1px solid #2a3365}.bar input[type=search]{flex:1;min-width:10rem;padding:.5rem .7rem;border-radius:.5rem;border:1px solid #56609a;background:#141c44;color:#fff;font:inherit}
+main{flex:1;min-height:0;display:flex}nav{width:16rem;overflow:auto;border-right:1px solid #2a3365}nav button{display:block;width:100%;text-align:left;padding:.65rem 1rem;border:0;border-bottom:1px solid #1d2652;background:none;color:inherit;font:inherit;cursor:pointer}nav button.on{background:#25306a}
+#log{flex:1;overflow:auto;padding:1rem;display:flex;flex-direction:column;gap:.45rem}.m{max-width:78%;padding:.5rem .75rem;border-radius:.8rem;background:#2b3358;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}.m.r{align-self:flex-end;background:#6d6446}
+.m.x{background:#5c1522;outline:2px solid #ff4d5e}.x em{display:block;color:#ff8a94;font-weight:700;font-style:normal}.m small{display:block;font-size:.75rem}.d{align-self:center;color:#a9b1cf;font-size:.8rem;margin-top:.6rem}.red{color:#ff8a94}
+@media(max-width:640px){main{flex-direction:column}nav{width:auto;max-height:28vh;border-right:0;border-bottom:1px solid #2a3365}}
+</style>
+<header><div><h1 id="t"></h1><small id="s"></small></div><a class="b" id="go" target="_blank" rel="noreferrer">Decide what to do</a></header>
+<div class="bar"><input type="search" id="q" placeholder="Search the messages"><label><input type="checkbox" id="u"> Only unsent</label></div>
+<main><nav id="n"></nav><div id="log"></div></main>
+<script>
+const I=/*INFO*/,R=[/*RAW*/];
+const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const num=f=>f?Number(f.integerValue??f.doubleValue??0):0,name=u=>I.names[u]||"Deleted account",when=t=>new Date(t).toLocaleString();
+const chats=new Map(),had=new Set();
+for(const a of R)for(const{document:d}of a){if(!d||had.has(d.name))continue;had.add(d.name);const p=d.name.split("/"),pair=p[p.length-3],f=d.fields||{};
+ const m={from:f.from?.stringValue,text:f.text?.stringValue??"",at:num(f.at),fwd:!!f.fwd,gone:p[p.length-2]==="unsent"?num(f.unsentAt)||1:0};
+ if(!chats.has(pair))chats.set(pair,[]);chats.get(pair).push(m)}
+for(const l of chats.values())l.sort((a,b)=>a.at-b.at);
+const other=p=>p.split("_").find(u=>u!==I.about),order=[...chats.keys()].sort((a,b)=>(other(b)===I.by)-(other(a)===I.by)||chats.get(b).at(-1).at-chats.get(a).at(-1).at);
+let cur=order[0];
+$("t").textContent=name(I.about)+"'s chats";
+$("s").textContent="Reported by "+name(I.by)+" on "+when(I.at)+". Report number "+I.nth+"."+(I.light?" Only their latest messages with each other: the whole history was too big to send.":"");
+$("go").href=I.link;
+function hits(p){const q=$("q").value.trim().toLowerCase(),u=$("u").checked;return chats.get(p).filter(m=>(!u||m.gone)&&(!q||m.text.toLowerCase().includes(q)))}
+function draw(){const n=$("n"),log=$("log");n.replaceChildren();log.replaceChildren();
+ for(const p of order){const h=hits(p),b=el("button",p===cur?"on":"",name(other(p))+(other(p)===I.by?" (reported them)":""));const x=chats.get(p).filter(m=>m.gone).length;
+  b.append(el("br"),el("small","",h.length+(h.length===1?" message":" messages")));if(x)b.append(el("small","red"," · "+x+" unsent"));b.onclick=()=>{cur=p;draw()};n.append(b)}
+ if(!cur){log.append(el("p","","They have no chats."));return}
+ let day="";for(const m of hits(cur)){const d=new Date(m.at).toDateString();if(d!==day){day=d;log.append(el("div","d",d))}
+  const b=el("div","m"+(m.from===I.about?" r":"")+(m.gone?" x":""));if(m.gone)b.append(el("em","","Unsent (deleted by "+name(m.from)+")"+(m.gone>1?" on "+when(m.gone):"")));
+  if(m.fwd)b.append(el("small","","Forwarded"));b.append(document.createTextNode(m.text),el("small","",name(m.from)+", "+when(m.at)));log.append(b)}
+ if(!log.children.length)log.append(el("p","","Nothing found in this chat."))}
+$("q").oninput=$("u").onchange=draw;draw();
+</script></html>

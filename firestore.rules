@@ -2,6 +2,17 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    // Signed in and not restricted (restricted/<uid>, written by the server when the creator restricts a reported
+    // player): needed to write to other players and to enter rooms.
+    function free() {
+      return signedIn() && (!exists(/databases/$(database)/documents/restricted/$(request.auth.uid))
+        || get(/databases/$(database)/documents/restricted/$(request.auth.uid)).data.until <= request.time.toMillis());
+    }
+    // The email of an account removed for good can't make another (banned/e_<sha256 of it>, written by the server).
+    function emailAllowed() {
+      return !exists(/databases/$(database)/documents/banned/$('e_' + hashing.sha256(request.auth.token.get('email', '').lower()).toHexString().lower()));
+    }
+    match /restricted/{uid} { allow get: if signedIn() && request.auth.uid == uid; }
 
     // Username claims. Anyone may look up one name (username sign-in needs it before signing in) but never
     // list them. The record holds the owner's id and their email locked with their password.
@@ -24,7 +35,7 @@ service cloud.firestore {
     match /players/{uid} {
       function validGender(g) { return g == 'female' || g == 'male'; }
       allow read: if signedIn();
-      allow create: if signedIn() && request.auth.uid == uid
+      allow create: if signedIn() && request.auth.uid == uid && emailAllowed()
         && validGender(request.resource.data.gender)
         && !('plus' in request.resource.data)
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
@@ -56,7 +67,8 @@ service cloud.firestore {
         // (The one who asked can read their own request: the notification sender checks it with their sign-in.)
         allow read: if signedIn() && (request.auth.uid == owner || request.auth.uid == from);
         allow delete: if signedIn() && (request.auth.uid == owner || request.auth.uid == from);
-        allow create, update: if signedIn() && request.auth.uid == from && from != owner
+        allow create, update: if free() && request.auth.uid == from && from != owner
+          && !exists(/databases/$(database)/documents/friends/$(owner)/blocked/$(from))
           && request.resource.data.from == from && !exists(/databases/$(database)/documents/friends/$(owner)/list/$(from));
       }
       match /list/{other} {
@@ -75,20 +87,25 @@ service cloud.firestore {
         allow read, create, update: if signedIn() && request.auth.uid == owner;
         allow delete: if signedIn() && (request.auth.uid == owner || request.auth.uid == to);
       }
+      // Players this one has blocked: they can't ask to be friends again (nobody else can see who's here).
+      match /blocked/{other} {
+        allow read, write: if signedIn() && request.auth.uid == owner;
+      }
       match /invites/{code} {
         allow read: if signedIn() && (request.auth.uid == owner || resource.data.from == request.auth.uid);
         allow delete: if signedIn() && request.auth.uid == owner;
-        allow create, update: if signedIn() && request.resource.data.from == request.auth.uid
+        allow create, update: if free() && request.resource.data.from == request.auth.uid
           && exists(/databases/$(database)/documents/friends/$(owner)/list/$(request.auth.uid));
       }
     }
 
     // Private chats between two friends: chats/<smaller uid>_<larger uid>/messages/<id>. Only the two read them;
     // a message is written by its sender, to a friend, 1 to 65,536 characters (WhatsApp's limit), and never changed;
-    // its sender may unsend (delete) it. seen/<uid>: when that player last had the chat open (for unread counts).
+    // its sender may unsend it: deleted, in the same write that keeps a copy under unsent/<id>, which no player can
+    // read (for the creator, if one of the two is reported). seen/<uid>: when that player last had the chat open (for unread counts).
     match /chats/{chat}/messages/{id} {
       allow read: if signedIn() && chat.split('_').hasAny([request.auth.uid]);
-      allow create: if signedIn()
+      allow create: if free()
         && request.resource.data.keys().hasOnly(['from', 'to', 'text', 'at', 'fwd', 'race'])
         && request.resource.data.from == request.auth.uid
         && request.resource.data.to is string && request.resource.data.to != request.auth.uid
@@ -104,7 +121,14 @@ service cloud.firestore {
           && request.resource.data.race.id is string && request.resource.data.race.id.size() <= 12
           && (!('code' in request.resource.data.race) || (request.resource.data.race.code is string && request.resource.data.race.code.size() == 4))))
         && exists(/databases/$(database)/documents/friends/$(request.auth.uid)/list/$(request.resource.data.to));
-      allow delete: if signedIn() && resource.data.from == request.auth.uid;
+      allow delete: if signedIn() && resource.data.from == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/chats/$(chat)/unsent/$(id));
+    }
+    match /chats/{chat}/unsent/{id} {
+      allow create: if signedIn() && request.resource.data.from == request.auth.uid
+        && request.resource.data.unsentAt is number
+        && request.resource.data.diff(get(/databases/$(database)/documents/chats/$(chat)/messages/$(id)).data).affectedKeys().hasOnly(['unsentAt'])
+        && !existsAfter(/databases/$(database)/documents/chats/$(chat)/messages/$(id));
     }
     match /chats/{chat}/seen/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -156,7 +180,7 @@ service cloud.firestore {
     }
     match /rooms/{code} {
       allow read: if signedIn();
-      allow create: if signedIn() && code.matches('^[A-Z0-9]{6}$')
+      allow create: if free() && code.matches('^[A-Z0-9]{6}$')
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.get('admin', request.auth.uid) == request.auth.uid
         && request.resource.data.keys().hasOnly(['seed', 'createdAt', 'createdBy', 'admin', 'lastActiveAt', 'expiresAt']);
@@ -221,7 +245,7 @@ service cloud.firestore {
       // Who has the room (saved it by joining): themselves in, themselves out (discard), or out by the admin (kick).
       match /members/{uid} {
         allow read: if signedIn();
-        allow create, update: if signedIn() && uid == request.auth.uid
+        allow create, update: if free() && uid == request.auth.uid
           && exists(/databases/$(database)/documents/rooms/$(code))
           && request.resource.data.keys().hasOnly(['name', 'photo', 'joinedAt'])
           && request.resource.data.name is string && request.resource.data.name.size() <= 40

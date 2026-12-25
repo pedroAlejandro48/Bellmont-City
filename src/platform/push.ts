@@ -16,7 +16,8 @@ const VAPID_PUBLIC = "BOB7fonjss3ZQWb6-u5HpvQPbh-zFXQStPr_z-vuwoXPRqgdQlgY0qLEHj
 const fromB64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 const b64u = (buf: ArrayBuffer | null) => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : "");
 
-async function callServer(path: string, body: unknown): Promise<Record<string, unknown> | null> {
+/** Asks the game's server something as the signed-in player: its answer, or null. */
+export async function callServer(path: string, body: unknown): Promise<Record<string, unknown> | null> {
   const token = await auth.currentUser?.getIdToken().catch(() => null);
   if (!token) return null;
   const res = await fetch(`${PUSH_SERVER}${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(() => null);
