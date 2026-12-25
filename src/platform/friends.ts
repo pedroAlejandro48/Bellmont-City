@@ -37,18 +37,23 @@ export async function findPlayer(query: string): Promise<{ uid: string; name: st
   if (!uid) return null;
   const p = await getDoc(doc(firestore, "players", uid)).catch(() => null);
   const name = p?.exists() ? str(p.data()["username"]) : "";
+  // (Someone who blocked this player isn't found, exactly as if there were no such player.)
+  if (name && (await callServer("/profile", { uid, find: true }))?.["gone"] === true) return null;
   return name ? { uid, name } : null;
 }
 
-/** Asks `to` to be friends (it shows at the top of their list until they accept or discard it). */
+/** Asks `to` to be friends (it shows at the top of their list until they accept or discard it). If they have blocked
+ *  this player it never reaches them, and that isn't told: it just stays "request sent", like one nobody answers. */
 export async function sendRequest(me: Account, to: string) {
   const at = Date.now();
+  let refused = false;
   // (Asking someone you had blocked lifts the block.)
   await deleteDoc(doc(firestore, "friends", me.id, "blocked", to)).catch(() => {});
-  await setDoc(doc(firestore, "friends", to, "requests", me.id), { from: me.id, name: me.username ?? "", photo: me.photo ?? null, at });
+  await setDoc(doc(firestore, "friends", to, "requests", me.id), { from: me.id, name: me.username ?? "", photo: me.photo ?? null, at })
+    .catch((e: { code?: string }) => { if (e?.code !== "permission-denied") throw e; refused = true; });
   const who = await getDoc(doc(firestore, "players", to)).catch(() => null);
   await setDoc(doc(firestore, "friends", me.id, "sent", to), { name: str(who?.data()?.["username"]), photo: who?.data()?.["photo"] ?? null, at }).catch(() => {});
-  notifyPlayer("request", to);
+  if (!refused) notifyPlayer("request", to);
 }
 /** Accepting: each is on the other's list; the request is gone. */
 export async function acceptRequest(me: Account, r: FriendRequest) {

@@ -2071,7 +2071,7 @@
 2065|Tu cuenta está restringida
 2066|Tu cuenta fue eliminada
 2067|Incumplió las normas de Bellmont City y ya no se puede usar.
-2068|Te denunciaron por incumplir las normas. Podrás volver a jugar el:
+2068|Tu cuenta incumplió las normas de Bellmont City. Podrás volver a jugar el:
 2069|Si crees que es un error, escríbenos:
 2070|Nuestra política de privacidad ha cambiado
 2071|Ahora puedes denunciar a los amigos que incumplan las normas. Cuando alguien denuncia a un amigo, el creador de Bellmont City recibe una copia de todo el chat entre los dos para revisarlo, incluidos los mensajes anulados. Los chats con otros amigos no se envían.

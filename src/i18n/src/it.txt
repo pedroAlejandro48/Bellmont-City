@@ -2018,7 +2018,7 @@
 2065|Il tuo account è limitato
 2066|Il tuo account è stato rimosso
 2067|Ha violato le regole di Bellmont City e non può più essere usato.
-2068|Sei stato segnalato per aver violato le regole. Potrai giocare di nuovo il:
+2068|Il tuo account ha violato le regole di Bellmont City. Potrai giocare di nuovo il:
 2069|Se pensi che sia un errore, scrivici:
 2070|La nostra informativa sulla privacy è cambiata
 2071|Ora puoi segnalare gli amici che violano le regole. Quando qualcuno segnala un amico, il creatore di Bellmont City riceve una copia di tutta la chat tra i due per verificarla, compresi i messaggi annullati. Le chat con altri amici non vengono inviate.

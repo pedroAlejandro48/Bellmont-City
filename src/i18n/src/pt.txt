@@ -2018,7 +2018,7 @@
 2065|Sua conta está restrita
 2066|Sua conta foi removida
 2067|Ela violou as regras de Bellmont City e não pode mais ser usada.
-2068|Você foi denunciado por violar as regras. Você poderá jogar de novo em:
+2068|Sua conta quebrou as regras de Bellmont City. Você poderá jogar de novo em:
 2069|Se você acha que é um engano, escreva para nós:
 2070|Nossa política de privacidade mudou
 2071|Agora você pode denunciar amigos que quebram as regras. Quando alguém denuncia um amigo, o criador de Bellmont City recebe uma cópia de toda a conversa entre os dois para análise, incluindo mensagens apagadas. As conversas com outros amigos não são enviadas.
