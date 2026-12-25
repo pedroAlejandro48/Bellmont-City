@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useBack } from "@/lib/useBack";
 import type { Account } from "@/platform/account";
 import { useRestores } from "@/platform/restores";
-import { DEALS, ONE_PRICE, PLAY_USD, buyRestores, buyWithPlay, finishPlayPurchases, playPrices, type Deal, type PayMethod } from "@/platform/payments";
+import { DEALS, ONE_PRICE, buyRestores, buyWithPlay, finishPlayPurchases, playPrices, type Deal, type PayMethod } from "@/platform/payments";
 import { playStoreApp } from "@/lib/appKind";
 
 /** Your world, opened after dying there and choosing Continue: restore it, or start a new world. */
@@ -97,7 +97,7 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
         {DEALS.map((d) => {
           // (In the Play copy: Google's price in the player's money, the rest worked out from it at the same rate.)
           const local = play ? prices.get(d.restores) : undefined;
-          const price = play ? PLAY_USD[d.restores] ?? d.price : d.price;
+          const price = d.price;
           const rate = local ? local.value / price : 1;
           const show = (v: number) => (local ? fmt(v * rate, local.currency) : money(v));
           const full = d.restores * ONE_PRICE, save = full - price;
