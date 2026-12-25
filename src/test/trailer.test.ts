@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { carSpec, CAR_SPECS } from "@/game/vehicles/carModel";
-import { fitsDeck, followHitch, hitchOf, MAX_BEND, onDeck, RAMP_DOWN, towPull, trailerBehind, trailerSurface, TRAILER, towsTrailer, keepOnDeck } from "@/game/vehicles/trailer";
+import { fitsDeck, followHitch, hitchOf, MAX_BEND, onDeck, RAMP_DOWN, towPull, trailerBehind, trailerSurface, TRAILER, towsTrailer, keepOnDeck, rampBox, inLane, trailerSolids, trailerWire, readTrailerWire, readCarried } from "@/game/vehicles/trailer";
 import { carSpeed, carYawStep, DRIVE } from "@/game/vehicles/carDrive";
 import { readCars } from "@/game/life";
 
@@ -78,5 +78,26 @@ describe("car trailer", () => {
       { model: "metro", x: 1, y: 0.5, z: -3, yaw: 0.5, locked: true, park: true, on: { car: "a", lx: 0.1, lz: 0, ryaw: 0 } }])!;
     expect(cars[0]!.trailer).toEqual({ yaw: 0.9, ramp: 1 });
     expect(cars[1]!.on).toEqual({ car: "a", lx: 0.1, lz: 0, ryaw: 0 });
+  });
+  it("has a solid ramp behind it only while it's down", () => {
+    const t = { ...trailerBehind(carSpec("haul"), 0, 0, 0), x: 0, z: 0 };
+    expect(rampBox(t)).toBeNull();
+    const down = { ...t, ramp: 1 }, b = rampBox(down)!;
+    expect(b.hz * 2).toBeCloseTo(TRAILER.RAMP * Math.cos(RAMP_DOWN), 5);
+    expect(b.z).toBeLessThan(TRAILER.DR); // behind the deck (heading +z)
+    // A car on the deck or driving up the ramp is in its lane; one beside it isn't.
+    expect(inLane(down, 0, 0)).toBe(true); expect(inLane(down, 0, TRAILER.DR - 1.5)).toBe(true); expect(inLane(down, 3, 0)).toBe(false);
+    // The ramp's physics box lies along the ramp: its middle over the ground, under the deck.
+    const r = trailerSolids(down)[1]!;
+    expect(r.y).toBeGreaterThan(0); expect(r.y).toBeLessThan(TRAILER.DECK);
+    const up = trailerSolids(t)[1]!;
+    expect(up.y).toBeGreaterThan(TRAILER.DECK + 0.5); // folded: standing up behind the deck
+  });
+  it("goes out to other players whole (where, ramp, which way it's going, what rides on it)", () => {
+    const t = { ...trailerBehind(carSpec("haul"), 3, 4, 0.5), ramp: 0.4, want: 1 as const };
+    const back = readTrailerWire(trailerWire(t))!;
+    expect(back.want).toBe(1); expect(back.ramp).toBeCloseTo(0.4, 3); expect(back.x).toBeCloseTo(t.x, 3);
+    expect(readCarried("u1~a|0.5|0|3.14")).toEqual({ gid: "u1~a", lx: 0.5, lz: 0, ryaw: 3.14 });
+    expect(readCarried("")).toBeNull();
   });
 });

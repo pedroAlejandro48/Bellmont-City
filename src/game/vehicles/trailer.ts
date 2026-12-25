@@ -113,7 +113,8 @@ export function onDeck(t: TrailerState, x: number, z: number, yaw: number) {
 export function fitsDeck(at: { lx: number; lz: number; ryaw: number }, L: number, W: number) {
   const along = Math.abs(Math.cos(at.ryaw));
   if (along < Math.cos(0.3)) return false;
-  return at.lx - L / 2 >= TRAILER.DR - 0.05 && at.lx + L / 2 <= TRAILER.DF + 0.15 && Math.abs(at.lz) + W / 2 <= TRAILER.DW + 0.08;
+  // (A little slack past where keepOnDeck stops a car, so one pushed right up to the headboard or a rail still fits.)
+  return at.lx - L / 2 >= TRAILER.DR - 0.07 && at.lx + L / 2 <= TRAILER.DF + 0.17 && Math.abs(at.lz) + W / 2 <= TRAILER.DW + 0.1;
 }
 /**
  * A car on the deck kept inside it: the rails at its sides, the headboard ahead and — while it's up — the ramp
@@ -139,4 +140,47 @@ export function towPull(truck: string, load: string | null) {
   const s = carSpec(truck), m = carMass(s.L, s.W);
   const l = load ? carSpec(load) : null;
   return m / (m + TRAILER_MASS + (l ? carMass(l.L, l.W) : 0));
+}
+
+/** The lowered (or lowering) ramp's footprint behind the deck, or null while it stands folded up. */
+export function rampBox(t: TrailerState): SolidBox | null {
+  const ext = TRAILER.RAMP * Math.cos(rampAngle(t.ramp));
+  if (ext < 0.25) return null;
+  const [x, z] = fromTrailer(t, TRAILER.DR - ext / 2, 0);
+  return { x, z, hx: TRAILER.RAMP_W / 2, hz: ext / 2, yaw: t.yaw };
+}
+/** A point in the trailer's lane: on its deck or its ramp (where a car driving onto it has its middle). */
+export function inLane(t: TrailerState, x: number, z: number) {
+  const [lx, lz] = toTrailer(t, x, z);
+  return lx > TRAILER.DR - TRAILER.RAMP - 0.4 && lx < TRAILER.DF + 0.4 && Math.abs(lz) < TRAILER.DW + 0.15;
+}
+/**
+ * The trailer's solid parts for a physics test, each a box (middle, half sizes along its length / up / across, and
+ * its turn about the trailer's cross axis): the body over the deck (rails, headboard, fenders' tops) and, unless
+ * it stands folded, the ramp at its angle (stopping short of its lip, which rests on the ground).
+ */
+export type TrailerSolid = { x: number; y: number; z: number; hl: number; hh: number; hw: number; yaw: number; tilt: number };
+export function trailerSolids(t: TrailerState): TrailerSolid[] {
+  const mid = (TRAILER.DF + TRAILER.DR) / 2, sp = Math.sin(t.pitch), cp = Math.cos(t.pitch);
+  const [bx, bz] = fromTrailer(t, mid, 0);
+  const out: TrailerSolid[] = [{ x: bx, y: t.y + 0.62 * cp + mid * sp, z: bz, hl: (TRAILER.DF - TRAILER.DR) / 2, hh: 0.3, hw: TRAILER.HALF_W, yaw: t.yaw, tilt: t.pitch }];
+  const a = rampAngle(t.ramp), along = 1.05, lx = TRAILER.DR - along * Math.cos(a), ly = TRAILER.DECK - along * Math.sin(a);
+  const [rx, rz] = fromTrailer(t, lx, 0);
+  out.push({ x: rx, y: t.y + ly * cp + lx * sp, z: rz, hl: 0.85, hh: 0.035, hw: TRAILER.RAMP_W / 2, yaw: t.yaw, tilt: t.pitch + a });
+  return out;
+}
+/** A trailer as others see it: "x,z,y,yaw,pitch,roll,ramp,spin,want" (CarWire [19]). */
+export const trailerWire = (t: TrailerState) => [t.x, t.z, t.y, t.yaw, t.pitch, t.roll, t.ramp, t.spin % (Math.PI * 2), t.want].map((n) => Math.round(n * 1000) / 1000).join(",");
+export function readTrailerWire(v: unknown): TrailerState | null {
+  if (typeof v !== "string" || !v) return null;
+  const n = v.split(",").map(Number);
+  if (n.length < 8 || n.some((x) => !Number.isFinite(x))) return null;
+  const [x, z, y, yaw, pitch, roll, ramp, spin, want] = n as [number, number, number, number, number, number, number, number, number?];
+  return { x, z, y, yaw, pitch, roll, ramp, want: (want ?? (ramp > 0.5 ? 1 : 0)) >= 0.5 ? 1 : 0, spin };
+}
+/** Where a car carried on a trailer is: "carrier gid|lx|lz|ryaw" (CarWire [20]). */
+export function readCarried(v: unknown): { gid: string; lx: number; lz: number; ryaw: number } | null {
+  if (typeof v !== "string" || !v) return null;
+  const [gid, ...n] = v.split("|"), [lx, lz, ryaw] = n.map(Number);
+  return gid && Number.isFinite(lx) && Number.isFinite(lz) && Number.isFinite(ryaw) ? { gid, lx: lx!, lz: lz!, ryaw: ryaw! } : null;
 }
