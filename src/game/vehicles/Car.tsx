@@ -1044,7 +1044,7 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const boxesOf = (t: TrailerState, rampOnly: boolean) => [rampOnly ? null : trailerBox(t), rampBox(t)].filter((b): b is SolidBox => !!b);
       const h = hitchOf(spec), hw = carToWorld(run, h.x, 0, 0, tmp.v);
       const cand = { ...tr }, rolled = followHitch(cand, hw.x, hw.z, run.yaw);
-      const parts = rampBox(tr) ? [0, 1] : [0];
+      const parts = [0, 1, 2];
       const moved = Math.hypot(cand.x - tr.x, cand.z - tr.z) > 1e-5 || Math.abs(cand.yaw - tr.yaw) > 1e-6;
       const hits = moved && (boxHit(boxesOf(cand, false), boxesOf(tr, false), obstacles(tr, false)) || physHit(cand, parts) && !physHit(tr, parts));
       if (import.meta.env['VITE_TRAFFIC_AUDIT'] && hits) {
@@ -1073,12 +1073,15 @@ function CarView({ state, index }: { state: GameState; index: number }) {
       const nr = tr.ramp + Math.sign(tr.want - tr.ramp) * Math.min(Math.abs(tr.want - tr.ramp), dt / RAMP_SECONDS);
       if (nr !== tr.ramp) {
         const c = { ...tr, ramp: nr }, lifting = nr < tr.ramp;
-        const blocked = (boxHit(boxesOf(c, true), lifting ? boxesOf(tr, true) : [], obstacles(tr, true)) && !lifting) || (physHit(c, [1]) && !(lifting && physHit(tr, [1])));
+        const blocked = (boxHit(boxesOf(c, true), lifting ? boxesOf(tr, true) : [], obstacles(tr, true)) && !lifting) || (physHit(c, [1, 2]) && !(lifting && physHit(tr, [1, 2])));
         if (!blocked) tr.ramp = nr;
         else if (import.meta.env['VITE_TRAFFIC_AUDIT']) {
-          const out: unknown[] = [], b = trailerSolids(c)[1]!;
-          tmp.q.setFromEuler(pitched.set(0, b.yaw - Math.PI / 2, b.tilt, "YXZ"));
-          world.intersectionsWithShape({ x: b.x, y: b.y, z: b.z }, tmp.q, trailerShapes[1]!, (h) => { out.push([h.parent()?.userData, h.shape.type, h.translation(), h.shape.type === rapier.ShapeType.Cuboid ? h.halfExtents() : null]); return true; }, undefined, undefined, undefined, bodyRef.current ?? undefined, solidFilter as never);
+          const out: unknown[] = [];
+          for (const k of [1, 2]) {
+            const b = trailerSolids(c)[k]!;
+            tmp.q.setFromEuler(pitched.set(0, b.yaw - Math.PI / 2, b.tilt, "YXZ"));
+            world.intersectionsWithShape({ x: b.x, y: b.y, z: b.z }, tmp.q, trailerShapes[k]!, (h) => { out.push([k, h.parent()?.userData, h.shape.type, h.translation(), h.shape.type === rapier.ShapeType.Cuboid ? h.halfExtents() : null]); return true; }, undefined, undefined, undefined, bodyRef.current ?? undefined, solidFilter as never);
+          }
           (window as unknown as { __rampHit: unknown }).__rampHit = { t: now, nr, box: obstacles(tr, true).filter((o) => boxesOf(c, true).some((q) => footprintBlocked(q, [], [o]))).map((o) => [o.x, o.z, o.hx, o.hz]), phys: out };
         }
       }

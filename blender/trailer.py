@@ -6,7 +6,7 @@ Written in the game's trailer frame (vehicles/trailer.ts): origin on the ground 
 (toward the truck), y up, z right — turned into Blender's frame by G(). The numbers match trailer.ts (deck, ramp,
 hitch, wheels), so the game can drive cars up it.
 
-Nodes the game moves: trailerRamp (origin on its hinge, lying flat along −x), trailerWheelL / trailerWheelR (origin on
+Nodes the game moves: trailerRamp (origin on its hinge, lying flat along −x) with its outer half trailerRamp2 (origin on the fold's hinge), trailerWheelL / trailerWheelR (origin on
 the hub, spun about z), trailerJack; trailerHitch is drawn on the truck (origin at the ball's middle).
 usage: python blender/trailer.py -- <outdir>   then blender/optimize.sh <outdir> trailer
 """
@@ -25,6 +25,7 @@ DECK_TOP, DECK_T = 0.52, 0.07         # the deck's top surface and its thickness
 DF, DR, DW = 2.9, -2.7, 1.12          # deck front / rear (x) and half width (z) to the rails' inner faces
 HX, HY = 4.4, 0.5                     # the coupler (on the ball) ahead of the axle, its height
 RAMP_L, RAMP_W = 2.0, 2.1             # the ramp: length from its hinge, width
+RAMP_FOLD = -0.08                     # the fold's hinge axis under the ramp's top surface
 WR, WZ, WW = 0.34, 1.27, 0.2          # wheels: radius, half track, tyre width
 RAIL_H = 0.34                         # the side rails above the deck
 
@@ -148,17 +149,33 @@ def build():
         objs.append(gbox("marker", 0.02, 0.04, 0.07, DR + 0.6, DECK_TOP - DECK_T - 0.05, s * (DW + 0.06), amber, 0.008))
         objs.append(gbox("marker", 0.02, 0.04, 0.07, DF - 0.4, DECK_TOP - DECK_T - 0.05, s * (DW + 0.06), amber, 0.008))
     objs.append(gbox("plate", 0.01, 0.15, 0.3, DR - 0.075, yb - 0.02, 0, plateM))
-    # ---- the ramp: full width, hinged at the deck's back edge, lying flat along −x from its hinge (the game tilts it)
+    # ---- the ramp: full width, hinged at the deck's back edge, lying flat along −x from its hinge (the game tilts it).
+    # It folds in half like an accordion: the outer half (trailerRamp2, a child of trailerRamp) is hinged to the inner
+    # one RAMP_FOLD under its top, so folded it swings round underneath and hangs flat behind the inner half, which
+    # stands up — the whole ramp then only stands HALF above the deck.
+    HALF = RAMP_L / 2
     ramp = empty("trailerRamp", G(DR, DECK_TOP, 0))
-    rp = []
-    r = gbox("rampdeck", RAMP_L, 0.05, RAMP_W, DR - RAMP_L / 2, DECK_TOP - 0.025, 0, plate)
-    box_uv(r, 0.5); rp.append(r)
-    for k in range(8): rp.append(gbox("rampcleat", 0.03, 0.02, RAMP_W - 0.1, DR - 0.15 - k * (RAMP_L - 0.3) / 7, DECK_TOP + 0.01, 0, galv))
+    ramp2 = empty("trailerRamp2", G(DR - HALF, DECK_TOP + RAMP_FOLD, 0))
+    def half(x0, n, lip):
+        parts = []
+        r = gbox("rampdeck", HALF - 0.01, 0.05, RAMP_W, x0 - HALF / 2, DECK_TOP - 0.025, 0, plate)
+        box_uv(r, 0.5); parts.append(r)
+        for k in range(n): parts.append(gbox("rampcleat", 0.03, 0.02, RAMP_W - 0.1, x0 - 0.12 - k * (HALF - 0.24) / (n - 1), DECK_TOP + 0.01, 0, galv))
+        for s in (-1, 1): parts.append(gbox("rampedge", HALF - 0.01, 0.09, 0.05, x0 - HALF / 2, DECK_TOP - 0.03, s * (RAMP_W / 2 + 0.02), paint, 0.01))
+        if lip: parts.append(gbox("ramplip", 0.12, 0.02, RAMP_W, x0 - HALF + 0.06, DECK_TOP - 0.06, 0, galv))
+        return parts
+    rp = half(DR, 4, False)
     for s in (-1, 1):
-        rp.append(gbox("rampedge", RAMP_L, 0.09, 0.05, DR - RAMP_L / 2, DECK_TOP - 0.03, s * (RAMP_W / 2 + 0.02), paint, 0.01))
         rp.append(cyl("hinge", 0.03, 0.2, G(DR, DECK_TOP - 0.02, s * 0.75), chrome, 12, rot=(math.pi / 2, 0, 0)))
-    rp.append(gbox("ramplip", 0.12, 0.02, RAMP_W, DR - RAMP_L + 0.06, DECK_TOP - 0.06, 0, galv))
+        # (The fold's hinge: knuckles under the joint, on straps down from each half's edge.)
+        rp.append(gbox("foldstrap", 0.06, -RAMP_FOLD, 0.04, DR - HALF + 0.04, DECK_TOP + RAMP_FOLD / 2, s * (RAMP_W / 2 - 0.12), galv))
     kids(ramp, rp)
+    rp2 = half(DR - HALF, 4, True)
+    for s in (-1, 1):
+        rp2.append(gbox("foldstrap", 0.06, -RAMP_FOLD, 0.04, DR - HALF - 0.04, DECK_TOP + RAMP_FOLD / 2, s * (RAMP_W / 2 - 0.12), galv))
+        rp2.append(cyl("foldhinge", 0.022, 0.22, G(DR - HALF, DECK_TOP + RAMP_FOLD, s * (RAMP_W / 2 - 0.12)), chrome, 12, rot=(math.pi / 2, 0, 0)))
+    kids(ramp2, rp2)
+    parent(ramp2, ramp)
     # ---- wheels: tyre, rim, hub; each its own node spun about z
     wheels = []
     for s, nm in ((-1, "trailerWheelL"), (1, "trailerWheelR")):
@@ -185,7 +202,8 @@ def build():
     kids(hitch, hp)
     # (About Blender's y, + lifts the ramp's far end: raised it stands up at +1.5, down it slopes to the ground.)
     down = -math.asin(DECK_TOP / RAMP_L)
-    clip("Ramp", [(ramp, "rotation_euler", [(1, (0, 1.5, 0)), (40, (0, down, 0)), (90, (0, down, 0)), (130, (0, 1.5, 0))])])
+    clip("Ramp", [(ramp, "rotation_euler", [(1, (0, 1.5, 0)), (40, (0, down, 0)), (90, (0, down, 0)), (130, (0, 1.5, 0))]),
+                  (ramp2, "rotation_euler", [(1, (0, -math.pi, 0)), (40, (0, 0, 0)), (90, (0, 0, 0)), (130, (0, -math.pi, 0))])])
     clip("Drive", [(w, "rotation_euler", [(1, (0, 0, 0)), (41, (0, 2 * math.pi, 0))]) for w in wheels], 'LINEAR')
     export("trailer")
 
