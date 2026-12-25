@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { wallLike } from "./roomLight";
+import { shapeGone, shapeOnce } from "./gpuOnly";
 
 /**
  * Baking: a static object made of many parts (each its own mesh, so its own draw call every frame and in every
@@ -41,7 +42,7 @@ export function bakeStatic(root: THREE.Object3D, options: BakeOptions = {}): () 
       const m = o as THREE.Mesh, g = m.geometry;
       const ok = !(m as THREE.InstancedMesh).isInstancedMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh && !Array.isArray(m.material)
         && m.onBeforeRender === plainBeforeRender && !m.morphTargetInfluences && g.getAttribute("position")
-        && !Object.keys(g.morphAttributes).length && m.children.length === 0
+        && !Object.keys(g.morphAttributes).length && m.children.length === 0 && !shapeGone(g)
         // (Only plain shapes: a part carrying its own extra data per vertex — colours, coverage — is left as it is.)
         && Object.keys(g.attributes).every((n) => n === "position" || n === "normal" || n === "uv");
       if (ok) {
@@ -89,6 +90,8 @@ export function bakeStatic(root: THREE.Object3D, options: BakeOptions = {}): () 
     geos.forEach((g) => g.dispose());
     if (!ok || !merged) continue;
     merged.computeBoundingSphere(); merged.computeBoundingBox();
+    // (A template is copied later, so it keeps its numbers; one baked in place only needs them on the graphics card.)
+    if (!options.remove) shapeOnce(merged);
     const first = parts[0]!, mesh = new THREE.Mesh(merged, first.material);
     mesh.name = "baked"; mesh.castShadow = first.castShadow; mesh.receiveShadow = first.receiveShadow;
     mesh.renderOrder = first.renderOrder; mesh.frustumCulled = first.frustumCulled; mesh.userData = { ...JSON.parse(flags(first.userData)), baked: true, bakedWall: wallLike(first) };

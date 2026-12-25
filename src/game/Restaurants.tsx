@@ -4,6 +4,7 @@ import { useModelParts } from "./models";
 import { useFrame } from "@react-three/fiber";
 import { quality } from "./quality";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { pictureOnce } from "./gpuOnly";
 import * as THREE from "three";
 import { ViewCull } from "./ViewCull";
 import { Baked } from "./Baked";
@@ -401,14 +402,14 @@ function useRestaurantMaterials(ready: boolean) {
   const mats = useMemo(() => {
     const kinds = Object.keys(RESTAURANTS) as RestaurantKind[];
     const entry = (kind: RestaurantKind) => {
-      const signMap = makeSign(kind);
+      const signMap = pictureOnce(makeSign(kind));
       const sign = new THREE.MeshStandardMaterial({ map: signMap, emissiveMap: signMap, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0, roughness: 0.5 });
       const edge = new THREE.MeshStandardMaterial({ color: kind === "fine" ? "#c9a54a" : kind === "burger" ? "#e53935" : kind === "pizza" ? "#173f28" : "#5b3a24", roughness: 0.6 });
       // Window glass: clear by day; at night it glows warm while the place is open.
       const glass = new THREE.MeshStandardMaterial({ color: "#a9c7d3", transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false, emissive: new THREE.Color(BRAND[kind].glow), emissiveIntensity: 0 });
-      const menuMap = makeMenu(kind);
+      const menuMap = pictureOnce(makeMenu(kind));
       const menu = new THREE.MeshStandardMaterial({ map: menuMap, emissiveMap: menuMap, emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.25, roughness: 0.6 });
-      const paintings = [0, 1, 2].map((i) => new THREE.MeshStandardMaterial({ map: makePainting(kind, i), roughness: 0.7 }));
+      const paintings = [0, 1, 2].map((i) => new THREE.MeshStandardMaterial({ map: pictureOnce(makePainting(kind, i)), roughness: 0.7 }));
       // The light spilling out of the windows onto the pavement while it is open at night.
       const spill = new THREE.MeshBasicMaterial({ map: makeGlowSpill(BRAND[kind].glow), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, fog: false });
       return { sign: [edge, edge, edge, edge, sign, edge], edge, glass, menu, paintings, spill };

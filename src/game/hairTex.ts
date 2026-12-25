@@ -4,6 +4,7 @@
 // for stubble, an alpha map (the scalp shows between the hairs). Strands run along the texture's v, which is the
 // direction the hair grows on every mesh (shell: down from the crown; tubes: along their length).
 import * as THREE from "three";
+import { onForget, pictureOnce } from "./gpuOnly";
 
 export type HairTexKind = "stubble" | "short" | "combed" | "slick" | "straight" | "wavy" | "coil" | "curl" | "braid" | "wrap";
 const N = 512;
@@ -124,6 +125,7 @@ function paint(kind: HairTexKind): Field {
 
 export type HairTex = { map: THREE.Texture; normalMap: THREE.Texture; alphaMap?: THREE.Texture };
 const made = new Map<HairTexKind, HairTex>();
+onForget(() => made.clear());
 function canvasTex(px: Uint8ClampedArray, srgb: boolean): THREE.Texture {
   const c = document.createElement("canvas"); c.width = N; c.height = N;
   const g = c.getContext("2d")!, img = g.createImageData(N, N); img.data.set(px); g.putImageData(img, 0, 0);
@@ -131,7 +133,7 @@ function canvasTex(px: Uint8ClampedArray, srgb: boolean): THREE.Texture {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.userData["shared"] = true;
-  return t;
+  return pictureOnce(t);
 }
 /** The textures for a kind of hair (made once, shared by every colour). */
 export function hairTex(kind: HairTexKind): HairTex {

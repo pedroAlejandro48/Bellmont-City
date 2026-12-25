@@ -43,6 +43,7 @@ import { roomShadowsFailed, wallShadowPass } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
 import { primeHorn } from "./horn";
 import { buildAhead } from "./buildAhead";
+import { forgetAll, letGo } from "./gpuOnly";
 import { setDrawable, allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, tracksReady, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady, setModelsProgress } from "./loading";
 import { modelsLoaded, modelsProgress } from "./models";
 import { Physics } from "@react-three/rapier";
@@ -506,7 +507,15 @@ function FrameGuard() {
 /** Walls, slabs and door leaves always cast shadows (on Low only they do) — checked over the whole scene every 45 frames. */
 function ObjectShadowGuard() {
   const n = useRef(0);
-  useFrame((t) => { if (n.current++ % 45 === 0) wallShadowPass(t.scene); });
+  const freed = useRef(0);
+  useFrame((t) => { if (n.current++ % 45 === 0) wallShadowPass(t.scene); const now = performance.now(); if (now - freed.current > 2000) { freed.current = now; letGo(t.gl); } });
+  // (The graphics card was reset — a driver update, waking from sleep: what was only kept there is made again.)
+  const gl = useThree((t) => t.gl);
+  useEffect(() => {
+    const c = gl.domElement, again = () => window.setTimeout(() => window.dispatchEvent(new Event("bellmont-quality-change")), 0);
+    c.addEventListener("webglcontextrestored", again);
+    return () => c.removeEventListener("webglcontextrestored", again);
+  }, [gl]);
   return null;
 }
 
@@ -531,6 +540,7 @@ function SceneParts({ q, state, x, z, Extra }: { q: QualitySettings; state: Game
       m.dispose();
     }
     for (const g of geos) g.dispose();
+    forgetAll();
     gl.renderLists.dispose();
   }, [scene, gl]);
   // Inside out: first only the blocks next to the character's (one block round); once those are up, a ring further

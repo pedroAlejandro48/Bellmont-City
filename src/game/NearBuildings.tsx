@@ -3,7 +3,8 @@ import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { BUILDING_ENTRANCE, SIDEWALK_H, blockIndex, buildingLayout, openGroundFloor, type Building } from "./config";
-import { modelParts, useModelParts } from "./models";
+import { onForget, shapeOnce, smallNormals } from "./gpuOnly";
+import { useModelParts, weldedParts } from "./models";
 import type { GameState } from "./state";
 
 /**
@@ -24,6 +25,7 @@ type BlockBuild = { key: string; parts: Part[]; buildings: string[] };
 const buildingKey = (b: Building) => `${b.x}:${b.z}`;
 /** Built blocks, by block and buildings (so another world's block is never reused). */
 const CACHE = new Map<string, BlockBuild>();
+onForget(() => CACHE.clear());
 /** Blocks kept beyond those wanted (driving back and forth doesn't rebuild them). */
 const SPARE = 12;
 /** The glowing windows' material copies, shared by every block. */
@@ -45,7 +47,7 @@ function buildBlock(buildings: Building[]): Part[] {
   const by = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
   const m = new THREE.Matrix4(), rot = new THREE.Matrix4(), sc = new THREE.Matrix4();
   const add = (node: string, world: THREE.Matrix4, glassShift: [number, number] | null, lit: boolean) => {
-    for (const p of modelParts("city", node) ?? []) {
+    for (const p of weldedParts("city", node) ?? []) {
       const g = p.geometry.clone().applyMatrix4(world);
       const glass = p.name.startsWith("glass");
       if (glass && glassShift) {
@@ -86,7 +88,7 @@ function buildBlock(buildings: Building[]): Part[] {
   for (const [key, { mat, geos }] of by) {
     const g = mergeGeometries(geos);
     geos.forEach((x) => x.dispose());
-    if (g) { g.computeBoundingSphere(); g.computeBoundingBox(); out.push({ geometry: g, key, mat: matFor(key, mat) }); }
+    if (g) { g.computeBoundingSphere(); g.computeBoundingBox(); out.push({ geometry: shapeOnce(smallNormals(g)), key, mat: matFor(key, mat) }); }
   }
   return out;
 }
