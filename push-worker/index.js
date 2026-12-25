@@ -904,7 +904,7 @@ async function sendReport(env, id) {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "Idempotency-Key": `report-${id}${light ? "-light" : ""}` },
     body: JSON.stringify({
       from: "Bellmont City <onboarding@resend.dev>", to: [SUPPORT], subject: `Report ${nth} about ${who}`,
-      html: `<div style="font:16px/1.5 system-ui,sans-serif;max-width:34rem"><h2>${esc(by)} reported ${esc(who)}</h2><p>${count} Sent ${utc(r.at)}.</p><p>${light ? "Their whole chat was too big to send, so the attached file has its latest messages." : "The attached file has a fresh copy of the whole chat between these two players, with unsent messages in red. Download it and open it in your browser."}</p><p><a href="${link}" style="display:inline-block;background:#ffb547;color:#1a1205;padding:.7rem 1.2rem;border-radius:.6rem;font-weight:700;text-decoration:none">Decide what to do</a></p><p style="color:#777;font-size:13px">Don't forward this email: anyone with the link can restrict this account.</p></div>`,
+      html: `<div style="font:16px/1.5 system-ui,sans-serif;max-width:34rem"><h2>${esc(by)} reported ${esc(who)}</h2><p>${count} Sent ${utc(r.at)}.</p><p>${light ? "Their whole chat was too big to send, so the attached file has its latest messages." : "The attached file has a fresh copy of the whole chat between these two players, with unsent messages in red. Download it and open it in your browser."}</p><p><a href="${link}" style="display:inline-block;background:#ffb547;color:#1a1205;padding:.7rem 1.2rem;border-radius:.6rem;font-weight:700;text-decoration:none">Decide what to do</a></p><p style="color:#777;font-size:13px">Don't forward this email: anyone with the link can restrict this account or remove it for good.</p></div>`,
       attachments: [{ filename: `chat-${who.replace(/[^a-z0-9_]/gi, "") || "player"}-report-${nth}.html`, content: parts.join("") }],
     }),
   });
@@ -925,7 +925,7 @@ async function standing(env, uid) {
   const now = Date.now(), last = Math.max(0, ...reports.map((x) => x.at)), on = isRestricted(r, now);
   // The first is a month; each one after a new report is twice as long as the last (and never under a month).
   const newer = !r?.hours || last > (r.at ?? 0);
-  return { r, missing: !player && !r?.gone, name: player?.username ?? "", gone: !!r?.gone, done: !!r?.gone && !player, on, count: reports.length, hours: !r?.hours ? FIRST_HOURS : newer ? Math.max(FIRST_HOURS, r.hours * MORE) : r.hours, canRestrict: !on || newer, canRemove: reports.length >= 2, version: r?.at ?? 0 };
+  return { r, missing: !player && !r?.gone, name: player?.username ?? "", gone: !!r?.gone, done: !!r?.gone && !player, on, count: reports.length, hours: !r?.hours ? FIRST_HOURS : newer ? Math.max(FIRST_HOURS, r.hours * MORE) : r.hours, canRestrict: !on || newer, version: r?.at ?? 0 };
 }
 const modPage = (body, status = 200) => new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Bellmont City: report</title><style>
 body{margin:0;background:#0b1231;color:#e9ecf5;font:17px/1.5 system-ui,sans-serif}main{max-width:30rem;margin:0 auto;padding:2rem 1.2rem}h1{font-size:1.5rem;margin:0 0 .5rem}
@@ -949,7 +949,7 @@ async function modDo(env, request, url) {
     } else if (act === "lift" && !s.gone && s.on) {
       await adminCommit(env, [patchWrite(`restricted/${uid}`, { until: Date.now() - 1 })]);
       note = "Done. They can use their account again.";
-    } else if (act === "remove" && s.canRemove) {
+    } else if (act === "remove") {
       if (!s.gone && String(form.get("name") ?? "").trim().toLowerCase() !== s.name) note = "The username didn't match, so nothing was removed.";
       else { await removeAccount(env, uid); note = "Done. The account was removed."; }
     }
@@ -960,7 +960,7 @@ async function modDo(env, request, url) {
   if (s.missing) return modPage("<h1>This account doesn't exist any more</h1><p>Its player deleted it.</p>");
   return modPage(`<h1>${esc(s.name || "Removed account")}</h1>${note ? `<p class="s"><b>${note}</b></p>` : ""}<p class="s">${state}<br><small>Reports about them: ${s.count}</small></p>
 ${s.gone ? (s.done ? "" : button("remove", "Finish removing it", "red")) : `${s.on ? button("lift", "Lift the restriction now", "grey") : ""}${s.canRestrict ? button("restrict", `${s.on ? "Restrict again" : "Restrict"} for ${inDays(s.hours)}${s.on ? ", from now" : ""}`) : ""}
-${s.canRemove ? `<hr style="border-color:#2a3365;margin:1.6rem 0"><p>Remove the account for good. This can't be undone. No new account can be made with its email, or on any device it was used on.</p>${button("remove", "Remove the account for good", "red", `<input type="text" name="name" autocomplete="off" autocapitalize="none" required placeholder="Type ${esc(s.name)} to confirm">`)}` : "<p><small>If they're reported again, you can also remove the account for good.</small></p>"}`}`);
+<hr style="border-color:#2a3365;margin:1.6rem 0"><p>Remove the account for good. This can't be undone. No new account can be made with its email, or on any device it was used on.</p>${button("remove", "Remove the account for good", "red", `<input type="text" name="name" autocomplete="off" autocapitalize="none" required placeholder="Type ${esc(s.name)} to confirm">`)}`}`);
 }
 const authApi = async (env, act, body) => fetch(`https://identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:${act}`, { method: "POST", headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_AUTH)}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 /** The messages a player sent, unsent copies too, and their "seen" marks. */
