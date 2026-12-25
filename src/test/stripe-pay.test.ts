@@ -69,6 +69,11 @@ describe("paying with Stripe", () => {
     expect((await post("/stripe-check", { id: session["id"] }, env(), "someoneelse12345")).status).toBe(403);
     expect(count()).toBe(2);
   });
+  it("counts a payment made in the player's own currency, at our price only", async () => {
+    Object.assign(session, { currency: "brl", amount_subtotal: 5900, amount_total: 5900, currency_conversion: { source_currency: "usd", amount_subtotal: 1080, amount_total: 1080, fx_rate: "5.46" } });
+    await hook(); expect(count()).toBe(22);
+    session["id"] = "cs_live_cheaper12345"; session["currency_conversion"] = { source_currency: "usd", amount_subtotal: 100 }; await hook(); expect(count()).toBe(22);
+  });
   it("says it isn't set up without a live key", async () => {
     for (const k of [undefined, "sk_test_x"]) expect((await post("/stripe-start", { restores: 5 }, env({ STRIPE_SECRET_KEY: k }))).status).toBe(503);
   });

@@ -1806,3 +1806,10 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 .plus-lock { position: absolute; top: 6px; right: 6px; }
 .plus-cars { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .plus-page .restore-sure > span { flex: none; }
+/* Password boxes: the eye at the end that shows or hides what's typed (Edge's own eye is left out). */
+.pw-field { position: relative; }
+.pw-field > .auth-input { padding-inline-end: 2.75rem; }
+.pw-field > .auth-input::-ms-reveal, .pw-field > .auth-input::-ms-clear { display: none; }
+.auth-page .pw-field > .pw-eye, .pw-field > .pw-eye { position: absolute; top: 0; bottom: 0; height: 100%; inset-inline-end: 0; width: 2.75rem; display: grid; place-items: center; color: var(--color-muted-foreground); border-radius: var(--radius-md); touch-action: manipulation; }
+.pw-field > .pw-eye:hover { color: var(--color-foreground); }
+.pw-field > .pw-eye:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }

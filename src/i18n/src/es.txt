@@ -2056,3 +2056,5 @@
 2050|Plus
 2051|Ayuda
 2052|Asistencia
+2053|Mostrar contraseña
+2054|Ocultar contraseña

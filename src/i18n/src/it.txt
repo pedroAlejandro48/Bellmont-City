@@ -2003,3 +2003,5 @@
 2050|Plus
 2051|Aiuto
 2052|Assistenza
+2053|Mostra password
+2054|Nascondi password
