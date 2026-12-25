@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/PasswordInput";
 import { ChevronDown } from "lucide-react";
 import { usePullToRefresh } from "@/lib/pullRefresh";
 import { useTitleBetweenObeliskAndForm } from "@/lib/fitTitle";
@@ -124,8 +125,8 @@ export function MainMenu({ account, username, message, onCity, onRoom, onSignOut
           <FriendsMenu account={account} data={friends} />
           {!account.usesPassword && account.email && <button type="button" onClick={() => { setPwOpen((v) => !v); setMsg(null); }} className="w-full text-center text-xs text-muted-foreground underline-offset-2 hover:underline">Add a password (sign in with your username)</button>}
           {!account.usesPassword && account.email && pwOpen && <form data-extra onSubmit={savePassword} className="space-y-2">
-            <input aria-label="New password" className="auth-input" type="password" autoComplete="new-password" placeholder={`Create a password (${MIN_PASSWORD}+ characters)`} value={pw1} onChange={(e) => { setPw1(e.target.value); setMsg(null); }} />
-            <input aria-label="Confirm password" className="auth-input" type="password" autoComplete="new-password" placeholder="Confirm the password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMsg(null); }} />
+            <PasswordInput aria-label="New password" autoComplete="new-password" placeholder={`Create a password (${MIN_PASSWORD}+ characters)`} value={pw1} onChange={(e) => { setPw1(e.target.value); setMsg(null); }} />
+            <PasswordInput aria-label="Confirm password" autoComplete="new-password" placeholder="Confirm the password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMsg(null); }} />
             <Button type="submit" className="w-full" disabled={pwBusy || pw1.length < MIN_PASSWORD || pw1 !== pw2}>{pwBusy ? "…" : pw2 && pw1 !== pw2 ? "Passwords don't match" : "Save password"}</Button>
           </form>}
           {(msg ?? message) && <p data-extra className="text-center text-sm text-accent">{msg ?? message}</p>}

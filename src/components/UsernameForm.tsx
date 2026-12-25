@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/PasswordInput";
 import { usePullToRefresh } from "@/lib/pullRefresh";
 import { useTitleBetweenObeliskAndForm } from "@/lib/fitTitle";
 import { useState, type FormEvent } from "react";
@@ -74,11 +75,11 @@ export function UsernameForm({ account, password, onComplete, onSignOut }: { acc
         </div>
         <p className="text-xs text-muted-foreground">{needsName ? "Your username and gender can't be changed later." : "This can't be changed later."}</p>
         {newPassword && <>
-          <input aria-label="Password" className="auth-input" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} placeholder={`Create a password (${MIN_PASSWORD}+ characters)`} value={pw1} onChange={(e) => { setPw1(e.target.value); setMessage(null); }} />
-          <input aria-label="Confirm password" className="auth-input" type="password" autoComplete="new-password" required placeholder="Confirm the password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMessage(null); }} />
+          <PasswordInput aria-label="Password" autoComplete="new-password" required minLength={MIN_PASSWORD} placeholder={`Create a password (${MIN_PASSWORD}+ characters)`} value={pw1} onChange={(e) => { setPw1(e.target.value); setMessage(null); }} />
+          <PasswordInput aria-label="Confirm password" autoComplete="new-password" required placeholder="Confirm the password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMessage(null); }} />
           <p className="text-xs text-muted-foreground">{pw2 && pw1 !== pw2 ? "The passwords don't match." : "Sign in later with your username (or email) and this password, or with Google."}</p>
         </>}
-        {askPassword && <input aria-label="Password" className="auth-input" type="password" autoComplete="current-password" required placeholder="Confirm your password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
+        {askPassword && <PasswordInput aria-label="Password" autoComplete="current-password" required placeholder="Confirm your password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
         <Button disabled={busy || (newPassword && (pw1.length < MIN_PASSWORD || pw1 !== pw2))} className="w-full">{busy ? "…" : "Continue"}</Button>
         {message && <p className="text-center text-sm text-accent">{message}</p>}
         <button type="button" onClick={onSignOut} className="w-full text-center text-xs text-muted-foreground underline-offset-2 hover:underline">Sign out</button>

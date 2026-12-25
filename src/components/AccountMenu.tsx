@@ -1,3 +1,4 @@
+import { PasswordInput } from "@/components/PasswordInput";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useBack } from "@/lib/useBack";
 import { ArrowLeft, ChevronDown, Pencil, RotateCw, X } from "lucide-react";
@@ -86,7 +87,7 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
       <p className="text-sm">Now: <b data-no-translate>{account.username}</b></p>
       {account.usesPassword ? <form onSubmit={rename} className="space-y-2">
         <input aria-label="New username" className="auth-input lowercase placeholder:normal-case" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus placeholder="New username" value={newName} onChange={(e) => setNewName(e.target.value.toLowerCase())} />
-        <input aria-label="Password" className="auth-input" type="password" autoComplete="current-password" placeholder="Your password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        <PasswordInput aria-label="Password" autoComplete="current-password" placeholder="Your password" value={pw} onChange={(e) => setPw(e.target.value)} />
         <Button type="submit" className="w-full" disabled={busy || !newName || !pw}>{busy ? "…" : "Change username"}</Button>
         {nameMsg && <p className="text-center text-xs text-accent">{nameMsg}</p>}
       </form> : <p className="text-xs text-muted-foreground">Add a password first (on the menu: Add a password), then you can change your username with it.</p>}
@@ -211,7 +212,7 @@ function Settings({ account, onSignOut, onClose }: { account: Account; onSignOut
     <p className="sheet-label danger">Delete account</p>
     {!deleting ? <Button type="button" variant="destructive" className="w-full" onClick={() => setDeleting(true)}>Delete my account</Button> : <div className="space-y-2">
       <p className="text-xs">This deletes your account, your progress, your username and your friends, for good, and stops any subscription. It can't be undone.</p>
-      {account.usesPassword ? <input aria-label="Password" className="auth-input" type="password" autoComplete="current-password" placeholder="Your password" value={delPw} onChange={(e) => setDelPw(e.target.value)} />
+      {account.usesPassword ? <PasswordInput aria-label="Password" autoComplete="current-password" placeholder="Your password" value={delPw} onChange={(e) => setDelPw(e.target.value)} />
         : <p className="text-xs text-muted-foreground">Google will ask you to confirm it's you.</p>}
       <div className="flex gap-2">
         <Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={() => { setDeleting(false); setDelMsg(null); }}>No</Button>
