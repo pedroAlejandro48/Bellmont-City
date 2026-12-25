@@ -37,23 +37,31 @@ export function DeadWorldChoice({ restores, onRestore, onNew, onBack }: { restor
 }
 
 const money = (n: number) => `$${n.toFixed(2)}`;
+/** Opens the shop on Bellmont Plus's page (from the Profile); Back there closes it again. */
+export const openPlus = () => { window.dispatchEvent(new Event("bellmont-open-plus")); };
 /** The home page's restore button: the count, opening the shop. */
 export function RestoreButton({ account }: { account: Account }) {
   const n = useRestores(account);
   // (Back from Stripe's page: the shop opens again and says how the payment went.)
   const [open, setOpen] = useState(() => !!pendingPayment(account) && new URLSearchParams(location.search).has("pay"));
+  const [toPlus, setToPlus] = useState(false);
+  useEffect(() => {
+    const show = () => { setToPlus(true); setOpen(true); };
+    window.addEventListener("bellmont-open-plus", show);
+    return () => window.removeEventListener("bellmont-open-plus", show);
+  }, []);
   return <>
     <Button type="button" variant="outline" className="restore-pill" aria-label="Restores" onClick={() => setOpen(true)}><RotateCcw className="h-4 w-4" /> <span data-no-translate>{n}</span></Button>
-    {open && createPortal(<RestoreShop account={account} count={n} onClose={() => setOpen(false)} />, document.body)}
+    {open && createPortal(<RestoreShop account={account} count={n} toPlus={toPlus} onClose={() => { setOpen(false); setToPlus(false); }} />, document.body)}
   </>;
 }
 
 /** Full screen: four deals in a 2 × 2 grid, each with its price, what it would cost one by one and the
  *  saving; a deal → the payment page; paying waits for the payment to be authorized before the restores are added. */
-function RestoreShop({ account, count, onClose }: { account: Account; count: number; onClose: () => void }) {
+function RestoreShop({ account, count, toPlus, onClose }: { account: Account; count: number; toPlus: boolean; onClose: () => void }) {
   const [deal, setDeal] = useState<Deal | null>(null);
   // (Bellmont Plus's own page.)
-  const [plus, setPlus] = useState(() => !!pendingPayment(account)?.plus);
+  const [plus, setPlus] = useState(() => toPlus || !!pendingPayment(account)?.plus);
   const [plusPrice, setPlusPrice] = useState(PLUS_TEXT);
   const [busy, setBusy] = useState(false), [checking, setChecking] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -142,7 +150,7 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
     timer = window.setTimeout(() => void look(), 4000);
     return () => { gone = true; window.clearTimeout(timer); };
   }, [waiting]);
-  const leaveDeal = () => { setDeal(null); setPlus(false); setResult(null); setWaiting(null); };
+  const leaveDeal = () => { if (toPlus) { onClose(); return; } setDeal(null); setPlus(false); setResult(null); setWaiting(null); };
   return <div className="restore-shop" role="dialog" aria-label="Restores">
     <div className="restore-shop-head">
       {deal || plus ? <button type="button" className="restore-icon-btn" aria-label="Back" onClick={leaveDeal}><ChevronLeft size={22} /></button> : <span />}

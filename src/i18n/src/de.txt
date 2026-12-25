@@ -360,7 +360,7 @@
 388|Wähle deine Figur
 389|3–24 Buchstaben, Zahlen oder Unterstriche. Damit meldest du dich an.
 390|Geschlecht
-395|Dein Benutzername und dein Geschlecht können später nicht geändert werden.
+395|Dein Geschlecht kann später nicht geändert werden.
 396|Das kann später nicht geändert werden.
 397|Melde dich später mit deinem Benutzernamen (oder deiner E-Mail) und diesem Passwort an, oder mit Google.
 398|Bestätige dein Passwort
@@ -2005,3 +2005,4 @@
 2052|Support
 2053|Passwort anzeigen
 2054|Passwort verbergen
+2055|Zu Plus wechseln

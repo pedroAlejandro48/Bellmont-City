@@ -393,7 +393,7 @@
 392|-
 393|-
 394|-
-395|Tu nombre de usuario y género no se pueden cambiar después.
+395|Tu género no se puede cambiar después.
 396|Esto no se puede cambiar después.
 397|Inicia sesión más tarde con tu usuario (o correo) y esta contraseña, o con Google.
 398|Confirma tu contraseña
@@ -2058,3 +2058,4 @@
 2052|Asistencia
 2053|Mostrar contraseña
 2054|Ocultar contraseña
+2055|Pásate a Plus

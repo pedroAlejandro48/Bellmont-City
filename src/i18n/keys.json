@@ -394,7 +394,7 @@
   "border-r border-input",
   "bg-secondary text-foreground",
   "text-muted-foreground hover:bg-accent/10",
-  "Your username and gender can't be changed later.",
+  "Your gender can't be changed later.",
   "This can't be changed later.",
   "Sign in later with your username (or email) and this password, or with Google.",
   "Confirm your password",
@@ -2053,5 +2053,6 @@
   "Help",
   "Support",
   "Show password",
-  "Hide password"
+  "Hide password",
+  "Switch to Plus"
 ]

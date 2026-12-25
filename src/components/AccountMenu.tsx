@@ -1,8 +1,10 @@
 import { PasswordInput } from "@/components/PasswordInput";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useBack } from "@/lib/useBack";
-import { ArrowLeft, ChevronDown, Pencil, RotateCw, X } from "lucide-react";
+import { ArrowLeft, BadgeCheck, ChevronDown, Pencil, RotateCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { openPlus } from "@/components/Restores";
+import { plusActive, usePlus } from "@/platform/plus";
 import { LiveName } from "@/platform/liveNames";
 import { Avatar, AvatarPicker, EditableAvatar } from "@/components/Avatar";
 import { AccountError, changeUsername, chooseAvatar, deleteAccount, type Account } from "@/platform/account";
@@ -63,6 +65,7 @@ function Sheet({ title, onClose, children, height }: { title: string; onClose: (
 }
 
 function Profile({ account, friends, onAccount, onClose }: { account: Account; friends: ReturnType<typeof useFriends>; onAccount: (a: Account) => void; onClose: () => void }) {
+  const member = plusActive(usePlus(account));
   const [picking, setPicking] = useState(false);
   const [newName, setNewName] = useState(""), [pw, setPw] = useState(""), [nameMsg, setNameMsg] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const [unadding, setUnadding] = useState<string | null>(null);
@@ -101,6 +104,7 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
       <div>
         <span className="profile-name"><b data-no-translate>{account.username}</b>
           <button type="button" className="name-pencil" aria-label="Change username" onClick={() => { setRenaming(body.current?.closest(".install-card")?.getBoundingClientRect().height ?? 0); setNameMsg(null); }}><Pencil size={15} strokeWidth={2.4} aria-hidden /></button>
+          <button type="button" className="profile-plus" onClick={openPlus}><BadgeCheck size={16} className="plus-badge" aria-hidden />{member ? <span data-no-translate>Bellmont Plus</span> : <span>Switch to Plus</span>}</button>
         </span>
         {account.email && <small data-no-translate>{account.email}</small>}<button type="button" className="link" onClick={() => setPicking(true)}>Change picture</button>
       </div>

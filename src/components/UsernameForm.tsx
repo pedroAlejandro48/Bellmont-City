@@ -73,7 +73,7 @@ export function UsernameForm({ account, password, onComplete, onSignOut }: { acc
             </button>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">{needsName ? "Your username and gender can't be changed later." : "This can't be changed later."}</p>
+        <p className="text-xs text-muted-foreground">{needsName ? "Your gender can't be changed later." : "This can't be changed later."}</p>
         {newPassword && <>
           <PasswordInput aria-label="Password" autoComplete="new-password" required minLength={MIN_PASSWORD} placeholder={`Create a password (${MIN_PASSWORD}+ characters)`} value={pw1} onChange={(e) => { setPw1(e.target.value); setMessage(null); }} />
           <PasswordInput aria-label="Confirm password" autoComplete="new-password" required placeholder="Confirm the password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMessage(null); }} />
