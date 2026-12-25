@@ -360,11 +360,14 @@ async function stripeStart(env, uid, body) {
   if (!res.ok || !s?.url || !s?.id) return { error: `stripe ${res.status}`, status: 502 };
   return { id: s.id, url: s.url, status: 200 };
 }
+/** Whether a session was for exactly this many US cents. (Paid in the player's own currency, older Stripe versions
+ *  give that amount and keep our price in currency_conversion; newer ones keep ours in the session itself.) */
+const usdSession = (s, cents) => { const c = s.currency_conversion; return c ? c.source_currency === "usd" && c.amount_subtotal === cents : s.currency === "usd" && s.amount_subtotal === cents; };
 /** Adds a paid session's restores (once). */
 async function stripeCredit(env, s) {
   const uid = s?.metadata?.uid, n = Number(s?.metadata?.restores);
   if (s?.livemode !== true || !/^[A-Za-z0-9]{10,64}$/.test(uid ?? "") || !STRIPE_CENTS[n]) return "used";
-  if (s.payment_status !== "paid" || s.currency !== "usd" || s.amount_subtotal !== STRIPE_CENTS[n]) return "unpaid";
+  if (s.payment_status !== "paid" || !usdSession(s, STRIPE_CENTS[n])) return "unpaid";
   return creditOnce(env, uid, n, `stripe_${s.id}`, { via: "stripe", cents: s.amount_total });
 }
 /** The page asking how its payment went: paid (added by now), processing, open (not paid yet) or expired. */
@@ -626,7 +629,7 @@ async function plusCredit(env, s) {
   if (s?.livemode !== true || !UID_RE.test(uid ?? "")) return "used";
   if (s.payment_status !== "paid") return "unpaid";
   if (s.metadata.plus === "ahead") {
-    if (s.currency !== "usd" || s.amount_subtotal !== PLUS_CENTS) return "unpaid";
+    if (!usdSession(s, PLUS_CENTS)) return "unpaid";
     return plusAhead(env, uid, `stripe_${s.id}`, { via: "stripe", plus: "ahead", cents: s.amount_total });
   }
   const sub = typeof s.subscription === "string" ? s.subscription : s.subscription?.id;
