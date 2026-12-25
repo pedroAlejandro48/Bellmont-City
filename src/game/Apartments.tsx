@@ -405,7 +405,7 @@ function RoofTop({ b, mat, y, state }: { b: Building; mat: THREE.Material; y: nu
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoofW;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvRoofW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoofW;\nuniform mat4 uRoofInv;\nuniform vec4 uRoofBox;")
-        .replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace("getPointLightInfo( pointLight, geometryPosition, directLight );",
+        .replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replaceAll("getPointLightInfo( pointLight, geometryPosition, directLight );",
           "getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\t{ vec3 rl = (uRoofInv * vec4(vRoofW, 1.0)).xyz; if (rl.x < uRoofBox.x || rl.x > uRoofBox.y || rl.z < uRoofBox.z || rl.z > uRoofBox.w) directLight.color = vec3(0.0); }"));
     };
     m.customProgramCacheKey = () => "roof-slab";

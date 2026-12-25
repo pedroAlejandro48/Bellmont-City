@@ -42,7 +42,8 @@ import { memo, startTransition, Suspense, useEffect, useLayoutEffect, useMemo, u
 import { roomShadowsFailed, wallShadowPass } from "./roomLight";
 import { GameSettingsMenu } from "@/components/QualityPicker";
 import { primeHorn } from "./horn";
-import { allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, tracksReady, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady, setModelsProgress } from "./loading";
+import { buildAhead } from "./buildAhead";
+import { setDrawable, allCompiled, cityGrown, loadLog, loadProgress, nearPartsLoaded, setCompiled, setCityGrown, tracksReady, setCompileSteps, setFinishing, onWorldReady, partLoaded, resetLoading, setWorldReady, worldReady, setModelsProgress } from "./loading";
 import { modelsLoaded, modelsProgress } from "./models";
 import { Physics } from "@react-three/rapier";
 import { Ragdoll } from "./Ragdoll";
@@ -191,8 +192,8 @@ function PerformanceGuard() {
 
 /**
  * Prepares (compiles) everything the browser will need to draw, up front, so nothing stalls mid-game: once the
- * world has loaded, every object is briefly counted as shown and the drawing code is built for each lighting
- * the game uses — day, day by a restaurant, and night — without waiting on it. Without this, the first dusk, the
+ * world has loaded, the drawing code of everything in it is built in the background (buildAhead.ts), and only then
+ * is the first frame drawn. Without this, the first dusk, the
  * first restaurant visit or the first close-up of a car would each freeze the game while that code is built.
  */
 /** Whether any drawing code failed to build (three fills in `diagnostics` once a program is first used). */
@@ -206,39 +207,21 @@ function rebuildWithoutRoomShadows() {
 
 function Precompile() {
   const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
-  // (Behind the loading sign, as soon as the world round you is all there, one lighting after another — each waits
-  // for the last to finish. Someone tapping through the starter outfit's panel meanwhile: it waits for a pause.)
-  const step = useRef(0), busy = useRef(false), hair = useRef(0);
+  // (Once, when the whole city is there: every light is counted by then — lightKeeper.ts — so nothing is built twice.)
+  const hair = useRef(0), build = useRef<(() => boolean) | null>(null), done = useRef(false);
   useFrame(() => {
-    if (step.current >= 3 || busy.current || !nearPartsLoaded()) return;
+    if (done.current || !nearPartsLoaded() || !cityGrown() || !modelsLoaded()) return;
     if (uiBusy()) return;
     // (Hair pictures are painted once per kind of hair, the first time someone with it shows up — up to half a
     // second each on a phone, mid-game. They're all painted here, behind the loading sign, one a frame.)
     if (hair.current < HAIR_KINDS.length) { hairTex(HAIR_KINDS[hair.current++]!); return; }
-    busy.current = true;
-    const hidden: THREE.Object3D[] = [];
-    scene.traverse((o) => { if (!o.visible && !(o as THREE.Light).isLight) { hidden.push(o); o.visible = true; } });
-    const lights: THREE.Light[] = [];
-    scene.traverse((o) => { const l = o as THREE.Light; if ((l as THREE.PointLight).isPointLight || (l as THREE.SpotLight).isSpotLight) lights.push(l); });
-    const was = lights.map((l) => l.visible);
-    const restaurant = lights.filter((l) => (l as THREE.PointLight).isPointLight && !!l.userData["restaurant"]);
-    const variants: ((l: THREE.Light) => boolean)[] = [() => false, (l) => restaurant.includes(l), () => true];
-    const on = variants[step.current++]!;
-    loadLog(`compile${step.current}`);
-    // (Lights that are always there — the apartment's room lights — stay in every lighting.)
-    lights.forEach((l) => { l.visible = !!l.userData["always"] || on(l); });
-    const finish = () => {
-      busy.current = false; setCompileSteps(step.current);
-      if (step.current < 3) return;
-      // A lit material that didn't build means nothing solid would be drawn: if room lights cast shadows here, this
-      // device can't take them — start again without (remembered on the device).
-      if (shaderFailed(gl) && roomShadowsFailed()) { rebuildWithoutRoomShadows(); return; }
-      setCompiled();
-    };
-    const timer = window.setTimeout(finish, 10000);
-    void gl.compileAsync(scene, camera).catch(() => {}).finally(() => { window.clearTimeout(timer); if (busy.current) finish(); });
-    lights.forEach((l, i) => { l.visible = was[i] ?? l.visible; });
-    hidden.forEach((o) => { o.visible = false; });
+    if (!build.current) { loadLog("build"); build.current = buildAhead(gl, scene as THREE.Scene, camera, (k) => setCompileSteps(3 * k)); return; }
+    if (!build.current()) return;
+    done.current = true; loadLog("built");
+    // A lit material that didn't build means nothing solid would be drawn: if room lights cast shadows here, this
+    // device can't take them — start again without (remembered on the device).
+    if (shaderFailed(gl) && roomShadowsFailed()) { rebuildWithoutRoomShadows(); return; }
+    setCompiled();
   });
   return null;
 }
@@ -296,7 +279,7 @@ function ShaderWarmer() {
     const subset = { traverse: (cb: (o: THREE.Object3D) => void) => objs.forEach(cb), traverseVisible: () => {} } as unknown as THREE.Object3D;
     // (One build serves every lighting: the light counts never change — lightKeeper.ts.)
     try { gl.compile(subset, camera, scene); } catch { /* a material that can't build: drawn (and reported) as before */ }
-    pending.current = { objs: held, mats: [...mats], until: performance.now() + (parallel ? 6000 : 300) };
+    pending.current = { objs: held, mats: [...mats], until: performance.now() + (parallel ? 30000 : 300) };
   });
   return null;
 }
@@ -333,6 +316,7 @@ function Later({ at, now = false, children }: { at: number; now?: boolean; child
  */
 function ReadyWatch({ state }: { state: GameState }) {
   const gl = useThree((t) => t.gl), scene = useThree((t) => t.scene), camera = useThree((t) => t.camera);
+  const build = useRef<(() => boolean) | null>(null);
   const r = useRef({ start: performance.now(), phase: 0, from: 0, smooth: 0, last: performance.now(), prog: 0, progAt: performance.now() });
   useFrame((_, dt) => {
     const m = r.current, now = performance.now(), gap = now - m.last;
@@ -341,19 +325,23 @@ function ReadyWatch({ state }: { state: GameState }) {
     // While the character's look is being chosen the city is slowed on purpose: that time doesn't count towards
     // any limit and its frames say nothing, so the sign is still up after the panel if the world isn't ready.
     if (state.uiLock === "starter") { m.start += gap; m.from += gap; m.progAt += gap; m.smooth = 0; return; }
-    // (Never stuck behind the sign: it lifts if nothing has moved on for 45 s, or after 5 minutes whatever happens.
+    // (Never stuck behind the sign: it lifts if nothing has moved on for 100 s, or after 10 minutes whatever happens.
     // A slow device that's still getting on with it keeps the sign up until it's done — lifting it early, at a fixed
     // 40 s, let the game start while the drawing code was still being built: frozen for seconds right after loading.)
     const prog = loadProgress();
     if (prog > m.prog + 0.002) { m.prog = prog; m.progAt = now; }
-    if (now - m.progAt > 45000 || now - m.start > 300000) { m.phase = 3; setWorldReady(); return; }
+    if (now - m.progAt > 100000 || now - m.start > 600000) { m.phase = 3; setWorldReady(); return; }
     if (m.phase === 0) {
       setModelsProgress(modelsProgress());
       if (!nearPartsLoaded() || !allCompiled() || !cityGrown() || !modelsLoaded() || !(tracksReady() || now - m.start > 20000)) return;
       m.phase = 1;
-      const done = () => { m.phase = 2; m.from = performance.now(); setFinishing(0.4); };
-      const timer = window.setTimeout(done, 8000);
-      void gl.compileAsync(scene, camera).catch(() => {}).finally(() => { window.clearTimeout(timer); if (m.phase === 1) done(); });
+      // (Whatever came in since; then the city is drawn for the first time.)
+      build.current = buildAhead(gl, scene as THREE.Scene, camera, () => {}, true);
+      return;
+    }
+    if (m.phase === 1) {
+      if (!build.current!()) return;
+      build.current = null; m.phase = 2; m.from = performance.now(); setFinishing(0.4); setDrawable(); loadLog("draw");
       return;
     }
     if (m.phase !== 2) return;
@@ -391,6 +379,8 @@ function LoadingCover() {
   }, [gone]);
   if (gone) return null;
   return <div className={`world-loading ${ready ? "done" : ""}`} role="status" aria-live="polite">
+    {/* (Nothing is drawn until the city is ready: the home pages' backdrop meanwhile.) */}
+    <div className="auth-bg world-loading-back" aria-hidden />
     <div className="world-loading-box">
       <div className="world-loading-head"><span className="world-loading-spin" aria-hidden /><span>Loading…</span><span ref={pct} className="world-loading-pct">0%</span></div>
       <div className="world-loading-track" role="progressbar" aria-label="Loading"><div ref={bar} className="world-loading-bar" /></div>

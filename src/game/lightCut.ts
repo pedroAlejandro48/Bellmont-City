@@ -113,9 +113,12 @@ float winSky( const in vec3 pView ) {
   // skips its cut, window, shadow and lighting work: they would all be multiplied by its zero colour. Each lit pixel
   // goes through every light of the scene (twenty and more at night on High), so that was most of its cost.
   C["lights_fragment_begin"] = skipUnlit(skipUnlit(C["lights_fragment_begin"]!, call), spot);
+  C["lights_pars_begin"] += "\n#if NUM_POINT_LIGHTS > 0 || NUM_SPOT_LIGHTS > 0\nuniform int lightsMax;\n#endif\n";
+  C["lights_fragment_begin"] = shortLoop(shortLoop(C["lights_fragment_begin"]!, "POINT", "pointLight"), "SPOT", "spotLight");
   for (const id of ["lambert", "phong", "standard", "physical", "toon"]) {
     const s = THREE.ShaderLib[id as keyof typeof THREE.ShaderLib] as { uniforms: Record<string, THREE.IUniform> } | undefined;
     if (!s) continue;
+    s.uniforms["lightsMax"] = { value: 1000 };
     s.uniforms["lightCutPos"] = { value: POS };
     s.uniforms["lightCutPlane"] = { value: PLANE };
     s.uniforms["winFrame"] = { value: WIN_FRAME }; s.uniforms["winB"] = { value: WIN_B }; s.uniforms["winH"] = { value: WIN_H };
@@ -130,6 +133,24 @@ function skipUnlit(chunk: string, info: string): string {
   if (a < 0 || b < 0) return chunk;
   const at = a + info.length, end = b + DIRECT.length;
   return `${chunk.slice(0, at)}\n\t\tif ( directLight.visible ) {${chunk.slice(at, end)}\n\t\t}${chunk.slice(end)}`;
+}
+
+/**
+ * three writes a lit shader's light loop out in full, once per light: with some thirty lights each shader was thirty
+ * copies of the whole lighting sum, which Windows' shader compiler takes many seconds over (each, and there are a
+ * hundred). Only the lights with shadows need that (each reads its own shadow picture); the rest go through one real
+ * loop. Its end comes from a uniform, so no compiler writes it out again.
+ */
+export function shortLoop(chunk: string, KIND: string, name: string): string {
+  const from = `for ( int i = 0; i < NUM_${KIND}_LIGHTS; i ++ ) {`, a = chunk.indexOf(from), end = "#pragma unroll_loop_end", b = a < 0 ? -1 : chunk.indexOf(end, a);
+  if (a < 0 || b < 0) return chunk;
+  const body = chunk.slice(a + from.length, chunk.lastIndexOf("}", b));
+  // (Without the parts for lights with shadows or a picture.)
+  const plain = body.replace(/\t*#if[\s\S]*?#endif\n/g, "").replace(/\t*#undef.*\n/g, "").replaceAll("[ i ]", "[ j ]");
+  return `${chunk.slice(0, a)}for ( int i = 0; i < NUM_${KIND}_LIGHT_SHADOWS; i ++ ) {${body}}\n\t${end}
+	int ${name}End = min( lightsMax, NUM_${KIND}_LIGHTS );
+	for ( int j = NUM_${KIND}_LIGHT_SHADOWS; j < ${name}End; j ++ ) {${plain}}
+${chunk.slice(b + end.length)}`;
 }
 
 /** Set cut `k`: the light at world `light` keeps to where (nx, nz)·(p − o) ≥ 0; null clears it. */

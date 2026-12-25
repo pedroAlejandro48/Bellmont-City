@@ -7,6 +7,7 @@
 // light that is mounted but not showing, so the counts are always every light there is. A light that's off costs
 // next to nothing (lit shaders skip lights that don't reach the pixel: lightCut.ts skipUnlit).
 import * as THREE from "three";
+import { canDraw } from "./loading";
 
 type Kind = "point" | "spot";
 const SPARE = 2;
@@ -53,7 +54,7 @@ const shows = (o: THREE.Object3D, scene: THREE.Scene, cam: THREE.Camera): boolea
 function filler(kind: Kind): THREE.Light {
   const l = kind === "point" ? new THREE.PointLight(0x000000, 0, 0.001, 2) : new THREE.SpotLight(0x000000, 0, 0.001, 0.1, 0, 2);
   l.name = "light-filler"; l.userData["filler"] = true; l.userData["always"] = true;
-  l.position.set(0, -1e6, 0); l.matrixAutoUpdate = false; l.updateMatrix(); l.updateMatrixWorld(true);
+  l.layers.enableAll(); l.position.set(0, -1e6, 0); l.matrixAutoUpdate = false; l.updateMatrix(); l.updateMatrixWorld(true);
   return l;
 }
 
@@ -93,7 +94,10 @@ export function installLightKeeper(gl: THREE.WebGLRenderer): void {
   if (marked.__lightKeeper) return;
   marked.__lightKeeper = true;
   const render = gl.render.bind(gl), compile = gl.compile.bind(gl);
-  gl.render = (scene, camera) => { if ((scene as THREE.Scene).isScene) keepLightCounts(scene as THREE.Scene, camera); render(scene, camera); };
+  gl.render = (scene, camera) => {
+    // (Behind the loading sign nothing is drawn until its code is built — loading.ts; places are still worked out.)
+    if (!canDraw()) { scene.updateMatrixWorld(); if (!camera.parent) camera.updateMatrixWorld(); return; }
+    if ((scene as THREE.Scene).isScene) keepLightCounts(scene as THREE.Scene, camera); render(scene, camera); };
   gl.compile = (scene, camera, target) => {
     const s = (target ?? scene) as THREE.Scene;
     if (s.isScene) keepLightCounts(s, camera);
