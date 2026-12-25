@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { useBack } from "@/lib/useBack";
 import type { Account } from "@/platform/account";
 import { useRestores } from "@/platform/restores";
-import { DEALS, ONE_PRICE, buyWithPlay, checkPayment, finishPlayPurchases, forgetPayment, pendingPayment, playPrices, startPayment, type Deal, type PendingPayment } from "@/platform/payments";
+import { PLUS_TEXT, PlusCard, PlusPage } from "@/components/Plus";
+import { syncPlus } from "@/platform/plus";
+import { DEALS, ONE_PRICE, buyWithPlay, checkPayment, finishPlayPurchases, forgetPayment, pendingPayment, playPlusPrice, playPrices, startPayment, type Deal, type PendingPayment, type PlusPay } from "@/platform/payments";
 import { playStoreApp } from "@/lib/appKind";
 
 /** Your world, opened after dying there and choosing Continue: restore it, or start a new world. */
@@ -50,9 +52,12 @@ export function RestoreButton({ account }: { account: Account }) {
  *  saving; a deal → the payment page; paying waits for the payment to be authorized before the restores are added. */
 function RestoreShop({ account, count, onClose }: { account: Account; count: number; onClose: () => void }) {
   const [deal, setDeal] = useState<Deal | null>(null);
+  // (Bellmont Plus's own page.)
+  const [plus, setPlus] = useState(() => !!pendingPayment(account)?.plus);
+  const [plusPrice, setPlusPrice] = useState(PLUS_TEXT);
   const [busy, setBusy] = useState(false), [checking, setChecking] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-  useBack(true, () => { if (deal) leaveDeal(); else onClose(); });
+  useBack(true, () => { if (deal || plus) leaveDeal(); else onClose(); });
   // The Play copy of the app: Google Play's own prices (in the player's money), tapping a deal opens Google Play's
   // purchase sheet straight away, and purchases left unfinished last time are added on opening.
   const play = playStoreApp();
@@ -61,6 +66,7 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
   useEffect(() => {
     if (!play) return;
     void playPrices().then(setPrices);
+    void playPlusPrice().then((t) => { if (t) setPlusPrice(t); });
     void finishPlayPurchases().then((n) => { if (n) setResult({ ok: true, text: "Restores you'd already paid for were added to your account." }); });
   }, [play]);
   const fmt = (v: number, currency: string) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(v); } catch { return `${currency} ${v.toFixed(2)}`; } };
@@ -76,8 +82,23 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
   // Everywhere else: Stripe's own page. In a browser it opens in this tab and comes back here; from the Windows app it
   // opens in the computer's browser, and this asks how it went every few seconds until it's paid.
   const [waiting, setWaiting] = useState<PendingPayment | null>(null);
-  const paid = (n: number) => setResult({ ok: true, text: `Payment authorized. ${n} restores were added to your account.` });
-  const processing = () => setResult({ ok: true, text: "The payment is still being processed. The restores are added as soon as it goes through." });
+  const paid = (p: PendingPayment) => setResult({ ok: true, text: p.plus === "month" ? "Payment authorized. Welcome to Bellmont Plus!" : p.plus ? "Payment authorized. Your next month is paid." : `Payment authorized. ${p.restores} restores were added to your account.` });
+  const processing = () => setResult({ ok: true, text: "The payment is still being processed. It's added to your account as soon as it goes through." });
+  /** Bellmont Plus: its first month, or the next one ahead. */
+  const payPlus = async (what: PlusPay) => {
+    if (busy) return;
+    setBusy(true); setResult(null);
+    if (play) {
+      const r = await buyWithPlay(what);
+      if (r.ok) paid({ id: "", uid: account.id, restores: 0, at: 0, plus: what });
+      else if (!("cancelled" in r && r.cancelled)) setResult({ ok: false, text: r.error });
+      setBusy(false); return;
+    }
+    const r = await startPayment(account, what);
+    if (r.ok && !r.away) return;
+    setBusy(false);
+    if (r.ok) setWaiting(pendingPayment(account)); else { setResult({ ok: false, text: r.error }); void syncPlus(); }
+  };
   const pay = async () => {
     if (!deal || busy) return;
     setBusy(true); setResult(null);
@@ -96,10 +117,10 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
       void checkPayment(p).then((st) => {
         if (gone) return;
         setChecking(false);
-        if (st === "paid") paid(p.restores);
+        if (st === "paid") paid(p);
         else if (st === "processing") processing();
         else if (st === "open") { forgetPayment(); if (back) setResult({ ok: false, text: "The payment was cancelled. Nothing was charged." }); }
-        else if (st === "unknown" && back === "done") setResult({ ok: true, text: "The payment is still being processed. The restores are added as soon as it goes through." });
+        else if (st === "unknown" && back === "done") setResult({ ok: true, text: "The payment is still being processed. It's added to your account as soon as it goes through." });
       });
     }
     // (Back pressed on Stripe's page: the browser may bring this page back just as it was left.)
@@ -113,7 +134,7 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
     const look = async () => {
       const st = await checkPayment(waiting);
       if (gone) return;
-      if (st === "paid") { setWaiting(null); paid(waiting.restores); }
+      if (st === "paid") { setWaiting(null); paid(waiting); }
       else if (st === "processing") { setWaiting(null); processing(); }
       else if (st === "expired") { setWaiting(null); setResult({ ok: false, text: "The payment was cancelled. Nothing was charged." }); }
       else timer = window.setTimeout(() => void look(), 4000);
@@ -121,15 +142,20 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
     timer = window.setTimeout(() => void look(), 4000);
     return () => { gone = true; window.clearTimeout(timer); };
   }, [waiting]);
-  const leaveDeal = () => { setDeal(null); setResult(null); setWaiting(null); };
+  const leaveDeal = () => { setDeal(null); setPlus(false); setResult(null); setWaiting(null); };
   return <div className="restore-shop" role="dialog" aria-label="Restores">
     <div className="restore-shop-head">
-      {deal ? <button type="button" className="restore-icon-btn" aria-label="Back" onClick={leaveDeal}><ChevronLeft size={22} /></button> : <span />}
+      {deal || plus ? <button type="button" className="restore-icon-btn" aria-label="Back" onClick={leaveDeal}><ChevronLeft size={22} /></button> : <span />}
       <b>Restores</b>
       <button type="button" className="restore-icon-btn x-red" aria-label="Close" onClick={onClose}><X size={18} /></button>
     </div>
     <p className="restore-have"><RotateCcw size={16} /> <span>You have</span> <b data-no-translate>{count}</b></p>
-    {!deal ? <>
+    {plus ? <>
+      {waiting ? <p className="restore-wait"><Loader2 size={18} className="restore-spin inline-block align-middle" /> <span>Waiting for the payment to be authorized…</span></p>
+        : <PlusPage account={account} price={plusPrice} play={play} busy={busy} onPay={(w) => void payPlus(w)} />}
+      {checking && <p className="restore-wait">Waiting for the payment to be authorized…</p>}
+      {result && <p className={`restore-result ${result.ok ? "ok" : "bad"}`}>{result.text}</p>}
+    </> : !deal ? <>
       <p className="restore-note">A restore brings back a world where you died: everything you had, and full health, hunger, thirst and energy.</p>
       <div className="restore-deals">
         {DEALS.map((d) => {
@@ -150,6 +176,7 @@ function RestoreShop({ account, count, onClose }: { account: Account; count: num
           </button>;
         })}
       </div>
+      <PlusCard account={account} price={plusPrice} onOpen={() => { setResult(null); setPlus(true); }} />
       {(playBusy !== null || checking) && <p className="restore-wait">Waiting for the payment to be authorized…</p>}
       {result && <p className={`restore-result ${result.ok ? "ok" : "bad"}`}>{result.text}</p>}
     </> : <div className="restore-pay">

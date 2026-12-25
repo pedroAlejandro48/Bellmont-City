@@ -1774,3 +1774,35 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 /* The racing circuit's ticket cabin: each race day's Book / Cancel at the row's right. */
 .circ-race-acts { grid-row: 1; grid-column: 2; display: flex; align-items: center; }
 .circ-race-acts .phone-btn, .circ-race-acts .sure-ask { width: auto; margin: 0; }
+/* Bellmont Plus: the gold badge by names, its card and page in the restore shop, the phone's Plus app. */
+.plus-badge { display: inline-block; flex: none; margin-left: 0.25rem; vertical-align: -0.12em; color: #17171a; fill: #f0b93a; }
+.plus-card { width: min(100%, 34rem); margin: 0.2rem auto 0; display: flex; align-items: center; gap: 0.7rem; padding: 0.75rem 0.9rem; border-radius: 1rem; border: 1px solid rgba(240,185,58,0.55); background: linear-gradient(120deg, rgba(240,185,58,0.2), rgba(240,185,58,0.06)); color: #fff; text-align: left; cursor: pointer; }
+.plus-card:hover { border-color: #ffd23f; }
+.plus-card .plus-badge, .plus-head .plus-badge { margin: 0; }
+.plus-card > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.plus-card small { font-size: 0.75rem; opacity: 0.75; }
+.plus-card > .plus-card-price { flex: none; align-items: flex-end; }
+.plus-card-price b { color: #ffd23f; font-size: 1.1rem; }
+.plus-head { display: flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 1.15rem; }
+.plus-info-btn { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border: none; border-radius: 999px; background: rgba(255,255,255,0.1); color: inherit; cursor: pointer; }
+.plus-info-btn.on { background: #f0b93a; color: #17171a; }
+.plus-perks { margin: 0.2rem auto; padding-left: 1.2rem; list-style: disc; font-size: 0.92rem; line-height: 1.65; }
+.plus-perks li::marker { color: #f0b93a; }
+.plus-info { margin: 0.2rem 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.82rem; line-height: 1.4; text-align: start; }
+.plus-info li { display: flex; flex-direction: column; }
+.plus-info b { color: #f0b93a; }
+.plus-status { margin: 0; text-align: center; font-weight: 800; color: #ffd23f; }
+.restore-method.plus-go { justify-content: center; background: #f0b93a; border-color: #f0b93a; color: #17171a; }
+.restore-method.plus-go span { flex: none; }
+.plus-link { align-self: center; background: none; border: none; color: #ff9a92; font-size: 0.88rem; text-decoration: underline; cursor: pointer; padding: 0.4rem 0.8rem; }
+.plus-link:disabled { opacity: 0.5; }
+.plus-page .restore-sure { justify-content: center; align-items: center; gap: 0.6rem; }
+.plus-app { display: flex; flex-direction: column; gap: 0.6rem; }
+.plus-app .plus-head { font-size: 0.95rem; }
+.plus-app .plus-head b { flex: 1; }
+.plus-clothes { max-height: none; overflow: visible; }
+.plus-clothes button { position: relative; }
+.plus-clothes button:disabled { opacity: 0.45; }
+.plus-lock { position: absolute; top: 6px; right: 6px; }
+.plus-cars { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.plus-page .restore-sure > span { flex: none; }

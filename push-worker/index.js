@@ -338,6 +338,7 @@ const stripe = (env, path, form) => fetch(`https://api.stripe.com/v1/${path}`, {
 });
 /** Starts a payment: Stripe's page for this deal. */
 async function stripeStart(env, uid, body) {
+  if (body?.plus) return plusStart(env, uid, body);
   const n = Number(body?.restores), cents = Object.hasOwn(STRIPE_CENTS, String(body?.restores)) ? STRIPE_CENTS[n] : 0;
   if (!cents) return { error: "bad request", status: 400 };
   if (!stripeLive(env) || !env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
@@ -376,6 +377,7 @@ async function stripeCheck(env, uid, body) {
   const s = await res.json();
   if (s.metadata?.uid !== uid) return { error: "not yours", status: 403 };
   if (s.payment_status === "paid") {
+    if (s.metadata.plus) { const p = await plusCredit(env, s); return p === "added" ? { state: "paid", plus: s.metadata.plus, status: 200 } : p === "unpaid" ? { state: "processing", status: 200 } : { error: "save failed", status: 500 }; }
     const r = await stripeCredit(env, s);
     return r === "added" || r === "already" ? { state: "paid", restores: Number(s.metadata.restores), status: 200 } : { error: "save failed", status: 500 };
   }
@@ -397,11 +399,289 @@ async function stripeWebhook(env, request) {
   }
   if (!ok) return { error: "bad signature", status: 400 };
   let e; try { e = JSON.parse(raw); } catch { return { error: "bad request", status: 400 }; }
+  if (await plusEvent(env, e)) return { ok: true, status: 200 };
   if (e.type !== "checkout.session.completed" && e.type !== "checkout.session.async_payment_succeeded") return { ok: true, status: 200 };
   // (Not 200 when it couldn't be saved: Stripe tries again later.)
+  if (e.data?.object?.metadata?.plus) { await plusCredit(env, e.data.object); return { ok: true, status: 200 }; }
   return (await stripeCredit(env, e.data?.object)) === "failed" ? { error: "save failed", status: 500 } : { ok: true, status: 200 };
 }
+// ---------- Bellmont Plus (the monthly subscription) ----------
+// plus/<uid>, written only here (the player may only use up `left`, one at a time: firestore.rules):
+//   src "stripe" | "play", sub (the subscription), subAt (when it was made), customer, token (Google's)
+//   paid: paid up to then; until: the perks last until then (a few hours past `paid` while renewing, for the payment)
+//   renew 1/0 (0: cancelled), failed 1/0 (ended by a payment that didn't go through)
+//   left: this month's restores, refill: when they go back to 10
+//   drops: when each weekly $500 was given ("ms,ms,…"); each world adds the ones given since it began (game/plus.ts)
+//   nextDrop: the next one; loyal: 3-month loyalty rewards so far, nextLoyal: the next one
+const PLUS_CENTS = 599, PLUS_RESTORES = 10, PLUS_SKU = "bellmont_plus", AHEAD_SKU = "plus_month";
+const HOUR = 3600e3, DAY = 24 * HOUR, WEEK = 7 * DAY, PAY_WAIT = 6 * HOUR, AHEAD_WINDOW = 32 * DAY;
+/** n months later, on day-of-month `day` (or the month's last day). */
+function addMonths(ms, n, day = new Date(ms).getUTCDate()) {
+  const d = new Date(ms), y = d.getUTCFullYear(), m = d.getUTCMonth() + n;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return Date.UTC(y, m, Math.min(day, last), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds());
+}
+/** Everything that has come due by `now`: weekly rewards (only while it renews), the month's restores, loyalty. */
+function plusSettle(d, now) {
+  while (d.nextDrop <= now) {
+    if (d.renew) {
+      if (d.nextDrop >= d.paid) break; // (waiting for this month's payment)
+      d.drops = [...String(d.drops || "").split(",").filter(Boolean), d.nextDrop].slice(-104).join(",");
+    }
+    d.nextDrop += WEEK;
+  }
+  while (d.refill <= now && d.refill < d.paid - DAY) { d.left = PLUS_RESTORES; d.refill = addMonths(d.refill, 1, d.day); }
+  while (d.nextLoyal <= now && d.nextLoyal <= d.paid + 2 * DAY) { d.loyal = (d.loyal || 0) + 1; d.nextLoyal = addMonths(d.nextLoyal, 3, d.day); }
+  d.until = d.renew ? d.paid + PAY_WAIT : d.paid;
+  return d;
+}
+/** A membership starting now (what was already given — weekly rewards, loyalty — is kept). */
+function plusBegin(d, now, paid) {
+  const day = new Date(now).getUTCDate();
+  return { ...(d ?? {}), day, paid, renew: 0, failed: 0, left: PLUS_RESTORES, refill: addMonths(now, 1, day), nextDrop: now + WEEK, nextLoyal: addMonths(now, 3, day), drops: d?.drops ?? "", loyal: d?.loyal ?? 0 };
+}
+/** One more month, paid ahead (or, if it had just ended, a month from now). */
+const plusExtend = (d, now) => (d && d.paid > now ? { ...d, paid: addMonths(d.paid, 1, d.day), ahead: addMonths(d.paid, 1, d.day) } : { ...plusBegin(d, now, addMonths(now, 1)), ahead: addMonths(now, 1) });
+/** What Stripe or Google says about the subscription (f) worked into the membership (d); null: nothing to do with it.
+ *  f: { src, sub, subAt, start, end, paidOk, renew, stopAt, bad, customer, token } */
+function plusApply(d, f, now) {
+  if (!d || d.sub !== f.sub) {
+    // A subscription we don't know yet: only once it's paid, and only a newer one than the one we have.
+    if (!f.paidOk || f.end <= now || (d && d.sub && d.subAt >= f.subAt)) return null;
+    const going = d && d.paid > now;
+    d = going ? { ...d, paid: addMonths(d.paid, 1, d.day), ahead: addMonths(d.paid, 1, d.day) } : plusBegin(d, Math.min(now, f.start || now), f.end);
+    d = { ...d, src: f.src, sub: f.sub, subAt: f.subAt };
+  } else d = { ...d };
+  if (f.customer) d.customer = f.customer;
+  if (f.token) d.token = f.token;
+  if (f.paidOk) d.paid = Math.max(d.paid, f.end);
+  // (Cancelled: the weekly rewards up to that moment still count.)
+  if (d.renew && !f.renew) plusSettle(d, Math.min(now, f.stopAt || now));
+  d.renew = f.renew ? 1 : 0;
+  if (f.renew) d.failed = 0; else if (f.bad) d.failed = 1;
+  return plusSettle(d, now);
+}
+/** A refund ends it at once: this month's restores and everything else that needs a membership go. */
+function plusEnd(d, now) { plusSettle(d, now); return plusSettle({ ...d, renew: 0, paid: Math.min(d.paid, now), left: 0, ahead: 0 }, now); }
+
+/** Reads plus/<uid>, changes it with `f` and writes it back, again if someone else changed it in between. `once`: a
+ *  document (purchases/<once.id>) that must not exist yet, written in the same commit. Returns the new one, null if
+ *  `f` had nothing to change, or "already" / "used" (another account's). */
+async function plusChange(env, uid, f, once) {
+  const root = `projects/${PROJECT}/databases/(default)/documents`, api = "https://firestore.googleapis.com/v1/";
+  const auth = { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_FS)}`, "Content-Type": "application/json" };
+  const fields = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined).map(([k, v]) => [k, fsVal(v)]));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (once) { const p = await adminGet(env, `purchases/${once.id}`); if (p) return p.uid === uid ? "already" : "used"; }
+    const res = await fetch(`${api}${root}/plus/${uid}`, { headers: auth });
+    if (!res.ok && res.status !== 404) throw new Error(`firestore ${res.status}`);
+    const got = res.ok ? await res.json() : null, before = got ? Object.fromEntries(Object.entries(got.fields ?? {}).map(([k, v]) => [k, val(v)])) : null;
+    const after = f(before ? { ...before } : null);
+    if (!after && !once) return null;
+    const writes = [];
+    if (after) writes.push({ update: { name: `${root}/plus/${uid}`, fields: fields(after) }, currentDocument: got ? { updateTime: got.updateTime } : { exists: false } });
+    if (once) writes.push({ update: { name: `${root}/purchases/${once.id}`, fields: fields({ uid, at: Date.now(), ...once.info }) }, currentDocument: { exists: false } });
+    const c = await fetch(`${api}${root}:commit`, { method: "POST", headers: auth, body: JSON.stringify({ writes }) });
+    if (!c.ok) continue;
+    // The gold badge by their name: players/<uid>.plus, until when (other players read it).
+    if (after && after.until !== before?.until) await fetch(`${api}${root}:commit`, { method: "POST", headers: auth, body: JSON.stringify({ writes: [{ update: { name: `${root}/players/${uid}`, fields: fields({ plus: after.until }) }, updateMask: { fieldPaths: ["plus"] }, currentDocument: { exists: true } }] }) }).catch(() => {});
+    return after ?? before;
+  }
+  throw new Error("busy");
+}
+const UID_RE = /^[A-Za-z0-9]{10,64}$/;
+const stripeDelete = (env, id) => fetch(`https://api.stripe.com/v1/subscriptions/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY.trim()}` } });
+/** Asks Stripe how a subscription is and brings the membership in line (safe to repeat, in any order). */
+async function plusStripe(env, id, uid) {
+  const res = await stripe(env, `subscriptions/${id}?expand[]=latest_invoice`);
+  if (!res.ok) throw new Error(`stripe ${res.status}`);
+  const s = await res.json(), owner = s.metadata?.uid, item = s.items?.data?.[0], inv = s.latest_invoice, now = Date.now();
+  if (s.livemode !== true || s.metadata?.plus !== "1" || !UID_RE.test(owner ?? "") || (uid && owner !== uid)) return null;
+  if (item?.price?.unit_amount !== PLUS_CENTS || item?.price?.currency !== "usd") return null;
+  const live = s.status === "active" || s.status === "trialing", bad = s.status === "past_due" || s.status === "unpaid";
+  // A renewal that couldn't be charged: cancelled for good (they subscribe again themselves, with a card that works).
+  if (bad) {
+    const d = await stripeDelete(env, id);
+    if (!d.ok && d.status !== 404) throw new Error(`stripe ${d.status}`);
+    if (inv?.id && inv.status === "open") await stripe(env, `invoices/${inv.id}/void`, {});
+  }
+  const end = (item.current_period_end ?? s.current_period_end ?? 0) * 1000;
+  const f = { src: "stripe", sub: s.id, subAt: s.created * 1000, start: s.created * 1000, end, paidOk: live && inv?.status === "paid", renew: live && !s.cancel_at_period_end && !s.cancel_at,
+    stopAt: s.canceled_at ? s.canceled_at * 1000 : 0, bad: bad || s.cancellation_details?.reason === "payment_failed", customer: typeof s.customer === "string" ? s.customer : s.customer?.id };
+  let old = null;
+  const d = await plusChange(env, owner, (cur) => { old = cur; return plusApply(cur, f, now); });
+  if (d && old?.sub && old.sub !== s.id) await plusStopOld(env, old);
+  // Months paid ahead: Stripe's next charge moves to when they run out.
+  if (d && f.renew && d.sub === s.id && d.paid > end + HOUR) await stripe(env, `subscriptions/${id}`, { trial_end: String(Math.round(d.paid / 1000)), proration_behavior: "none" });
+  return d;
+}
+/** Never two at once: the earlier subscription stops when a new one takes its place. */
+async function plusStopOld(env, old) {
+  if (old.src === "stripe" && stripeLive(env)) await stripeDelete(env, old.sub).catch(() => {});
+  if (old.src === "play" && old.token) await playSub(env, old.token, "cancel").catch(() => {});
+}
+/** The player's subscription as Google Play has it. */
+const playSub = async (env, token, act, body = {}) => fetch(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PLAY_PACKAGE}/purchases/subscriptions/${PLUS_SKU}/tokens/${encodeURIComponent(token)}:${act}`, {
+  method: "POST", headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_PLAY)}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+async function plusPlay(env, uid, token) {
+  const res = await fetch(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PLAY_PACKAGE}/purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`, { headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_PLAY)}` } });
+  if (!res.ok) throw new Error(`google ${res.status}`);
+  const s = await res.json(), line = s.lineItems?.[0], st = String(s.subscriptionState ?? "").replace("SUBSCRIPTION_STATE_", ""), now = Date.now(), t = (x) => Date.parse(x ?? "") || 0;
+  if (line?.productId !== PLUS_SKU) return null;
+  if (st === "PENDING") return "unpaid";
+  // (One account per purchase.)
+  const id = `play_${await sha256(token)}`, owner = await adminGet(env, `purchases/plus_${id}`);
+  if (owner && owner.uid !== uid) return "used";
+  const end = t(line.expiryTime), start = t(s.startTime), bad = st === "IN_GRACE_PERIOD" || st === "ON_HOLD";
+  if (bad) await playSub(env, token, "cancel").catch(() => {});
+  const f = { src: "play", sub: id, subAt: start, start, end, paidOk: (st === "ACTIVE" || st === "CANCELED") && end > now, renew: st === "ACTIVE" && line.autoRenewingPlan?.autoRenewEnabled !== false,
+    stopAt: t(s.canceledStateContext?.userInitiatedCancellation?.cancelTime), bad: bad || !!s.canceledStateContext?.systemInitiatedCancellation, token };
+  let old = null;
+  const d = await plusChange(env, uid, (cur) => {
+    old = cur;
+    const next = plusApply(cur, f, now);
+    // (Refunded by Google: over before the time that had been paid.)
+    if (next && next.sub === id && st === "EXPIRED" && end < now && next.paid > now && !(next.ahead > now)) return plusEnd(next, now);
+    return next ? { ...next, seen: now } : null;
+  });
+  if (!d) return null;
+  if (!owner) await plusChange(env, uid, () => null, { id: `plus_${id}`, info: { via: "play", sku: PLUS_SKU } });
+  if (s.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING") await playSub(env, token, "acknowledge");
+  if (old?.sub && old.sub !== id) await plusStopOld(env, old);
+  if (f.renew && d.paid > end + HOUR) await playSub(env, token, "defer", { deferralInfo: { expectedExpiryTimeMillis: String(end), desiredExpiryTimeMillis: String(d.paid) } }).catch(() => {});
+  return d;
+}
+/** Looks again at whichever subscription they have. */
+const plusLook = (env, uid, d) => (d.src === "stripe" ? (stripeLive(env) ? plusStripe(env, d.sub, uid) : null) : d.src === "play" && d.token ? plusPlay(env, uid, d.token) : null);
+/** A month paid ahead, once. */
+async function plusAhead(env, uid, id, info) {
+  const now = Date.now();
+  const d = await plusChange(env, uid, (cur) => plusSettle(plusExtend(cur, now), now), { id, info });
+  if (d === "used") return d;
+  const cur = await adminGet(env, `plus/${uid}`);
+  if (cur?.sub) await plusLook(env, uid, cur);
+  return "added";
+}
+/** The game asking about its membership ("sync"), cancelling it, taking that back ("renew"), or closing the account. */
+async function plusDo(env, uid, body) {
+  if (!env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
+  const act = body?.act, now = Date.now();
+  let d = await adminGet(env, `plus/${uid}`);
+  if (!d) return act === "sync" || act === "delete" ? { none: true, status: 200 } : { error: "no subscription", status: 404 };
+  if (act === "sync") {
+    if (d.sub && ((d.renew && now >= d.paid) || (d.src === "play" && now - (d.seen || 0) > 6 * HOUR && (d.renew || now < d.paid)))) await plusLook(env, uid, d);
+    await plusChange(env, uid, (cur) => { if (!cur) return null; const was = JSON.stringify(cur), next = plusSettle({ ...cur }, now); return JSON.stringify(next) === was ? null : next; });
+    return { ok: true, status: 200 };
+  }
+  if (act === "cancel" || act === "renew") {
+    // (Google Play's are cancelled and renewed on Google's own page.)
+    if (d.src !== "stripe") return { error: "play", status: 409 };
+    if (!stripeLive(env)) return { error: "not set up", status: 503 };
+    if (act === "renew" && now >= d.paid) return { error: "ended", status: 409 };
+    const r = await stripe(env, `subscriptions/${d.sub}`, { cancel_at_period_end: act === "cancel" ? "true" : "false" });
+    if (!r.ok) { await plusLook(env, uid, d); return { error: r.status === 404 || r.status === 400 ? "ended" : `stripe ${r.status}`, status: 409 }; }
+    await plusStripe(env, d.sub, uid);
+    return { ok: true, status: 200 };
+  }
+  if (act === "delete") {
+    // (Deleting the account: never charged again. If that can't be done now, the account isn't deleted yet.)
+    if (d.renew || d.paid > now) {
+      const r = d.src === "stripe" ? await stripeDelete(env, d.sub) : d.renew ? await playSub(env, d.token, "cancel") : { ok: true };
+      if (!r.ok && r.status !== 404 && r.status !== 410) return { error: "could not cancel", status: 502 };
+    }
+    await fetch(`${FS}/plus/${uid}`, { method: "DELETE", headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_FS)}` } });
+    return { ok: true, status: 200 };
+  }
+  return { error: "bad request", status: 400 };
+}
+/** Stripe's page for subscribing, or for one more month ahead. */
+async function plusStart(env, uid, body) {
+  const ahead = body.plus === "ahead", away = body?.away === true, now = Date.now();
+  if (!ahead && body.plus !== "month") return { error: "bad request", status: 400 };
+  if (!stripeLive(env) || !env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
+  let d = await adminGet(env, `plus/${uid}`);
+  if (d?.sub && d.renew && now >= d.paid) { await plusLook(env, uid, d); d = await adminGet(env, `plus/${uid}`); }
+  const on = d && now < d.until;
+  if (ahead ? !on || !d.renew || d.src !== "stripe" : on && d.renew) return { error: "already", status: 409 };
+  if (ahead && d.paid - now > AHEAD_WINDOW) return { error: "ahead", status: 409 };
+  const kind = ahead ? "ahead" : "1", form = {
+    mode: ahead ? "payment" : "subscription",
+    "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd", "line_items[0][price_data][unit_amount]": String(PLUS_CENTS),
+    "line_items[0][price_data][product_data][name]": ahead ? "Bellmont Plus: next month, paid ahead" : "Bellmont Plus",
+    ...(ahead ? { "payment_intent_data[metadata][uid]": uid, "payment_intent_data[metadata][plus]": "ahead" }
+      : { "line_items[0][price_data][recurring][interval]": "month", "subscription_data[metadata][uid]": uid, "subscription_data[metadata][plus]": "1" }),
+    client_reference_id: uid, "metadata[uid]": uid, "metadata[plus]": kind,
+    success_url: away ? `${SITE}/paid.html` : `${SITE}/?pay=done`, cancel_url: away ? `${SITE}/paid.html?cancelled=1` : `${SITE}/?pay=cancelled`,
+  };
+  let res = await stripe(env, "checkout/sessions", d?.customer ? { ...form, customer: d.customer } : form);
+  if (!res.ok && d?.customer) res = await stripe(env, "checkout/sessions", form); // (that customer is gone)
+  const s = await res.json().catch(() => null);
+  if (!res.ok || !s?.url || !s?.id) return { error: `stripe ${res.status}`, status: 502 };
+  return { id: s.id, url: s.url, status: 200 };
+}
+/** A finished Checkout page for the membership. */
+async function plusCredit(env, s) {
+  const uid = s?.metadata?.uid;
+  if (s?.livemode !== true || !UID_RE.test(uid ?? "")) return "used";
+  if (s.payment_status !== "paid") return "unpaid";
+  if (s.metadata.plus === "ahead") {
+    if (s.currency !== "usd" || s.amount_subtotal !== PLUS_CENTS) return "unpaid";
+    return plusAhead(env, uid, `stripe_${s.id}`, { via: "stripe", plus: "ahead", cents: s.amount_total });
+  }
+  const sub = typeof s.subscription === "string" ? s.subscription : s.subscription?.id;
+  if (!sub) return "used";
+  await plusStripe(env, sub, uid);
+  return (await adminGet(env, `plus/${uid}`))?.sub === sub ? "added" : "unpaid";
+}
+/** A payment given back in full (or disputed): a month paid ahead is taken off again; the membership's own ends it. */
+async function plusRefund(env, charge) {
+  const now = Date.now(), done = `refund_${charge.id}`;
+  if (charge.livemode !== true || (await adminGet(env, `purchases/${done}`))) return;
+  if (charge.metadata?.plus === "ahead") {
+    const uid = charge.metadata.uid, d = UID_RE.test(uid ?? "") ? await adminGet(env, `plus/${uid}`) : null;
+    if (!d) return;
+    const back = addMonths(d.paid, -1, d.day);
+    // (Stripe's next charge comes forward again; with no time left, it simply ends.)
+    if (d.src === "stripe" && d.sub && d.paid > now) {
+      const r = back > now + HOUR ? await stripe(env, `subscriptions/${d.sub}`, { trial_end: String(Math.round(back / 1000)), proration_behavior: "none" }) : await stripeDelete(env, d.sub);
+      if (!r.ok && r.status !== 404 && r.status !== 400) throw new Error(`stripe ${r.status}`);
+    }
+    await plusChange(env, uid, (cur) => (!cur ? null : back > now + HOUR ? plusSettle({ ...cur, paid: Math.min(cur.paid, back), ahead: 0 }, now) : plusEnd(cur, now)), { id: done, info: { via: "stripe", refund: charge.id } });
+    return;
+  }
+  const customer = typeof charge.customer === "string" ? charge.customer : charge.customer?.id;
+  if (!customer) return;
+  const res = await stripe(env, `subscriptions?customer=${encodeURIComponent(customer)}&status=all&limit=20`);
+  if (!res.ok) throw new Error(`stripe ${res.status}`);
+  for (const s of (await res.json()).data ?? []) {
+    const uid = s.metadata?.uid;
+    if (s.metadata?.plus !== "1" || !UID_RE.test(uid ?? "") || (await adminGet(env, `plus/${uid}`))?.sub !== s.id) continue;
+    if (s.status !== "canceled") { const r = await stripeDelete(env, s.id); if (!r.ok && r.status !== 404) throw new Error(`stripe ${r.status}`); }
+    await plusChange(env, uid, (cur) => (cur?.sub === s.id ? plusEnd(cur, now) : null), { id: done, info: { via: "stripe", refund: charge.id } });
+    return;
+  }
+}
+/** Stripe's news about subscriptions and refunds. */
+async function plusEvent(env, e) {
+  const o = e.data?.object ?? {};
+  if (e.type.startsWith("customer.subscription.")) { if (o.metadata?.plus === "1") await plusStripe(env, o.id); return true; }
+  if (e.type === "invoice.paid" || e.type === "invoice.payment_failed") {
+    const sub = o.subscription ?? o.parent?.subscription_details?.subscription, id = typeof sub === "string" ? sub : sub?.id;
+    if (id) await plusStripe(env, id);
+    return true;
+  }
+  if (e.type === "charge.refunded") { if (o.refunded === true) await plusRefund(env, o); return true; }
+  if (e.type === "charge.dispute.created") {
+    const r = await stripe(env, `charges/${typeof o.charge === "string" ? o.charge : o.charge?.id}`);
+    if (!r.ok) throw new Error(`stripe ${r.status}`);
+    await plusRefund(env, await r.json());
+    return true;
+  }
+  return false;
+}
 async function playBuy(env, uid, body) {
+  if (body?.sku === PLUS_SKU || body?.sku === AHEAD_SKU) return playPlusBuy(env, uid, body);
   const sku = body?.sku, token = body?.token, n = PLAY_SKUS[sku];
   if (!n || typeof token !== "string" || token.length < 10 || token.length > 4000) return { error: "bad request", status: 400 };
   if (!env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
@@ -421,6 +701,24 @@ async function playBuy(env, uid, body) {
   if (r === "failed") return { error: "save failed", status: 500 };
   await env.SUBS.put(key, uid);
   return { ok: true, status: 200 };
+}
+/** The membership (or a month ahead of it) bought through Google Play. */
+async function playPlusBuy(env, uid, body) {
+  const { sku, token } = body;
+  if (typeof token !== "string" || token.length < 10 || token.length > 4000) return { error: "bad request", status: 400 };
+  if (!env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
+  if (sku === PLUS_SKU) {
+    const r = await plusPlay(env, uid, token);
+    return r === "unpaid" ? { error: "not paid", status: 402 } : r === "used" ? { error: "used", status: 409 } : { ok: true, status: 200 };
+  }
+  const id = `play_${await sha256(token)}`, done = await adminGet(env, `purchases/${id}`);
+  if (done) return done.uid === uid ? { ok: true, already: true, status: 200 } : { error: "used", status: 409 };
+  const res = await fetch(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PLAY_PACKAGE}/purchases/products/${sku}/tokens/${encodeURIComponent(token)}`, { headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_PLAY)}` } });
+  if (!res.ok) return { error: `google ${res.status}`, status: 502 };
+  const p = await res.json();
+  if ((p.purchaseState ?? 0) !== 0) return { error: "not paid", status: 402 };
+  if (p.consumptionState === 1) return { error: "used", status: 409 };
+  return (await plusAhead(env, uid, id, { via: "play", plus: "ahead", sku })) === "used" ? { error: "used", status: 409 } : { ok: true, status: 200 };
 }
 /** An answer typed into a message notification on an Android phone. */
 async function replyFromNotification(env, body) {
@@ -491,7 +789,7 @@ export default {
       const r = await replyFromNotification(env, body).catch((e) => ({ error: String(e?.message ?? e), status: 500 }));
       return json(r, r.status, origin);
     }
-    if (request.method !== "POST" || !["/notify", "/subscribe", "/subscribe-fcm", "/unsubscribe", "/forget", "/app", "/status", "/play-buy", "/stripe-start", "/stripe-check"].includes(url.pathname)) return json({ error: "not found" }, 404, origin);
+    if (request.method !== "POST" || !["/notify", "/subscribe", "/subscribe-fcm", "/unsubscribe", "/forget", "/app", "/status", "/play-buy", "/stripe-start", "/stripe-check", "/plus"].includes(url.pathname)) return json({ error: "not found" }, 404, origin);
     const idToken = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     let from;
     try { from = await verifyIdToken(idToken); } catch { return json({ error: "unauthorized" }, 401, origin); }
@@ -546,6 +844,10 @@ export default {
     if (url.pathname === "/status") return json({ hasApp: await hasApp(env, from) }, 200, origin);
     if (url.pathname === "/stripe-start" || url.pathname === "/stripe-check") {
       const r = await (url.pathname === "/stripe-start" ? stripeStart : stripeCheck)(env, from, body).catch((e) => ({ error: String(e?.message ?? e), status: 500 }));
+      return json(r, r.status, origin);
+    }
+    if (url.pathname === "/plus") {
+      const r = await plusDo(env, from, body).catch((e) => ({ error: String(e?.message ?? e), status: 500 }));
       return json(r, r.status, origin);
     }
     if (url.pathname === "/play-buy") {

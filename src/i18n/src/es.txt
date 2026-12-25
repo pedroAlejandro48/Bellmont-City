@@ -1981,3 +1981,76 @@
 1975|16 de octubre de 1955
 1976|VUELTA MÁS RÁPIDA
 1977|Tiempo de vuelta
+1978|El pago aún se está procesando. Se añade a tu cuenta en cuanto se complete.
+1979|Pago autorizado. ¡Te damos la bienvenida a Bellmont Plus!
+1980|Pago autorizado. Tu próximo mes está pagado.
+1981|El próximo mes ya está pagado. Podrás pagar otro cuando empiece.
+1982|Tu suscripción ha cambiado, así que no se cobró nada. Cierra esto y vuelve a mirar.
+1983|Google Play dice que este pago aún no está completo. Se añade en cuanto lo esté.
+1984|El pago se realizó, pero aún no pudimos añadirlo a tu cuenta. Vuelve a abrir la tienda más tarde: se añadirá y no se te cobrará dos veces.
+1985|Inicia sesión de nuevo y vuelve a intentarlo.
+1986|Esta suscripción ya terminó. Puedes suscribirte otra vez.
+1987|No se pudo cancelar ahora, así que aún se renueva. Inténtalo de nuevo.
+1988|No se pudo renovar ahora. No se cobró nada. Inténtalo de nuevo.
+1989|No se pudo detener tu suscripción, así que no se borró nada. Inténtalo de nuevo.
+1990|Restauraciones mensuales
+1991|Vuelven a 10 cada día de pago y no se acumulan. Se usan antes que las tuyas, que nunca caducan.
+1992|$500 semanales
+1993|Una recompensa de lealtad por seguir suscrito: cada 7 días, $500 llegan al banco de tu ciudad y de cada sala en la que estás. Los mundos que empieces después reciben la siguiente. Al cancelar se detiene.
+1994|Nuevos comienzos
+1995|Cada nueva vida en una ciudad o sala empieza con $500 más en efectivo, hasta que termine tu mes pagado, aunque canceles.
+1996|Ropa y colores de coche
+1997|En la app Plus de tu teléfono en el juego. Tuyos para siempre tras 3 meses seguidos.
+1998|Artículos de lealtad
+1999|Una prenda más por cada 3 meses seguidos, tuya para siempre.
+2000|Cancelar
+2001|Cancela cuando quieras: no se cobra nada más y todo menos los $500 semanales sigue hasta que termine tu mes pagado. Un mes cancelado no se reembolsa. Si un pago falla, la suscripción termina y puedes suscribirte otra vez.
+2002|Se renueva el {0}
+2003|Termina el {0}
+2004|{0} restauraciones al mes, dinero del juego cada semana y más
+2005|al mes
+2006|{0} restauraciones cada mes
+2007|$500 de dinero del juego cada semana
+2008|$500 más de dinero del juego en cada nuevo comienzo
+2009|Ropa y colores de coche exclusivos
+2010|Una insignia dorada junto a tu nombre
+2011|Un artículo de lealtad cada 3 meses
+2012|Restauraciones que quedan este mes: {0}
+2013|Próximos $500: {0}
+2014|Te suscribiste fuera de esta copia del juego. Gestiónala donde te suscribiste.
+2015|Pagar el próximo mes ahora
+2016|El próximo mes ya está pagado.
+2017|Cancelar suscripción
+2018|Renovar suscripción
+2019|Ahora no se cobra nada. Se cobran {0} el {1} y luego cada mes hasta que canceles.
+2020|Tu último pago no se realizó, así que tu suscripción terminó. Suscríbete otra vez con una tarjeta que funcione.
+2021|Suscribirse por {0} al mes
+2022|Se renueva sola cada mes hasta que canceles. Cancela aquí cuando quieras; los meses ya pagados no se reembolsan.
+2023|Términos y reembolsos
+2024|Lo que conservas de tu suscripción
+2025|Ropa exclusiva
+2026|Colores de coche
+2027|Volver a su color
+2028|Siguiente: {0}
+2029|Recompensa semanal: ${0}
+2030|Gracias por seguir con Bellmont Plus. Está en tu banco.
+2031|Recompensa semanal de Bellmont Plus
+2032|Legal
+2033|Política de privacidad
+2034|Términos y condiciones
+2035|Esto borra para siempre tu cuenta, tu progreso, tu nombre de usuario y tus amigos, y detiene cualquier suscripción. No se puede deshacer.
+2036|Bomber de satén dorada
+2037|Sudadera medianoche
+2038|Americana púrpura real
+2039|Gorra snapback dorada
+2040|Sombrero vaquero blanco
+2041|Corbata de lentejuelas doradas
+2042|Gorra estrella de bronce
+2043|Bomber de satén plateada
+2044|Sombrero vaquero rubí
+2045|Sudadera zafiro
+2046|Americana esmeralda
+2047|Fedora amatista
+2048|Abrigo diamante negro
+2049|Chaqueta de lentejuelas platino
+2050|Plus

@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from "react";
+import { PlusApp, hasPlusApp } from "./Plus";
+import { plusOf } from "@/platform/plus";
 import { Sure } from "@/components/Sure";
 import { cachedLasts, prefetchChat, watchLast, type ChatMessage } from "@/platform/chat";
 import { tr } from "@/i18n";
-import { ArrowLeft, Banknote, Briefcase, CalendarDays, Check, ChevronLeft, Copy, ListChecks, Map as MapIcon, MapPin, Maximize2, MessageCircle, Minimize2, ReceiptText, Send, X } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Banknote, Briefcase, CalendarDays, Check, ChevronLeft, Copy, ListChecks, Map as MapIcon, MapPin, Maximize2, MessageCircle, Minimize2, ReceiptText, Send, X } from "lucide-react";
 import { MapApp } from "@/components/MapApp";
 import { CalendarApp } from "@/components/CalendarApp";
 import { PATTERN_NAME, WORKPLACE, WORK_PLACES, managerName, nextShifts, shiftTime, type WorkPlace } from "@/game/work";
@@ -34,6 +36,7 @@ const APPS = [
   { id: "map", name: "Map", icon: MapIcon, color: "#2e9d5b" },
   { id: "messages", name: "Messages", icon: MessageCircle, color: "#25a35a" },
   { id: "calendar", name: "Calendar", icon: CalendarDays, color: "#e0533d" },
+  { id: "plus", name: "Plus", icon: BadgeCheck, color: "#b8860b" },
   { id: "goals", name: "Goals", icon: ListChecks, color: "#d6455d" },
 ] as const;
 
@@ -83,7 +86,7 @@ export function Phone({ state }: { state: GameState }) {
           <span>{g.text}</span>
         </button>; })()}
         <div className="phone-grid">
-          {APPS.map((a) => <button key={a.id} type="button" className="phone-app" onClick={() => go(a.id)}>
+          {APPS.filter((a) => a.id !== "plus" || hasPlusApp(plusOf(state.account))).map((a) => <button key={a.id} type="button" className="phone-app" onClick={() => go(a.id)}>
             <span className="phone-icon" style={{ background: a.color }}><a.icon size={26} />{a.id === "bank" && asks > 0 && <i className="phone-badge">{asks}</i>}{a.id === "messages" && unread > 0 && <i className="phone-badge">{unread}</i>}</span><span>{a.name}</span>
           </button>)}
         </div>
@@ -98,6 +101,7 @@ export function Phone({ state }: { state: GameState }) {
             {ph.app === "jobs" && <JobsApp state={state} onDone={close} />}
             {ph.app === "map" && <MapApp state={state} onPick={close} />}
             {ph.app === "messages" && <MessagesApp state={state} redraw={() => tick((n) => n + 1)} />}
+            {ph.app === "plus" && <PlusApp state={state} />}
             {ph.app === "goals" && <GoalsApp state={state} />}
             {ph.app === "calendar" && <CalendarApp state={state} />}
           </div>
