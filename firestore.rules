@@ -26,6 +26,7 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn() && request.auth.uid == uid
         && validGender(request.resource.data.gender)
+        && !('plus' in request.resource.data)
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
       // Accounts made before genders existed may choose one, once. The profile picture may change any time.
       allow update: if signedIn() && request.auth.uid == uid && (
@@ -128,6 +129,16 @@ service cloud.firestore {
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['count'])
         && resource.data.count > 0 && request.resource.data.count == resource.data.count - 1;
+    }
+
+    // Bellmont Plus (platform/plus.ts): written by the payment server; the player may only use up this month's
+    // restores, one at a time, while the membership lasts.
+    match /plus/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['left'])
+        && resource.data.left > 0 && request.resource.data.left == resource.data.left - 1
+        && resource.data.until > request.time.toMillis();
     }
 
     // Saves: only their owner reads or writes them.

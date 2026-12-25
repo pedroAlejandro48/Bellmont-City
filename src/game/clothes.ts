@@ -416,7 +416,32 @@ add("glasses", "glasses", [
 /** Everything Threads sells. (Flip-flops and Crocs were dropped from the shop; the other pieces keep their numbers.) */
 const DROPPED = new Set<Kind>(["flipflops", "crocs"]);
 export const CLOTHES: readonly Piece[] = PIECES.filter((p) => !DROPPED.has(p.kind));
-const BY_N = new Map(CLOTHES.map((p) => [p.n, p] as const));
+const SHOP_END = PIECES.length;
+// ======================= BELLMONT PLUS (never sold, never on anyone but players; numbers only ever added to) =======
+// The membership's own clothes (the phone's Plus app): worn while it lasts, for good after 3 months in a row.
+add("men", "jacket", [["Gold satin bomber", "#d9a92e", "#17171a", "satin", "Satin", 0, { neck: "crew", length: "hip" }]], { sleeve: "long" });
+add("men", "hoodie", [["Midnight hoodie", "#1a1d3a", "#d9a92e", "solid", "Fleece", 0, { neck: "hood" }]], { sleeve: "long" });
+add("men", "suitJacket", [["Royal purple suit jacket", "#4b2382", undefined, "satin", "Velvet", 0, { neck: "lapel", length: "hip" }]], { sleeve: "long" });
+add("hats", "hat", [
+  ["Gold snapback", "#d9a92e", "#17171a", "colorblock", "Wool blend", 0, { style: "snapback" }],
+  ["White cowboy hat", "#f2eee4", "#d9a92e", "suede", "Felt", 0, { style: "cowboy" }],
+]);
+add("ties", "tie", [["Gold sequin tie", "#d9a92e", undefined, "sequin", "Sequins", 0]]);
+const PLUS_END = PIECES.length;
+// Loyalty: one more for every 3 months in a row, in this order, kept for good.
+add("hats", "hat", [["Bronze star cap", "#a8662e", "#f4e3c8", "colorblock", "Cotton twill", 0, { style: "cap" }]]);
+add("men", "jacket", [["Silver satin bomber", "#b9bfc9", "#2a2d33", "satin", "Satin", 0, { neck: "crew", length: "hip" }]], { sleeve: "long" });
+add("hats", "hat", [["Ruby cowboy hat", "#8f1230", "#e8c46a", "suede", "Felt", 0, { style: "cowboy" }]]);
+add("men", "hoodie", [["Sapphire hoodie", "#1746b0", "#dfe8ff", "solid", "Fleece", 0, { neck: "hood" }]], { sleeve: "long" });
+add("men", "suitJacket", [["Emerald suit jacket", "#0f6b4a", undefined, "satin", "Velvet", 0, { neck: "lapel", length: "hip" }]], { sleeve: "long" });
+add("hats", "hat", [["Amethyst fedora", "#5a2c86", "#e3cff5", "suede", "Felt", 0, { style: "fedora" }]]);
+add("men", "coat", [["Black diamond coat", "#101116", "#c9ccd2", "quilted", "Down", 0, { neck: "lapel", length: "knee" }]], { sleeve: "long" });
+add("men", "jacket", [["Platinum sequin jacket", "#dfe3ea", "#ffffff", "sequin", "Sequins", 0, { neck: "crew", length: "hip" }]], { sleeve: "long" });
+export const PLUS_CLOTHES: readonly number[] = PIECES.slice(SHOP_END, PLUS_END).map((p) => p.n);
+export const LOYAL_CLOTHES: readonly number[] = PIECES.slice(PLUS_END).map((p) => p.n);
+export const isPlusPiece = (n: number) => n > SHOP_END && n <= PIECES.length;
+
+const BY_N = new Map([...CLOTHES, ...PIECES.slice(SHOP_END)].map((p) => [p.n, p] as const));
 export const pieceByN = (n: number): Piece | undefined => BY_N.get(n);
 
 // ---------- wearing ----------

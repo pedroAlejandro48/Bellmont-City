@@ -25,10 +25,17 @@ function drawCrown(ctx: CanvasRenderingContext2D, x: number, y: number, size: nu
   ctx.fill();
 }
 
+/** Bellmont Plus' gold badge: a disc with a check, its left edge at x and centred on y. */
+function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  ctx.beginPath(); ctx.arc(x + size / 2, y, size / 2, 0, Math.PI * 2); ctx.fillStyle = "#f0b93a"; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + size * 0.27, y + size * 0.02); ctx.lineTo(x + size * 0.44, y + size * 0.19); ctx.lineTo(x + size * 0.74, y - size * 0.17);
+  ctx.strokeStyle = "#17171a"; ctx.lineWidth = size * 0.12; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.stroke();
+}
+
 /** Every label's image has the same size, so its texture never needs reallocating when the font loads. */
 const CANVAS_W = 2048, CANVAS_H = Math.ceil(PX * 1.5);
 
-function drawName(canvas: HTMLCanvasElement, name: string, crown: boolean) {
+function drawName(canvas: HTMLCanvasElement, name: string, crown: boolean, plus: boolean) {
   const ctx = canvas.getContext("2d")!;
   canvas.width = CANVAS_W;
   canvas.height = CANVAS_H;
@@ -36,8 +43,8 @@ function drawName(canvas: HTMLCanvasElement, name: string, crown: boolean) {
   ctx.font = `${PX}px ${FONT}`;
   const crownSize = PX * 0.8, gap = PX * 0.25;
   // Names up to 24 characters fit; anything wider is scaled down to the image.
-  const textWidth = Math.min(Math.ceil(ctx.measureText(name).width), CANVAS_W - PX - (crown ? crownSize + gap : 0));
-  const content = textWidth + (crown ? crownSize + gap : 0);
+  const textWidth = Math.min(Math.ceil(ctx.measureText(name).width), CANVAS_W - PX - (crown ? crownSize + gap : 0) - (plus ? crownSize + gap : 0));
+  const content = textWidth + (crown ? crownSize + gap : 0) + (plus ? crownSize + gap : 0);
   const width = CANVAS_W;
   // White typewriter text with no background; a faint shadow keeps it readable against a bright sky.
   ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
@@ -49,6 +56,7 @@ function drawName(canvas: HTMLCanvasElement, name: string, crown: boolean) {
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#ffffff";
   ctx.fillText(KEEP + name, left + (crown ? crownSize + gap : 0), mid, textWidth);
+  if (plus) drawBadge(ctx, left + content - crownSize, mid, crownSize);
   return width / canvas.height;
 }
 
@@ -56,7 +64,7 @@ function drawName(canvas: HTMLCanvasElement, name: string, crown: boolean) {
  * Another player's username, floating still above their head and always facing the camera. It is part of the
  * scene, so anything between it and the camera (trees, lamps, vehicles, buildings, benches) hides it.
  */
-export function NameLabel({ name, crown = false, follow }: { name: string; crown?: boolean; follow: () => THREE.Object3D | null }) {
+export function NameLabel({ name, crown = false, plus = false, follow }: { name: string; crown?: boolean; plus?: boolean; follow: () => THREE.Object3D | null }) {
   const sprite = useRef<THREE.Sprite>(null);
   const material = useMemo(() => new THREE.SpriteMaterial({ transparent: true, depthTest: true, depthWrite: false }), []);
 
@@ -66,7 +74,7 @@ export function NameLabel({ name, crown = false, follow }: { name: string; crown
     const paint = () => {
       if (!live) return;
       const canvas = document.createElement("canvas");
-      const aspect = drawName(canvas, name, crown);
+      const aspect = drawName(canvas, name, crown, plus);
       const texture = new THREE.CanvasTexture(canvas);
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 4;
@@ -83,7 +91,7 @@ export function NameLabel({ name, crown = false, follow }: { name: string; crown
     const onFonts = () => paint();
     document.fonts?.addEventListener("loadingdone", onFonts);
     return () => { live = false; document.fonts?.removeEventListener("loadingdone", onFonts); };
-  }, [name, crown, material]);
+  }, [name, crown, plus, material]);
   useEffect(() => () => { material.map?.dispose(); material.dispose(); }, [material]);
 
   useFrame(() => {

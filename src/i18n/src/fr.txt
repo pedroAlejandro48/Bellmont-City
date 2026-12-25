@@ -1928,3 +1928,76 @@
 1975|16 octobre 1955
 1976|TOUR LE PLUS RAPIDE
 1977|Temps au tour
+1978|Le paiement est en cours de traitement. Il sera ajouté à ton compte dès qu'il sera validé.
+1979|Paiement autorisé. Bienvenue dans Bellmont Plus !
+1980|Paiement autorisé. Ton prochain mois est payé.
+1981|Le mois prochain est déjà payé. Tu pourras en payer un autre quand il commencera.
+1982|Ton abonnement a changé, rien n'a donc été débité. Ferme cette page et regarde à nouveau.
+1983|Google Play indique que ce paiement n'est pas encore terminé. Il sera ajouté dès qu'il le sera.
+1984|Le paiement est passé, mais nous n'avons pas encore pu l'ajouter à ton compte. Rouvre la boutique plus tard : il sera ajouté et tu ne seras pas débité deux fois.
+1985|Reconnecte-toi, puis réessaie.
+1986|Cet abonnement est déjà terminé. Tu peux te réabonner.
+1987|Impossible de l'annuler pour l'instant, il se renouvelle donc encore. Réessaie.
+1988|Impossible de le renouveler pour l'instant. Rien n'a été débité. Réessaie.
+1989|Ton abonnement n'a pas pu être arrêté, rien n'a donc été supprimé. Réessaie.
+1990|Restaurations mensuelles
+1991|Elles reviennent à 10 à chaque jour de paiement et ne se cumulent pas. Elles sont utilisées avant les tiennes, qui n'expirent jamais.
+1992|500 $ par semaine
+1993|Une récompense de fidélité pour les abonnés : tous les 7 jours, 500 $ arrivent à la banque de ta ville et de chaque salon où tu es. Les mondes commencés plus tard reçoivent la suivante. L'annulation l'arrête.
+1994|Nouveaux départs
+1995|Chaque nouvelle vie en ville ou en salon commence avec 500 $ de plus en espèces, jusqu'à la fin du mois payé, même si tu annules.
+1996|Vêtements et couleurs de voiture
+1997|Dans l'appli Plus de ton téléphone, dans le jeu. À toi pour toujours après 3 mois d'affilée.
+1998|Objets de fidélité
+1999|Un vêtement de plus tous les 3 mois d'affilée, à toi pour toujours.
+2000|Annulation
+2001|Annule quand tu veux : plus rien n'est débité et tout, sauf les 500 $ par semaine, reste jusqu'à la fin du mois payé. Un mois annulé n'est pas remboursé. Si un paiement échoue, l'abonnement se termine et tu peux te réabonner.
+2002|Renouvellement le {0}
+2003|Se termine le {0}
+2004|{0} restaurations par mois, de l'argent du jeu chaque semaine et plus
+2005|par mois
+2006|{0} restaurations chaque mois
+2007|500 $ d'argent du jeu chaque semaine
+2008|500 $ d'argent du jeu en plus à chaque nouveau départ
+2009|Vêtements et couleurs de voiture exclusifs
+2010|Un badge doré à côté de ton nom
+2011|Un objet de fidélité tous les 3 mois
+2012|Restaurations restantes ce mois-ci : {0}
+2013|Prochains 500 $ : {0}
+2014|Tu t'es abonné en dehors de cette copie du jeu. Gère l'abonnement là où tu l'as pris.
+2015|Payer le mois prochain maintenant
+2016|Le mois prochain est déjà payé.
+2017|Annuler l'abonnement
+2018|Renouveler l'abonnement
+2019|Rien n'est débité maintenant. {0} seront débités le {1}, puis chaque mois jusqu'à l'annulation.
+2020|Ton dernier paiement a échoué, ton abonnement est donc terminé. Réabonne-toi avec une carte qui fonctionne.
+2021|S'abonner pour {0} par mois
+2022|Se renouvelle automatiquement chaque mois jusqu'à l'annulation. Annule ici quand tu veux ; les mois déjà payés ne sont pas remboursés.
+2023|Conditions et remboursements
+2024|Conservé de ton abonnement
+2025|Vêtements exclusifs
+2026|Couleurs de voiture
+2027|Revenir à sa couleur
+2028|Prochain : {0}
+2029|Récompense hebdomadaire : {0} $
+2030|Merci de rester avec Bellmont Plus. C'est à ta banque.
+2031|Récompense hebdomadaire Bellmont Plus
+2032|Mentions légales
+2033|Politique de confidentialité
+2034|Conditions générales
+2035|Cela supprime définitivement ton compte, ta progression, ton nom d'utilisateur et tes amis, et arrête tout abonnement. C'est irréversible.
+2036|Bomber en satin doré
+2037|Sweat à capuche minuit
+2038|Veste de costume pourpre royal
+2039|Casquette snapback dorée
+2040|Chapeau de cow-boy blanc
+2041|Cravate à sequins dorés
+2042|Casquette étoile de bronze
+2043|Bomber en satin argenté
+2044|Chapeau de cow-boy rubis
+2045|Sweat à capuche saphir
+2046|Veste de costume émeraude
+2047|Fedora améthyste
+2048|Manteau diamant noir
+2049|Veste à sequins platine
+2050|Plus

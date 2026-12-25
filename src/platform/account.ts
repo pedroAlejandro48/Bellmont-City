@@ -1,6 +1,7 @@
 // Player accounts on Firebase. An account is a Firebase Auth user (email + password, or Google) plus a
 // unique Bellmont username: `usernames/<name>` claims the name (and holds the password-locked email that
 // makes username sign-in work), and `players/<uid>` records the name for that account.
+import { closePlus } from "./plus";
 import {
   createUserWithEmailAndPassword, EmailAuthProvider, GoogleAuthProvider, linkWithCredential, onAuthStateChanged, reauthenticateWithCredential, reauthenticateWithPopup,
   sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, type User,
@@ -126,6 +127,8 @@ async function shareNewName(uid: string, name: string) {
  * the sign-in itself. */
 export async function deleteAccount(account: Account, password: string | null) {
   const user = await confirmIdentity(account, password);
+  // (A running subscription is stopped first: nobody without an account may go on being charged.)
+  if (!(await closePlus())) throw new AccountError("Your subscription couldn't be stopped, so nothing was deleted. Please try again.");
   const mine = (path: string[]) => getDocs(collection(firestore, ...(path as [string, ...string[]]))).catch(() => null);
   const list = await mine(["friends", account.id, "list"]);
   // The messages this player sent (and their "seen" marks), in the chat with each friend.

@@ -83,7 +83,7 @@ export function carInPaintBay(state: GameState) {
 export function paintCar(state: GameState, i: number, color: string | null) {
   const c = state.life.cars[i];
   if (!c || !payNow(state, CIRCUIT_PRICES.paint, "Ridgeway paint shop")) return false;
-  c.model = paintedModel(c.model, color);
+  c.model = paintedModel(c.model, color); delete c.unplus;
   if (state.cars[i]) state.cars[i]!.model = c.model;
   return true;
 }

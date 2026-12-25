@@ -1,7 +1,8 @@
 import { readEvents, readMail, readWork, type CalEvent, type Mail, type WorkJob, type WorkPlace } from "./work";
 import { readCoCheck, readCowork, readWorkRec, type CoChat, type CoCheck, type WorkRec } from "./workTalk";
 import { readHair, type Hair } from "./hair";
-import { pieceByN } from "./clothes";
+import { isPlusPiece, pieceByN } from "./clothes";
+import { serverNow } from "@/lib/serverTime";
 import { newMoonBond, readMoonBond, type MoonBond } from "./moon";
 import { newKitchen, readKitchen, type Kitchen } from "./kitchen";
 import { isTrunkThing, type TrunkThing } from "./vehicles/trunkThings";
@@ -100,6 +101,8 @@ export type Life = {
   keyNames?: Record<string, string>;
   /** Bank gifts already given (GIFTS): a save that has fewer gets the missing ones once when it loads. */
   gifts: number;
+  /** Bellmont Plus: weekly rewards given up to then (server ms) are in this life, or came before it (game/plus.ts). */
+  plusAt: number;
   /** The Go Karts Club: membership, a ticket, your kart, booked races and what you've won. */
   kart: KartLife;
   /** The racing circuit (Ridgeway Racing Club): membership, tickets, booked races, results. */
@@ -144,7 +147,7 @@ export type Life = {
    *  "carKey") opens them. A save without this gets the Metro parked by the park and its key. */
   cars: OwnedCar[];
 };
-export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean; /** Sank with someone in it: the door they swam out of stays open for good (seat index). */ flood?: number; /** Another player's car you hold the key of (rooms): its "uid~id"; never saved — its owner keeps it. */ from?: string; /** The club's kart you're racing in (no kart of your own): never saved, gone after the race. */ race?: boolean;
+export type OwnedCar = { /** Set for cars bought at the dealership (their key is `carKey:<id>`). */ id?: string; /** In a Bellmont Plus colour: how it was painted before (it goes back to that when the membership ends). */ unplus?: string; /** Unpaid finance: `each` every 30 days, `left` payments, the next on day `due`. */ loan?: CarLoan; model: string; x: number; y: number; z: number; yaw: number; locked: boolean; park: boolean; /** What's in its boot (up to TRUNK_MAX). */ trunk?: TrunkThing[]; /** The key was left in it (got out with the engine running): whoever sits at the wheel takes it. */ keyIn?: boolean; /** Sank with someone in it: the door they swam out of stays open for good (seat index). */ flood?: number; /** Another player's car you hold the key of (rooms): its "uid~id"; never saved — its owner keeps it. */ from?: string; /** The club's kart you're racing in (no kart of your own): never saved, gone after the race. */ race?: boolean;
   /** A pickup's car trailer (bought with it, never taken off): its heading and whether its ramp is down. */ trailer?: { yaw: number; ramp: 0 | 1 };
   /** Carried on a trailer (its ramp up behind it): the truck (its id, "" for the first car), where it stands on the deck and which way it faces there. */ on?: { car: string; lx: number; lz: number; ryaw: number } };
 /** A motorcycle of yours that isn't the one in use: where it stands and how it looks. */
@@ -213,7 +216,7 @@ export function readCars(v: unknown): OwnedCar[] | null {
   return (v as OwnedCar[]).filter((c) => c && typeof c.model === "string" && ok(c.x) && ok(c.y) && ok(c.z) && ok(c.yaw)).slice(0, 12)
     .map((c) => {
       const l = c.loan, loan = l && ok(l.each) && ok(l.left) && ok(l.due) && l.left > 0 ? { each: l.each, left: Math.round(l.left), due: l.due, name: typeof l.name === "string" ? l.name : "Car" } : undefined;
-      return { ...(typeof c.id === "string" && c.id ? { id: c.id } : {}), ...(loan ? { loan } : {}), model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false, trunk: Array.isArray(c.trunk) ? c.trunk.filter(isTrunkThing).slice(0, 10) : [], ...(c.keyIn === true ? { keyIn: true } : {}), ...(typeof c.flood === "number" && c.flood >= 0 && c.flood < 4 ? { flood: Math.round(c.flood) } : {}),
+      return { ...(typeof c.id === "string" && c.id ? { id: c.id } : {}), ...(loan ? { loan } : {}), model: c.model, x: c.x, y: c.y, z: c.z, yaw: c.yaw, locked: c.locked !== false, park: c.park !== false, trunk: Array.isArray(c.trunk) ? c.trunk.filter(isTrunkThing).slice(0, 10) : [], ...(c.keyIn === true ? { keyIn: true } : {}), ...(typeof c.unplus === "string" ? { unplus: c.unplus } : {}), ...(typeof c.flood === "number" && c.flood >= 0 && c.flood < 4 ? { flood: Math.round(c.flood) } : {}),
         ...(c.trailer && ok(c.trailer.yaw) ? { trailer: { yaw: c.trailer.yaw, ramp: c.trailer.ramp === 1 ? 1 as const : 0 as const } } : {}),
         ...(c.on && typeof c.on.car === "string" && ok(c.on.lx) && ok(c.on.lz) && ok(c.on.ryaw) ? { on: { car: c.on.car, lx: c.on.lx, lz: c.on.lz, ryaw: c.on.ryaw } } : {}) };
     });
@@ -267,7 +270,7 @@ export function readKartLife(v: unknown): KartLife {
 }
 export function newLife(day = 1): Life {
   return {
-    bank: 1000, loan: 0, credit: 650, xp: 0, gifts: GIFTS.length,
+    bank: 1000, loan: 0, credit: 650, xp: 0, gifts: GIFTS.length, plusAt: serverNow(),
     skills: { fitness: 0, driving: 0, work: 0 }, goalsDone: [], goalsToday: [],
     quests: rollQuests(day), questDay: day, guide: 0, home: null, billedDay: day, fridge: [], ledger: [],
     earned: 0, jobsDone: 0, fines: [], record: 0, insured: false, insuredDay: 0, healthDue: 0, gymDue: null, outfit: null, wardrobe: [], starter: false, height: null, wearing: [], bikePaint: null, bike: "scooter", bikeLoan: null, bikeKeyIn: false, bikeId: "", bikes: [], desk: [], hair: null, workoutDay: 0, inventory: withCarKey(newInventory()), bag: null, suitcase: null, watch: null, carried: null, closet: [], kitchen: newKitchen(), moon: newMoonBond(), aptLights: {}, applied: {}, hired: [], work: [], mail: [], events: [], workRec: {}, cowork: {}, coCheck: [], cars: [{ ...FIRST_CAR }], kart: newKartLife(), circuit: newCircuitLife(),
@@ -308,7 +311,7 @@ export function readLife(value: unknown, day = 1): Life {
     height: typeof v["height"] === "number" && Number.isInteger(v["height"]) && v["height"] >= 0 && v["height"] < 4 ? v["height"] : null,
     ...(v["gender"] === "female" || v["gender"] === "male" ? { gender: v["gender"] } : {}),
     // (Only what you own: something being tried on in a fitting room when the game closed is never kept.)
-    wearing: Array.isArray(v["wearing"]) ? (v["wearing"] as unknown[]).filter((n): n is number => typeof n === "number" && !!pieceByN(n) && ownedClothes(v).includes(n)).slice(0, 12) : [],
+    wearing: Array.isArray(v["wearing"]) ? (v["wearing"] as unknown[]).filter((n): n is number => typeof n === "number" && !!pieceByN(n) && (ownedClothes(v).includes(n) || isPlusPiece(n))).slice(0, 12) : [],
     bikePaint: typeof v["bikePaint"] === "string" && /^#[0-9a-f]{6}$/i.test(v["bikePaint"]) ? v["bikePaint"] : null,
     hair: readHair(v["hair"]),
     bike: typeof v["bike"] === "string" && BIKE_SPECS.some((b) => b.id === v["bike"]) ? v["bike"] : "scooter",
@@ -336,7 +339,7 @@ export function readLife(value: unknown, day = 1): Life {
     work: readWork(v["work"]), mail: readMail(v["mail"]), events: readEvents(v["events"]),
     workRec: readWorkRec(v["workRec"]), cowork: readCowork(v["cowork"]), coCheck: readCoCheck(v["coCheck"]),
     cars: readCars(v["cars"]) ?? [{ ...FIRST_CAR }],
-    gifts: num("gifts", 0, GIFTS.length, 0),
+    gifts: num("gifts", 0, GIFTS.length, 0), plusAt: num("plusAt", 0, 1e15, 0),
     kart: readKartLife(v["kart"]),
     circuit: readCircuitLife(v["circuit"]),
     kartCodes: Array.isArray(v["kartCodes"]) ? (v["kartCodes"] as unknown[]).filter((c): c is string => typeof c === "string" && /^[A-Z0-9]{4}$/.test(c)).slice(-20) : [],

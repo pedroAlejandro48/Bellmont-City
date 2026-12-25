@@ -2,13 +2,17 @@
 // that shows that player's name (friends, requests, invitations, room members and people, name labels).
 import { useSyncExternalStore } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
+import { BadgeCheck } from "lucide-react";
 import { firestore } from "./firebase";
+import { serverNow } from "@/lib/serverTime";
 
-type Entry = { name: string | null; subs: Set<() => void>; stop: (() => void) | null };
+export const PlusBadge = ({ size = 14 }: { size?: number }) => <BadgeCheck size={size} className="plus-badge" aria-label="Bellmont Plus" />;
+
+type Entry = { name: string | null; /** Bellmont Plus until then (ms; 0: no). */ plus: number; subs: Set<() => void>; stop: (() => void) | null };
 const live = new Map<string, Entry>();
 function entry(uid: string): Entry {
   let e = live.get(uid);
-  if (!e) { e = { name: null, subs: new Set(), stop: null }; live.set(uid, e); }
+  if (!e) { e = { name: null, plus: 0, subs: new Set(), stop: null }; live.set(uid, e); }
   return e;
 }
 function subscribe(uid: string, f: () => void) {
@@ -17,7 +21,8 @@ function subscribe(uid: string, f: () => void) {
   if (!e.stop) e.stop = onSnapshot(doc(firestore, "players", uid), (snap) => {
     const v = snap.data()?.["username"];
     const name = typeof v === "string" && v ? v : null;
-    if (name !== e.name) { e.name = name; e.subs.forEach((s) => s()); }
+    const p = snap.data()?.["plus"], plus = typeof p === "number" ? p : 0;
+    if (name !== e.name || plus !== e.plus) { e.name = name; e.plus = plus; e.subs.forEach((s) => s()); }
   }, () => {});
   return () => {
     e.subs.delete(f);
@@ -33,7 +38,13 @@ export function useLiveName(uid: string | null | undefined, fallback: string): s
   );
   return name ?? fallback;
 }
-/** A player's current username, never translated. */
+/** Whether a player has Bellmont Plus now (their gold badge). */
+export function useLivePlus(uid: string | null | undefined): boolean {
+  const until = useSyncExternalStore((f) => (uid ? subscribe(uid, f) : () => {}), () => (uid ? entry(uid).plus : 0));
+  return until > serverNow();
+}
+/** A player's current username, never translated, with the gold badge of Bellmont Plus after it. */
 export function LiveName({ uid, fallback, className }: { uid: string | null | undefined; fallback: string; className?: string }) {
-  return <span className={className} data-no-translate>{useLiveName(uid, fallback)}</span>;
+  const name = useLiveName(uid, fallback), plus = useLivePlus(uid);
+  return <span className={className} data-no-translate>{name}{plus && <PlusBadge />}</span>;
 }

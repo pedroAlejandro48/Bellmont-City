@@ -1928,3 +1928,76 @@
 1975|16 ottobre 1955
 1976|GIRO PIÙ VELOCE
 1977|Tempo sul giro
+1978|Il pagamento è ancora in elaborazione. Verrà aggiunto al tuo account appena completato.
+1979|Pagamento autorizzato. Ti diamo il benvenuto in Bellmont Plus!
+1980|Pagamento autorizzato. Il prossimo mese è pagato.
+1981|Il prossimo mese è già pagato. Potrai pagarne un altro quando inizierà.
+1982|Il tuo abbonamento è cambiato, quindi non è stato addebitato nulla. Chiudi e guarda di nuovo.
+1983|Google Play dice che questo pagamento non è ancora completo. Verrà aggiunto appena lo sarà.
+1984|Il pagamento è andato a buon fine, ma non siamo ancora riusciti ad aggiungerlo al tuo account. Riapri il negozio più tardi: verrà aggiunto e non pagherai due volte.
+1985|Accedi di nuovo e riprova.
+1986|Questo abbonamento è già terminato. Puoi abbonarti di nuovo.
+1987|Impossibile annullarlo ora, quindi si rinnova ancora. Riprova.
+1988|Impossibile rinnovarlo ora. Non è stato addebitato nulla. Riprova.
+1989|Impossibile fermare il tuo abbonamento, quindi non è stato eliminato nulla. Riprova.
+1990|Ripristini mensili
+1991|Tornano a 10 a ogni giorno di pagamento e non si accumulano. Si usano prima dei tuoi, che non scadono mai.
+1992|$500 a settimana
+1993|Un premio fedeltà per chi resta abbonato: ogni 7 giorni, $500 arrivano nella banca della tua città e di ogni stanza in cui sei. I mondi iniziati dopo ricevono il successivo. Annullando si ferma.
+1994|Nuovi inizi
+1995|Ogni nuova vita in città o in una stanza inizia con $500 in più in contanti, fino alla fine del mese pagato, anche se annulli.
+1996|Vestiti e colori per auto
+1997|Nell'app Plus del tuo telefono nel gioco. Tuoi per sempre dopo 3 mesi di fila.
+1998|Oggetti fedeltà
+1999|Un capo in più ogni 3 mesi di fila, tuo per sempre.
+2000|Annullamento
+2001|Annulla quando vuoi: non viene addebitato altro e tutto, tranne i $500 settimanali, resta fino alla fine del mese pagato. Un mese annullato non viene rimborsato. Se un pagamento non riesce, l'abbonamento termina e puoi abbonarti di nuovo.
+2002|Si rinnova il {0}
+2003|Termina il {0}
+2004|{0} ripristini al mese, denaro di gioco ogni settimana e altro
+2005|al mese
+2006|{0} ripristini ogni mese
+2007|$500 in denaro di gioco ogni settimana
+2008|$500 in più di denaro di gioco a ogni nuovo inizio
+2009|Vestiti e colori per auto esclusivi
+2010|Un distintivo dorato accanto al tuo nome
+2011|Un oggetto fedeltà ogni 3 mesi
+2012|Ripristini rimasti questo mese: {0}
+2013|Prossimi $500: {0}
+2014|Ti sei abbonato fuori da questa copia del gioco. Gestisci l'abbonamento dove l'hai fatto.
+2015|Paga ora il prossimo mese
+2016|Il prossimo mese è già pagato.
+2017|Annulla abbonamento
+2018|Rinnova abbonamento
+2019|Ora non viene addebitato nulla. {0} verranno addebitati il {1}, poi ogni mese finché non annulli.
+2020|Il tuo ultimo pagamento non è riuscito, quindi l'abbonamento è terminato. Abbonati di nuovo con una carta che funziona.
+2021|Abbonati per {0} al mese
+2022|Si rinnova da solo ogni mese finché non annulli. Annulla qui quando vuoi; i mesi già pagati non vengono rimborsati.
+2023|Termini e rimborsi
+2024|Conservato dal tuo abbonamento
+2025|Vestiti esclusivi
+2026|Colori per auto
+2027|Torna al suo colore
+2028|Prossimo: {0}
+2029|Premio settimanale: ${0}
+2030|Grazie per essere rimasto con Bellmont Plus. È nella tua banca.
+2031|Premio settimanale Bellmont Plus
+2032|Note legali
+2033|Informativa sulla privacy
+2034|Termini e condizioni
+2035|Questo elimina per sempre il tuo account, i tuoi progressi, il tuo nome utente e i tuoi amici, e ferma ogni abbonamento. Non si può annullare.
+2036|Bomber di raso dorato
+2037|Felpa mezzanotte
+2038|Giacca viola reale
+2039|Snapback dorato
+2040|Cappello da cowboy bianco
+2041|Cravatta di paillettes dorate
+2042|Berretto stella di bronzo
+2043|Bomber di raso argentato
+2044|Cappello da cowboy rubino
+2045|Felpa zaffiro
+2046|Giacca smeraldo
+2047|Fedora ametista
+2048|Cappotto diamante nero
+2049|Giacca di paillettes platino
+2050|Plus

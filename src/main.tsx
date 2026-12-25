@@ -1,3 +1,4 @@
+import { followPlus } from "@/platform/plus";
 import { InstallApp, listenForInstall } from "@/components/InstallApp";
 import { multiTouchTaps } from "./lib/multiTouchTap";
 import { guardBackButton } from "@/lib/backGuard";
@@ -56,6 +57,8 @@ function App() {
   // Friend requests, accepted requests and room invitations pop up as notifications while the game is open.
   // (In the Windows app's game window they're cards in its corner; its hidden listener shows Windows notifications.)
   useEffect(() => (account?.username ? watchNotifications(account) : undefined), [account]);
+  // Bellmont Plus: followed on the pages and in the game.
+  useEffect(() => (account?.username ? followPlus(account) : undefined), [account]);
   const toMenu = useCallback((message?: string) => { setMenuMessage(message); setView({ name: "menu" }); }, []);
 
   useEffect(() => watchAccount(

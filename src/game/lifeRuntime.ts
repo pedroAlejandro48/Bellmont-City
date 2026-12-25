@@ -6,6 +6,8 @@ import { HOUR_S, WORKPLACE, managerName, settleWork } from "./work";
 import { chatOf, coworkerName, recOf, rehireText, rejectMail, stepWorkTalk } from "./workTalk";
 import { reachedGoals, todaysGoals, type GoalEvent } from "./goals";
 import { toast, type GameState } from "./state";
+import { addWeekly, plusTidy } from "./plus";
+import { plusActive, plusOf, plusSure } from "@/platform/plus";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -46,6 +48,16 @@ export function payJob(state: GameState, job: JobId, label: string, base: number
 export const APPLY_WAIT_MS = CYCLE * 1000;
 
 let goalClock = 0;
+/** Bellmont Plus: the weekly rewards given since this life last had one; anything no longer theirs comes off (only once
+ *  the server has said so, never from an old copy on the device). */
+function stepPlus(state: GameState) {
+  const p = plusOf(state.account);
+  if (p) {
+    const got = addWeekly(state.life, p.drops, timeInfo(state.elapsed).day);
+    if (got) toast(state, `Weekly reward: $${got}`, "money", "Thanks for staying with Bellmont Plus. It's in your bank.");
+  }
+  if (state.account ? plusSure(state.account) : true) if (plusTidy(state.life, plusActive(p), p?.loyal ?? 0)) for (const [i, c] of state.life.cars.entries()) if (state.cars[i]) state.cars[i]!.model = c.model;
+}
 /** Called every frame: the daily roll-over, distances, skills. */
 export function stepLife(state: GameState, dt: number, moved: { walked: number; ridden: number; ran: boolean }) {
   const { day } = timeInfo(state.elapsed), life = state.life;
@@ -82,6 +94,6 @@ export function stepLife(state: GameState, dt: number, moved: { walked: number; 
   if (car && car.seat === 0 && Math.abs(car.speed) > 2) gainSkill(life, "driving", dt / 10);
   // (Goals seen from the life itself: checked a few times a second.)
   goalClock += dt;
-  if (goalClock > 0.4) { goalClock = 0; checkGoals(state); }
+  if (goalClock > 0.4) { goalClock = 0; stepPlus(state); checkGoals(state); }
   void moved;
 }

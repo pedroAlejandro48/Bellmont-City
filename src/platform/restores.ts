@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { doc, increment, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { firestore } from "./firebase";
 import type { Account } from "./account";
+import { plusRestores, spendPlusRestore, onPlusChange } from "./plus";
 
 export const FREE_RESTORES = 5;
 const GUEST = "bellmont-restores-guest";
@@ -15,8 +16,10 @@ const changed = () => { for (const f of listeners) f(); };
 function readNum(k: string): number | null { try { const v = localStorage.getItem(k); return v === null ? null : Math.max(0, Math.floor(Number(v)) || 0); } catch { return null; } }
 function writeNum(k: string, n: number) { try { localStorage.setItem(k, String(n)); } catch { /* */ } changed(); }
 
-/** Restores now (as far as this device knows). */
-export function restoreCount(account: Account | null): number {
+/** Restores now (as far as this device knows): this month's from Bellmont Plus, and their own. */
+export function restoreCount(account: Account | null): number { return ownRestores(account) + plusRestores(account); }
+/** The free and bought ones, which never run out by themselves. */
+export function ownRestores(account: Account | null): number {
   if (!account) return readNum(GUEST) ?? FREE_RESTORES;
   return readNum(kept(account.id)) ?? FREE_RESTORES;
 }
@@ -33,7 +36,9 @@ export function watchRestores(account: Account) {
 
 /** Uses one restore; false if there are none. */
 export function spendRestore(account: Account | null): boolean {
-  const n = restoreCount(account);
+  // (This month's first: those go back to 10 anyway.)
+  if (account && spendPlusRestore(account)) return true;
+  const n = ownRestores(account);
   if (n <= 0) return false;
   if (!account) { writeNum(GUEST, n - 1); return true; }
   writeNum(kept(account.id), n - 1);
@@ -47,8 +52,9 @@ export function useRestores(account: Account | null) {
   useEffect(() => {
     const f = () => setN(restoreCount(account));
     listeners.add(f); f();
+    const plus = onPlusChange(f);
     const stop = account ? watchRestores(account) : undefined;
-    return () => { listeners.delete(f); stop?.(); };
+    return () => { listeners.delete(f); plus(); stop?.(); };
   }, [account]);
   return n;
 }

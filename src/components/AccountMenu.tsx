@@ -201,9 +201,14 @@ function Settings({ account, onSignOut, onClose }: { account: Account; onSignOut
         : perm === "denied" && !appKind() ? "Blocked. Turn them on in your browser's or phone's settings for this site."
         : "On: friend requests, messages and room invitations reach this device, even with the game closed."}</p>
     </>}
+    <p className="sheet-label">Legal</p>
+    <div className="flex gap-2">
+      <Button asChild variant="outline" className="flex-1"><a href="/privacy.html" target="_blank" rel="noreferrer">Privacy policy</a></Button>
+      <Button asChild variant="outline" className="flex-1"><a href="/terms.html" target="_blank" rel="noreferrer">Terms and conditions</a></Button>
+    </div>
     <p className="sheet-label danger">Delete account</p>
     {!deleting ? <Button type="button" variant="destructive" className="w-full" onClick={() => setDeleting(true)}>Delete my account</Button> : <div className="space-y-2">
-      <p className="text-xs">This deletes your account, your progress, your username and your friends, for good. It can't be undone.</p>
+      <p className="text-xs">This deletes your account, your progress, your username and your friends, for good, and stops any subscription. It can't be undone.</p>
       {account.usesPassword ? <input aria-label="Password" className="auth-input" type="password" autoComplete="current-password" placeholder="Your password" value={delPw} onChange={(e) => setDelPw(e.target.value)} />
         : <p className="text-xs text-muted-foreground">Google will ask you to confirm it's you.</p>}
       <div className="flex gap-2">

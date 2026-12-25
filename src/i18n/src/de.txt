@@ -1928,3 +1928,76 @@
 1975|16. Oktober 1955
 1976|SCHNELLSTE RUNDE
 1977|Rundenzeit
+1978|Die Zahlung wird noch verarbeitet. Sie wird deinem Konto gutgeschrieben, sobald sie durch ist.
+1979|Zahlung bestätigt. Willkommen bei Bellmont Plus!
+1980|Zahlung bestätigt. Dein nächster Monat ist bezahlt.
+1981|Der nächste Monat ist schon bezahlt. Du kannst einen weiteren bezahlen, sobald er beginnt.
+1982|Deine Mitgliedschaft hat sich geändert, daher wurde nichts abgebucht. Schließe das hier und sieh noch einmal nach.
+1983|Laut Google Play ist diese Zahlung noch nicht abgeschlossen. Sie wird gutgeschrieben, sobald sie es ist.
+1984|Die Zahlung ging durch, konnte deinem Konto aber noch nicht gutgeschrieben werden. Öffne den Shop später noch einmal: Sie wird gutgeschrieben, und du zahlst nicht doppelt.
+1985|Melde dich neu an und versuche es noch einmal.
+1986|Dieses Abo ist schon beendet. Du kannst neu abonnieren.
+1987|Es konnte gerade nicht gekündigt werden und verlängert sich noch. Bitte versuche es erneut.
+1988|Es konnte gerade nicht verlängert werden. Es wurde nichts abgebucht. Bitte versuche es erneut.
+1989|Dein Abo konnte nicht beendet werden, daher wurde nichts gelöscht. Bitte versuche es erneut.
+1990|Monatliche Wiederherstellungen
+1991|Sie gehen an jedem Zahltag auf 10 zurück und sammeln sich nicht an. Sie werden vor deinen eigenen benutzt, die nie verfallen.
+1992|500 $ pro Woche
+1993|Eine Treueprämie, solange du abonniert bleibst: Alle 7 Tage kommen 500 $ auf die Bank deiner Stadt und jedes Raums, in dem du bist. Später begonnene Welten bekommen die nächste. Mit der Kündigung endet das.
+1994|Neuanfänge
+1995|Jedes neue Leben in Stadt oder Raum beginnt mit 500 $ mehr Bargeld, bis dein bezahlter Monat endet, auch wenn du kündigst.
+1996|Kleidung und Autofarben
+1997|In der Plus-App auf deinem Handy im Spiel. Nach 3 Monaten am Stück gehören sie dir für immer.
+1998|Treue-Artikel
+1999|Ein weiteres Kleidungsstück für je 3 Monate am Stück, für immer deins.
+2000|Kündigung
+2001|Kündige jederzeit: Es wird nichts mehr abgebucht, und alles außer den wöchentlichen 500 $ bleibt bis zum Ende deines bezahlten Monats. Ein gekündigter Monat wird nicht erstattet. Schlägt eine Zahlung fehl, endet das Abo und du kannst neu abonnieren.
+2002|Verlängert sich am {0}
+2003|Endet am {0}
+2004|{0} Wiederherstellungen im Monat, jede Woche Spielgeld und mehr
+2005|im Monat
+2006|{0} Wiederherstellungen jeden Monat
+2007|500 $ Spielgeld jede Woche
+2008|500 $ mehr Spielgeld bei jedem Neuanfang
+2009|Exklusive Kleidung und Autofarben
+2010|Ein goldenes Abzeichen neben deinem Namen
+2011|Ein Treue-Artikel alle 3 Monate
+2012|Übrige Wiederherstellungen diesen Monat: {0}
+2013|Nächste 500 $: {0}
+2014|Du hast außerhalb dieser Version des Spiels abonniert. Verwalte das Abo dort.
+2015|Nächsten Monat jetzt bezahlen
+2016|Der nächste Monat ist schon bezahlt.
+2017|Abo kündigen
+2018|Abo verlängern
+2019|Jetzt wird nichts abgebucht. {0} werden am {1} abgebucht, dann jeden Monat, bis du kündigst.
+2020|Deine letzte Zahlung ging nicht durch, daher ist dein Abo beendet. Abonniere neu mit einer Karte, die funktioniert.
+2021|Für {0} im Monat abonnieren
+2022|Verlängert sich jeden Monat von selbst, bis du kündigst. Hier jederzeit kündbar; bezahlte Monate werden nicht erstattet.
+2023|Bedingungen und Erstattungen
+2024|Aus deiner Mitgliedschaft behalten
+2025|Exklusive Kleidung
+2026|Autofarben
+2027|Zurück zur eigenen Farbe
+2028|Nächster: {0}
+2029|Wochenprämie: {0} $
+2030|Danke, dass du bei Bellmont Plus bleibst. Es ist auf deiner Bank.
+2031|Bellmont Plus Wochenprämie
+2032|Rechtliches
+2033|Datenschutzerklärung
+2034|Nutzungsbedingungen
+2035|Das löscht dein Konto, deinen Fortschritt, deinen Benutzernamen und deine Freunde endgültig und beendet jedes Abo. Es kann nicht rückgängig gemacht werden.
+2036|Goldene Satin-Bomberjacke
+2037|Mitternachts-Hoodie
+2038|Königslila Sakko
+2039|Goldene Snapback-Cap
+2040|Weißer Cowboyhut
+2041|Goldene Paillettenkrawatte
+2042|Bronzestern-Cap
+2043|Silberne Satin-Bomberjacke
+2044|Rubinroter Cowboyhut
+2045|Saphir-Hoodie
+2046|Smaragd-Sakko
+2047|Amethyst-Fedora
+2048|Schwarzer Diamantmantel
+2049|Platin-Paillettenjacke
+2050|Plus

@@ -12,7 +12,7 @@ export type Deal = { restores: number; price: number };
 export const DEALS: Deal[] = [{ restores: 5, price: 2.96 }, { restores: 10, price: 5.78 }, { restores: 15, price: 8.44 }, { restores: 20, price: 10.8 }];
 
 const SERVER = "https://bellmont-push.bellmont-city.workers.dev";
-async function ask(path: string, body: unknown): Promise<{ status: number; data: Record<string, unknown> } | null> {
+export async function ask(path: string, body: unknown): Promise<{ status: number; data: Record<string, unknown> } | null> {
   const token = await auth.currentUser?.getIdToken().catch(() => null);
   if (!token) return { status: 401, data: {} };
   const res = await fetch(`${SERVER}${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
@@ -25,7 +25,9 @@ async function ask(path: string, body: unknown): Promise<{ status: number; data:
 // restores are added once whichever comes first. A payment under way is remembered on the device, so coming back from
 // Stripe's page — or opening the shop again — picks it up.
 const PENDING = "bellmont-stripe-pending";
-export type PendingPayment = { id: string; uid: string; restores: number; at: number };
+/** `plus`: for Bellmont Plus — its first month, or one paid ahead — instead of restores. */
+export type PendingPayment = { id: string; uid: string; restores: number; at: number; plus?: PlusPay };
+export type PlusPay = "month" | "ahead";
 export function pendingPayment(account: Account): PendingPayment | null {
   if (playStoreApp()) return null;
   try {
@@ -36,15 +38,16 @@ export function pendingPayment(account: Account): PendingPayment | null {
 export function forgetPayment() { try { localStorage.removeItem(PENDING); } catch { /* */ } }
 /** Opens Stripe's page for a deal: in this tab (it comes back to the game), or from the Windows app in the computer's
  *  browser while the shop waits ("away"). */
-export async function startPayment(account: Account, deal: Deal): Promise<{ ok: true; away: boolean } | { ok: false; error: string }> {
+export async function startPayment(account: Account, deal: Deal | PlusPay): Promise<{ ok: true; away: boolean } | { ok: false; error: string }> {
   if (playStoreApp()) return { ok: false, error: "Google Play can't be reached here. Nothing was charged." };
   const away = appKind() === "windows";
-  const r = await ask("/stripe-start", { restores: deal.restores, away });
+  const r = await ask("/stripe-start", { ...(typeof deal === "string" ? { plus: deal } : { restores: deal.restores }), away });
   if (r?.status === 401) return { ok: false, error: "Sign in again, then try again. You won't be charged twice." };
   if (r?.status === 503) return { ok: false, error: "Payments aren't available yet, so nothing was charged. Please try again later." };
+  if (r?.status === 409) return { ok: false, error: r.data["error"] === "ahead" ? "Next month is already paid. You can pay for another one once it starts." : "Your membership has changed, so nothing was charged. Close this and look again." };
   const { id, url } = r?.data ?? {};
   if (r?.status !== 200 || typeof id !== "string" || typeof url !== "string" || !url.startsWith("https://")) return { ok: false, error: "Couldn't open the payment page. Nothing was charged. Please try again." };
-  try { localStorage.setItem(PENDING, JSON.stringify({ id, uid: account.id, restores: deal.restores, at: Date.now() })); } catch { /* */ }
+  try { localStorage.setItem(PENDING, JSON.stringify({ id, uid: account.id, ...(typeof deal === "string" ? { restores: 0, plus: deal } : { restores: deal.restores }), at: Date.now() })); } catch { /* */ }
   if (away) window.open(url, "_blank"); else location.assign(url);
   return { ok: true, away };
 }
@@ -65,7 +68,9 @@ export async function checkPayment(p: PendingPayment): Promise<"paid" | "process
 // (restores/<uid>), and only then is the purchase consumed (so it can be bought again); a purchase never confirmed is
 // refunded by Google after 3 days.
 const PLAY_METHOD = "https://play.google.com/billing";
-export const playSku = (d: Deal) => `restores_${d.restores}`;
+export const playSku = (d: Deal | PlusPay) => (typeof d === "string" ? (d === "month" ? "bellmont_plus" : "plus_month") : `restores_${d.restores}`);
+/** Google's own page for the subscription: cancelling it, or taking that back. */
+export const PLAY_SUBSCRIPTION = "https://play.google.com/store/account/subscriptions?sku=bellmont_plus&package=bellmont.city";
 type DGItem = { itemId: string; price: { currency: string; value: string } };
 type DGPurchase = { itemId: string; purchaseToken: string };
 type DGService = { getDetails(ids: string[]): Promise<DGItem[]>; listPurchases(): Promise<DGPurchase[]>; consume(token: string): Promise<void> };
@@ -94,12 +99,18 @@ export async function playPrices(): Promise<Map<number, { text: string; value: n
   }
   return out;
 }
+/** The membership's price in the player's own money, as Google Play sells it. */
+export async function playPlusPrice(): Promise<string | null> {
+  const s = await playBilling(), it = (await s?.getDetails([playSku("month")]).catch(() => []))?.[0];
+  if (!it) return null;
+  try { return new Intl.NumberFormat(undefined, { style: "currency", currency: it.price.currency }).format(Number(it.price.value)); } catch { return `${it.price.currency} ${it.price.value}`; }
+}
 /** Tells the server about a paid purchase; it adds the restores once. True once they're on the account. */
 async function confirmPlay(p: DGPurchase): Promise<{ ok: true } | { ok: false; error: string }> {
   const r = await ask("/play-buy", { token: p.purchaseToken, sku: p.itemId });
   if (r?.status === 401) return { ok: false, error: "Sign in again, then try again. You won't be charged twice." };
   if (r?.status === 200 && r.data["ok"]) return { ok: true };
-  return { ok: false, error: r?.data["error"] === "not paid" ? "Google Play says this payment isn't complete yet. The restores are added as soon as it is." : "The payment went through but we couldn't add the restores yet. Open the shop again later: they'll be added, and you won't be charged twice." };
+  return { ok: false, error: r?.data["error"] === "not paid" ? "Google Play says this payment isn't complete yet. It's added as soon as it is." : "The payment went through but we couldn't add it to your account yet. Open the shop again later: it'll be added, and you won't be charged twice." };
 }
 /** Purchases paid but not yet added (the app closed mid-way): added now, then consumed. */
 export async function finishPlayPurchases(): Promise<number> {
@@ -107,13 +118,16 @@ export async function finishPlayPurchases(): Promise<number> {
   if (!s) return 0;
   let n = 0;
   for (const p of await s.listPurchases().catch(() => [] as DGPurchase[])) {
+    // (The membership itself is never consumed; the server only looks at it again.)
+    if (p.itemId === playSku("month")) { await confirmPlay(p); continue; }
+    if (p.itemId === playSku("ahead")) { if ((await confirmPlay(p)).ok) await s.consume(p.purchaseToken).catch(() => {}); continue; }
     if (!DEALS.some((d) => playSku(d) === p.itemId)) continue;
     if ((await confirmPlay(p)).ok) { await s.consume(p.purchaseToken).catch(() => {}); n++; }
   }
   return n;
 }
 /** Buys a deal through Google Play (call from the tap itself: the sheet needs it). */
-export async function buyWithPlay(deal: Deal): Promise<{ ok: true } | { ok: false; error: string; cancelled?: boolean }> {
+export async function buyWithPlay(deal: Deal | PlusPay): Promise<{ ok: true } | { ok: false; error: string; cancelled?: boolean }> {
   if (!("PaymentRequest" in window)) return { ok: false, error: "Google Play can't be reached here. Nothing was charged." };
   let request: PaymentRequest;
   try {
@@ -125,6 +139,6 @@ export async function buyWithPlay(deal: Deal): Promise<{ ok: true } | { ok: fals
   if (!purchaseToken) { await response.complete("fail").catch(() => {}); return { ok: false, error: "Google Play didn't confirm the payment. Nothing was charged." }; }
   const r = await confirmPlay({ itemId: playSku(deal), purchaseToken });
   await response.complete(r.ok ? "success" : "fail").catch(() => {});
-  if (r.ok) { const s = await playBilling(); await s?.consume(purchaseToken).catch(() => {}); }
+  if (r.ok && deal !== "month") { const s = await playBilling(); await s?.consume(purchaseToken).catch(() => {}); }
   return r;
 }

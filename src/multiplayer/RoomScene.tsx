@@ -10,7 +10,7 @@ import { withHair } from "@/game/hair";
 import { withHeight } from "@/game/bodyHeight";
 import { withUniform } from "@/game/uniformDress";
 import { uniformKind } from "@/game/workShift";
-import { useLiveName } from "@/platform/liveNames";
+import { useLiveName, useLivePlus } from "@/platform/liveNames";
 import { RemoteHood, hoodWire } from "@/game/HoodMove";
 import { HornVoice, hornLoud, hornNow } from "@/game/horn";
 import { RemoteWarp } from "@/game/RaceWarp";
@@ -345,7 +345,7 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
     return () => { live = false; window.clearTimeout(retry); };
   }, [uid]);
   // (The name label follows their username live: a rename shows at once.)
-  const name = useLiveName(uid, profile.username ?? "") || null, color = bodyColor(profile.gender);
+  const name = useLiveName(uid, profile.username ?? "") || null, color = bodyColor(profile.gender), plus = useLivePlus(uid);
   useEffect(() => { if (name) state.peerNames.set(id, name); }, [state, id, name]);
   const body = useBodyRig();
   // Food this player holds is drawn in their hands.
@@ -425,7 +425,7 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
   <RemoteWarp group={group} root={() => body.root.current} wire={() => { const w = remotes.get(id)?.presence?.["warp"]; return typeof w === "number" ? w : undefined; }} />
   <group ref={group} visible={false}>
     <CharacterBody rig={body} color={color} />
-    {name && <NameLabel name={name} crown={creator} follow={() => body.root.current} />}
+    {name && <NameLabel name={name} crown={creator} plus={plus} follow={() => body.root.current} />}
     <RemoteHeld id={id} remotes={remotes} body={body} />
     <BagRig rig={body} look={() => remoteBagLook(remotes.get(id)?.presence?.["held"])} />
     <RagdollMeshes mat={ragdollMat} groupRef={(i, el) => { rig.current.ragdoll[i] = el; }} />

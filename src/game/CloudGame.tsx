@@ -7,6 +7,8 @@ import { GameCanvas } from "@/game/GameCanvas";
 import { Button } from "@/components/ui/button";
 import { restoredSave } from "@/game/restore";
 import { spendRestore, useRestores } from "@/platform/restores";
+import { plusActive, plusOf } from "@/platform/plus";
+import { plusStart } from "@/game/plus";
 import { DeadWorldChoice } from "@/components/Restores";
 
 /** A shared world (a multiplayer room) instead of the player's own city. */
@@ -30,8 +32,9 @@ export type GameExtras = {
   exitNote?: string;
 };
 
-function freshSave(world: WorldSlot | undefined, previousSeed?: number): SaveData {
-  const fresh = resetProgress(previousSeed);
+function freshSave(account: Account, world: WorldSlot | undefined, previousSeed?: number): SaveData {
+  // (A new start with Bellmont Plus: $500 more in the pocket.)
+  const fresh = plusStart(resetProgress(previousSeed), plusActive(plusOf(account)));
   return world ? world.place({ ...fresh, worldSeed: world.seed, elapsed: world.elapsed() }) : fresh;
 }
 
@@ -60,7 +63,7 @@ function useCloudGame(account: Account, world?: WorldSlot) {
   const start = useCallback((record: Record<string, unknown>, fresh: boolean) => {
     retained.current = record;
     let parsed = readSave(record);
-    if (fresh) parsed = freshSave(world);
+    if (fresh) parsed = freshSave(account, world);
     else if (world) parsed = { ...parsed, worldSeed: world.seed, elapsed: world.elapsed() };
     const loaded = createState(parsed);
     loaded.bodyColor = bodyColor(account.gender); loaded.gender = account.gender ?? null; loaded.account = account;
@@ -147,7 +150,7 @@ function useCloudGame(account: Account, world?: WorldSlot) {
 
   const reset = useCallback(() => {
     // (What was left lying about stays in the world after a death.)
-    const prev = activeState.current, fresh = { ...freshSave(world, prev?.worldSeed), ...(prev ? { ground: toSave(prev).ground ?? [] } : {}) };
+    const prev = activeState.current, fresh = { ...freshSave(account, world, prev?.worldSeed), ...(prev ? { ground: toSave(prev).ground ?? [] } : {}) };
     retained.current = {};
     const newState = createState(fresh);
     newState.bodyColor = bodyColor(account.gender); newState.gender = account.gender ?? null; newState.account = account;
@@ -155,7 +158,7 @@ function useCloudGame(account: Account, world?: WorldSlot) {
     setState(newState);
     setRound((value) => value + 1);
     void persist(fresh).catch(() => {});
-  }, [persist, world, account.gender]);
+  }, [persist, world, account]);
 
   /** Uses a restore: the same game where you died — everything kept — alive with full bars, somewhere safe close by. */
   const restore = useCallback(() => {
@@ -178,8 +181,8 @@ function useCloudGame(account: Account, world?: WorldSlot) {
     retained.current = {};
     cloudChecked.current = true;
     lastCloud.current = { at: 0, json: "" };
-    void persist(freshSave(world, prev?.worldSeed)).catch(() => {});
-  }, [persist, world]);
+    void persist(freshSave(account, world, prev?.worldSeed)).catch(() => {});
+  }, [persist, world, account]);
 
   useEffect(() => {
     if (!state) return;
