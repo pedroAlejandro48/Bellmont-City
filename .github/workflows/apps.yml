@@ -1,7 +1,7 @@
 # Builds the installable apps on every push to main and publishes them on the repository's "latest" release:
 #   Bellmont-City.apk            Android (a Trusted Web Activity, android/)
 #   Bellmont-City.aab            the same, as an Android App Bundle (what Google Play takes)
-#   Bellmont-City-Setup.exe      Windows (Electron, desktop/)
+# (Computers install the game from the browser: there is no Windows installer.)
 # Both open https://bellmont-city.web.app, so they always run the newest game; a rebuild only refreshes the shell.
 # Signing the APK the same way every time (so updates install over it, and it opens without an address bar) needs
 # two repository secrets: ANDROID_KEYSTORE_B64 and ANDROID_KEYSTORE_PASSWORD. Without them a throwaway key is used.
@@ -49,24 +49,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: android, path: "out/Bellmont-City.*" }
 
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "20" }
-      - name: Build installer
-        working-directory: desktop
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: |
-          npm install --no-audit --no-fund
-          npx electron-builder --win nsis --publish never
-      - uses: actions/upload-artifact@v4
-        with: { name: windows, path: desktop/dist/Bellmont-City-Setup.exe }
-
   release:
-    needs: [android, windows]
+    needs: [android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -77,6 +61,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest out/Bellmont-City.apk out/Bellmont-City.aab out/Bellmont-City-Setup.exe \
+          gh release create latest out/Bellmont-City.apk out/Bellmont-City.aab \
             --title "Bellmont City apps" --latest --target "${{ github.sha }}" \
-            --notes "Install once: the apps open https://bellmont-city.web.app, so they always have the newest version of the game. Android: download Bellmont-City.apk and open it (allow installing from your browser). Windows: run Bellmont-City-Setup.exe (if Windows warns, click More info → Run anyway)."
+            --notes "Install once: the apps open https://bellmont-city.web.app, so they always have the newest version of the game. Android: download Bellmont-City.apk and open it (allow installing from your browser). Computers: open the site in Chrome, Edge or Brave and press Download app."
