@@ -1746,7 +1746,6 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 .restore-deal-price { margin-top: 0.35rem; font-size: 1.2rem; font-weight: 800; }
 .restore-deal-was { font-size: 0.78rem; opacity: 0.5; }
 .restore-deal-save { position: absolute; top: 0.45rem; right: 0.45rem; padding: 0.12rem 0.45rem; border-radius: 999px; background: #34c759; color: #062b10; font-size: 0.68rem; font-weight: 900; }
-.restore-deal-each { font-size: 0.7rem; opacity: 0.6; }
 .restore-pay { width: min(100%, 26rem); margin: 0 auto; display: flex; flex-direction: column; gap: 0.55rem; }
 .restore-pay-deal { margin: 0.2rem 0 0; text-align: center; font-size: 1.1rem; }
 .restore-method { display: flex; align-items: center; gap: 0.7rem; padding: 0.85rem 1rem; border-radius: 0.8rem; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #fff; font-weight: 700; cursor: pointer; text-align: left; }
