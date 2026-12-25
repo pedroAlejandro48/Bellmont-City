@@ -360,7 +360,7 @@
 388|Choisis ton personnage
 389|De 3 à 24 lettres, chiffres ou tirets bas. Tu te connecteras avec.
 390|Genre
-395|Ton nom d'utilisateur et ton genre ne pourront plus être changés.
+395|Ton genre ne pourra plus être changé.
 396|Ce choix est définitif.
 397|Connecte-toi plus tard avec ton nom d'utilisateur (ou e-mail) et ce mot de passe, ou avec Google.
 398|Confirme ton mot de passe
@@ -2005,3 +2005,4 @@
 2052|Assistance
 2053|Afficher le mot de passe
 2054|Masquer le mot de passe
+2055|Passer à Plus

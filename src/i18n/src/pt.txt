@@ -360,7 +360,7 @@
 388|Escolha seu personagem
 389|De 3 a 24 letras, números ou sublinhados. Você vai entrar com ele.
 390|Gênero
-395|Seu nome de usuário e gênero não podem ser mudados depois.
+395|Seu gênero não pode ser mudado depois.
 396|Isso não pode ser mudado depois.
 397|Entre depois com seu usuário (ou e-mail) e esta senha, ou com o Google.
 398|Confirme sua senha
@@ -2005,3 +2005,4 @@
 2052|Suporte
 2053|Mostrar senha
 2054|Ocultar senha
+2055|Mudar para o Plus

@@ -360,7 +360,7 @@
 388|Scegli il tuo personaggio
 389|3–24 lettere, numeri o trattini bassi. Lo userai per accedere.
 390|Genere
-395|Il nome utente e il genere non si possono cambiare in seguito.
+395|Il genere non si può cambiare in seguito.
 396|Non si può cambiare in seguito.
 397|Accedi in seguito con il tuo nome utente (o email) e questa password, oppure con Google.
 398|Conferma la tua password
@@ -2005,3 +2005,4 @@
 2052|Assistenza
 2053|Mostra password
 2054|Nascondi password
+2055|Passa a Plus
