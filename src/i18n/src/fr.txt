@@ -2008,7 +2008,7 @@
 2055|Passer à Plus
 2056|Signaler
 2057|Bloquer aussi
-2058|Ses discussions seront envoyées au créateur de Bellmont City pour examen.
+2058|Toute ta discussion avec ce joueur, messages annulés compris, sera envoyée au créateur de Bellmont City pour examen.
 2059|Signalement envoyé. Merci.
 2060|Signalement envoyé, mais le blocage a échoué. Réessayez.
 2061|Vous avez déjà signalé ce joueur. Nous examinons la situation.
@@ -2021,7 +2021,7 @@
 2068|Vous avez été signalé pour non-respect des règles. Vous pourrez rejouer le :
 2069|Si vous pensez que c'est une erreur, écrivez-nous :
 2070|Notre politique de confidentialité a changé
-2071|Vous pouvez maintenant signaler les amis qui enfreignent les règles. Quand un joueur est signalé, le créateur de Bellmont City reçoit une copie de toutes ses discussions pour les examiner. Cela comprend les messages que vous lui avez envoyés et les messages annulés.
+2071|Tu peux maintenant signaler les amis qui enfreignent les règles. Quand quelqu'un signale un ami, le créateur de Bellmont City reçoit une copie de toute la discussion entre les deux pour l'examiner, y compris les messages annulés. Les discussions avec d'autres amis ne sont pas envoyées.
 2072|Compris
 2073|Impossible de créer un compte sur cet appareil ou avec cet e-mail.
 2074|Vos messages n'ont pas pu être supprimés, votre compte non plus. Réessayez.

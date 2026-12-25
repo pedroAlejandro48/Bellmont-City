@@ -36,7 +36,7 @@ export function ReportForm({ account, friend, onDone }: { account: Account; frie
     onDone();
   }
   return <div className="report-form">
-    <p>Their chats will be sent to the creator of Bellmont City to review.</p>
+    <p>Your whole chat with this player, unsent messages too, will be sent to the creator of Bellmont City to review.</p>
     <button type="button" role="checkbox" aria-checked={block} className="report-block" onClick={() => setBlock((v) => !v)}>
       <span className={`chat-check${block ? " on" : ""}`}>{block && <Check size={14} strokeWidth={3.2} />}</span><span>Block them too</span>
     </button>
@@ -112,7 +112,7 @@ export function ChatsNotice() {
     <div className="install-card sheet">
       <b>Our privacy policy has changed</b>
       <div className="sheet-body">
-        <p>You can now report friends who break the rules. When a player is reported, the creator of Bellmont City gets a copy of all their chats to review. That includes messages you sent them, and messages that were unsent.</p>
+        <p>You can now report friends who break the rules. When someone reports a friend, the creator of Bellmont City gets a copy of the whole chat between the two of them to review, including messages that were unsent. Chats with other friends aren't sent.</p>
         <div className="flex gap-2">
           <Button asChild variant="outline" className="flex-1"><a href="/privacy.html" target="_blank" rel="noreferrer">Privacy policy</a></Button>
           <Button type="button" className="flex-1" onClick={done}>Got it</Button>

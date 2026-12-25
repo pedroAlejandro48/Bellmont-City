@@ -2008,7 +2008,7 @@
 2055|Zu Plus wechseln
 2056|Melden
 2057|Auch blockieren
-2058|Die Chats dieser Person werden dem Entwickler von Bellmont City zur Prüfung geschickt.
+2058|Dein ganzer Chat mit dieser Person, auch zurückgenommene Nachrichten, wird dem Entwickler von Bellmont City zur Prüfung geschickt.
 2059|Meldung gesendet. Danke.
 2060|Meldung gesendet, aber das Blockieren hat nicht geklappt. Bitte versuche es noch einmal.
 2061|Du hast diese Person schon gemeldet. Wir kümmern uns darum.
@@ -2021,7 +2021,7 @@
 2068|Du wurdest wegen Regelverstößen gemeldet. Du kannst wieder spielen am:
 2069|Wenn du das für einen Fehler hältst, schreib uns:
 2070|Unsere Datenschutzerklärung hat sich geändert
-2071|Du kannst jetzt Freunde melden, die gegen die Regeln verstoßen. Wird ein Spieler gemeldet, bekommt der Entwickler von Bellmont City eine Kopie aller seiner Chats zur Prüfung. Dazu gehören auch Nachrichten, die du ihm geschickt hast, und zurückgenommene Nachrichten.
+2071|Du kannst jetzt Freunde melden, die gegen die Regeln verstoßen. Meldet jemand einen Freund, bekommt der Entwickler von Bellmont City eine Kopie des ganzen Chats zwischen den beiden zur Prüfung, auch zurückgenommene Nachrichten. Chats mit anderen Freunden werden nicht geschickt.
 2072|Verstanden
 2073|Auf diesem Gerät oder mit dieser E-Mail-Adresse kann kein Konto erstellt werden.
 2074|Deine Nachrichten konnten nicht gelöscht werden, dein Konto daher auch nicht. Bitte versuche es noch einmal.
