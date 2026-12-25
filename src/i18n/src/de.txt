@@ -2018,7 +2018,7 @@
 2065|Dein Konto ist eingeschränkt
 2066|Dein Konto wurde entfernt
 2067|Es hat gegen die Regeln von Bellmont City verstoßen und kann nicht mehr benutzt werden.
-2068|Du wurdest wegen Regelverstößen gemeldet. Du kannst wieder spielen am:
+2068|Dein Konto hat gegen die Regeln von Bellmont City verstoßen. Du kannst wieder spielen ab:
 2069|Wenn du das für einen Fehler hältst, schreib uns:
 2070|Unsere Datenschutzerklärung hat sich geändert
 2071|Du kannst jetzt Freunde melden, die gegen die Regeln verstoßen. Meldet jemand einen Freund, bekommt der Entwickler von Bellmont City eine Kopie des ganzen Chats zwischen den beiden zur Prüfung, auch zurückgenommene Nachrichten. Chats mit anderen Freunden werden nicht geschickt.

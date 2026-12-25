@@ -98,7 +98,7 @@ export function RestrictedPage({ r, onSignOut }: { r: Restriction; onSignOut: ()
     <div className="restricted-card" role="alert">
       <h1>{r.gone ? "Your account was removed" : "Your account is restricted"}</h1>
       {r.gone ? <p>It broke the rules of Bellmont City and can't be used any more.</p>
-        : <><p>You were reported for breaking the rules. You can play again on:</p><p className="restricted-until" data-no-translate>{until}</p></>}
+        : <><p>Your account broke the rules of Bellmont City. You can play again on:</p><p className="restricted-until" data-no-translate>{until}</p></>}
       <p className="text-sm text-muted-foreground"><span>If you think this is a mistake, write to us:</span> <a href={`mailto:${SUPPORT_EMAIL}`} data-no-translate>{SUPPORT_EMAIL}</a></p>
       <Button type="button" variant="outline" className="w-full" onClick={onSignOut}>Sign out</Button>
     </div>

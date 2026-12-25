@@ -2018,7 +2018,7 @@
 2065|Votre compte est restreint
 2066|Votre compte a été supprimé
 2067|Il a enfreint les règles de Bellmont City et ne peut plus être utilisé.
-2068|Vous avez été signalé pour non-respect des règles. Vous pourrez rejouer le :
+2068|Ton compte a enfreint les règles de Bellmont City. Tu pourras rejouer le :
 2069|Si vous pensez que c'est une erreur, écrivez-nous :
 2070|Notre politique de confidentialité a changé
 2071|Tu peux maintenant signaler les amis qui enfreignent les règles. Quand quelqu'un signale un ami, le créateur de Bellmont City reçoit une copie de toute la discussion entre les deux pour l'examiner, y compris les messages annulés. Les discussions avec d'autres amis ne sont pas envoyées.

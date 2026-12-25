@@ -847,7 +847,9 @@ async function showProfile(env, from, body) {
   if (!UID_RE.test(uid)) return { error: "bad request", status: 400 };
   if (!env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
   const [player, privacy, block, list] = await Promise.all([mustGet(env, `players/${uid}`), mustGet(env, `friends/${uid}/settings/privacy`), mustGet(env, `friends/${uid}/blocked/${from}`), find(env, "list", { parent: `friends/${uid}` })]);
-  if (!player) return { gone: true, status: 200 };
+  // (Nobody is told they're blocked. Searching for someone who blocked them, `find`: as if there were no such player;
+  // their profile, reached another way: like any private one.)
+  if (!player || (block && body.find)) return { gone: true, status: 200 };
   if (uid !== from && (privacy?.hideFriends || block)) return { count: list.length, hidden: true, status: 200 };
   return { count: list.length, friends: list.map((f) => ({ uid: f.id, name: f.name.includes("/") ? "" : f.name, photo: f.photo ?? null })), status: 200 };
 }
