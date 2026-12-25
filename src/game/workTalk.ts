@@ -491,8 +491,10 @@ const SAY_DRY: Record<string, string[]> = {
 };
 const SAY_MEAN = [
   "Mind your own business.", "Why do you even care?", "Nobody asked you.", "Ugh, leave me alone.", "You're so annoying.",
-  "Stop texting me, weirdo.", "Shut up.", "Lol, who even are you?", "Send me a pic of yourself 😏", "You're kinda hot, come over tonight 😏",
+  "Stop texting me, weirdo.", "Shut up.", "Lol, who even are you?",
 ];
+/** Mean answers are only ever mean, never sexual: a saved chat still offering one of the old ones gets a mean one. */
+const GONE = /^(Send me a pic of yourself|You're kinda hot)/;
 const SAY_NO_MEAN = ["Why would I go anywhere with you?", "Ew, no. I don't hang out with coworkers.", "Lol no, you're not that fun."];
 const WHAT_ABOUT = ["What about you?", "And you?", "How about you?"];
 
@@ -754,7 +756,7 @@ export function readCowork(v: unknown): Partial<Record<WorkPlace, CoChat>> {
       topic: readTopic(x.topic),
       ...(typeof x.ghost === "number" ? { ghost: x.ghost } : {}),
       // (Answers saved before every question was a yes-or-no one are made again.)
-      options: Array.isArray(x.options) && x.options.some((o) => o && (o.ans === "yes" || o.ans === "no")) ? x.options.filter((o) => o && typeof o.text === "string" && (o.tone === "nice" || o.tone === "dry" || o.tone === "mean")).slice(0, 4).map((o) => ({ text: o.text.slice(0, 300), tone: o.tone, likes: Array.isArray(o.likes) ? o.likes.filter((h) => typeof h === "string") : [], reason: typeof o.reason === "string" ? o.reason : null, asks: !!o.asks, ...(o.ans === "yes" || o.ans === "no" ? { ans: o.ans } : {}), ...(typeof o.re === "string" ? { re: o.re } : {}) })) : undefined,
+      options: Array.isArray(x.options) && x.options.some((o) => o && (o.ans === "yes" || o.ans === "no")) ? x.options.filter((o) => o && typeof o.text === "string" && (o.tone === "nice" || o.tone === "dry" || o.tone === "mean")).slice(0, 4).map((o) => ({ text: GONE.test(o.text) ? SAY_MEAN[0]! : o.text.slice(0, 300), tone: o.tone, likes: Array.isArray(o.likes) ? o.likes.filter((h) => typeof h === "string") : [], reason: typeof o.reason === "string" ? o.reason : null, asks: !!o.asks, ...(o.ans === "yes" || o.ans === "no" ? { ans: o.ans } : {}), ...(typeof o.re === "string" ? { re: o.re } : {}) })) : undefined,
       last: x.last && Array.isArray(x.last.likes) ? { likes: x.last.likes.filter((h) => typeof h === "string"), reason: typeof x.last.reason === "string" ? x.last.reason : null, asks: !!x.last.asks, ...(typeof x.last.re === "string" ? { re: x.last.re } : {}) } : null,
     };
   }
