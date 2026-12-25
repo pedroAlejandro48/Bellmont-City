@@ -1,16 +1,16 @@
-// The dirt road to Valleystop (pure, no drawing): it leaves the East country road about two cities' widths past the
-// city's edge (after the bridge), heads south into the mountains between steep walls, swings east round a ridge and
+// The dirt road to Valleystop (pure, no drawing): it leaves the East country road two cities' widths past the
+// bridge's east end, heads south into the mountains between steep walls, swings east round a ridge and
 // finally curves back west to the abandoned circuit's gate, hidden in its own valley. Two cars wide, unpaved, bumpy,
 // no painted line. The line is the same in every world except for small seeded bends; its heights come from the
 // land (terrain.ts smooths them into the road's own table, dirtRoadHeight).
-import { WORLD_HALF, wildernessCenter } from "./config";
+import { WORLD_HALF, wildernessCenter, BRIDGE_X, RIVER_W, BRIDGE_PAST } from "./config";
 import { VALLEY_SITE, fromSite } from "./circuit";
 
 /** Half the road's width (two cars side by side with a little room), and how far apart the line's points are. */
 export const DIRT_HALF = 2.9, DIRT_STEP = 4;
-/** The city's width (edge to edge), and where the road leaves the East country road (two of them past the edge). */
+/** The city's width (edge to edge), and where the road leaves the East country road: two of them past the bridge's east end. */
 const CITY_W = WORLD_HALF * 2;
-export const DIRT_JX = WORLD_HALF + 2 * CITY_W;
+export const DIRT_JX = BRIDGE_X + RIVER_W / 2 + BRIDGE_PAST + 2 * CITY_W;
 
 export type DirtPath = { seed: number; x: Float32Array; z: Float32Array; s: Float32Array; length: number; coarse: number[]; grid: Map<number, number[]>; x0: number; x1: number; z0: number; z1: number };
 let cache: DirtPath | null = null;

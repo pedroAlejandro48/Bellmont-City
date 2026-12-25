@@ -11,7 +11,7 @@
 // fence: nobody on foot, and no vehicle except the racers' during a race, ever gets into it.
 // Outside the zone: grandstands all round (seats with E, stairs like the go-kart club's), the ticket cabin and the
 // paint shop by the entrance, a big parking lot, and one road from the lot to the country road.
-import { addFloorDip, addTreeClear } from "./config";
+import { addFloorDip, addTreeClear, BRIDGE_X, RIVER_W, BRIDGE_PAST, WORLD_HALF } from "./config";
 
 export const CIRCUIT = { cx: -2194, cz: -425, hu: 520, hv: 330, opens: 10, closes: 19, raceHour: 15, name: "Ridgeway Racing Club" } as const;
 /** Where a copy of the circuit stands: its middle, half sizes, turned round (rot: its frame is the club frame turned
@@ -19,7 +19,7 @@ export const CIRCUIT = { cx: -2194, cz: -425, hu: 520, hv: 330, opens: 10, close
 export type CircuitSite = { id: "ridgeway" | "valley"; cx: number; cz: number; hu: number; hv: number; rot: boolean; abandoned: boolean; name: string };
 export const RIDGEWAY_SITE: CircuitSite = { id: "ridgeway", cx: CIRCUIT.cx, cz: CIRCUIT.cz, hu: CIRCUIT.hu, hv: CIRCUIT.hv, rot: false, abandoned: false, name: CIRCUIT.name };
 /** Valleystop: the same circuit, long abandoned, east of the river in the mountains south of the East country road. */
-export const VALLEY_SITE: CircuitSite = { id: "valley", cx: 3900, cz: 2450, hu: CIRCUIT.hu, hv: CIRCUIT.hv, rot: true, abandoned: true, name: "Valleystop" };
+export const VALLEY_SITE: CircuitSite = { id: "valley", cx: BRIDGE_X + RIVER_W / 2 + BRIDGE_PAST + 4 * WORLD_HALF + 1110, cz: 2450, hu: CIRCUIT.hu, hv: CIRCUIT.hv, rot: true, abandoned: true, name: "Valleystop" };
 export const SITES: CircuitSite[] = [RIDGEWAY_SITE, VALLEY_SITE];
 /** World (x, z) → a site's club frame (u, v), and back; club yaws → world yaws. */
 export const toSite = (s: CircuitSite, x: number, z: number): [number, number] => (s.rot ? [s.cx - x, s.cz - z] : [x - s.cx, z - s.cz]);
