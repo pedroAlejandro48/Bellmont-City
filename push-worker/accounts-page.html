@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Bellmont City: all accounts</title>
+<style>
+body{margin:0;background:#0b1231;color:#e9ecf5;font:16px/1.45 system-ui,sans-serif}main{max-width:40rem;margin:0 auto;padding:1.4rem 1rem 4rem}
+h1{font-size:1.6rem;margin:.6rem 0 .1rem}a{color:inherit;text-decoration:none}.back{color:#ffb547;font-weight:600}.sub{color:#a9b1cf;margin:0 0 1rem}
+#top{position:sticky;top:0;background:#0b1231;padding:.6rem 0;z-index:2}
+#q,#sort{box-sizing:border-box;padding:.8rem 1rem;border-radius:.8rem;border:1px solid #56609a;background:#141c44;color:#fff;font:inherit;font-size:1rem}
+.row{display:flex;gap:.5rem}#q{flex:1;min-width:0}#sort{padding-right:.6rem}
+#tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:.4rem;margin:.6rem 0 0}
+#tiles button{border:2px solid transparent;border-radius:.8rem;padding:.55rem .1rem;min-width:0;background:#161e48;color:#e9ecf5;font:inherit;font-size:clamp(.68rem,3vw,.85rem);cursor:pointer}
+#tiles b{display:block;font-size:1.3rem;line-height:1.2}#tiles button[aria-pressed=true]{border-color:#ffb547;background:#222b60}
+#list a{display:flex;align-items:center;gap:.8rem;padding:.7rem .8rem;margin:.5rem 0;border-radius:.9rem;background:#161e48}#list a:hover,#list a:focus-visible{background:#222b60}
+.pic{flex:none;width:2.7rem;height:2.7rem;border-radius:50%;object-fit:cover;display:grid;place-items:center;font-weight:700;font-size:1.15rem;color:#fff}
+.who{flex:1;min-width:0}.who b,.who small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}small{color:#a9b1cf}
+.tags{display:flex;flex-direction:column;align-items:flex-end;gap:.25rem}.tag{border-radius:1rem;padding:.12rem .6rem;font-size:.78rem;font-weight:700;white-space:nowrap}
+.ok{background:#1d5b3d;color:#c5f7da}.wait{background:#7a5310;color:#ffe3ad}.rep{background:#5a2a63;color:#f7d3ff}.off{background:#3a4166;color:#d5daee}.bad{background:#7d2323;color:#ffd4d4}
+.gone .pic{opacity:.45}#more,#again{display:block;width:100%;padding:.8rem;border:0;border-radius:.8rem;background:#38406a;color:#fff;font:700 1rem system-ui;cursor:pointer}
+[hidden]{display:none!important}#say{text-align:center;color:#a9b1cf;padding:1.5rem 0}
+</style>
+<main><a class="back" id="back">← Back to the reported player</a><h1>All accounts</h1><p class="sub">Tap an account to restrict it or remove it.</p>
+<div id="top"><div class="row"><input id="q" type="search" placeholder="Search a username" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="Search a username"><select id="sort" aria-label="Order"><option value="new">Newest</option><option value="old">Oldest</option><option value="az">A to Z</option></select></div><div id="tiles"></div></div>
+<div id="say" role="status">Loading…</div><div id="list"></div><button id="more" hidden>Show more</button><button id="again" hidden>Try again</button></main>
+<script nonce="/*NONCE*/">
+const T=/*TOKEN*/"",$=(id)=>document.getElementById(id),el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const STEP=100,to=(more)=>"/mod?t="+encodeURIComponent(T)+more,day=(ms)=>new Date(ms).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+$("back").href=to("");
+let all=[],shown=STEP,keep={};try{keep=JSON.parse(sessionStorage.getItem("accounts")||"{}")}catch{}
+let filter=keep.filter||"all";$("q").value=keep.q||"";$("sort").value=keep.sort||"new";
+const read=(v)=>!v?undefined:v.arrayValue?(v.arrayValue.values||[]).map(read):v.integerValue!=null?Number(v.integerValue):v.doubleValue!=null?v.doubleValue:v.stringValue??undefined;
+// One of the server's lists, a thousand at a time.
+async function get(list){
+  const out=[];
+  for(let after="";;){
+    const r=await fetch("/mod",{method:"POST",body:new URLSearchParams({t:T,list,after})});
+    if(!r.ok)throw new Error(r.status);
+    const docs=(await r.json()).filter((x)=>x.document).map((x)=>x.document);
+    for(const d of docs){const o={id:d.name.split("/").pop(),made:Date.parse(d.createTime)};for(const k in d.fields||{})o[k]=read(d.fields[k]);out.push(o)}
+    if(docs.length<1000)return out;
+    after=out[out.length-1].id;
+  }
+}
+async function load(){
+  $("say").hidden=false;$("say").textContent="Loading…";$("again").hidden=true;
+  try{
+    const[ever,players,restricted,reports]=await Promise.all(["accounts","players","restricted","reports"].map(get)),by=new Map(),now=Date.now();
+    const at=(id)=>{let a=by.get(id);if(!a)by.set(id,a={id,name:"",old:[],first:0,reports:0,live:false});return a};
+    for(const e of ever){const a=at(e.id);a.name=e.name||"";a.old=e.names||[];a.first=e.first||0;a.left=e.left}
+    for(const p of players){const a=at(p.id);a.live=true;a.name=p.username||a.name;a.photo=p.photo;a.first=Math.min(a.first||Infinity,p.createdAt||Infinity,p.made||Infinity)}
+    for(const r of restricted){const a=at(r.id);if(r.gone){a.removed=true;a.left=r.at}else if(r.until>now)a.until=r.until}
+    for(const r of reports){at(r.about).reports++;at(r.by)}
+    all=[...by.values()];for(const a of all){a.old=a.old.filter((n)=>n!==a.name);a.kind=!a.live?(a.removed?"removed":"deleted"):a.until?"restricted":"active"}
+    $("say").hidden=true;draw();
+  }catch{$("say").textContent="The list couldn't be loaded.";$("again").hidden=false}
+}
+const TILES=[["all","All",()=>true],["active","Active",(a)=>a.kind==="active"],["restricted","Restricted",(a)=>a.kind==="restricted"],["reported","Reported",(a)=>a.reports>0],["gone","Gone",(a)=>!a.live]];
+const COLOURS=["#c0563f","#3f7fc0","#3f9c6b","#8a5fc4","#b0478f","#a57a24"];
+function picture(a){
+  const url=/^\/avatars\/[a-z]+\.png$/.test(a.photo||"")?"https://bellmont-city.web.app"+a.photo:/^https:\/\/[a-z0-9]+\.googleusercontent\.com\//.test(a.photo||"")?a.photo:"";
+  const n=[...a.id].reduce((s,c)=>s+c.charCodeAt(0),0),letter=el("span","pic",(a.name||"?")[0].toUpperCase());letter.style.background=COLOURS[n%COLOURS.length];
+  if(!url||!a.live)return letter;
+  const i=el("img","pic");i.alt="";i.loading="lazy";i.onerror=()=>i.replaceWith(letter);i.src=url;return i;
+}
+function draw(){
+  const q=$("q").value.trim().toLowerCase(),sort=$("sort").value;
+  try{sessionStorage.setItem("accounts",JSON.stringify({q,sort,filter}))}catch{}
+  $("tiles").replaceChildren(...TILES.map(([k,label,is])=>{const b=el("button");b.append(el("b","",all.filter(is).length),label);b.setAttribute("aria-pressed",k===filter);b.onclick=()=>{filter=k;shown=STEP;draw()};return b}));
+  const is=TILES.find((t)=>t[0]===filter)[2],hit=all.filter((a)=>is(a)&&(!q||a.name.includes(q)||a.old.some((n)=>n.includes(q))));
+  hit.sort((a,b)=>(q?(b.name===q)-(a.name===q):0)||(sort==="az"?a.name.localeCompare(b.name):sort==="old"?a.first-b.first:b.first-a.first));
+  $("list").replaceChildren(...hit.slice(0,shown).map((a)=>{
+    const row=el("a",a.live?"":"gone"),who=el("div","who"),tags=el("div","tags");row.href=to("&u="+encodeURIComponent(a.id));
+    who.append(el("b","",a.name||"Name not known"),el("small","",a.first&&isFinite(a.first)?"Joined "+day(a.first):"Join date not known"));
+    if(a.old.length)who.append(el("small","","Before: "+a.old.join(", ")));
+    if(!a.live&&a.left)who.append(el("small","",(a.kind==="removed"?"Removed ":"Deleted ")+day(a.left)));
+    tags.append(a.kind==="active"?el("span","tag ok","Active"):a.kind==="restricted"?el("span","tag wait","Restricted"):a.kind==="removed"?el("span","tag bad","Removed"):el("span","tag off","Deleted"));
+    if(a.reports)tags.append(el("span","tag rep",a.reports+(a.reports===1?" report":" reports")));
+    row.append(picture(a),who,tags);return row}));
+  $("more").hidden=hit.length<=shown;
+  $("say").hidden=hit.length>0;if(!hit.length)$("say").textContent=q?"No account with that username.":"Nobody here.";
+}
+$("q").oninput=$("sort").onchange=()=>{shown=STEP;if(all.length)draw()};$("more").onclick=()=>{shown+=STEP;draw()};$("again").onclick=load;
+load();
+</script></html>

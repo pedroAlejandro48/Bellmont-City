@@ -109,6 +109,7 @@ export async function changeUsername(account: Account, next: string, password: s
   }).catch(() => { throw new AccountError("Could not change your username. Please try again."); });
   if (taken) throw new AccountError("That username is already taken.");
   void shareNewName(account.id, next);
+  void noteDevice(account.id, true);
   return { ...account, username: next };
 }
 /**
