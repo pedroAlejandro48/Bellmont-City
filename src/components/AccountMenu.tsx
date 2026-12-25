@@ -201,6 +201,8 @@ function Settings({ account, onSignOut, onClose }: { account: Account; onSignOut
         : perm === "denied" && !appKind() ? "Blocked. Turn them on in your browser's or phone's settings for this site."
         : "On: friend requests, messages and room invitations reach this device, even with the game closed."}</p>
     </>}
+    <p className="sheet-label">Help</p>
+    <Button asChild variant="outline" className="w-full"><a href="/support.html" target="_blank" rel="noreferrer">Support</a></Button>
     <p className="sheet-label">Legal</p>
     <div className="flex gap-2">
       <Button asChild variant="outline" className="flex-1"><a href="/privacy.html" target="_blank" rel="noreferrer">Privacy policy</a></Button>
