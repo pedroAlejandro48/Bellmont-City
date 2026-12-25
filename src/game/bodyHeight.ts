@@ -27,6 +27,6 @@ export function withHeight(worn: readonly number[], i: number | null | undefined
   if (i == null) return worn;
   const key = `${worn.join(",")}|${i}`;
   let w = cache.get(key);
-  if (!w) { w = [...worn, HEIGHT_BASE + i]; cache.set(key, w); if (cache.size > 64) cache.delete(cache.keys().next().value!); }
+  if (!w) { w = [...worn, HEIGHT_BASE + i]; cache.set(key, w); if (cache.size > 400) cache.delete(cache.keys().next().value!); }
   return w;
 }

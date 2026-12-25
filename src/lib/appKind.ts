@@ -46,7 +46,7 @@ export const keyboardNavExtra = () => NAV;
  *  Billing, never anything else (Google's rules), and the page never points to buying elsewhere. */
 function detectPlay(): boolean {
   try {
-    if (new URLSearchParams(location.search).get("store") === "play") sessionStorage.setItem("bellmont-store", "play");
+    if (new URLSearchParams(location.search).get("store") === "play" || document.referrer.startsWith("android-app://bellmont.city")) sessionStorage.setItem("bellmont-store", "play");
     return sessionStorage.getItem("bellmont-store") === "play";
   } catch { return false; }
 }

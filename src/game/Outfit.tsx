@@ -6,9 +6,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { BodyRig } from "./CharacterBody";
-import { genderOfColor, npcOutfit } from "./npcOutfits";
+import { genderOfColor, npcOutfit, npcOutfitNoHat } from "./npcOutfits";
 import { hairSway, type HairSway } from "./hair3d";
-import { heightOf } from "./bodyHeight";
+import { heightOf, withHeight } from "./bodyHeight";
 import type { RestaurantKind } from "./config";
 import { canDressUniform, dressUniform, uniformOf, withUniform } from "./uniformDress";
 import { RAGDOLL_SEG, buildOutfit, fitSkirt, heelLift, footPitch, layerSkirts, type Dressed, type SegKey } from "./clothes3d";
@@ -121,9 +121,9 @@ export function Outfit({ rig, worn, ragdoll, low }: { rig: BodyRig; worn: () => 
 
 /** An NPC's or worker's clothes: their own combination (by gender and id), in full detail whenever they're near the
  * camera and as a lighter copy of the same drawings far off (switching with a little slack so it doesn't flicker). */
-export function NpcOutfit({ rig, color, id, ragdoll, uniform, helmet }: { rig: BodyRig; color: string; id: number; ragdoll?: () => readonly (THREE.Object3D | null)[]; uniform?: RestaurantKind; /** A racer's helmet (and seatbelt): its colour index. */ helmet?: number }) {
+export function NpcOutfit({ rig, color, id, ragdoll, uniform, helmet, noHat, size }: { rig: BodyRig; color: string; id: number; ragdoll?: () => readonly (THREE.Object3D | null)[]; uniform?: RestaurantKind; /** A racer's helmet (and seatbelt): its colour index. */ helmet?: number; /** In a car: a hat would go through the roof. */ noHat?: boolean; /** Their height (bodyHeight.ts index; as modelled if left out). */ size?: number | undefined }) {
   // (A restaurant worker's uniform rides in the worn list, so Outfit puts it on and the hair sits under its hat.)
-  const worn = withHelmet(withUniform(npcOutfit(genderOfColor(color), id), uniform), helmet);
+  const worn = withHeight(withHelmet(withUniform(noHat ? npcOutfitNoHat(genderOfColor(color), id) : npcOutfit(genderOfColor(color), id), uniform), helmet), size);
   const camera = useThree((t) => t.camera), far = useRef(true), at = useRef(new THREE.Vector3());
   const low = () => {
     const r = rig.root.current;

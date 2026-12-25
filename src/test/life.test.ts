@@ -23,29 +23,39 @@ describe("life: money", () => {
     expect(life.loan).toBeGreaterThan(limit);
     life.bank = 10000; expect(repay(life, 10000, 3)).toBe(true); expect(life.loan).toBe(0);
   });
-  it("rents an apartment with the first week free, then charges the rent every 30 days", () => {
+  it("rents an apartment with the first 30 days paid the same day, then charges the rent every 30 days", () => {
     const life = newLife(1);
     life.bank = 2000;
-    expect(rentApartment(life, "56:-72", 9, 950, 1)).toBe("ok");
-    expect(life.inventory).toContain("key");
-    const bank = life.bank;
-    dailyBills(life, 7);
-    expect(life.bank).toBeGreaterThanOrEqual(bank);
-    dailyBills(life, 8);
-    expect(life.home?.nextRent).toBe(38);
+    const r = rentApartment(life, 50, "56:-72", 9, 950, 1);
+    expect(r).toEqual({ result: "ok", cash: 0 }); expect(life.bank).toBe(1100);
+    expect(life.inventory).toContain("key"); expect(life.home?.nextRent).toBe(31);
+    dailyBills(life, 30);
+    expect(life.bank).toBeGreaterThanOrEqual(1100);
+    dailyBills(life, 31);
+    expect(life.home?.nextRent).toBe(61);
     expect(life.ledger.some((t) => t.label.startsWith("Rent") && t.amount === -950)).toBe(true);
-    moveOut(life, 9);
+    moveOut(life, 32);
     expect(life.home).toBeNull();
     expect(life.inventory).not.toContain("key");
   });
-  it("can't move out in the free week; unpaid rent evicts you and everything in the apartment is lost", () => {
+  it("can't rent (or move) without the money: nothing changes", () => {
     const life = newLife(1);
-    life.bank = 100;
-    rentApartment(life, "56:-72", 9, 950, 1);
-    moveOut(life, 3);
-    expect(life.home).not.toBeNull();
+    life.bank = 900;
+    expect(rentApartment(life, 49, "56:-72", 9, 950, 1)).toEqual({ result: "money", cash: 49 });
+    expect(life.home).toBeNull(); expect(life.bank).toBe(900); expect(life.inventory).not.toContain("key");
+    expect(rentApartment(life, 0, "56:-72", 2, 800, 1).result).toBe("ok");
+    expect(rentApartment(life, 0, "56:-72", 3, 825, 2).result).toBe("money");
+    expect(life.home?.floor).toBe(2); expect(life.inventory).toContain("key");
+    life.bank = 825;
+    expect(rentApartment(life, 0, "56:-72", 3, 825, 2).result).toBe("ok");
+    expect(life.home).toMatchObject({ floor: 3, nextRent: 32 }); expect(life.inventory.filter((k) => k === "key")).toHaveLength(1);
+  });
+  it("evicts you when the next rent can't be paid, and everything in the apartment is lost", () => {
+    const life = newLife(1);
+    life.bank = 1000;
+    rentApartment(life, 0, "56:-72", 9, 950, 1);
     life.fridge = ["Tuna", "Apple"]; life.kitchen.cupboard = ["pot"]; life.kitchen.rack = ["plate"]; life.closet = [{ name: "Tee", part: "upper", color: "#123456" }];
-    dailyBills(life, 8);
+    dailyBills(life, 31);
     expect(life.home).toBeNull(); expect(life.inventory).not.toContain("key");
     expect(life.fridge).toEqual([]); expect(life.kitchen.cupboard).toEqual([]); expect(life.kitchen.rack).toEqual([]); expect(life.closet).toEqual([]);
     expect(life.ledger.some((t) => t.label.startsWith("Evicted"))).toBe(true);

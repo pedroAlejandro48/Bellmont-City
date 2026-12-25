@@ -27,9 +27,13 @@
 // browsers on Windows (os: "windows").
 // POST /play-buy { token, sku }  (a restores purchase made in the Google Play copy of the app: checked with Google
 //   Play's Developer API as the service account, then the restores are added to restores/<uid> once per purchase —
-//   KV play:<sha256 of the token> = the uid it went to. The service account needs access to the app in the Play
+//   purchases/play_<sha256 of the token>, and KV play:<hash> = the uid it went to. The service account needs access to the app in the Play
 //   Console, and the Google Play Android Developer API turned on.)
-// Secrets: VAPID_PUBLIC, VAPID_PRIVATE_JWK, FCM_SERVICE_ACCOUNT (the Firebase project's service-account key JSON,
+// POST /stripe-start { restores, away? } → { id, url }  (Stripe's payment page for a deal; the price is set here)
+// POST /stripe-check { id } → { state: "paid" | "processing" | "open" | "expired" }  (paid: the restores are added)
+// POST /stripe-webhook  (from Stripe, signed: a payment went through, even if the player closed the page)
+//   Restores are added once per payment (purchases/stripe_<session id>).
+// Secrets: STRIPE_SECRET_KEY (sk_live_…), STRIPE_WEBHOOK_SECRET (whsec_…) — added by hand in Cloudflare; VAPID_PUBLIC, VAPID_PRIVATE_JWK, FCM_SERVICE_ACCOUNT (the Firebase project's service-account key JSON,
 // added by hand in Cloudflare: it lets this worker send through FCM).
 
 const PROJECT = "bellmont-city";
@@ -298,17 +302,104 @@ const PLAY_SKUS = { restores_5: 5, restores_10: 10, restores_15: 15, restores_20
 const SCOPE_PLAY = "https://www.googleapis.com/auth/androidpublisher";
 const FREE_RESTORES = 5;
 async function sha256(text) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
-/** Adds n restores to the player's count (an account without one yet starts from the free ones). */
-async function addRestores(env, uid, n) {
-  const name = `projects/${PROJECT}/databases/(default)/documents/restores/${uid}`;
-  const cur = await adminGet(env, `restores/${uid}`);
-  const write = cur
-    ? { transform: { document: name, fieldTransforms: [{ fieldPath: "count", increment: { integerValue: String(n) } }] }, currentDocument: { exists: true } }
-    : { update: { name, fields: { count: { integerValue: String(FREE_RESTORES + n) } } }, currentDocument: { exists: false } };
-  const res = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents:commit`, {
-    method: "POST", headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_FS)}`, "Content-Type": "application/json" }, body: JSON.stringify({ writes: [write] }),
+/** Adds n restores to the player's count for one purchase, once: the purchase's own document (purchases/<id>, which
+ *  must not exist yet) and the count change in one commit, so the same purchase reported twice — even at the same
+ *  moment — adds nothing the second time. "added" | "already" | "used" (another account's) | "failed". */
+async function creditOnce(env, uid, n, id, info) {
+  const root = `projects/${PROJECT}/databases/(default)/documents`;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const done = await adminGet(env, `purchases/${id}`);
+    if (done) return done.uid === uid ? "already" : "used";
+    // (An account without a count yet starts from the free ones.)
+    const cur = await adminGet(env, `restores/${uid}`), name = `${root}/restores/${uid}`;
+    const count = cur
+      ? { transform: { document: name, fieldTransforms: [{ fieldPath: "count", increment: { integerValue: String(n) } }] }, currentDocument: { exists: true } }
+      : { update: { name, fields: { count: { integerValue: String(FREE_RESTORES + n) } } }, currentDocument: { exists: false } };
+    const fields = Object.fromEntries(Object.entries({ uid, restores: n, at: Date.now(), ...info }).map(([k, v]) => [k, fsVal(v)]));
+    const res = await fetch(`https://firestore.googleapis.com/v1/${root}:commit`, {
+      method: "POST", headers: { Authorization: `Bearer ${await fcmAccessToken(env, SCOPE_FS)}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ writes: [{ update: { name: `${root}/purchases/${id}`, fields }, currentDocument: { exists: false } }, count] }),
+    });
+    if (res.ok) return "added";
+    // (Refused because one of them changed in between: look again.)
+  }
+  return "failed";
+}
+
+// ---------- Restores bought with Stripe (the website, the Windows app, the downloaded Android app) ----------
+// Never in the Google Play copy. The price is decided here, never by the page; the card is typed on Stripe's own page.
+const STRIPE_CENTS = { 5: 296, 10: 578, 15: 844, 20: 1080 };
+// (Only a live key counts: with a test key, Stripe's public test cards would hand out free restores.)
+const stripeLive = (env) => /^(sk|rk)_live_/.test((env.STRIPE_SECRET_KEY ?? "").trim());
+const stripe = (env, path, form) => fetch(`https://api.stripe.com/v1/${path}`, {
+  method: form ? "POST" : "GET",
+  headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY.trim()}`, ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
+  ...(form ? { body: new URLSearchParams(form).toString() } : {}),
+});
+/** Starts a payment: Stripe's page for this deal. */
+async function stripeStart(env, uid, body) {
+  const n = Number(body?.restores), cents = Object.hasOwn(STRIPE_CENTS, String(body?.restores)) ? STRIPE_CENTS[n] : 0;
+  if (!cents) return { error: "bad request", status: 400 };
+  if (!stripeLive(env) || !env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
+  // The Windows app pays in the computer's browser and waits; everywhere else the page comes back to the game.
+  const away = body?.away === true;
+  const res = await stripe(env, "checkout/sessions", {
+    mode: "payment",
+    "line_items[0][quantity]": "1",
+    "line_items[0][price_data][currency]": "usd",
+    "line_items[0][price_data][unit_amount]": String(cents),
+    "line_items[0][price_data][product_data][name]": `${n} restores`,
+    "line_items[0][price_data][product_data][description]": "Bellmont City",
+    client_reference_id: uid, "metadata[uid]": uid, "metadata[restores]": String(n),
+    "payment_intent_data[metadata][uid]": uid, "payment_intent_data[metadata][restores]": String(n),
+    success_url: away ? `${SITE}/paid.html` : `${SITE}/?pay=done`,
+    cancel_url: away ? `${SITE}/paid.html?cancelled=1` : `${SITE}/?pay=cancelled`,
   });
-  return res.ok;
+  const s = await res.json().catch(() => null);
+  if (!res.ok || !s?.url || !s?.id) return { error: `stripe ${res.status}`, status: 502 };
+  return { id: s.id, url: s.url, status: 200 };
+}
+/** Adds a paid session's restores (once). */
+async function stripeCredit(env, s) {
+  const uid = s?.metadata?.uid, n = Number(s?.metadata?.restores);
+  if (s?.livemode !== true || !/^[A-Za-z0-9]{10,64}$/.test(uid ?? "") || !STRIPE_CENTS[n]) return "used";
+  if (s.payment_status !== "paid" || s.currency !== "usd" || s.amount_subtotal !== STRIPE_CENTS[n]) return "unpaid";
+  return creditOnce(env, uid, n, `stripe_${s.id}`, { via: "stripe", cents: s.amount_total });
+}
+/** The page asking how its payment went: paid (added by now), processing, open (not paid yet) or expired. */
+async function stripeCheck(env, uid, body) {
+  const id = body?.id;
+  if (typeof id !== "string" || !/^cs_[A-Za-z0-9_]{10,200}$/.test(id)) return { error: "bad request", status: 400 };
+  if (!stripeLive(env) || !env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
+  const res = await stripe(env, `checkout/sessions/${id}`);
+  if (!res.ok) return { error: `stripe ${res.status}`, status: 502 };
+  const s = await res.json();
+  if (s.metadata?.uid !== uid) return { error: "not yours", status: 403 };
+  if (s.payment_status === "paid") {
+    const r = await stripeCredit(env, s);
+    return r === "added" || r === "already" ? { state: "paid", restores: Number(s.metadata.restores), status: 200 } : { error: "save failed", status: 500 };
+  }
+  return { state: s.status === "complete" ? "processing" : s.status === "expired" ? "expired" : "open", status: 200 };
+}
+/** Stripe telling us about a payment (so it's added even if the player closed the page). Signed by Stripe. */
+async function stripeWebhook(env, request) {
+  const secret = (env.STRIPE_WEBHOOK_SECRET ?? "").trim();
+  if (!secret || !stripeLive(env) || !env.FCM_SERVICE_ACCOUNT) return { error: "not set up", status: 503 };
+  const raw = await request.text(), parts = (request.headers.get("Stripe-Signature") ?? "").split(",").map((p) => p.trim().split("="));
+  const t = parts.find(([k]) => k === "t")?.[1] ?? "";
+  if (!/^\d+$/.test(t) || Math.abs(Date.now() / 1000 - Number(t)) > 300) return { error: "bad signature", status: 400 };
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  let ok = false;
+  for (const [k, v] of parts) {
+    if (k !== "v1" || !/^[0-9a-f]{64}$/.test(v ?? "")) continue;
+    const sig = Uint8Array.from(v.match(/../g), (h) => parseInt(h, 16));
+    if (await crypto.subtle.verify("HMAC", key, sig, enc.encode(`${t}.${raw}`))) ok = true;
+  }
+  if (!ok) return { error: "bad signature", status: 400 };
+  let e; try { e = JSON.parse(raw); } catch { return { error: "bad request", status: 400 }; }
+  if (e.type !== "checkout.session.completed" && e.type !== "checkout.session.async_payment_succeeded") return { ok: true, status: 200 };
+  // (Not 200 when it couldn't be saved: Stripe tries again later.)
+  return (await stripeCredit(env, e.data?.object)) === "failed" ? { error: "save failed", status: 500 } : { ok: true, status: 200 };
 }
 async function playBuy(env, uid, body) {
   const sku = body?.sku, token = body?.token, n = PLAY_SKUS[sku];
@@ -325,8 +416,10 @@ async function playBuy(env, uid, body) {
   if ((p.purchaseState ?? 0) !== 0) return { error: "not paid", status: 402 };
   // (Ours consume a purchase only after it's added here: one already consumed but never added isn't ours to add.)
   if (p.consumptionState === 1) return { error: "used", status: 409 };
+  const r = await creditOnce(env, uid, n, key.replace(":", "_"), { via: "play", sku });
+  if (r === "used") return { error: "used", status: 409 };
+  if (r === "failed") return { error: "save failed", status: 500 };
   await env.SUBS.put(key, uid);
-  if (!(await addRestores(env, uid, n))) { await env.SUBS.delete(key); return { error: "save failed", status: 500 }; }
   return { ok: true, status: 200 };
 }
 /** An answer typed into a message notification on an Android phone. */
@@ -378,11 +471,19 @@ export default {
       const check = async (scope) => { try { await fcmAccessToken(env, scope); return "ok"; } catch (e) { return String(e?.message ?? e).slice(0, 200); } };
       let keyShape = "missing";
       if (env.FCM_SERVICE_ACCOUNT) { try { const k = JSON.parse(env.FCM_SERVICE_ACCOUNT); keyShape = k.private_key && k.client_email ? `json, project ${k.project_id}` : "json without key fields"; } catch { keyShape = "not valid JSON"; } }
-      return json({ key: keyShape, fcm: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_FCM) : "-", firestore: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_FS) : "-", play: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_PLAY) : "-" }, 200, origin);
+      const sk = (env.STRIPE_SECRET_KEY ?? "").trim();
+      let stripeState = !sk ? "missing" : /^(sk|rk)_test_/.test(sk) ? "test key (a live one is needed)" : !stripeLive(env) ? "not a secret key" : "";
+      if (!stripeState) stripeState = await stripe(env, "checkout/sessions?limit=1").then((r) => (r.ok ? "ok" : `refused by Stripe (${r.status})`), () => "Stripe can't be reached");
+      const wh = (env.STRIPE_WEBHOOK_SECRET ?? "").trim();
+      return json({ stripe: stripeState, stripeWebhook: !wh ? "missing" : wh.startsWith("whsec_") ? "ok" : "not a signing secret", key: keyShape, fcm: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_FCM) : "-", firestore: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_FS) : "-", play: env.FCM_SERVICE_ACCOUNT ? await check(SCOPE_PLAY) : "-" }, 200, origin);
     }
     if (request.method === "GET" && url.pathname === "/broadcast") {
       const b = await currentBroadcast(env);
       return json(b ? { id: b.id, title: b.title, body: b.body, link: b.link ?? "/", at: b.at } : {}, 200, origin);
+    }
+    if (request.method === "POST" && url.pathname === "/stripe-webhook") {
+      const r = await stripeWebhook(env, request).catch(() => ({ error: "failed", status: 500 }));
+      return json(r, r.status, origin);
     }
     if (request.method === "POST" && url.pathname === "/reply") {
       let body;
@@ -390,7 +491,7 @@ export default {
       const r = await replyFromNotification(env, body).catch((e) => ({ error: String(e?.message ?? e), status: 500 }));
       return json(r, r.status, origin);
     }
-    if (request.method !== "POST" || !["/notify", "/subscribe", "/subscribe-fcm", "/unsubscribe", "/forget", "/app", "/status", "/play-buy"].includes(url.pathname)) return json({ error: "not found" }, 404, origin);
+    if (request.method !== "POST" || !["/notify", "/subscribe", "/subscribe-fcm", "/unsubscribe", "/forget", "/app", "/status", "/play-buy", "/stripe-start", "/stripe-check"].includes(url.pathname)) return json({ error: "not found" }, 404, origin);
     const idToken = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     let from;
     try { from = await verifyIdToken(idToken); } catch { return json({ error: "unauthorized" }, 401, origin); }
@@ -443,6 +544,10 @@ export default {
     }
     if (url.pathname === "/app") { await markApp(env, from, body?.app); return json({ ok: true }, 200, origin); }
     if (url.pathname === "/status") return json({ hasApp: await hasApp(env, from) }, 200, origin);
+    if (url.pathname === "/stripe-start" || url.pathname === "/stripe-check") {
+      const r = await (url.pathname === "/stripe-start" ? stripeStart : stripeCheck)(env, from, body).catch((e) => ({ error: String(e?.message ?? e), status: 500 }));
+      return json(r, r.status, origin);
+    }
     if (url.pathname === "/play-buy") {
       const r = await playBuy(env, from, body).catch((e) => ({ error: String(e?.message ?? e), status: 500 }));
       return json(r, r.status, origin);

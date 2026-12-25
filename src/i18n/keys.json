@@ -1961,5 +1961,16 @@
   "Car trailer",
   "Carries another car. It can't be taken off.",
   "The ramp can't fold up",
-  "Drive the car all the way onto the deck first."
+  "Drive the car all the way onto the deck first.",
+  "Couldn't open the payment page. Nothing was charged. Please try again.",
+  "The payment is still being processed. The restores are added as soon as it goes through.",
+  "The payment was cancelled. Nothing was charged.",
+  "Finish paying in your browser. The restores are added here as soon as the payment is authorized.",
+  "You pay on Stripe's secure page. The restores are added as soon as the payment is authorized.",
+  "Continue to payment",
+  "Purchases and refunds",
+  "The first 30 days are paid when you rent; then the rent comes out of your bank every 30 days. Higher floors cost more. Which floors are free changes every two days.",
+  "Floor {0}. Your key is in your inventory. The first 30 days are paid.",
+  "{0}, floor {1}: first 30 days (card)",
+  "Small apartments to rent, paid every 30 days"
 ]

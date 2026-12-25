@@ -1966,3 +1966,14 @@
 1960|Lleva otro coche. No se puede quitar.
 1961|La rampa no se puede plegar
 1962|Sube primero el coche entero a la plataforma.
+1963|No se pudo abrir la página de pago. No se cobró nada. Inténtalo de nuevo.
+1964|El pago aún se está procesando. Las restauraciones se añadirán en cuanto se complete.
+1965|El pago se canceló. No se cobró nada.
+1966|Termina de pagar en tu navegador. Las restauraciones se añadirán aquí en cuanto se autorice el pago.
+1967|Pagas en la página segura de Stripe. Las restauraciones se añaden en cuanto se autoriza el pago.
+1968|Continuar al pago
+1969|Compras y reembolsos
+1970|Los primeros 30 días se pagan al alquilar; después el alquiler sale de tu banco cada 30 días. Los pisos más altos cuestan más. Los pisos libres cambian cada dos días.
+1971|Piso {0}. Tu llave está en tu inventario. Los primeros 30 días están pagados.
+1972|{0}, piso {1}: primeros 30 días (tarjeta)
+1973|Apartamentos pequeños en alquiler, pago cada 30 días
