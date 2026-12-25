@@ -10,14 +10,14 @@ type Listener = () => void;
 export const NEAR_PARTS = [3, 5, 8, 10, 14, 18] as const;
 
 const done = new Set<number>();
-let ready = false, compiled = false, compileSteps = 0, finishing = 0, grown = 0, models = 0;
+let ready = false, compiled = false, drawable = false, compileSteps = 0, finishing = 0, grown = 0, models = 0;
 const listeners = new Set<Listener>();
 
 /** The tyre tracks kept for this world are read and drawn round you (part of the ground when the sign lifts). */
 let tracks = false;
 export const tracksReady = () => tracks;
 export const setTracksReady = () => { tracks = true; };
-export function resetLoading() { tracks = false; done.clear(); ready = false; compiled = false; compileSteps = 0; finishing = 0; grown = 0; listeners.forEach((l) => l()); }
+export function resetLoading() { tracks = false; done.clear(); ready = false; compiled = false; drawable = false; compileSteps = 0; finishing = 0; grown = 0; listeners.forEach((l) => l()); }
 export function partLoaded(at: number) { done.add(at); }
 /** How many of the Blender models (models.ts) are in, 0..1. */
 export function setModelsProgress(k: number) { models = Math.max(models, Math.min(1, k)); }
@@ -28,6 +28,12 @@ export function setCityGrown(k: number) { grown = Math.max(grown, Math.min(1, k)
 export function cityGrown() { return grown >= 1; }
 /** Every lighting's drawing code has been built (GameCanvas Precompile), behind the loading sign. */
 export function setCompiled() { compiled = true; }
+/** Everything is built: the city may be drawn (before, a frame would build what it needs on the spot, the page frozen). */
+export function setDrawable() { drawable = true; }
+export function canDraw() { return drawable || ready || warming; }
+/** (buildAhead drawing things for the first time, a few at a time, out of sight.) */
+let warming = false;
+export function setWarming(on: boolean) { warming = on; }
 /** How many of the three lightings have been built so far. */
 export function setCompileSteps(n: number) { compileSteps = n; }
 /** The last stretch (the view built, smooth frames counted), 0..1. */
