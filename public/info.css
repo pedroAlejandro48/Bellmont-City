@@ -11,3 +11,8 @@ p, li { color: var(--text); }
 small { color: var(--soft); }
 a { color: var(--gold); }
 .mail { display: inline-block; margin: 0.6rem 0 0.2rem; padding: 0.8rem 1.4rem; border-radius: 0.8rem; background: #f0b93a; color: #17171a; font-weight: 700; text-decoration: none; }
+/* The pages come up with a quick fade, and cross over from one to the next. */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.18s; }
+main { animation: page-in 0.18s ease-out; }
+@keyframes page-in { from { opacity: 0; } }

@@ -23,6 +23,7 @@ import { PackGate } from "@/components/PackGate";
 import { keepPackForOffline, runningPack } from "@/lib/pack";
 import "./styles.css";
 import { startCityBackdrop } from "@/lib/cityBackdrop";
+import { startFades } from "@/lib/fades";
 
 // The game itself (the 3D city, physics, multiplayer) is its own download: the start page comes up without waiting for
 // it, and it loads in the background meanwhile (gameCode), so it's usually there by the time Play is pressed.
@@ -143,6 +144,7 @@ const idle = (f: () => void, timeout: number) => { if (typeof window.requestIdle
 if (!backgroundPage()) idle(() => startCityBackdrop(), 600);
 listenForInstall();
 guardBackButton();
+if (!backgroundPage()) startFades();
 multiTouchTaps();
 watchForUpdates();
 // The Windows app: Ctrl + R refreshes the game (as its refresh button's tip says).

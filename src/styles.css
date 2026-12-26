@@ -932,6 +932,9 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 /* Holding a message: everything else 50% darker, the message above the shade, its options near the bottom. */
 .chat { position: relative; }
 .chat-bubble { touch-action: manipulation; -webkit-touch-callout: none; }
+/* What has just gone from the page, fading out over it (lib/fades.ts). */
+.fade-layer { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }
+.fade-layer .fade-host::before, .fade-layer .fade-host::after { display: none !important; }
 .chat-dim { position: absolute; inset: 0; z-index: 5; background: rgba(0,0,0,0.5); animation: chat-dim 0.15s ease-out; }
 @keyframes chat-dim { from { opacity: 0; } }
 .chat-bubble.picked { z-index: 6; }
