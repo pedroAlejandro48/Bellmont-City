@@ -2057,3 +2057,5 @@
 2104|Namen ändern
 2105|Verwende 1–20 Zeichen, mit mindestens einem Buchstaben oder einer Zahl.
 2106|Dein Name konnte nicht gespeichert werden. Bitte versuche es erneut.
+2107|Dieser Name ist nicht verfügbar.
+2108|Dieser Benutzername ist nicht verfügbar.
