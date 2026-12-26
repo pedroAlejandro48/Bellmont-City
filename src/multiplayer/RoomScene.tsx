@@ -330,7 +330,7 @@ export function RoomScene({ state, channel, remotes, joinedAt, creator }: { stat
 }
 
 const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, state }: { id: string; uid: string; creator: boolean; remotes: RemotePlayers; state: GameState }) {
-  const [profile, setProfile] = useState<{ username: string | null; gender: Gender | null }>({ username: null, gender: null });
+  const [profile, setProfile] = useState<{ username: string | null; name: string | null; gender: Gender | null }>({ username: null, name: null, gender: null });
   useEffect(() => {
     let live = true, retry: number | undefined;
     // Keep trying until the profile loads, so nobody is left without a name label after a network hiccup.
@@ -344,8 +344,8 @@ const RemoteAvatar = memo(function RemoteAvatar({ id, uid, creator, remotes, sta
     load(1000);
     return () => { live = false; window.clearTimeout(retry); };
   }, [uid]);
-  // (The name label follows their username live: a rename shows at once.)
-  const name = useLiveName(uid, profile.username ?? "") || null, color = bodyColor(profile.gender), plus = useLivePlus(uid);
+  // (The name label follows their name live: a rename shows at once.)
+  const name = useLiveName(uid, profile.name ?? profile.username ?? "") || null, color = bodyColor(profile.gender), plus = useLivePlus(uid);
   useEffect(() => { if (name) state.peerNames.set(id, name); }, [state, id, name]);
   const body = useBodyRig();
   // Food this player holds is drawn in their hands.

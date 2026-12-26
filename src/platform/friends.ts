@@ -4,6 +4,7 @@
 //   invites/<code>      a friend invited this player to a room
 // Finding someone: by username (`usernames/<name>`) or by email (`emails/<address>`, which each player writes for
 // their own address when they sign in; it can be looked up one address at a time, never listed).
+import { shownName } from "@/lib/playerName";
 import { collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, writeBatch } from "firebase/firestore";
 import { firestore } from "./firebase";
 import type { Account } from "./account";
@@ -22,7 +23,7 @@ export function publishEmail(account: Account) {
   void setDoc(doc(firestore, "emails", account.email.trim().toLowerCase()), { uid: account.id }).catch(() => {});
 }
 
-/** Who a username or email belongs to: their id and username, or null. */
+/** Who a username or email belongs to: their id and name, or null. (Never by the name: only the username or email.) */
 export async function findPlayer(query: string): Promise<{ uid: string; name: string } | null> {
   const q = query.trim();
   if (!q) return null;
@@ -36,7 +37,7 @@ export async function findPlayer(query: string): Promise<{ uid: string; name: st
   }
   if (!uid) return null;
   const p = await getDoc(doc(firestore, "players", uid)).catch(() => null);
-  const name = p?.exists() ? str(p.data()["username"]) : "";
+  const name = p?.exists() ? str(p.data()["name"]) || str(p.data()["username"]) : "";
   // (Someone who blocked this player isn't found, exactly as if there were no such player.)
   if (name && (await callServer("/profile", { uid, find: true }))?.["gone"] === true) return null;
   return name ? { uid, name } : null;
@@ -49,10 +50,10 @@ export async function sendRequest(me: Account, to: string) {
   let refused = false;
   // (Asking someone you had blocked lifts the block.)
   await deleteDoc(doc(firestore, "friends", me.id, "blocked", to)).catch(() => {});
-  await setDoc(doc(firestore, "friends", to, "requests", me.id), { from: me.id, name: me.username ?? "", photo: me.photo ?? null, at })
+  await setDoc(doc(firestore, "friends", to, "requests", me.id), { from: me.id, name: shownName(me), photo: me.photo ?? null, at })
     .catch((e: { code?: string }) => { if (e?.code !== "permission-denied") throw e; refused = true; });
   const who = await getDoc(doc(firestore, "players", to)).catch(() => null);
-  await setDoc(doc(firestore, "friends", me.id, "sent", to), { name: str(who?.data()?.["username"]), photo: who?.data()?.["photo"] ?? null, at }).catch(() => {});
+  await setDoc(doc(firestore, "friends", me.id, "sent", to), { name: str(who?.data()?.["name"]) || str(who?.data()?.["username"]), photo: who?.data()?.["photo"] ?? null, at }).catch(() => {});
   if (!refused) notifyPlayer("request", to);
 }
 /** Accepting: each is on the other's list; the request is gone. */
@@ -60,7 +61,7 @@ export async function acceptRequest(me: Account, r: FriendRequest) {
   const b = writeBatch(firestore), at = Date.now();
   // (`by`: who accepted — the other side gets a "request accepted" notification.)
   b.set(doc(firestore, "friends", me.id, "list", r.uid), { name: r.name, photo: r.photo ?? null, at, by: me.id });
-  b.set(doc(firestore, "friends", r.uid, "list", me.id), { name: me.username ?? "", photo: me.photo ?? null, at, by: me.id });
+  b.set(doc(firestore, "friends", r.uid, "list", me.id), { name: shownName(me), photo: me.photo ?? null, at, by: me.id });
   b.delete(doc(firestore, "friends", me.id, "requests", r.uid));
   b.delete(doc(firestore, "friends", r.uid, "sent", me.id));
   await b.commit();
@@ -110,7 +111,7 @@ function watchPlayers(me: Account, list: "blocked" | "reported", on: (list: Bloc
   return onSnapshot(collection(firestore, "friends", me.id, list), (s) => on(s.docs.map((d) => ({ uid: d.id, name: str(d.data()["name"]), photo: str(d.data()["photo"]) || null, at: num(d.data()["at"]) })).sort((a, b) => a.name.localeCompare(b.name))), () => {});
 }
 
-/** A player's friends as others may see them: how many always, who (`friends`) only if they don't keep it private. */
+/** A player as others may see them: how many friends and who, or nothing of it for a private account (`hidden`). */
 export type ProfileInfo = { count: number; hidden: boolean; gone: boolean; friends: Blocked[] };
 const looked = new Map<string, ProfileInfo>();
 /** Asks the server about a player's friends; what it said last time shows meanwhile. `null`: no answer. */
@@ -124,12 +125,14 @@ export async function lookProfile(uid: string, on: (v: ProfileInfo | null) => vo
   looked.set(uid, v); on(v);
 }
 const privacyDoc = (me: Account) => doc(firestore, "friends", me.id, "settings", "privacy");
-export const setHideFriends = (me: Account, hideFriends: boolean) => setDoc(privacyDoc(me), { hideFriends });
-export const watchHideFriends = (me: Account, on: (hidden: boolean) => void) => onSnapshot(privacyDoc(me), (s) => on(s.data()?.["hideFriends"] === true), () => {});
+/** A private account: the number of friends and who they are is hidden, and nobody can add them from a room's list of
+ *  players or a profile (only by their username or email). (`hideFriends`: the older "Public friends list" turned off.) */
+export const setPrivate = (me: Account, on: boolean) => setDoc(privacyDoc(me), { private: on });
+export const watchPrivate = (me: Account, on: (v: boolean) => void) => onSnapshot(privacyDoc(me), (s) => { const d = s.data(); on((d?.["private"] ?? d?.["hideFriends"]) === true); }, () => {});
 
 /** Invites a friend to a room (shown under "Join a room" on their menu). */
 export async function inviteToRoom(me: Account, friend: string, code: string) {
-  await setDoc(doc(firestore, "friends", friend, "invites", code), { from: me.id, name: me.username ?? "", photo: me.photo ?? null, code, at: Date.now() });
+  await setDoc(doc(firestore, "friends", friend, "invites", code), { from: me.id, name: shownName(me), photo: me.photo ?? null, code, at: Date.now() });
   notifyPlayer("invite", friend, code);
 }
 export const discardInvite = (me: Account, code: string) => deleteDoc(doc(firestore, "friends", me.id, "invites", code));

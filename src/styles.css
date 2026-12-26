@@ -1825,6 +1825,7 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
    restricted account sees. */
 .chat-who { display: flex; align-items: center; gap: 0.5rem; min-width: 0; flex: 1; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .friend-profile { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 0.7rem; padding: 1.4rem 1rem; }
+.profile-username { margin-top: -0.55rem; opacity: 0.65; overflow-wrap: anywhere; }
 .friend-profile > b { font-size: 1.15rem; max-width: 100%; overflow-wrap: anywhere; }
 .report-open { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; padding: 0.5rem 1.1rem; border: 0; border-radius: 999px; background: #d93a3a; color: #fff; font-size: 0.85rem; font-weight: 800; cursor: pointer; }
 .profile-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
@@ -1846,6 +1847,15 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 .restricted-card h1 { font-size: 1.35rem; font-weight: 800; }
 .restricted-card a { color: #ffb547; overflow-wrap: anywhere; }
 .restricted-until { font-size: 1.05rem; font-weight: 800; color: #ffb547; }
+
+/* "Make it private" at sign-up, with a "?" that explains it. */
+.private-label { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.why { position: relative; flex: none; display: grid; place-items: center; width: 1.25rem; height: 1.25rem !important; min-height: 0 !important; padding: 0 !important; border: 1px solid currentColor; border-radius: 50%; background: none; color: inherit; font-size: 0.72rem; font-weight: 800; line-height: 1; opacity: 0.7; cursor: pointer; }
+.why::after { content: ""; position: absolute; inset: -0.65rem; }
+.auth-box .switch { height: 1.5rem !important; }
+.why.on { opacity: 1; color: #ffb547; }
+/* (Over the form, so opening it moves and shrinks nothing.) */
+.why-tip { position: absolute; left: 0; right: 0; bottom: calc(100% + 0.5rem); z-index: 5; padding: 0.7rem 0.85rem; border-radius: 0.7rem; border: 1px solid rgba(255,181,71,0.5); background: #161a26; color: #fff; font-size: 0.82rem; line-height: 1.4; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
 
 /* A player's profile: how many friends (tapped: who they are), and the list of them. */
 .profile-count { display: inline-flex; align-items: center; gap: 0.15rem; font-size: 0.85rem; font-weight: 700; opacity: 0.85; }

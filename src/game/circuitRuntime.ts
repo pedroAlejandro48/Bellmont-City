@@ -1,6 +1,7 @@
 // The racing circuit at run time (glue between the save, the cabins' panels, your cars and the race): tickets,
 // membership, booking, the paint shop, and running the daily race — putting you in your car on the grid (the back
 // row), the countdown, the NPC cars, the results and prizes, and taking you back out to the parking lot.
+import { shownName } from "@/lib/playerName";
 import * as THREE from "three";
 import { timeInfo } from "./config";
 import { toast, type GameState } from "./state";
@@ -197,7 +198,7 @@ export function stepCircuitRace(state: GameState, dt: number) {
     let me: { key: string; name: string; model: string } | null = null, car = -1;
     if (now.phase === "grid") {
       const e = entryOf(state, now.day);
-      if (e.ok) { car = e.car; me = { key: "me", name: state.account?.username ?? "You", model: state.life.cars[car]!.model }; }
+      if (e.ok) { car = e.car; me = { key: "me", name: shownName(state.account) || "You", model: state.life.cars[car]!.model }; }
       else if (e.why) toast(state, "Not in this race", "warn", e.why);
     } else if (booked && now.phase !== "done") toast(state, "You missed your race", "warn", "It started without you.");
     state.life.circuit.booked = state.life.circuit.booked.filter((b) => b.day !== now.day);

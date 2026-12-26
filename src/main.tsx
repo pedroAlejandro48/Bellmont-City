@@ -1,3 +1,4 @@
+import { shownName } from "@/lib/playerName";
 import { followPlus } from "@/platform/plus";
 import { InstallApp, listenForInstall } from "@/components/InstallApp";
 import { multiTouchTaps } from "./lib/multiTouchTap";
@@ -8,7 +9,7 @@ import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from "re
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
 import { AuthForm } from "@/components/AuthForm";
-import { UsernameForm } from "@/components/UsernameForm";
+import { NameForm, UsernameForm } from "@/components/UsernameForm";
 import { MainMenu } from "@/components/MainMenu";
 import type { RoomRequest } from "@/multiplayer/RoomGame";
 import { setInGame, watchForUpdates } from "@/lib/updates";
@@ -47,7 +48,7 @@ function App() {
   // (Signed in before on this device: straight to the menu, from what was remembered; the server's answer follows.)
   const [account, setAccountNow] = useState<Account | null>(cachedAccount);
   const setAccount = useCallback((a: Account | null) => { setAccountNow(a); rememberAccount(a); }, []);
-  const [loading, setLoading] = useState(() => !cachedAccount());
+  const [loading, setLoading] = useState(() => !cachedAccount()?.name);
   const [loadFailed, setLoadFailed] = useState(false);
   // The password just typed, kept in memory only until the new account has chosen its username.
   const [password, setPassword] = useState<string | null>(null);
@@ -75,7 +76,9 @@ function App() {
   ), [setAccount]);
 
   // Once signed in with a username and gender, a shared link takes the player straight into its room.
-  const ready = !!account?.username && !!account.gender;
+  // (An account without a name yet is asked for one first, before anything else; offline it couldn't be kept.)
+  const unnamed = !!account?.username && !account.name && navigator.onLine;
+  const ready = !!account?.username && !!account.gender && !unnamed;
   useEffect(() => {
     if (!ready || !pendingRoom) return;
     setView({ name: "room", request: { mode: "join", code: pendingRoom } });
@@ -122,7 +125,8 @@ function App() {
 
   if (view.name === "city") return <Suspense fallback={<GameLoading />}><CloudGame account={account} onExit={() => toMenu()} /></Suspense>;
   if (view.name === "room") return <Suspense fallback={<GameLoading />}><RoomEntry account={account} request={view.request} onExit={toMenu} /></Suspense>;
-  return <><InstallApp />{account.photo && <ChatsNotice />}<MainMenu account={account} onAccount={setAccount} username={account.username} message={menuMessage} onSignOut={() => void signOut()} onCity={() => setView({ name: "city" })} onRoom={(request) => { setMenuMessage(undefined); setView({ name: "room", request }); }} /></>;
+  if (unnamed) return <NameForm account={account} onComplete={setAccount} onSignOut={() => void signOut()} />;
+  return <><InstallApp />{account.photo && <ChatsNotice />}<MainMenu account={account} onAccount={setAccount} username={shownName(account)} message={menuMessage} onSignOut={() => void signOut()} onCity={() => setView({ name: "city" })} onRoom={(request) => { setMenuMessage(undefined); setView({ name: "room", request }); }} /></>;
 }
 
 /** The Windows app's hidden page: no game, just the signed-in player's notifications (shown by Windows). */

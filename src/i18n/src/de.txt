@@ -2046,3 +2046,14 @@
 2093|An: Andere können in deinem Profil sehen, wer deine Freunde sind. Schaltest du es aus, sehen sie nur noch, wie viele du hast.
 2094|Erneut melden in {0}
 2095|Befreundet seit {0}
+2096|Auf privat stellen
+2097|Ist dein Konto privat, kann niemand sehen, wie viele Freunde du hast oder wer sie sind, und Spieler im selben Raum können dich über die Spielerliste weder hinzufügen noch anschreiben. Wer deinen Benutzernamen oder deine E-Mail in die Freundessuche eingibt, kann dir weiterhin eine Anfrage senden.
+2098|Dieses Konto ist privat.
+2099|Was bedeutet das?
+2100|Dein Name
+2101|Andere Spieler sehen diesen Namen. Du kannst ihn jederzeit ändern.
+2102|Wähle deinen Namen
+2103|Richte dein Konto ein
+2104|Namen ändern
+2105|Verwende 1–20 Zeichen, mit mindestens einem Buchstaben oder einer Zahl.
+2106|Dein Name konnte nicht gespeichert werden. Bitte versuche es erneut.

@@ -2094,5 +2094,16 @@
   "Off: other players still see how many friends you have, but they can't open the list to see who they are.",
   "On: other players can see who your friends are from your profile. If you turn it off, they'll only see how many you have.",
   "Report again in {0}",
-  "Friends since {0}"
+  "Friends since {0}",
+  "Make it private",
+  "When your account is private, nobody can see how many friends you have or who they are, and players in the same room can't add you or message you from the list of players. Someone who types your username or email in the friend search can still send you a request.",
+  "This account is private.",
+  "What does this mean?",
+  "Your name",
+  "Other players see this name. You can change it any time.",
+  "Choose your name",
+  "Set up your account",
+  "Change name",
+  "Use 1–20 characters, with at least one letter or number.",
+  "Could not save your name. Please try again."
 ]

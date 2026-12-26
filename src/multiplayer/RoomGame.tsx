@@ -1,3 +1,4 @@
+import { shownName } from "@/lib/playerName";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { RoomClockSync } from "./RoomClock";
 import { serverNow } from "@/lib/serverTime";
@@ -150,7 +151,7 @@ function RoomGame({ account, session, onExit }: { account: Account; session: Ses
       <RoomWorldSync state={state} code={room.code} uid={account.id} />
       <RoomClockSync state={state} channel={live} code={room.code} />
       <RoomIdentity state={state} code={room.code} account={account} />
-      <RoomMoney state={state} code={room.code} uid={account.id} name={account.username ?? ""} channel={live} />
+      <RoomMoney state={state} code={room.code} uid={account.id} name={shownName(account)} channel={live} />
     </>,
     Overlay: () => <OnlinePanel account={account} channel={live} meta={meta} code={room.code} />,
     Actions: () => <MenuWithAdmin account={account} code={room.code} meta={meta} onDelete={async () => { deletingHere.current = true; await deleteRoom(room); }} />,
@@ -206,15 +207,16 @@ function RoomThumb({ uid, code }: { uid: string; code: string }) {
   return null;
 }
 
-/** Bellmont usernames by account id, read from each player's own `players/<id>` document. */
-function useUsernames(ids: readonly string[]) {
+/** Players' names by account id, read from each player's own `players/<id>` document. */
+function useNames(ids: readonly string[]) {
   const [names, setNames] = useState<Record<string, string>>({});
   const asked = useRef(new Set<string>());
   useEffect(() => {
     for (const id of ids) {
       if (asked.current.has(id)) continue;
       asked.current.add(id);
-      void playerOf(id).then(({ username: name }) => {
+      void playerOf(id).then(({ username, name: own }) => {
+        const name = own ?? username;
         if (name) setNames((old) => ({ ...old, [id]: name }));
       }).catch(() => asked.current.delete(id));
     }
@@ -247,7 +249,7 @@ function OnlinePanel({ account, channel, meta, code }: { account: Account; chann
     return me ? [me, ...others] : others;
   }, [peers]);
   const ids = useMemo(() => people.flatMap((p) => accountOf(p) ?? []), [people]);
-  const names = useUsernames(ids);
+  const names = useNames(ids);
   const onlineIds = new Set(ids);
   const offline = members.filter((m) => !onlineIds.has(m.uid) && m.uid !== account.id);
   const count = Math.max(1, people.length);
@@ -272,7 +274,7 @@ function OnlinePanel({ account, channel, meta, code }: { account: Account; chann
       <p className="room-people-title">Online</p>
       <ul>{people.map((p) => {
         const id = accountOf(p);
-        const name = (id && names[id]) || (p.sameTab ? account.username : null) || "Player";
+        const name = (id && names[id]) || (p.sameTab ? shownName(account) : null) || "Player";
         const mine = p.sameTab || id === account.id;
         return <li key={p.peer} className="px-1.5">
           {/* The picture, the name, the admin's crown on the right of it; Kick (for the admin); tap for friend options. */}

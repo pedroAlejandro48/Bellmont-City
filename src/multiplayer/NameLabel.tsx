@@ -61,7 +61,7 @@ function drawName(canvas: HTMLCanvasElement, name: string, crown: boolean, plus:
 }
 
 /**
- * Another player's username, floating still above their head and always facing the camera. It is part of the
+ * Another player's name, floating still above their head and always facing the camera. It is part of the
  * scene, so anything between it and the camera (trees, lamps, vehicles, buildings, benches) hides it.
  */
 export function NameLabel({ name, crown = false, plus = false, follow }: { name: string; crown?: boolean; plus?: boolean; follow: () => THREE.Object3D | null }) {

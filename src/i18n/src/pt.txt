@@ -2046,3 +2046,14 @@
 2093|Ativado: os outros podem ver quem são seus amigos no seu perfil. Se desativar, verão apenas quantos você tem.
 2094|Denunciar de novo em {0}
 2095|Amigos desde {0}
+2096|Tornar privada
+2097|Se sua conta for privada, ninguém pode ver quantos amigos você tem nem quem são, e os jogadores da mesma sala não podem adicionar você nem enviar mensagens pela lista de jogadores. Quem digitar seu nome de usuário ou e-mail na busca de amigos ainda pode enviar um pedido.
+2098|Esta conta é privada.
+2099|O que isso significa?
+2100|Seu nome
+2101|Os outros jogadores veem este nome. Você pode mudá-lo quando quiser.
+2102|Escolha seu nome
+2103|Configure sua conta
+2104|Mudar nome
+2105|Use de 1 a 20 caracteres, com pelo menos uma letra ou um número.
+2106|Não foi possível salvar seu nome. Tente de novo.

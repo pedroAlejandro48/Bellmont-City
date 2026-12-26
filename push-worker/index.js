@@ -38,8 +38,8 @@
 // POST /report { uid }  (a friend reported: kept in reports/<id>, then emailed to the creator with a copy of the
 //   whole chat between the two players — unsent messages too — and links to /mod)
 // POST /erase  (the caller is deleting their account: the messages they sent, unsent copies included, go for good)
-// POST /profile { uid } → { count, friends? } | { count, hidden } | { gone }  (a player's friends: always how many, and who
-//   unless they turned off "Public friends list": friends/<uid>/settings/privacy.hideFriends)
+// POST /profile { uid } → { count, friends } | { hidden } | { gone }  (a player's friends, or only that the account is
+//   private: friends/<uid>/settings/privacy.private, or the older hideFriends)
 // GET, POST /mod  (the creator's page about a report, opened from the email's signed link: restrict, lift, remove; from it
 //   ?all=1 lists every account there has ever been, and ?u=<uid> is the same page about any of them)
 // Secrets: RESEND_API_KEY (resend.com, signed up with the support address), STRIPE_SECRET_KEY (sk_live_…), STRIPE_WEBHOOK_SECRET (whsec_…) — added by hand in Cloudflare; VAPID_PUBLIC, VAPID_PRIVATE_JWK, FCM_SERVICE_ACCOUNT (the Firebase project's service-account key JSON,
@@ -868,7 +868,7 @@ async function takeReport(env, ctx, from, body) {
   return { ok: true, at: now, status: 200 };
 }
 
-/** How many friends a player has, and who they are unless they keep that private (or blocked the one who's looking). */
+/** How many friends a player has and who they are; nothing of it for a private account (or one who blocked the one looking). */
 async function showProfile(env, from, body) {
   const uid = String(body?.uid ?? "");
   if (!UID_RE.test(uid)) return { error: "bad request", status: 400 };
@@ -877,7 +877,7 @@ async function showProfile(env, from, body) {
   // (Nobody is told they're blocked. Searching for someone who blocked them, `find`: as if there were no such player;
   // their profile, reached another way: like any private one.)
   if (!player || (block && body.find)) return { gone: true, status: 200 };
-  if (uid !== from && (privacy?.hideFriends || block)) return { count: list.length, hidden: true, status: 200 };
+  if (uid !== from && ((privacy?.private ?? privacy?.hideFriends) || block)) return { hidden: true, status: 200 };
   return { count: list.length, friends: list.map((f) => ({ uid: f.id, name: f.name.includes("/") ? "" : f.name, photo: f.photo ?? null })), status: 200 };
 }
 
@@ -897,12 +897,12 @@ async function readModToken(env, token) {
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const utc = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
-/** The two players' names: { uid: username }. */
+/** The two players' names, for the creator: { uid: username (their name) }. */
 async function namesOf(env, uids) {
   const out = {};
-  const r = await fetch(`${FS}:batchGet`, { method: "POST", headers: await adminHead(env), body: JSON.stringify({ documents: uids.map((u) => `${ROOT}/players/${u}`), mask: { fieldPaths: ["username"] } }) });
+  const r = await fetch(`${FS}:batchGet`, { method: "POST", headers: await adminHead(env), body: JSON.stringify({ documents: uids.map((u) => `${ROOT}/players/${u}`), mask: { fieldPaths: ["username", "name"] } }) });
   if (!r.ok) throw new Error(`firestore ${r.status}`);
-  for (const x of await r.json()) if (x.found) out[x.found.name.split("/").pop()] = val(x.found.fields?.username) ?? "";
+  for (const x of await r.json()) if (x.found) { const f = x.found.fields ?? {}, u = val(f.username) ?? "", n = val(f.name); out[x.found.name.split("/").pop()] = n && n !== u ? `${u} (${n})` : u; }
   return out;
 }
 /** The whole chat between the reported player and the one who reported them, unsent messages too, as Firestore's raw

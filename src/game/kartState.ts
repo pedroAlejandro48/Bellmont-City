@@ -1,6 +1,7 @@
 // The Go Karts Club at run time: what a race in progress looks like here (GameState.kartRace), the karts others
 // can hit (GameState.raceKarts), whether the club is open and lit, and the best racer for the poster.
 
+import { shownName } from "@/lib/playerName";
 import type { GameState } from "./state";
 import { KART_CLUB, inKartClub, insideKartFence, kartOpen } from "./karting";
 import { bestOf, raceNow, type RaceKart, type RacePhase } from "./kartRace";
@@ -45,5 +46,5 @@ export const kartClubLit = (s: GameState) => kartClubOpen(s) && Math.hypot(s.pos
 export const atKartClub = (s: GameState) => inKartClub(s.pos.x, s.pos.z);
 export const insideKartGates = (s: GameState) => insideKartFence(s.pos.x, s.pos.z);
 export function bestRacer(s: GameState) {
-  return bestOf(s.life.kart.board, { name: s.account?.username ?? "You", wins: s.life.kart.wins });
+  return bestOf(s.life.kart.board, { name: shownName(s.account) || "You", wins: s.life.kart.wins });
 }

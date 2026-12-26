@@ -24,6 +24,8 @@ export type Account = {
   id: string;
   email: string | null;
   username: string | null;
+  /** What other players see; anything they like, changed any time (null: not picked yet, asked on the next opening). */
+  name: string | null;
   /** Chosen with the username when the account is created; neither can change afterwards. */
   gender: Gender | null;
   /** Signs in with a password (so username sign-in can work), rather than only with Google. */
@@ -68,6 +70,7 @@ async function toAccount(user: User): Promise<Account> {
     id: user.uid,
     email: user.email,
     username: profile.username,
+    name: profile.name,
     gender: profile.gender,
     usesPassword: user.providerData.some((p) => p.providerId === "password"),
     // (One of the game's pictures if chosen; otherwise the Google account's.)
@@ -108,9 +111,15 @@ export async function changeUsername(account: Account, next: string, password: s
     return false;
   }).catch(() => { throw new AccountError("Could not change your username. Please try again."); });
   if (taken) throw new AccountError("That username is already taken.");
-  void shareNewName(account.id, next);
+  if (!account.name) void shareNewName(account.id, next);
   void noteDevice(account.id, true);
   return { ...account, username: next };
+}
+/** The name other players see. */
+export async function changeName(account: Account, name: string): Promise<Account> {
+  await updateDoc(doc(firestore, "players", account.id), { name }).catch(() => { throw new AccountError("Could not save your name. Please try again."); });
+  void shareNewName(account.id, name);
+  return { ...account, name };
 }
 /**
  * After a rename, the copies of your name others keep: your entry in each friend's list, requests you've sent that
@@ -263,10 +272,10 @@ export function rememberAccount(a: Account | null) {
  * Reserves a (normalized) username for the signed-in account. Password accounts confirm their password,
  * which also locks their email into the record for username sign-in.
  */
-export async function claimUsername(account: Account, username: string, gender: Gender, password: string | null): Promise<Account> {
+export async function claimUsername(account: Account, username: string, displayName: string, gender: Gender, password: string | null, isPrivate = false): Promise<Account> {
   const user = auth.currentUser;
   if (!user || user.uid !== account.id) throw new AccountError("Your sign-in expired. Please sign in again.");
-  if (account.username) return chooseGender(account, gender);
+  if (account.username) return changeName(account.gender ? account : await chooseGender(account, gender), displayName);
   if ((await noteDevice(account.id, true)) === "banned") throw new AccountError("An account can't be made on this device or with this email.");
   let lock = null;
   if (account.usesPassword) {
@@ -279,11 +288,13 @@ export async function claimUsername(account: Account, username: string, gender: 
     const name = doc(firestore, "usernames", username);
     if ((await tx.get(name)).exists()) return true;
     tx.set(name, { uid: account.id, ...(lock ? { lock } : {}) });
-    tx.set(doc(firestore, "players", account.id), { username, gender, createdAt: Date.now(), ...(account.photo ? { photo: account.photo } : {}) });
+    tx.set(doc(firestore, "players", account.id), { username, name: displayName, gender, createdAt: Date.now(), ...(account.photo ? { photo: account.photo } : {}) });
+    // (With the account itself: it's never public for a moment. See platform/friends.ts setPrivate.)
+    if (isPrivate) tx.set(doc(firestore, "friends", account.id, "settings", "privacy"), { private: true });
     return false;
   }).catch(() => { throw new AccountError("Could not create your account. Please try again."); });
   if (taken) throw new AccountError("That username is already taken.");
-  return { ...account, username, gender };
+  return { ...account, username, name: displayName, gender };
 }
 
 /** For an account made before genders existed: the one-time choice (the rules refuse any later change). */
@@ -293,11 +304,11 @@ async function chooseGender(account: Account, gender: Gender): Promise<Account> 
   return { ...account, gender };
 }
 
-/** A player's public profile (username and gender), for showing who is in a room. */
-export async function playerOf(uid: string): Promise<{ username: string | null; gender: Gender | null; photo: string | null }> {
+/** A player's public profile (username, name and gender), for showing who is in a room. */
+export async function playerOf(uid: string): Promise<{ username: string | null; name: string | null; gender: Gender | null; photo: string | null }> {
   const player = await getDoc(doc(firestore, "players", uid));
   const data = player.exists() ? player.data() : {};
-  return { username: typeof data["username"] === "string" ? data["username"] : null, gender: isGender(data["gender"]) ? data["gender"] : null, photo: typeof data["photo"] === "string" ? data["photo"] : null };
+  return { username: typeof data["username"] === "string" ? data["username"] : null, name: typeof data["name"] === "string" && data["name"] ? data["name"] : null, gender: isGender(data["gender"]) ? data["gender"] : null, photo: typeof data["photo"] === "string" ? data["photo"] : null };
 }
 
 export type CloudSave = { data: Record<string, unknown>; updated_at: string } | null;

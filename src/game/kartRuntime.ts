@@ -1,6 +1,7 @@
 // The Go Karts Club at run time (glue between the save, the cabins' panels, the cars and the races): joining, buying
 // and painting a kart, booking races, and running a race here — who's in it, putting you in your kart on the grid,
 // the countdown, the NPC karts, the results, the prize, and taking you back out.
+import { shownName } from "@/lib/playerName";
 import * as THREE from "three";
 import { timeInfo } from "./config";
 import { toast, type GameState } from "./state";
@@ -421,7 +422,7 @@ export function stepKartRace(state: GameState, dt: number, players: Racer[] = []
     let me: Racer | null = null;
     if (now.phase === "grid") {
       const e = entryOf(state, now.id);
-      if (e.ok) { const own = state.life.kart.own; me = { key: myKey, name: state.account?.username ?? "You", color: own?.color ?? STANDARD_COLOR, num: own?.num ?? 50 }; }
+      if (e.ok) { const own = state.life.kart.own; me = { key: myKey, name: shownName(state.account) || "You", color: own?.color ?? STANDARD_COLOR, num: own?.num ?? 50 }; }
       else if (e.why) toast(state, "Not in this race", "warn", e.why);
     } else if (state.life.kart.booked.some((b) => b.id === now.id) && now.phase !== "done") toast(state, "You missed your race", "warn", "It started without you.");
     // A rented track (by you, or by anyone in the room): players only, no NPCs.

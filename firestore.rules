@@ -34,14 +34,18 @@ service cloud.firestore {
     // One username and gender per account, set once: the username matches the claim made in the same write.
     match /players/{uid} {
       function validGender(g) { return g == 'female' || g == 'male'; }
+      // What other players see: any text, not unique (the game tidies it and keeps it to 20 characters).
+      function validName(n) { return n is string && n.size() > 0 && n.size() <= 80; }
       allow read: if signedIn();
       allow create: if signedIn() && request.auth.uid == uid && emailAllowed()
         && validGender(request.resource.data.gender)
         && !('plus' in request.resource.data)
+        && (!('name' in request.resource.data) || validName(request.resource.data.name))
         && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
       // Accounts made before genders existed may choose one, once. The profile picture may change any time.
       allow update: if signedIn() && request.auth.uid == uid && (
         (!('gender' in resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gender']) && validGender(request.resource.data.gender))
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']) && validName(request.resource.data.name))
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo'])
             && (request.resource.data.photo == null || (request.resource.data.photo is string && request.resource.data.photo.size() < 600)))
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username'])
@@ -95,7 +99,7 @@ service cloud.firestore {
       match /reported/{other} {
         allow read, write: if signedIn() && request.auth.uid == owner;
       }
-      // settings/privacy { hideFriends }: whether others see only how many friends this player has (the server's /profile).
+      // settings/privacy { private }: a private account (the server's /profile tells others only that).
       match /settings/{name} {
         allow read, write: if signedIn() && request.auth.uid == owner;
       }
