@@ -23,7 +23,7 @@ export function QualityPicker() {
   const choices = <div className="flex overflow-hidden rounded-md border border-input" role="radiogroup" aria-label="Device speed">
     {QUALITIES.map((q, i) => <button key={q} type="button" role="radio" aria-checked={quality === q} title={HINT[q]}
       onClick={() => { saveQuality(q); setQuality(q); if (compact) { window.clearTimeout(closing.current); closing.current = window.setTimeout(() => setOpen(false), 380); } }}
-      className={`px-2.5 py-1 text-xs font-semibold transition-colors ${i > 0 ? "border-l border-input" : ""} ${quality === q ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-white/5"}`}>{LABEL[q]}</button>)}
+      className={`px-2.5 py-1 text-xs font-semibold transition-colors ${i > 0 ? "border-l border-input" : ""} ${quality === q ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-foreground/5"}`}>{LABEL[q]}</button>)}
   </div>;
   return <div className={`quality-picker fixed right-3 top-3 z-30 flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-1.5 ${compact ? "compact" : ""}`}>
   {compact ? <>
@@ -56,9 +56,9 @@ export function SpeedChoices({ onDone }: { onDone: () => void }) {
       setPressed(q);
       window.setTimeout(() => { if (q !== current) { saveQuality(q); window.dispatchEvent(new Event("bellmont-quality-change")); } onDone(); }, 160);
     }}
-    className={`w-full px-3 py-2 text-left font-semibold transition-[background-color,box-shadow] active:bg-black/45 active:shadow-[inset_0_3px_10px_rgba(0,0,0,0.9)] ${pressed === q ? "shadow-[inset_0_3px_10px_rgba(0,0,0,0.9)] brightness-90" : ""} ${current === q ? "bg-primary text-primary-foreground" : pressed === q ? "bg-black/45 text-foreground" : "text-foreground hover:bg-white/5"}`}>{LABEL[q]}</button></li>)}</>;
+    className={`w-full px-3 py-2 text-left font-semibold transition-[background-color,box-shadow] active:bg-black/45 active:shadow-[inset_0_3px_10px_rgba(0,0,0,0.9)] ${pressed === q ? "shadow-[inset_0_3px_10px_rgba(0,0,0,0.9)] brightness-90" : ""} ${current === q ? "bg-primary text-primary-foreground" : pressed === q ? "bg-black/45 text-foreground" : "text-foreground hover:bg-foreground/5"}`}>{LABEL[q]}</button></li>)}</>;
 }
-export const SPEED_ITEM = "flex w-full items-center gap-2 px-3 py-2 text-left text-foreground hover:bg-white/5";
+export const SPEED_ITEM = "flex w-full items-center gap-2 px-3 py-2 text-left text-foreground hover:bg-foreground/5";
 
 /** The ⚙ beside Exit in your own city (rooms have their own menu, with the same item in it). */
 export function GameSettingsMenu({ onResetWorld }: { onResetWorld?: (() => void) | undefined } = {}) {

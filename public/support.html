@@ -4,18 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bellmont City — Support</title>
-<style>
-  :root { color-scheme: light dark; }
-  body { margin: 0; background: #0b1231; color: #e9ecf5; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
-  main { max-width: 44rem; margin: 0 auto; padding: 2rem 1.2rem 4rem; }
-  h1 { font-size: 1.8rem; margin: 0 0 0.3rem; }
-  h3 { font-size: 1rem; margin: 1.2rem 0 0.2rem; }
-  h2 { font-size: 1.15rem; margin: 2rem 0 0.4rem; color: #ffb547; }
-  p, li { color: #d3d8e6; }
-  small { color: #9aa3b5; }
-  a { color: #ffb547; }
-  .mail { display: inline-block; margin: 0.6rem 0 0.2rem; padding: 0.8rem 1.4rem; border-radius: 0.8rem; background: #f0b93a; color: #17171a; font-weight: 700; text-decoration: none; }
-</style>
+<script>
+  (function () {
+    var t = null, dark = matchMedia("(prefers-color-scheme: dark)");
+    try { t = localStorage.getItem("bellmont-theme"); } catch (e) { /* the device's */ }
+    function set() { document.documentElement.toggleAttribute("data-light", t === "light" || (t !== "dark" && !dark.matches)); }
+    set(); if (dark.addEventListener) dark.addEventListener("change", set);
+  })();
+</script>
+<link rel="stylesheet" href="/info.css">
 </head>
 <body>
 <main>

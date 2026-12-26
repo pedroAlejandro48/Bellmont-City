@@ -1,0 +1,13 @@
+/* Support, privacy, terms and the payment page: light or dark like the game's own pages (its Theme setting on this
+   device, else the device's). */
+:root { color-scheme: dark; --bg: #0b1231; --ink: #e9ecf5; --text: #d3d8e6; --soft: #9aa3b5; --gold: #ffb547; }
+:root[data-light] { color-scheme: light; --bg: #f7f9fd; --ink: #1a2036; --text: #333b52; --soft: #5a6278; --gold: #8f5600; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+main { max-width: 44rem; margin: 0 auto; padding: 2rem 1.2rem 4rem; }
+h1 { font-size: 1.8rem; margin: 0 0 0.3rem; }
+h2 { font-size: 1.15rem; margin: 2rem 0 0.4rem; color: var(--gold); }
+h3 { font-size: 1rem; margin: 1.2rem 0 0.2rem; }
+p, li { color: var(--text); }
+small { color: var(--soft); }
+a { color: var(--gold); }
+.mail { display: inline-block; margin: 0.6rem 0 0.2rem; padding: 0.8rem 1.4rem; border-radius: 0.8rem; background: #f0b93a; color: #17171a; font-weight: 700; text-decoration: none; }
