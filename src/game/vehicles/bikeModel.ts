@@ -70,6 +70,48 @@ function loftGeo(st: number[][], n = 28, e = 2.4) {
   return g;
 }
 
+// The Strada RR's nose (z, top, bottom, half width) and its one headlight: a wide, low V wrapped round it
+// (blender/vehicles.py has the same: nose_z, vee).
+const NOSE = [[0.8, 0.82, 0.7, 0.03], [0.78, 0.87, 0.64, 0.1], [0.72, 0.93, 0.59, 0.165], [0.63, 0.98, 0.56, 0.2], [0.53, 1.0, 0.57, 0.21], [0.44, 0.99, 0.63, 0.19], [0.41, 0.96, 0.68, 0.14]];
+/** How far forward the nose's surface is at (x, y). */
+function noseZ(x: number, y: number) {
+  const inside = (z: number) => {
+    for (let i = 0; i < NOSE.length - 1; i++) {
+      const a = NOSE[i]!, b = NOSE[i + 1]!;
+      if (z > a[0]! || z < b[0]!) continue;
+      const k = (a[0]! - z) / (a[0]! - b[0]!), at = (n: number) => a[n]! + (b[n]! - a[n]!) * k, t = at(1), u = at(2);
+      return Math.abs(x / at(3)) ** 2.4 + Math.abs((y - (t + u) / 2) / ((t - u) / 2)) ** 2.4 <= 1;
+    }
+    return false;
+  };
+  let lo = 0.5, hi = 0.8;
+  if (inside(hi)) return hi;
+  for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (inside(m)) lo = m; else hi = m; }
+  return lo;
+}
+/** The V: `grow` wider all round, `out` metres off the nose (its back sunk into it). */
+function veeGeo(grow: number, out: number) {
+  const N = 32, H = 4, e = 0.004, pos: number[] = [], idx: number[] = [], n = new THREE.Vector3();
+  for (const back of [0, 1]) for (let i = 0; i <= N; i++) {
+    const u = i / N * 2 - 1, a = Math.abs(u), x = u * (0.172 + grow * 0.6);
+    const mid = 0.738 + 0.145 * a, half = 0.032 * (1 - a) + 0.005 * a + grow * (1 - 0.35 * a);
+    for (let j = 0; j <= H; j++) {
+      const y = mid + (j / H * 2 - 1) * half, d = back ? -0.012 : out;
+      n.set(-(noseZ(x + e, y) - noseZ(x - e, y)) / (2 * e), -(noseZ(x, y + e) - noseZ(x, y - e)) / (2 * e), 1).normalize();
+      pos.push(x + n.x * d, y + n.y * d, noseZ(x, y) + n.z * d);
+    }
+  }
+  const at = (b: number, i: number, j: number) => b * (N + 1) * (H + 1) + i * (H + 1) + j;
+  const quad = (a: number, b: number, c: number, d: number) => idx.push(a, b, c, a, c, d);
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < H; j++) quad(at(0, i, j), at(0, i + 1, j), at(0, i + 1, j + 1), at(0, i, j + 1));
+    quad(at(0, i, 0), at(1, i, 0), at(1, i + 1, 0), at(0, i + 1, 0)); quad(at(0, i, H), at(0, i + 1, H), at(1, i + 1, H), at(1, i, H));
+  }
+  for (let j = 0; j < H; j++) { quad(at(0, 0, j), at(0, 0, j + 1), at(1, 0, j + 1), at(1, 0, j)); quad(at(0, N, j), at(1, N, j), at(1, N, j + 1), at(0, N, j + 1)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
 function buildBike(id: string, color: string): BuiltBike {
   const M = vehicleMats(), p = paintOf(color), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const head = new THREE.MeshStandardMaterial({ color: 0xfffaf0, emissive: 0xfff1c8, emissiveIntensity: 0.35, roughness: 0.2 });
@@ -126,9 +168,9 @@ function buildBike(id: string, color: string): BuiltBike {
   if (ex) { rod(ex[0]!, ex[1]!, 0.045, M.chrome); rod(ex[1]!.clone().add(V(0, -0.02, 0.18)), ex[1]!.clone().add(V(0, 0.03, -0.12)), 0.06, id === "ridge" ? M.dark : M.chrome); }
   // tail
   if (id !== "strada") bx(0.12, 0.04, 0.02, tail, 0, P.seat[3]! + 0.02, -0.78);
-  const fender = mesh(new THREE.TorusGeometry(P.rw + 0.03, 0.04, 6, 16, Math.PI * 0.55), id === "ridge" || id === "strada" ? p : M.dark, 0, P.rw, P.fz, fork);
-  fender.name = "fender"; fender.rotation.y = Math.PI / 2; fender.rotation.x = -Math.PI * 0.05; fender.scale.x = 0.9;
-  if (id !== "strada") {
+  if (id !== "strada") { // (the superbike has no mudguards)
+    const fender = mesh(new THREE.TorusGeometry(P.rw + 0.03, 0.04, 6, 16, Math.PI * 0.55), id === "ridge" ? p : M.dark, 0, P.rw, P.fz, fork);
+    fender.name = "fender"; fender.rotation.y = Math.PI / 2; fender.rotation.x = -Math.PI * 0.05; fender.scale.x = 0.9;
     const rf2 = mesh(new THREE.TorusGeometry(P.r + 0.035, 0.045, 6, 18, Math.PI * 0.62), id === "ridge" ? p : M.dark, 0, P.r, P.rz); rf2.name = "rearfender"; rf2.rotation.y = Math.PI / 2; rf2.rotation.x = -0.12; rf2.scale.x = 1.1;
     bx(0.12, 0.16, 0.015, M.tire, 0, P.r * 0.55, P.rz - P.r - 0.05);
   }
@@ -144,7 +186,8 @@ function buildBike(id: string, color: string): BuiltBike {
     bx(0.36, 0.04, 0.3, M.dark, 0, P.seat[3]!, -0.62); bx(0.34, 0.07, 0.5, M.dark, 0, 0.38, 0.06);
   }
   if (id === "strada") {
-    loft([[0.8, 0.82, 0.7, 0.03], [0.78, 0.87, 0.64, 0.1], [0.72, 0.93, 0.59, 0.165], [0.63, 0.98, 0.56, 0.2], [0.53, 1.0, 0.57, 0.21], [0.44, 0.99, 0.63, 0.19], [0.41, 0.96, 0.68, 0.14]], p); // nose cowl
+    loft(NOSE, p); // nose cowl
+    mesh(veeGeo(0.015, 0.006), M.trim); mesh(veeGeo(0, 0.013), head); // the headlight: a dark housing, the V in it
     loft([[0.38, 0.97, 0.8, 0.13], [0.31, 1.05, 0.76, 0.185], [0.17, 1.1, 0.74, 0.2], [0.02, 1.08, 0.76, 0.19], [-0.08, 1.02, 0.8, 0.155], [-0.13, 0.98, 0.85, 0.1]], p); // tank
     loft([[0.5, 0.66, 0.5, 0.15], [0.45, 0.79, 0.4, 0.205], [0.32, 0.82, 0.35, 0.215], [0.16, 0.8, 0.35, 0.21], [0.04, 0.74, 0.41, 0.19], [-0.03, 0.66, 0.49, 0.12]], p); // side fairings
     loft([[0.3, 0.36, 0.3, 0.06], [0.24, 0.37, 0.22, 0.13], [0.08, 0.38, 0.19, 0.14], [-0.08, 0.4, 0.23, 0.12], [-0.14, 0.42, 0.3, 0.05]], M.trim); // belly pan
@@ -155,10 +198,9 @@ function buildBike(id: string, color: string): BuiltBike {
     loft([[-0.52, 1.02, 0.99, 0.04], [-0.56, 1.035, 1.0, 0.08], [-0.74, 1.065, 1.03, 0.075], [-0.78, 1.065, 1.04, 0.03]], M.seat); // passenger pad
     loft([[0.6, 1.0, 0.985, 0.17], [0.52, 1.06, 1.045, 0.16], [0.44, 1.12, 1.105, 0.13], [0.4, 1.14, 1.125, 0.08]], M.glass, 20, 2.2); // screen
     for (const s of [-1, 1]) {
-      const hl = bx(0.03, 0.05, 0.12, head, s * 0.1, 0.8, 0.755); hl.rotation.y = s * 0.7; hl.rotation.z = s * 0.2;
       rod(V(s * 0.18, 0.99, 0.5), V(s * 0.27, 1.04, 0.48), 0.008, M.trim); ball(0.05, 0.028, 0.012, M.trim, s * 0.29, 1.04, 0.48);
     }
-    bx(0.06, 0.05, 0.03, M.trim, 0, 0.7, 0.8); const tl = bx(0.11, 0.04, 0.025, tail, 0, 1.055, -0.962); tl.rotation.x = -0.5;
+    const tl = bx(0.11, 0.04, 0.025, tail, 0, 1.055, -0.962); tl.rotation.x = -0.5;
     loft([[-0.02, 0.9, 0.6, 0.1], [-0.08, 0.92, 0.54, 0.13], [-0.24, 0.9, 0.56, 0.13], [-0.36, 0.86, 0.62, 0.11], [-0.42, 0.84, 0.7, 0.06]], p); // side panel
     rod(V(0.1, 0.3, 0.12), V(0.13, 0.36, -0.22), 0.04, M.chrome); rod(V(0.13, 0.36, -0.22), V(0.15, 0.42, -0.5), 0.07, M.dark); bx(0.005, 0.12, 0.14, M.chrome, 0.22, 0.42, -0.5); // exhaust
   }
@@ -239,7 +281,7 @@ export function litBike(id: string, color: string): LitBike {
   const b = bikeModel(id, color), tail = b.tail.clone(), head = b.head.clone();
   b.group.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (m.material === b.tail) m.material = tail; else if (m.material === b.head) m.material = head; });
   const headGlow = glowMaterial("white"), tailGlow = glowMaterial("red");
-  addLampGlows(b.group, (m) => m.material === head, headGlow, 0.7, 0.3, 0.06);
+  addLampGlows(b.group, (m) => m.material === head, headGlow, 0.7, 0.3, id === "strada" ? 0.2 : 0.06); // (the V wraps the nose: its glow goes out in front of it)
   addLampGlows(b.group, (m) => m.material === tail, tailGlow, 0.6, 0.3, 0.06);
   return { ...b, tail, head, headGlow, tailGlow };
 }

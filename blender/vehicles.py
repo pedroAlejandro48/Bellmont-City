@@ -535,6 +535,49 @@ def I(x, y, z):
     """The bike's inner frame (x across, y up, z forward) in Blender (x forward, y left, z up)."""
     return Vector((z, x, y))
 
+# The Strada RR's nose (z, top, bottom, half width) and its one headlight: a wide, low V wrapped round it
+# (bikeModel.ts has the same: noseZ, vee).
+NOSE = [[0.8, 0.82, 0.7, 0.03], [0.78, 0.87, 0.64, 0.1], [0.72, 0.93, 0.59, 0.165], [0.63, 0.98, 0.56, 0.2], [0.53, 1.0, 0.57, 0.21], [0.44, 0.99, 0.63, 0.19], [0.41, 0.96, 0.68, 0.14]]
+
+def nose_z(x, y):
+    """How far forward the nose's surface is at (x, y)."""
+    def inside(z):
+        for a, b in zip(NOSE, NOSE[1:]):
+            if a[0] >= z >= b[0]:
+                k = (a[0] - z) / (a[0] - b[0]); t, u, hw = (a[i] + (b[i] - a[i]) * k for i in (1, 2, 3))
+                return abs(x / hw) ** 2.4 + abs((y - (t + u) / 2) / ((t - u) / 2)) ** 2.4 <= 1
+        return False
+    lo, hi = 0.5, 0.8
+    if inside(hi): return hi
+    for _ in range(24):
+        m = (lo + hi) / 2
+        if inside(m): lo = m
+        else: hi = m
+    return lo
+
+def vee(grow, out):
+    """The V's points and faces: `grow` wider all round, `out` metres off the nose (its back sunk into it)."""
+    N, H = 32, 4; pts, faces = [], []
+    for back in (0, 1):
+        for i in range(N + 1):
+            u = i / N * 2 - 1; a = abs(u); x = u * (0.172 + grow * 0.6)
+            mid = 0.738 + 0.145 * a; half = 0.032 * (1 - a) + 0.005 * a + grow * (1 - 0.35 * a)
+            for j in range(H + 1):
+                y = mid + (j / H * 2 - 1) * half; e = 0.004
+                z = nose_z(x, y); n = Vector((-(nose_z(x + e, y) - nose_z(x - e, y)) / (2 * e), -(nose_z(x, y + e) - nose_z(x, y - e)) / (2 * e), 1)).normalized()
+                d = -0.012 if back else out
+                pts.append((x + n.x * d, y + n.y * d, z + n.z * d))
+    at = lambda b, i, j: b * (N + 1) * (H + 1) + i * (H + 1) + j
+    for i in range(N):
+        for j in range(H):
+            faces.append((at(0, i, j), at(0, i + 1, j), at(0, i + 1, j + 1), at(0, i, j + 1)))
+        faces.append((at(0, i, 0), at(1, i, 0), at(1, i + 1, 0), at(0, i + 1, 0)))
+        faces.append((at(0, i, H), at(0, i + 1, H), at(1, i + 1, H), at(1, i, H)))
+    for j in range(H):
+        faces.append((at(0, 0, j), at(0, 0, j + 1), at(1, 0, j + 1), at(1, 0, j)))
+        faces.append((at(0, N, j), at(1, N, j), at(1, N, j + 1), at(0, N, j + 1)))
+    return pts, faces
+
 def build_bike(bid):
     P = Spec(BIKES[bid]); M = vmats(P.color); p = M.body
     gold = mat("gold", srgb('#d4a53a'), 0.3, 0.8)
@@ -619,8 +662,9 @@ def build_bike(bid):
         a = Vector(ex[1]) + Vector((0, -0.02, 0.18)); b = Vector(ex[1]) + Vector((0, 0.03, -0.12))
         rodI(tuple(a), tuple(b), 0.06, M.dark if bid == "ridge" else M.chrome)
     if bid != "strada": bx(0.12, 0.04, 0.02, M.tail, 0, P.seat[3] + 0.02, -0.78)
-    fen = torus("fender", P.rw + 0.03, 0.04, p if bid in ("ridge", "strada") else M.dark, arc=math.pi * 0.55, segs=16, rsegs=6, loc=I(0, P.rw, P.fz), start=math.pi * 0.25)
-    fen.rotation_euler = (math.pi / 2, 0, 0); fen.scale = (1, 1, 1.4); fparts.append(fen)
+    if bid != "strada":  # (the superbike has none)
+        fen = torus("fender", P.rw + 0.03, 0.04, p if bid == "ridge" else M.dark, arc=math.pi * 0.55, segs=16, rsegs=6, loc=I(0, P.rw, P.fz), start=math.pi * 0.25)
+        fen.rotation_euler = (math.pi / 2, 0, 0); fen.scale = (1, 1, 1.4); fparts.append(fen)
     if bid != "strada":
         rf = torus("rearfender", P.r + 0.035, 0.045, p if bid == "ridge" else M.dark, arc=math.pi * 0.62, segs=18, rsegs=6, loc=I(0, P.r, P.rz), start=math.pi * 0.45)
         rf.rotation_euler = (math.pi / 2, 0, 0); rf.scale = (1, 1, 1.5); parts.append(rf)
@@ -640,7 +684,13 @@ def build_bike(bid):
         for s in (-1, 1): bx(0.13, 0.28, 0.3, M.dark, s * 0.27, P.seat[3] - 0.3, -0.66, bev=0.02)
         bx(0.36, 0.04, 0.3, M.dark, 0, P.seat[3], -0.62); bx(0.34, 0.07, 0.5, M.dark, 0, 0.38, 0.06)
     if bid == "strada":
-        loft([[0.8, 0.82, 0.7, 0.03], [0.78, 0.87, 0.64, 0.1], [0.72, 0.93, 0.59, 0.165], [0.63, 0.98, 0.56, 0.2], [0.53, 1.0, 0.57, 0.21], [0.44, 0.99, 0.63, 0.19], [0.41, 0.96, 0.68, 0.14]], p)
+        loft(NOSE, p)
+        for grow, out, m in ((0.015, 0.006, M.trim), (0.0, 0.013, M.head)):  # the headlight: a dark housing, the V in it
+            bm = bmesh.new()
+            vs = [bm.verts.new(I(*q)) for q in vee(grow, out)[0]]
+            for f in vee(grow, out)[1]: bm.faces.new([vs[i] for i in f])
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            o = mesh_obj("vee", bm, m); smooth(o, 0.8); box_uv(o); parts.append(o)
         loft([[0.38, 0.97, 0.8, 0.13], [0.31, 1.05, 0.76, 0.185], [0.17, 1.1, 0.74, 0.2], [0.02, 1.08, 0.76, 0.19], [-0.08, 1.02, 0.8, 0.155], [-0.13, 0.98, 0.85, 0.1]], p)
         loft([[0.5, 0.66, 0.5, 0.15], [0.45, 0.79, 0.4, 0.205], [0.32, 0.82, 0.35, 0.215], [0.16, 0.8, 0.35, 0.21], [0.04, 0.74, 0.41, 0.19], [-0.03, 0.66, 0.49, 0.12]], p)
         loft([[0.3, 0.36, 0.3, 0.06], [0.24, 0.37, 0.22, 0.13], [0.08, 0.38, 0.19, 0.14], [-0.08, 0.4, 0.23, 0.12], [-0.14, 0.42, 0.3, 0.05]], M.trim)
@@ -651,7 +701,6 @@ def build_bike(bid):
         loft([[0.6, 1.0, 0.985, 0.17], [0.52, 1.06, 1.045, 0.16], [0.44, 1.12, 1.105, 0.13], [0.4, 1.14, 1.125, 0.08]], M.glass, 20, 2.2)
         loft([[-0.02, 0.9, 0.6, 0.1], [-0.08, 0.92, 0.54, 0.13], [-0.24, 0.9, 0.56, 0.13], [-0.36, 0.86, 0.62, 0.11], [-0.42, 0.84, 0.7, 0.06]], p)
         for s in (-1, 1):
-            bx(0.03, 0.05, 0.12, M.head, s * 0.1, 0.8, 0.755)
             rodI((s * 0.1, 0.66, -0.22), (s * 0.17, 0.58, -0.4), 0.018, M.dark); rodI((s * 0.17, 0.58, -0.4), (s * 0.24, 0.58, -0.4), 0.014, M.rim)
             rodI((s * 0.18, 0.99, 0.5), (s * 0.27, 1.04, 0.48), 0.008, M.trim); ball(0.05, 0.028, 0.012, M.trim, s * 0.29, 1.04, 0.48)
         bx(0.11, 0.04, 0.025, M.tail, 0, 1.055, -0.962, -0.5)
