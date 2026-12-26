@@ -1,3 +1,4 @@
+import { NAME_HELP, NAME_MAX, checkName, shownName } from "@/lib/playerName";
 import { PasswordInput } from "@/components/PasswordInput";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useBack } from "@/lib/useBack";
@@ -8,8 +9,9 @@ import { plusActive, usePlus } from "@/platform/plus";
 import { PlayerProfile } from "@/components/PlayerProfile";
 import { LiveName } from "@/platform/liveNames";
 import { Avatar, AvatarPicker, EditableAvatar } from "@/components/Avatar";
-import { AccountError, changeUsername, chooseAvatar, deleteAccount, type Account } from "@/platform/account";
-import { blockPlayer, removeFriend, setHideFriends, unblockPlayer, watchBlocked, watchHideFriends, watchReported, type Blocked } from "@/platform/friends";
+import { AccountError, changeName, changeUsername, chooseAvatar, deleteAccount, type Account } from "@/platform/account";
+import { PRIVATE_TEXT } from "@/lib/privateText";
+import { blockPlayer, removeFriend, setPrivate, unblockPlayer, watchBlocked, watchPrivate, watchReported, type Blocked } from "@/platform/friends";
 import { usernameSchema } from "@/lib/usernames";
 import { LANGS, LANGS_SORTED, currentLang, setLang } from "@/i18n";
 import { QUALITIES, readQuality, saveQuality, type Quality } from "@/game/quality";
@@ -29,7 +31,7 @@ export function AccountMenu({ account, friends, onAccount, onSignOut }: { accoun
   const [panel, setPanel] = useState<"profile" | "settings" | null>(null);
   // The phone's back button closes Profile / Settings (or the account list), back to the page under it.
   useBack(panel !== null || open, () => { setPanel(null); setOpen(false); });
-  const name = account.username ?? "";
+  const name = shownName(account);
   return <>
     <div className="account-menu">
       <button type="button" className="account-pic" aria-label="Your account" aria-expanded={open} onClick={() => setOpen((v) => !v)}><Avatar photo={account.photo} name={name} size={40} /></button>
@@ -57,7 +59,7 @@ export function AccountMenu({ account, friends, onAccount, onSignOut }: { accoun
 
 function Sheet({ title, onClose, children, height, bare = false }: { bare?: boolean; title: string; onClose: () => void; children: React.ReactNode; height?: number | undefined }) {
   return <div className="install-help" role="dialog" aria-label={title} onClick={onClose}>
-    <div className={`install-card sheet${bare ? " bare" : ""}`} style={height ? { height } : undefined} onClick={(e) => e.stopPropagation()}>
+    <div className={`install-card sheet${bare ? " bare" : ""}`} style={height ? { minHeight: height } : undefined} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="install-x" aria-label="Close" onClick={onClose}><X size={18} /></button>
       {bare ? children : <><b>{title}</b><div className="sheet-body">{children}</div></>}
     </div>
@@ -69,14 +71,24 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
   const [picking, setPicking] = useState(false);
   const [newName, setNewName] = useState(""), [pw, setPw] = useState(""), [nameMsg, setNameMsg] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const [unadding, setUnadding] = useState<string | null>(null);
-  /** On the Change username page (with the profile's height to keep), or not (null). */
-  const [renaming, setRenaming] = useState<number | null>(null);
+  /** On the Change name / Change username page (with the profile's height to keep), or not (null). */
+  const [renaming, setRenaming] = useState<{ what: "name" | "username"; height: number } | null>(null);
+  const openRename = (what: "name" | "username") => { setRenaming({ what, height: body.current?.closest(".install-card")?.getBoundingClientRect().height ?? 0 }); setNewName(what === "name" ? account.name ?? "" : ""); setNameMsg(null); };
   const body = useRef<HTMLDivElement>(null);
   /** The friends list unfolded; the friend whose profile is open in this box. */
   const [unfolded, setUnfolded] = useState(false), [viewing, setViewing] = useState<Blocked | null>(null);
 
   async function rename(e: FormEvent) {
     e.preventDefault();
+    if (renaming?.what === "name") {
+      const shown = checkName(newName);
+      if (!shown) { setNameMsg(NAME_HELP); return; }
+      setBusy(true); setNameMsg(null);
+      try { onAccount(await changeName(account, shown)); setNewName(""); setRenaming(null); }
+      catch { setNameMsg("Could not save your name. Please try again."); }
+      setBusy(false);
+      return;
+    }
     const parsed = usernameSchema.safeParse(newName);
     if (!parsed.success) { setNameMsg("Use 3–24 letters, numbers, or underscores."); return; }
     setBusy(true); setNameMsg(null);
@@ -86,8 +98,19 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
   }
 
   if (viewing) return <Sheet title="Profile" onClose={onClose} bare><PlayerProfile account={account} start={viewing} onBack={() => setViewing(null)} /></Sheet>;
+  if (renaming?.what === "name") return <Sheet title="Change name" onClose={onClose} height={renaming.height || undefined}>
+    <div className="rename-page">
+      <button type="button" className="link back" onClick={() => { setRenaming(null); setNameMsg(null); }}><ArrowLeft size={14} aria-hidden /> Back</button>
+      <form onSubmit={rename} className="space-y-2">
+        <input aria-label="Your name" className="auth-input" autoComplete="nickname" autoFocus placeholder="Your name" maxLength={NAME_MAX * 2} value={newName} onChange={(e) => setNewName(e.target.value)} />
+        <p className="text-xs text-muted-foreground">Other players see this name. You can change it any time.</p>
+        <Button type="submit" className="w-full" disabled={busy || !newName.trim()}>{busy ? "…" : "Change name"}</Button>
+        {nameMsg && <p className="text-center text-xs text-accent">{nameMsg}</p>}
+      </form>
+    </div>
+  </Sheet>;
   // Changing the username: its own page in the same box, as tall as the profile was (so nothing moves).
-  if (renaming !== null) return <Sheet title="Change username" onClose={onClose} height={renaming || undefined}>
+  if (renaming) return <Sheet title="Change username" onClose={onClose} height={renaming.height || undefined}>
     <div className="rename-page">
       <button type="button" className="link back" onClick={() => { setRenaming(null); setNameMsg(null); }}><ArrowLeft size={14} aria-hidden /> Back</button>
       <p className="text-sm">Now: <b data-no-translate>{account.username}</b></p>
@@ -103,12 +126,14 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
   return <Sheet title="Profile" onClose={onClose}>
     <div ref={body}>
     <div className="profile-head">
-      <EditableAvatar photo={account.photo} name={account.username ?? ""} size={64} onEdit={() => setPicking(true)} />
+      <EditableAvatar photo={account.photo} name={shownName(account)} size={64} onEdit={() => setPicking(true)} />
       <div>
-        <span className="profile-name"><b data-no-translate>{account.username}</b>
-          <button type="button" className="name-pencil" aria-label="Change username" onClick={() => { setRenaming(body.current?.closest(".install-card")?.getBoundingClientRect().height ?? 0); setNameMsg(null); }}><Pencil size={15} strokeWidth={2.4} aria-hidden /></button>
+        <span className="profile-name"><b data-no-translate>{shownName(account)}</b>
+          <button type="button" className="name-pencil" aria-label="Change name" onClick={() => openRename("name")}><Pencil size={15} strokeWidth={2.4} aria-hidden /></button>
           <button type="button" className="profile-plus" onClick={openPlus}><BadgeCheck size={16} className="plus-badge" aria-hidden />{member ? <span data-no-translate>Bellmont Plus</span> : <span>Switch to Plus</span>}</button>
         </span>
+        <span className="profile-name"><small data-no-translate>@{account.username}</small>
+          <button type="button" className="name-pencil" aria-label="Change username" onClick={() => openRename("username")}><Pencil size={12} strokeWidth={2.4} aria-hidden /></button></span>
         {account.email && <small data-no-translate>{account.email}</small>}<button type="button" className="link" onClick={() => setPicking(true)}>Change picture</button>
       </div>
     </div>
@@ -223,13 +248,13 @@ function Settings({ account, friends, onSignOut, onClose }: { account: Account; 
   const [theme, setTheme] = useState<ThemePref>(themePref);
   const [perm, setPerm] = useState(pushPermission());
   const [notify, setNotify] = useState(notificationsOn);
-  const [hidden, setHidden] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(false);
   // (Followed here, not in the lists: still there after a look at someone's profile.)
   const [blocked, setBlocked] = useState<Blocked[]>([]), [reported, setReported] = useState<Blocked[]>([]);
   useEffect(() => watchBlocked(account, setBlocked), [account]);
   useEffect(() => watchReported(account, setReported), [account]);
   const [lists, setLists] = useState({ blocked: false, reported: false }), [viewing, setViewing] = useState<Blocked | null>(null);
-  useEffect(() => watchHideFriends(account, setHidden), [account]);
+  useEffect(() => watchPrivate(account, setIsPrivate), [account]);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false), [delPw, setDelPw] = useState(""), [delMsg, setDelMsg] = useState<string | null>(null);
   async function remove() {
@@ -256,11 +281,10 @@ function Settings({ account, friends, onSignOut, onClose }: { account: Account; 
         : "On: friend requests, messages and room invitations reach this device, even with the game closed."}</p>
     </>}
     <div className="setting-row">
-      <p className="sheet-label">Public friends list</p>
-      <button type="button" role="switch" aria-checked={!hidden} aria-label="Public friends list" className={`switch${hidden ? "" : " on"}`} onClick={() => void setHideFriends(account, !hidden).catch(() => {})}><span /></button>
+      <p className="sheet-label">Make it private</p>
+      <button type="button" role="switch" aria-checked={isPrivate} aria-label="Make it private" className={`switch${isPrivate ? " on" : ""}`} onClick={() => void setPrivate(account, !isPrivate).catch(() => {})}><span /></button>
     </div>
-    <p className="text-sm text-muted-foreground">{hidden ? "Off: other players still see how many friends you have, but they can't open the list to see who they are."
-      : "On: other players can see who your friends are from your profile. If you turn it off, they'll only see how many you have."}</p>
+    <p className="text-sm text-muted-foreground">{PRIVATE_TEXT}</p>
     <PeopleLists account={account} friends={friends} blocked={blocked} reported={reported} open={lists} setOpen={setLists} onOpen={setViewing} />
     <p className="sheet-label">Help</p>
     <Button asChild variant="outline" className="w-full"><a href="/support.html" target="_blank" rel="noreferrer">Support</a></Button>

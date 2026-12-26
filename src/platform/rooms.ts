@@ -2,6 +2,7 @@
 // until its creator deletes it, or until it has gone ROOM_LIFETIME_DAYS without anyone entering (`expiresAt`
 // passed: it then counts as gone, and the next room created sweeps it away; no paid TTL policy needed). Live data (players, bikes) is in the Realtime Database under the room's
 // `key` (code + creation time), so a code reused after expiry starts clean.
+import { shownName } from "@/lib/playerName";
 import { collection, deleteDoc, doc, getDoc, getDocs, limit, onSnapshot, query, runTransaction, setDoc, Timestamp, updateDoc, where } from "firebase/firestore";
 import { ref, remove, set } from "firebase/database";
 import { firestore, realtime } from "./firebase";
@@ -134,7 +135,7 @@ const readMember = (uid: string, d: Record<string, unknown>): Member => ({ uid, 
 export async function addMember(code: string, account: Account, at = Date.now()) {
   const ref2 = doc(firestore, "rooms", code, "members", account.id), had = await getDoc(ref2).catch(() => null);
   const first = had?.exists() && typeof had.data()["joinedAt"] === "number" ? had.data()["joinedAt"] as number : at;
-  await setDoc(ref2, { name: account.username ?? "", photo: account.photo ?? null, joinedAt: first });
+  await setDoc(ref2, { name: shownName(account), photo: account.photo ?? null, joinedAt: first });
 }
 export async function membersOf(code: string): Promise<Member[]> {
   const snap = await getDocs(collection(firestore, "rooms", code, "members"));

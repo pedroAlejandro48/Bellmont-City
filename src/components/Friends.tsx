@@ -12,7 +12,7 @@ import { Avatar } from "@/components/Avatar";
 import { PlayerProfile } from "@/components/PlayerProfile";
 import { BlockForm, ReportForm, useReportWait } from "@/components/Report";
 import { confirmFriend } from "@/lib/friendRisk";
-import { acceptRequest, cancelRequest, discardInvite, discardRequest, findPlayer, inviteToRoom, removeFriend, sendRequest, unblockPlayer, watchBlocked, watchFriends, type Blocked as Person, type Friend, type FriendRequest, type RoomInvite } from "@/platform/friends";
+import { acceptRequest, cancelRequest, discardInvite, discardRequest, findPlayer, inviteToRoom, lookProfile, removeFriend, sendRequest, unblockPlayer, watchBlocked, watchFriends, type Blocked as Person, type Friend, type FriendRequest, type ProfileInfo, type RoomInvite } from "@/platform/friends";
 // (Open the site with ?kbdebug=1 to see, in a chat on a phone, what the browser says about its screen and keyboard.)
 const kbDebug = (() => { try { if (new URLSearchParams(location.search).has("kbdebug")) sessionStorage.setItem("kbdebug", "1"); return sessionStorage.getItem("kbdebug") === "1"; } catch { return false; } })();
 
@@ -304,6 +304,9 @@ export function FriendActions({ account, uid, name, data }: { account: Account; 
   const [note, setNote] = useState<string | null>(null);
   const friend = data.friends.some((f) => f.uid === uid), theirs = data.requests.find((r) => r.uid === uid), mine = data.sent.some((r) => r.uid === uid);
   const wait = useReportWait(account, uid);
+  // (A private account can't be added from here. Undefined: not known yet; null: no answer, so not offered either.)
+  const [info, setInfo] = useState<ProfileInfo | null | undefined>(undefined), stranger = data.ready && !friend && !theirs && !mine;
+  useEffect(() => { if (!stranger) return; let on = true; void lookProfile(uid, (v) => { if (on) setInfo(v); }); return () => { on = false; }; }, [uid, stranger]);
   const fail = () => setNote("Something went wrong. Please try again.");
   const who = { uid, name, photo: data.friends.find((f) => f.uid === uid)?.photo ?? null };
   if (asking === "block" || (friend && asking)) return <div className="friend-actions">{asking === "block" ? <BlockForm account={account} friend={who} onDone={() => setAsking(null)} /> : <ReportForm account={account} friend={who} onDone={() => setAsking(null)} />}</div>;
@@ -329,7 +332,7 @@ export function FriendActions({ account, uid, name, data }: { account: Account; 
       </> : mine ? <>
         <span>Request sent</span>
         <button type="button" className="pill grey" onClick={() => void cancelRequest(account, uid).catch(fail)}>Cancel</button>{block}
-      </> : <><button type="button" className="pill ok" onClick={() => void confirmFriend(name).then(async (go) => { if (go) await sendRequest(account, uid).then(() => setNote(`Request sent to ${name}.`)); }).catch(fail)}>Add friend</button>{block}</>}
+      </> : info?.hidden ? <><span>This account is private.</span>{block}</> : <><button type="button" className="pill ok" disabled={!info} onClick={() => void confirmFriend(name).then(async (go) => { if (go) await sendRequest(account, uid).then(() => setNote(`Request sent to ${name}.`)); }).catch(fail)}>Add friend</button>{block}</>}
     {note && <small>{note}</small>}
   </div>;
 }
