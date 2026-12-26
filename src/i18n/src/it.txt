@@ -2026,7 +2026,7 @@
 2073|Non è possibile creare un account su questo dispositivo o con questa email.
 2074|Non è stato possibile eliminare i tuoi messaggi, quindi nemmeno il tuo account. Riprova.
 2075|Aggiungere questa persona?
-2076|Gli amici possono inviarti messaggi. Aggiungi solo persone di cui ti fidi: lo fai a tuo rischio, e ciò che scrivono dipende da loro. Se qualcuno ti invia qualcosa di violento o inappropriato, puoi sempre segnalarlo e bloccarlo.
+2076|Fai attenzione quando interagisci con sconosciuti online, perché potresti imbatterti in contenuti offensivi o comportamenti indesiderati. Non condividere mai informazioni personali con qualcuno che non conosci.
 2077|Blocca
 2078|Bloccato
 2079|Non sarete più amici, e questa persona non potrà inviarti messaggi o richieste di amicizia. Non viene segnalato nulla.

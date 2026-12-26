@@ -1832,7 +1832,9 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 .report-open.block { background: rgba(140,146,165,0.45); color: inherit; }
 .friend-risk { z-index: 95; }
 .friend-risk-name { font-size: 1rem; font-weight: 800; color: #ffb547; overflow-wrap: anywhere; }
-.friend-risk-text { font-size: 0.85rem; line-height: 1.45; margin: 0.35rem 0 0.8rem; }
+.friend-risk-text { font-size: 0.85rem; line-height: 1.45; margin: 0.35rem 0 0.6rem; }
+.friend-risk-again { display: flex; align-items: center; gap: 0.5rem; width: fit-content; margin-bottom: 0.8rem; padding: 0.2rem 0; font-size: 0.85rem; cursor: pointer; }
+.friend-risk-again input { width: 1.05rem; height: 1.05rem; flex: none; accent-color: #ffb547; cursor: pointer; }
 .report-row .pill.ok { background: #ffb547; color: #1a1205; }
 .friend-actions .report-form { max-width: none; }
 .report-form { width: 100%; max-width: 20rem; display: flex; flex-direction: column; gap: 0.7rem; font-size: 0.85rem; }

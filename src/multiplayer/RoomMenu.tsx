@@ -71,7 +71,7 @@ export function RoomCreatedNotice({ code, onClose }: { code: string; onClose: ()
       <p className="text-center font-display text-3xl tracking-[0.2em]">{code}</p>
       <p className="text-sm text-muted-foreground">It's saved in your rooms, under Join a room, so you can always come back. Share this code, or the room's link from the ⚙ menu, for others to join.</p>
       <p className="text-sm text-muted-foreground">The room stays for as long as someone has it in their rooms.</p>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} className="h-4 w-4 accent-primary" />Do not show again</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} className="h-4 w-4 accent-primary" />Don&apos;t show again</label>
       <Button className="w-full" onClick={close}>OK</Button>
     </div>
   </div>;
