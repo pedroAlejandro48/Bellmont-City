@@ -26,7 +26,7 @@ void main() {
   float glow = (0.4 * k * k * k + 0.5 * exp(-best * best / (w * w))) * smoothstep(0., 0.15, k) * uOn;
   if (glow < 0.004) discard;
   // (A little nearer than the V, so the nose right beside it is lit too.)
-  vec4 c = uMVP * vec4(at + normalize(vEye - at) * 0.14, 1.);
+  vec4 c = uMVP * vec4(at + normalize(vEye - at) * 0.26, 1.);
   gl_FragDepth = clamp(c.z / c.w * 0.5 + 0.5, 0., 1.);
   gl_FragColor = vec4(vec3(1., 0.98, 0.93) * glow, glow);
 }`;
