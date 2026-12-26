@@ -11,7 +11,7 @@ import { LiveName } from "@/platform/liveNames";
 import { Avatar, AvatarPicker, EditableAvatar } from "@/components/Avatar";
 import { AccountError, changeName, changeUsername, chooseAvatar, deleteAccount, type Account } from "@/platform/account";
 import { PRIVATE_TEXT } from "@/lib/privateText";
-import { blockPlayer, removeFriend, setPrivate, unblockPlayer, watchBlocked, watchPrivate, watchReported, type Blocked } from "@/platform/friends";
+import { removeFriend, setPrivate, unblockPlayer, watchBlocked, watchPrivate, type Blocked } from "@/platform/friends";
 import { usernameSchema } from "@/lib/usernames";
 import { LANGS, LANGS_SORTED, currentLang, setLang } from "@/i18n";
 import { QUALITIES, readQuality, saveQuality, type Quality } from "@/game/quality";
@@ -53,7 +53,7 @@ export function AccountMenu({ account, friends, onAccount, onSignOut }: { accoun
       </ul>}
     </div>
     {panel === "profile" && <Profile account={account} friends={friends} onAccount={onAccount} onClose={() => setPanel(null)} />}
-    {panel === "settings" && <Settings account={account} friends={friends} onSignOut={onSignOut} onClose={() => setPanel(null)} />}
+    {panel === "settings" && <Settings account={account} onSignOut={onSignOut} onClose={() => setPanel(null)} />}
   </>;
 }
 
@@ -165,22 +165,17 @@ function Fold({ title, count, open, onToggle }: { title: string; count: number; 
   </button>;
 }
 
-/** Settings: the players this one has blocked, and the ones they've reported (blocked or not), each folded at first. */
-function PeopleLists({ account, friends, blocked, reported, open, setOpen, onOpen }: { account: Account; friends: ReturnType<typeof useFriends>; blocked: Blocked[]; reported: Blocked[]; open: { blocked: boolean; reported: boolean }; setOpen: (v: { blocked: boolean; reported: boolean }) => void; onOpen: (f: Blocked) => void }) {
+/** Settings: the players this one has blocked, folded at first. */
+function BlockedList({ account, blocked, open, onToggle, onOpen }: { account: Account; blocked: Blocked[]; open: boolean; onToggle: () => void; onOpen: (f: Blocked) => void }) {
   return <>
-    <Fold title="Blocked players" count={blocked.length} open={open.blocked} onToggle={() => setOpen({ ...open, blocked: !open.blocked })} />
-    {open.blocked && (blocked.length ? <ul className="friends-list">{blocked.map((f) => <PersonRow key={f.uid} account={account} f={f} out onOpen={() => onOpen(f)} />)}</ul>
+    <Fold title="Blocked players" count={blocked.length} open={open} onToggle={onToggle} />
+    {open && (blocked.length ? <ul className="friends-list">{blocked.map((f) => <BlockedRow key={f.uid} account={account} f={f} onOpen={() => onOpen(f)} />)}</ul>
       : <p className="text-xs text-muted-foreground">No blocked players.</p>)}
-    <Fold title="Reported players" count={reported.length} open={open.reported} onToggle={() => setOpen({ ...open, reported: !open.reported })} />
-    {open.reported && (reported.length ? <ul className="friends-list">{reported.map((f) => {
-      const out = blocked.some((b) => b.uid === f.uid);
-      return <PersonRow key={f.uid} account={account} f={f} out={out} note={out ? "Blocked" : friends.friends.some((x) => x.uid === f.uid) ? "Not blocked, still your friend" : "Not blocked"} onOpen={() => onOpen(f)} />;
-    })}</ul> : <p className="text-xs text-muted-foreground">No reported players.</p>)}
   </>;
 }
 
-/** A blocked or reported player: their profile when tapped, Unblock or Block (asking first either way). */
-function PersonRow({ account, f, out, note, onOpen }: { account: Account; f: Blocked; out: boolean; note?: string; onOpen: () => void }) {
+/** A blocked player: their profile when tapped, Unblock (asking first). */
+function BlockedRow({ account, f, onOpen }: { account: Account; f: Blocked; onOpen: () => void }) {
   const [sure, setSure] = useState(false);
   const tap = (what: () => void) => (e: { stopPropagation: () => void }) => { e.stopPropagation(); what(); };
   return <li className={`friends-row${sure ? "" : " tap"}`} onClick={() => { if (!sure) onOpen(); }}>
@@ -188,10 +183,10 @@ function PersonRow({ account, f, out, note, onOpen }: { account: Account; f: Blo
     {sure ? <>
       <span><b>Are you sure?</b></span>
       <span className="sure-row"><button type="button" className="pill grey" onClick={tap(() => setSure(false))}>No</button>
-      <button type="button" className="pill red" onClick={tap(() => { setSure(false); void (out ? unblockPlayer(account, f.uid) : blockPlayer(account, f)).catch(() => {}); })}>Yes</button></span>
+      <button type="button" className="pill red" onClick={tap(() => { setSure(false); void unblockPlayer(account, f.uid).catch(() => {}); })}>Yes</button></span>
     </> : <>
-      <span><b><LiveName uid={f.uid} fallback={f.name} /></b>{note && <small>{note}</small>}</span>
-      <button type="button" className={`pill ${out ? "grey" : "red"}`} onClick={tap(() => setSure(true))}>{out ? "Unblock" : "Block"}</button>
+      <span><b><LiveName uid={f.uid} fallback={f.name} /></b></span>
+      <button type="button" className="pill grey" onClick={tap(() => setSure(true))}>Unblock</button>
     </>}
   </li>;
 }
@@ -243,17 +238,16 @@ function LanguagePicker() {
   </div>;
 }
 
-function Settings({ account, friends, onSignOut, onClose }: { account: Account; friends: ReturnType<typeof useFriends>; onSignOut: () => void; onClose: () => void }) {
+function Settings({ account, onSignOut, onClose }: { account: Account; onSignOut: () => void; onClose: () => void }) {
   const [quality, setQuality] = useState<Quality>(readQuality);
   const [theme, setTheme] = useState<ThemePref>(themePref);
   const [perm, setPerm] = useState(pushPermission());
   const [notify, setNotify] = useState(notificationsOn);
   const [isPrivate, setIsPrivate] = useState(false);
-  // (Followed here, not in the lists: still there after a look at someone's profile.)
-  const [blocked, setBlocked] = useState<Blocked[]>([]), [reported, setReported] = useState<Blocked[]>([]);
+  // (Followed here, not in the list: still there after a look at someone's profile.)
+  const [blocked, setBlocked] = useState<Blocked[]>([]);
   useEffect(() => watchBlocked(account, setBlocked), [account]);
-  useEffect(() => watchReported(account, setReported), [account]);
-  const [lists, setLists] = useState({ blocked: false, reported: false }), [viewing, setViewing] = useState<Blocked | null>(null);
+  const [unfolded, setUnfolded] = useState(false), [viewing, setViewing] = useState<Blocked | null>(null);
   useEffect(() => watchPrivate(account, setIsPrivate), [account]);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false), [delPw, setDelPw] = useState(""), [delMsg, setDelMsg] = useState<string | null>(null);
@@ -285,7 +279,7 @@ function Settings({ account, friends, onSignOut, onClose }: { account: Account; 
       <button type="button" role="switch" aria-checked={isPrivate} aria-label="Make it private" className={`switch${isPrivate ? " on" : ""}`} onClick={() => void setPrivate(account, !isPrivate).catch(() => {})}><span /></button>
     </div>
     <p className="text-sm text-muted-foreground">{PRIVATE_TEXT}</p>
-    <PeopleLists account={account} friends={friends} blocked={blocked} reported={reported} open={lists} setOpen={setLists} onOpen={setViewing} />
+    <BlockedList account={account} blocked={blocked} open={unfolded} onToggle={() => setUnfolded((v) => !v)} onOpen={setViewing} />
     <p className="sheet-label">Help</p>
     <Button asChild variant="outline" className="w-full"><a href="/support.html" target="_blank" rel="noreferrer">Support</a></Button>
     <p className="sheet-label">Legal</p>
