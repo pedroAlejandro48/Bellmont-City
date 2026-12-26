@@ -118,6 +118,8 @@ function veeGeo(grow: number, out: number) {
 function buildBike(id: string, color: string): BuiltBike {
   const M = vehicleMats(), p = paintOf(color), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const head = new THREE.MeshStandardMaterial({ color: 0xfffaf0, emissive: 0xfff1c8, emissiveIntensity: 0.35, roughness: 0.2 });
+  // (The Strada RR's V is plain light grey while off, white once lit.)
+  if (id === "strada") { head.color.setHex(0xb4b8bd); head.emissive.setHex(0xfffaf0); head.emissiveIntensity = 0; head.userData["greyOff"] = true; }
   const tail = new THREE.MeshStandardMaterial({ color: 0x5a2220, emissive: 0xff1505, emissiveIntensity: 0.04, roughness: 0.55 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xd4a53a, roughness: 0.3, metalness: 0.7 });
   // (Built along +z like the design page, then turned so +z points along the figure frame's +x.)
@@ -190,7 +192,7 @@ function buildBike(id: string, color: string): BuiltBike {
   }
   if (id === "strada") {
     loft(NOSE, p); // nose cowl
-    mesh(veeGeo(0.015, 0.006), M.trim); mesh(veeGeo(0, 0.013), head); // the headlight: a dark housing, the V in it
+    mesh(veeGeo(0, 0.008), head); // the headlight
     loft([[0.38, 0.97, 0.8, 0.13], [0.31, 1.05, 0.76, 0.185], [0.17, 1.1, 0.74, 0.2], [0.02, 1.08, 0.76, 0.19], [-0.08, 1.02, 0.8, 0.155], [-0.13, 0.98, 0.85, 0.1]], p); // tank
     loft([[0.5, 0.66, 0.5, 0.15], [0.45, 0.79, 0.4, 0.205], [0.32, 0.82, 0.35, 0.215], [0.16, 0.8, 0.35, 0.21], [0.04, 0.74, 0.41, 0.19], [-0.03, 0.66, 0.49, 0.12]], p); // side fairings
     loft([[0.3, 0.36, 0.3, 0.06], [0.24, 0.37, 0.22, 0.13], [0.08, 0.38, 0.19, 0.14], [-0.08, 0.4, 0.23, 0.12], [-0.14, 0.42, 0.3, 0.05]], M.trim); // belly pan
@@ -287,7 +289,7 @@ export function litBike(id: string, color: string): LitBike {
   if (id === "strada") {
     // (Along the V as it stands on the bike: let down with it, turned to face +x.)
     const g = veeGlow(Array.from({ length: VEE_POINTS }, (_, i) => {
-      const u = i / (VEE_POINTS - 1) * 2 - 1, x = u * VEE_HALF, y = veeY(Math.abs(u)), z = noseZ(x, y) + 0.013;
+      const u = i / (VEE_POINTS - 1) * 2 - 1, x = u * VEE_HALF, y = veeY(Math.abs(u)), z = noseZ(x, y) + 0.008;
       return new THREE.Vector3(z, y - bikeDrop(id, y, z), -x);
     }));
     b.group.add(g.mesh); headGlow = g.mat;
@@ -298,7 +300,7 @@ export function litBike(id: string, color: string): LitBike {
 /** A bike's lamps: the headlight (and its halo) while the engine runs; the tail light dim red while on, bright red
  * with a red halo while braking — the same as the cars'. */
 export function setBikeLights(l: { head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; headGlow?: THREE.Material; tailGlow?: THREE.SpriteMaterial }, on: boolean, braking: boolean, dark: number) {
-  l.head.emissiveIntensity = on ? 1.4 + dark * 2.5 : 0.35;
+  l.head.emissiveIntensity = on ? 1.4 + dark * 2.5 : l.head.userData["greyOff"] ? 0 : 0.35;
   if (l.headGlow) l.headGlow.opacity = headGlowOpacity(on, dark);
   l.tail.color.setHex(braking ? 0xff0000 : on ? 0x9a1510 : 0x5a2220);
   l.tail.emissive.setHex(0xff1505);

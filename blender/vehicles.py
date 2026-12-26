@@ -685,7 +685,7 @@ def build_bike(bid):
         bx(0.36, 0.04, 0.3, M.dark, 0, P.seat[3], -0.62); bx(0.34, 0.07, 0.5, M.dark, 0, 0.38, 0.06)
     if bid == "strada":
         loft(NOSE, p)
-        for grow, out, m in ((0.015, 0.006, M.trim), (0.0, 0.013, M.head)):  # the headlight: a dark housing, the V in it
+        for grow, out, m in ((0.0, 0.008, M.head),):  # the headlight
             bm = bmesh.new()
             vs = [bm.verts.new(I(*q)) for q in vee(grow, out)[0]]
             for f in vee(grow, out)[1]: bm.faces.new([vs[i] for i in f])
