@@ -25,13 +25,23 @@ def tuck(x, y):
     return 0.2 * s((0.66 - y) / 0.27) * (1 - s((abs(x) - 0.095) / 0.075))
 
 def leg_shield(m):
-    """The body panel in front of the rider: a tall leaning oval, hollowed round the front wheel."""
-    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=56, v_segments=36, radius=1.0)
-    c, sn = math.cos(-0.18), math.sin(-0.18)
-    for v in bm.verts:
-        x, y, z = v.co.x * 0.29, v.co.z * 0.48, v.co.y * 0.1
-        y, z = 0.73 + y * c - z * sn, 0.42 + y * sn + z * c
-        v.co = G(x, max(y, 0.345), z - tuck(x, y))  # (its foot ends inside the floorboard)
+    """The panel in front of the rider's legs: straight sides, a round top and a round bottom, as thick as a cushion
+    (0.2 m in the middle, rounding off to its edges), hollowed low down in the middle for the front wheel."""
+    W, TOP, FOOT, D, L = 0.175, 1.2, 0.3, 0.1, 0.36
+    half = lambda y: math.sqrt(max(0.0, 1 - (max(0.0, y - (TOP - W), (FOOT + W) - y) / W) ** 2))   # 0..1 of W
+    n, rows = 40, 46; bm = bmesh.new(); rings = []
+    for i in range(1, rows):
+        a = i / rows * math.pi; e = -math.cos(a)                                  # closer rows toward the ends
+        y = (TOP + FOOT) / 2 + e * (TOP - FOOT) / 2; h = half(y); ring = []
+        for k in range(n):
+            t = k / n * 2 * math.pi; c, d = math.cos(t), math.sin(t)
+            x = math.copysign(abs(c) ** 0.8, c) * W * h
+            z = 0.42 - 0.18 * (y - 0.73) + math.copysign(abs(d) ** 0.8, d) * D * h ** 0.75
+            ring.append(bm.verts.new(G(x, max(y, 0.345), z - tuck(x, y))))
+        rings.append(ring)
+    for A, B in zip(rings, rings[1:]):
+        for k in range(n): bm.faces.new((A[k], A[(k + 1) % n], B[(k + 1) % n], B[k]))
+    bm.faces.new(rings[0]); bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     if bm.calc_volume(signed=True) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
     o = mesh_obj("legshield", bm, m); smooth(o, 1.4); box_uv(o); return o

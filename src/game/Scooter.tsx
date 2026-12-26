@@ -198,8 +198,8 @@ export function ScooterModel({ state, headlight = true, frontRef }: { state: Sco
     <mesh material={materials.paint} position={[0, 0.47, -0.42]} scale={[0.3, 0.26, 0.5]}><sphereGeometry args={[1, 20, 12]} /></mesh>
     <mesh material={materials.paint} position={[0, 0.36, 0]}><boxGeometry args={[0.48, 0.1, 0.95]} /></mesh>
     <mesh material={materials.seat} position={[0, 0.78, -0.27]} scale={[0.29, 0.09, 0.46]}><sphereGeometry args={[1, 20, 12]} /></mesh>
-    <mesh material={materials.paint} position={[0, 0.73, 0.42]} rotation-x={-0.18} scale={[0.29, 0.48, 0.1]}><sphereGeometry args={[1, 20, 12]} /></mesh>
-    {[-0.1, 0.1].map((x) => <mesh key={x} material={materials.chrome} position={[x, 0.59, 0.64]} rotation-x={-0.18}><cylinderGeometry args={[0.025, 0.025, 0.67, 10]} /></mesh>)}
+    <mesh material={materials.paint} position={[0, 0.73, 0.42]} rotation-x={-0.18} scale={[0.175, 0.45, 0.1]}><sphereGeometry args={[1, 20, 12]} /></mesh>
+    {[-0.1, 0.1].map((x) => <mesh key={x} material={materials.chrome} position={[x, 0.67, 0.5875]} rotation-x={-0.159}><cylinderGeometry args={[0.025, 0.025, 0.79, 10]} /></mesh>)}
     <mesh material={materials.paint} position={[0, 1.1, 0.51]} scale={[0.19, 0.11, 0.15]}><sphereGeometry args={[1, 16, 12]} /></mesh>
     <mesh material={materials.light} position={[0, 1.1, 0.66]} rotation-x={Math.PI / 2}><cylinderGeometry args={[0.095, 0.095, 0.03, 18]} /></mesh>
     <mesh material={materials.chrome} position={[0, 1.1, 0.46]} rotation-z={Math.PI / 2}><cylinderGeometry args={[0.025, 0.025, 0.8, 12]} /></mesh>
