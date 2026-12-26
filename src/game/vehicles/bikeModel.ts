@@ -9,6 +9,7 @@ import { bakeStatic } from "../bake";
 import { cloneModel, modelReady, plainGeometry } from "../models";
 import { paintOf, vehicleMats } from "./carModel";
 import { SCOOTER_SEATS, type BikeSeats } from "./bikeMount";
+import { VEE_POINTS, veeGlow } from "./veeGlow";
 import { bikeDrop, lowerBike } from "./bikeLower";
 
 export type BikeRider = { seat: [number, number]; pass: [number, number]; feet: [number, number, number]; pfeet: [number, number, number]; grip: [number, number, number]; lean: number; plean: number };
@@ -70,9 +71,55 @@ function loftGeo(st: number[][], n = 28, e = 2.4) {
   return g;
 }
 
+// The Strada RR's nose (z, top, bottom, half width) and its one headlight: a wide, low V wrapped round it
+// (blender/vehicles.py has the same: nose_z, vee).
+const NOSE = [[0.8, 0.82, 0.7, 0.03], [0.78, 0.87, 0.64, 0.1], [0.72, 0.93, 0.59, 0.165], [0.63, 0.98, 0.56, 0.2], [0.53, 1.0, 0.57, 0.21], [0.44, 0.99, 0.63, 0.19], [0.41, 0.96, 0.68, 0.14]];
+/** How far forward the nose's surface is at (x, y). */
+function noseZ(x: number, y: number) {
+  const inside = (z: number) => {
+    for (let i = 0; i < NOSE.length - 1; i++) {
+      const a = NOSE[i]!, b = NOSE[i + 1]!;
+      if (z > a[0]! || z < b[0]!) continue;
+      const k = (a[0]! - z) / (a[0]! - b[0]!), at = (n: number) => a[n]! + (b[n]! - a[n]!) * k, t = at(1), u = at(2);
+      return Math.abs(x / at(3)) ** 2.4 + Math.abs((y - (t + u) / 2) / ((t - u) / 2)) ** 2.4 <= 1;
+    }
+    return false;
+  };
+  let lo = 0.5, hi = 0.8;
+  if (inside(hi)) return hi;
+  for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (inside(m)) lo = m; else hi = m; }
+  return lo;
+}
+/** The V's half width, and its middle line's height `a` (0..1) of the way out along a wing. */
+const VEE_HALF = 0.118, veeY = (a: number) => 0.742 + 0.092 * a;
+/** The V: `grow` wider all round, `out` metres off the nose (its back sunk into it). */
+function veeGeo(grow: number, out: number) {
+  const N = 32, H = 4, e = 0.004, pos: number[] = [], idx: number[] = [], n = new THREE.Vector3();
+  for (const back of [0, 1]) for (let i = 0; i <= N; i++) {
+    const u = i / N * 2 - 1, a = Math.abs(u), x = u * (VEE_HALF + grow * 0.8);
+    const mid = veeY(a), half = 0.028 * (1 - a) + 0.006 * a + grow * (1 - 0.35 * a);
+    for (let j = 0; j <= H; j++) {
+      const y = mid + (j / H * 2 - 1) * half, d = back ? -0.012 : out;
+      n.set(-(noseZ(x + e, y) - noseZ(x - e, y)) / (2 * e), -(noseZ(x, y + e) - noseZ(x, y - e)) / (2 * e), 1).normalize();
+      pos.push(x + n.x * d, y + n.y * d, noseZ(x, y) + n.z * d);
+    }
+  }
+  const at = (b: number, i: number, j: number) => b * (N + 1) * (H + 1) + i * (H + 1) + j;
+  const quad = (a: number, b: number, c: number, d: number) => idx.push(a, b, c, a, c, d);
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < H; j++) quad(at(0, i, j), at(0, i + 1, j), at(0, i + 1, j + 1), at(0, i, j + 1));
+    quad(at(0, i, 0), at(1, i, 0), at(1, i + 1, 0), at(0, i + 1, 0)); quad(at(0, i, H), at(0, i + 1, H), at(1, i + 1, H), at(1, i, H));
+  }
+  for (let j = 0; j < H; j++) { quad(at(0, 0, j), at(0, 0, j + 1), at(1, 0, j + 1), at(1, 0, j)); quad(at(0, N, j), at(1, N, j), at(1, N, j + 1), at(0, N, j + 1)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
 function buildBike(id: string, color: string): BuiltBike {
   const M = vehicleMats(), p = paintOf(color), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   const head = new THREE.MeshStandardMaterial({ color: 0xfffaf0, emissive: 0xfff1c8, emissiveIntensity: 0.35, roughness: 0.2 });
+  // (The Strada RR's V is plain light grey while off, white once lit.)
+  if (id === "strada") { head.color.setHex(0xb4b8bd); head.emissive.setHex(0xfffaf0); head.emissiveIntensity = 0; head.userData["greyOff"] = true; }
   const tail = new THREE.MeshStandardMaterial({ color: 0x5a2220, emissive: 0xff1505, emissiveIntensity: 0.04, roughness: 0.55 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xd4a53a, roughness: 0.3, metalness: 0.7 });
   // (Built along +z like the design page, then turned so +z points along the figure frame's +x.)
@@ -126,9 +173,9 @@ function buildBike(id: string, color: string): BuiltBike {
   if (ex) { rod(ex[0]!, ex[1]!, 0.045, M.chrome); rod(ex[1]!.clone().add(V(0, -0.02, 0.18)), ex[1]!.clone().add(V(0, 0.03, -0.12)), 0.06, id === "ridge" ? M.dark : M.chrome); }
   // tail
   if (id !== "strada") bx(0.12, 0.04, 0.02, tail, 0, P.seat[3]! + 0.02, -0.78);
-  const fender = mesh(new THREE.TorusGeometry(P.rw + 0.03, 0.04, 6, 16, Math.PI * 0.55), id === "ridge" || id === "strada" ? p : M.dark, 0, P.rw, P.fz, fork);
-  fender.name = "fender"; fender.rotation.y = Math.PI / 2; fender.rotation.x = -Math.PI * 0.05; fender.scale.x = 0.9;
-  if (id !== "strada") {
+  if (id !== "strada") { // (the superbike has no mudguards)
+    const fender = mesh(new THREE.TorusGeometry(P.rw + 0.03, 0.04, 6, 16, Math.PI * 0.55), id === "ridge" ? p : M.dark, 0, P.rw, P.fz, fork);
+    fender.name = "fender"; fender.rotation.y = Math.PI / 2; fender.rotation.x = -Math.PI * 0.05; fender.scale.x = 0.9;
     const rf2 = mesh(new THREE.TorusGeometry(P.r + 0.035, 0.045, 6, 18, Math.PI * 0.62), id === "ridge" ? p : M.dark, 0, P.r, P.rz); rf2.name = "rearfender"; rf2.rotation.y = Math.PI / 2; rf2.rotation.x = -0.12; rf2.scale.x = 1.1;
     bx(0.12, 0.16, 0.015, M.tire, 0, P.r * 0.55, P.rz - P.r - 0.05);
   }
@@ -144,7 +191,8 @@ function buildBike(id: string, color: string): BuiltBike {
     bx(0.36, 0.04, 0.3, M.dark, 0, P.seat[3]!, -0.62); bx(0.34, 0.07, 0.5, M.dark, 0, 0.38, 0.06);
   }
   if (id === "strada") {
-    loft([[0.8, 0.82, 0.7, 0.03], [0.78, 0.87, 0.64, 0.1], [0.72, 0.93, 0.59, 0.165], [0.63, 0.98, 0.56, 0.2], [0.53, 1.0, 0.57, 0.21], [0.44, 0.99, 0.63, 0.19], [0.41, 0.96, 0.68, 0.14]], p); // nose cowl
+    loft(NOSE, p); // nose cowl
+    mesh(veeGeo(0, 0.008), head); // the headlight
     loft([[0.38, 0.97, 0.8, 0.13], [0.31, 1.05, 0.76, 0.185], [0.17, 1.1, 0.74, 0.2], [0.02, 1.08, 0.76, 0.19], [-0.08, 1.02, 0.8, 0.155], [-0.13, 0.98, 0.85, 0.1]], p); // tank
     loft([[0.5, 0.66, 0.5, 0.15], [0.45, 0.79, 0.4, 0.205], [0.32, 0.82, 0.35, 0.215], [0.16, 0.8, 0.35, 0.21], [0.04, 0.74, 0.41, 0.19], [-0.03, 0.66, 0.49, 0.12]], p); // side fairings
     loft([[0.3, 0.36, 0.3, 0.06], [0.24, 0.37, 0.22, 0.13], [0.08, 0.38, 0.19, 0.14], [-0.08, 0.4, 0.23, 0.12], [-0.14, 0.42, 0.3, 0.05]], M.trim); // belly pan
@@ -155,10 +203,9 @@ function buildBike(id: string, color: string): BuiltBike {
     loft([[-0.52, 1.02, 0.99, 0.04], [-0.56, 1.035, 1.0, 0.08], [-0.74, 1.065, 1.03, 0.075], [-0.78, 1.065, 1.04, 0.03]], M.seat); // passenger pad
     loft([[0.6, 1.0, 0.985, 0.17], [0.52, 1.06, 1.045, 0.16], [0.44, 1.12, 1.105, 0.13], [0.4, 1.14, 1.125, 0.08]], M.glass, 20, 2.2); // screen
     for (const s of [-1, 1]) {
-      const hl = bx(0.03, 0.05, 0.12, head, s * 0.1, 0.8, 0.755); hl.rotation.y = s * 0.7; hl.rotation.z = s * 0.2;
       rod(V(s * 0.18, 0.99, 0.5), V(s * 0.27, 1.04, 0.48), 0.008, M.trim); ball(0.05, 0.028, 0.012, M.trim, s * 0.29, 1.04, 0.48);
     }
-    bx(0.06, 0.05, 0.03, M.trim, 0, 0.7, 0.8); const tl = bx(0.11, 0.04, 0.025, tail, 0, 1.055, -0.962); tl.rotation.x = -0.5;
+    const tl = bx(0.11, 0.04, 0.025, tail, 0, 1.055, -0.962); tl.rotation.x = -0.5;
     loft([[-0.02, 0.9, 0.6, 0.1], [-0.08, 0.92, 0.54, 0.13], [-0.24, 0.9, 0.56, 0.13], [-0.36, 0.86, 0.62, 0.11], [-0.42, 0.84, 0.7, 0.06]], p); // side panel
     rod(V(0.1, 0.3, 0.12), V(0.13, 0.36, -0.22), 0.04, M.chrome); rod(V(0.13, 0.36, -0.22), V(0.15, 0.42, -0.5), 0.07, M.dark); bx(0.005, 0.12, 0.14, M.chrome, 0.22, 0.42, -0.5); // exhaust
   }
@@ -234,19 +281,26 @@ export function bikeWheels(id: string | null | undefined): { rz: number; fz: num
  * A bike with its own lights: its own head and tail materials, a white halo round the headlight and a red one round
  * the tail light (opacity 0 until setBikeLights turns them on).
  */
-export type LitBike = BuiltBike & { headGlow: THREE.SpriteMaterial; tailGlow: THREE.SpriteMaterial };
+export type LitBike = BuiltBike & { headGlow: THREE.Material; tailGlow: THREE.SpriteMaterial };
 export function litBike(id: string, color: string): LitBike {
   const b = bikeModel(id, color), tail = b.tail.clone(), head = b.head.clone();
   b.group.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (m.material === b.tail) m.material = tail; else if (m.material === b.head) m.material = head; });
-  const headGlow = glowMaterial("white"), tailGlow = glowMaterial("red");
-  addLampGlows(b.group, (m) => m.material === head, headGlow, 0.7, 0.3, 0.06);
+  let headGlow: THREE.Material; const tailGlow = glowMaterial("red");
+  if (id === "strada") {
+    // (Along the V as it stands on the bike: let down with it, turned to face +x.)
+    const g = veeGlow(Array.from({ length: VEE_POINTS }, (_, i) => {
+      const u = i / (VEE_POINTS - 1) * 2 - 1, x = u * VEE_HALF, y = veeY(Math.abs(u)), z = noseZ(x, y) + 0.008;
+      return new THREE.Vector3(z, y - bikeDrop(id, y, z), -x);
+    }));
+    b.group.add(g.mesh); headGlow = g.mat;
+  } else { headGlow = glowMaterial("white"); addLampGlows(b.group, (m) => m.material === head, headGlow as THREE.SpriteMaterial, 0.7, 0.3, 0.06); }
   addLampGlows(b.group, (m) => m.material === tail, tailGlow, 0.6, 0.3, 0.06);
   return { ...b, tail, head, headGlow, tailGlow };
 }
 /** A bike's lamps: the headlight (and its halo) while the engine runs; the tail light dim red while on, bright red
  * with a red halo while braking — the same as the cars'. */
-export function setBikeLights(l: { head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; headGlow?: THREE.SpriteMaterial; tailGlow?: THREE.SpriteMaterial }, on: boolean, braking: boolean, dark: number) {
-  l.head.emissiveIntensity = on ? 1.4 + dark * 2.5 : 0.35;
+export function setBikeLights(l: { head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; headGlow?: THREE.Material; tailGlow?: THREE.SpriteMaterial }, on: boolean, braking: boolean, dark: number) {
+  l.head.emissiveIntensity = on ? 1.4 + dark * 2.5 : l.head.userData["greyOff"] ? 0 : 0.35;
   if (l.headGlow) l.headGlow.opacity = headGlowOpacity(on, dark);
   l.tail.color.setHex(braking ? 0xff0000 : on ? 0x9a1510 : 0x5a2220);
   l.tail.emissive.setHex(0xff1505);
