@@ -85,7 +85,7 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
       if (!shown) { setNameMsg(NAME_HELP); return; }
       setBusy(true); setNameMsg(null);
       try { onAccount(await changeName(account, shown)); setNewName(""); setRenaming(null); }
-      catch { setNameMsg("Could not save your name. Please try again."); }
+      catch (err) { setNameMsg(err instanceof AccountError ? err.message : "Could not save your name. Please try again."); }
       setBusy(false);
       return;
     }

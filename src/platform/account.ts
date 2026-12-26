@@ -1,6 +1,7 @@
 // Player accounts on Firebase. An account is a Firebase Auth user (email + password, or Google) plus a
 // unique Bellmont username: `usernames/<name>` claims the name (and holds the password-locked email that
 // makes username sign-in work), and `players/<uid>` records the name for that account.
+import { NAME_REFUSED, USERNAME_REFUSED, isClean } from "@/lib/cleanText";
 import { closePlus } from "./plus";
 import {
   createUserWithEmailAndPassword, EmailAuthProvider, GoogleAuthProvider, linkWithCredential, onAuthStateChanged, reauthenticateWithCredential, reauthenticateWithPopup,
@@ -100,6 +101,7 @@ export async function changeUsername(account: Account, next: string, password: s
   if (!account.username) throw new AccountError("Choose a username first.");
   if (!account.usesPassword) throw new AccountError("Add a password first (menu → Add a password).");
   if (next === account.username) return account;
+  if (!isClean(next)) throw new AccountError(USERNAME_REFUSED);
   await confirmIdentity(account, password);
   const lock = account.email ? await lockEmail(account.email, password) : null;
   const taken = await runTransaction(firestore, async (tx) => {
@@ -117,6 +119,7 @@ export async function changeUsername(account: Account, next: string, password: s
 }
 /** The name other players see. */
 export async function changeName(account: Account, name: string): Promise<Account> {
+  if (!isClean(name)) throw new AccountError(NAME_REFUSED);
   await updateDoc(doc(firestore, "players", account.id), { name }).catch(() => { throw new AccountError("Could not save your name. Please try again."); });
   void shareNewName(account.id, name);
   return { ...account, name };
@@ -276,6 +279,8 @@ export async function claimUsername(account: Account, username: string, displayN
   const user = auth.currentUser;
   if (!user || user.uid !== account.id) throw new AccountError("Your sign-in expired. Please sign in again.");
   if (account.username) return changeName(account.gender ? account : await chooseGender(account, gender), displayName);
+  if (!isClean(username)) throw new AccountError(USERNAME_REFUSED);
+  if (!isClean(displayName)) throw new AccountError(NAME_REFUSED);
   if ((await noteDevice(account.id, true)) === "banned") throw new AccountError("An account can't be made on this device or with this email.");
   let lock = null;
   if (account.usesPassword) {

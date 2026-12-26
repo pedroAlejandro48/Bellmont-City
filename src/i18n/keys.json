@@ -2105,5 +2105,7 @@
   "Set up your account",
   "Change name",
   "Use 1–20 characters, with at least one letter or number.",
-  "Could not save your name. Please try again."
+  "Could not save your name. Please try again.",
+  "This name is not available.",
+  "This username is not available."
 ]

@@ -2057,3 +2057,5 @@
 2104|Cambia nome
 2105|Usa da 1 a 20 caratteri, con almeno una lettera o un numero.
 2106|Impossibile salvare il tuo nome. Riprova.
+2107|Questo nome non è disponibile.
+2108|Questo nome utente non è disponibile.

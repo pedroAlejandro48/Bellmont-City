@@ -3,6 +3,7 @@ import { usePullToRefresh } from "@/lib/pullRefresh";
 import { useTitleBetweenObeliskAndForm } from "@/lib/fitTitle";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { NAME_REFUSED, USERNAME_REFUSED, isClean } from "@/lib/cleanText";
 import { NAME_HELP, NAME_MAX, checkName } from "@/lib/playerName";
 import { PRIVATE_TEXT } from "@/lib/privateText";
 import { usernameSchema } from "@/lib/usernames";
@@ -28,7 +29,7 @@ export function NameForm({ account, onComplete, onSignOut }: { account: Account;
     if (!shown) { setMessage(NAME_HELP); return; }
     setBusy(true); setMessage(null);
     try { onComplete(await changeName(account, shown)); }
-    catch { setBusy(false); setMessage("Could not save your name. Please try again."); }
+    catch (e) { setBusy(false); setMessage(e instanceof AccountError ? e.message : "Could not save your name. Please try again."); }
   }
   useTitleBetweenObeliskAndForm();
   usePullToRefresh();
@@ -69,6 +70,9 @@ export function UsernameForm({ account, password, onComplete, onSignOut }: { acc
     if (!parsed.success) { setMessage("Use 3–24 letters, numbers, or underscores."); return; }
     const shown = account.name ?? checkName(name);
     if (!shown) { setMessage(NAME_HELP); return; }
+    // (Before a Google account gets its password: nothing is kept until both can be.)
+    if (!account.name && !isClean(shown)) { setMessage(NAME_REFUSED); return; }
+    if (needsName && !isClean(parsed.data)) { setMessage(USERNAME_REFUSED); return; }
     if (!gender) { setMessage("Choose Female or Male."); return; }
     if (newPassword && pw1.length < MIN_PASSWORD) { setMessage(`Use a password of at least ${MIN_PASSWORD} characters.`); return; }
     if (newPassword && pw1 !== pw2) { setMessage("The passwords don't match."); return; }
