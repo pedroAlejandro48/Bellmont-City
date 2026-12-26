@@ -208,7 +208,7 @@ const THEMES: { id: ThemePref; label: string }[] = [{ id: "light", label: "Light
 function Segments<T extends string>({ value, options, onPick }: { value: T; options: { id: T; label: string }[]; onPick: (v: T) => void }) {
   return <div className="flex overflow-hidden rounded-md border border-input">
     {options.map((o, i) => <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => { if (o.id !== value) onPick(o.id); }}
-      className={`flex-1 px-2.5 py-1.5 text-sm font-semibold ${i > 0 ? "border-l border-input" : ""} ${value === o.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-white/5"}`}>{o.label}</button>)}
+      className={`flex-1 px-2.5 py-1.5 text-sm font-semibold ${i > 0 ? "border-l border-input" : ""} ${value === o.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-foreground/5"}`}>{o.label}</button>)}
   </div>;
 }
 

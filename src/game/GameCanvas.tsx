@@ -1,3 +1,4 @@
+import { setPlaying } from "@/lib/theme";
 import { hairTex, type HairTexKind } from "./hairTex";
 import { RaceFade } from "./RaceWarp";
 import { KartStand } from "./KartStand";
@@ -358,7 +359,7 @@ function ReadyWatch({ state }: { state: GameState }) {
 }
 
 /** The loading sign over the blurred, darkened city, until the world round you is ready. */
-function LoadingCover() {
+function LoadingCover({ first }: { first: boolean }) {
   const ready = useSyncExternalStore(onWorldReady, worldReady);
   const [gone, setGone] = useState(ready);
   useEffect(() => { if (!ready) return; const id = window.setTimeout(() => setGone(true), 450); return () => window.clearTimeout(id); }, [ready]);
@@ -379,7 +380,7 @@ function LoadingCover() {
     return () => cancelAnimationFrame(id);
   }, [gone]);
   if (gone) return null;
-  return <div className={`world-loading ${ready ? "done" : ""}`} role="status" aria-live="polite">
+  return <div className={`world-loading ${first ? "first " : ""}${ready ? "done" : ""}`} role="status" aria-live="polite">
     {/* (Nothing is drawn until the city is ready: the home pages' backdrop meanwhile.) */}
     <div className="auth-bg world-loading-back" aria-hidden />
     <div className="world-loading-box">
@@ -628,6 +629,8 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
   // A save with its look still to choose: only the character panel shows (over the home pages' backdrop), and the
   // city starts loading once it's confirmed — nothing loads behind it, so the panel stays smooth.
   const [choosing, setChoosing] = useState(() => starterNeeded(state));
+  // (The light theme is only for the pages outside the game: from here on everything keeps its dark colours.)
+  useLayoutEffect(() => { setPlaying(!choosing); return () => setPlaying(false); }, [choosing]);
   // (After "Wear this" the loading page shows first; the 3D scene, whose first build blocks the page for a while,
   // only mounts two frames later, once that page has been drawn.)
   const [sceneGo, setSceneGo] = useState(() => !choosing);
@@ -906,7 +909,7 @@ export function GameCanvas({ state, onSignOut, onDeath, onReset, onResetWorld, s
       <Phone state={state} /><HandOverCards state={state} /><ShopPanel state={state} /><AptPanels state={state} /><TrunkPanel state={state} /><KartPanel state={state} /><KartHud state={state} /><CircuitPanel state={state} /><CircuitHud state={state} />{!dead && <LapChrono state={state} />}<RaceFade state={state} /><ThreadsPanels state={state} /><MallCheckout state={state} /><MoonTalk state={state} /><WallPicker state={state} />
       
       <div ref={fade} className="pointer-events-none fixed inset-0 z-30 bg-black" style={{ opacity: 0 }} aria-hidden />
-      <LoadingCover key={`cover${coverKey}`} />
+      <LoadingCover key={`cover${coverKey}`} first={coverKey === 0} />
       {dead && (
         <div role="alert" className="death-screen pointer-events-auto fixed inset-0 z-20 flex items-center justify-center">
           <div className="death-box">

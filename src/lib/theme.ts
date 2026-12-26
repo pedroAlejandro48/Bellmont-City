@@ -2,7 +2,8 @@
  * The theme setting (Settings → Theme): light, dark or system (the default). It picks the pages' backdrop —
  * light the park by day, dark the park at night, system whichever matches the device's light/dark mode, following
  * it live. The choice is kept on this device; `data-backdrop="day|night"` on the page root lets the pre-rendered
- * pictures (styles.css) match before the drawn one is ready.
+ * pictures (styles.css) match before the drawn one is ready. Outside the game the boxes and pages follow it too:
+ * `data-light` (by day, and nobody playing) turns their colours light (styles.css); in the game they stay dark.
  */
 export type ThemePref = "light" | "dark" | "system";
 
@@ -28,9 +29,16 @@ export function backdropTime(): "day" | "night" {
   return deviceDark() ? "night" : "day";
 }
 
+let playing = false;
+
 function apply() {
-  if (typeof document !== "undefined") document.documentElement.dataset["backdrop"] = backdropTime();
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset["backdrop"] = backdropTime();
+  document.documentElement.toggleAttribute("data-light", !playing && backdropTime() === "day");
 }
+
+/** In the game (its look chosen, the city loading or loaded), or on the pages before it. */
+export function setPlaying(v: boolean) { playing = v; apply(); }
 
 export function setThemePref(p: ThemePref) {
   if (p === themePref()) return; // (choosing what's already chosen does nothing)
