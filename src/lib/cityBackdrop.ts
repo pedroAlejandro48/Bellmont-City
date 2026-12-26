@@ -11,6 +11,7 @@
  */
 
 import moonUrl from "../assets/moon.webp";
+import { MOPED } from "@/lib/mopedOutline";
 import { backdropTime, onThemeChange } from "@/lib/theme";
 
 const S = 512;
@@ -78,52 +79,70 @@ function drawBike(g: Ctx, day: boolean) {
   };
   const ell = (x: number, y: number, rx: number, ry: number, rot = 0) => (g: Ctx) => g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
   const poly = (...pts: number[]) => (g: Ctx) => { g.moveTo(pts[0]!, pts[1]!); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i]!, pts[i + 1]!); g.closePath(); };
-  const rod = (x1: number, y1: number, x2: number, y2: number, w: number) => {
-    const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy), nx = -dy / l * w / 2, ny = dx / l * w / 2;
-    return poly(x1 + nx, y1 + ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, x1 - nx, y1 - ny);
-  };
   const flat = (path: (g: Ctx) => void, col: string) => { g.fillStyle = col; g.beginPath(); path(g); g.fill(); };
-  /** A chrome rod: dark left half, bright right edge. */
-  const chromeRod = (x1: number, y1: number, x2: number, y2: number, w: number) => {
-    flat(rod(x1, y1, x2, y2, w), P.chromeShade);
-    flat(rod(x1 + w * 0.22, y1, x2 + w * 0.22, y2, w * 0.5), P.chrome);
-    flat(rod(x1 + w * 0.3, y1, x2 + w * 0.3, y2, w * 0.18), P.chromeLit);
+
+  // The outlines are the game's model's own, seen from this angle (mopedOutline.ts); the shading is drawn here.
+  type Part = keyof typeof MOPED;
+  const of = (n: Part) => poly(...MOPED[n]);
+  const paint = (n: Part, sx: number, sy: number) => part(of(n), P.body, P.bodyShade, P.bodyLit, sx, sy);
+  const black = (n: Part, sx: number, sy: number) => part(of(n), P.black, P.blackShade, P.blackLit, sx, sy);
+  const chrome = (n: Part, sx: number, sy: number) => part(of(n), P.chrome, P.chromeShade, P.chromeLit, sx, sy);
+
+  // Behind: the rear wheel, the exhaust, the rear body, the floorboard and the seat.
+  black("rearTyre", 18, 6);
+  part(of("rearHub"), P.hub, P.hubShade, P.chrome, 14, 6);
+  part(of("pipe"), P.pipe, P.pipeShade, P.chrome, 0, 12);
+  flat(of("pipeEnd"), P.chrome);
+  paint("cowl", 34, 22);
+  flat(ell(652, 668, 42, 11, -0.02), P.hi);
+  flat(of("floor"), P.floor);
+  flat(of("floorSide"), P.floorShade);
+  black("seat", 24, 12);
+
+  /** One leg of the front suspension, from the top down: the chrome tube, its collar, the spring and the lower tube. */
+  const leg = (n: "far" | "near") => {
+    chrome(`${n}Tube`, 6, 0);
+    flat(of(`${n}Cup`), P.chromeLit);
+    paint(`${n}Collar`, 11, 0);
+    for (let i = 0; i < 7; i++) flat(of(`${n}Coil${i}` as Part), P.black);
+    paint(`${n}Slider`, 11, 0);
+    black(`${n}Seal`, 9, 0);
   };
 
-  // Behind: the rear body, its tail light, the exhaust, the floorboard and the seat.
-  part(poly(640, 800, 872, 803, 878, 840, 640, 840), P.pipe, P.pipeShade, P.chrome, 10, 8);
-  flat(poly(800, 682, 822, 680, 824, 702, 806, 704), P.tail);
-  part(ell(650, 722, 190, 92, -0.02), P.body, P.bodyShade, P.bodyLit, 34, 22);
-  flat(ell(640, 690, 40, 13, -0.05), P.hi);
-  part(poly(380, 764, 652, 772, 652, 826, 380, 822), P.floor, P.floorShade, P.floor, 30, 0);
-  part(ell(612, 598, 170, 42, 0.03), P.black, P.blackShade, P.blackLit, 24, 12);
+  // The leg shield: straight sides, round at both ends; its side catches the light.
+  flat(of("shield"), P.bodyShade);
+  part(of("shieldSide"), P.body, P.body, P.bodyLit, 34, 8);
+  flat(ell(392, 560, 9, 62, 0.06), P.hi);
 
-  // The front wheel: tyre and hub, mostly hidden below the frame.
-  part(ell(222, 812, 118, 128), P.black, P.blackShade, P.blackLit, 22, 6);
-  part(ell(250, 832, 66, 78), P.hub, P.hubShade, P.chrome, 14, 6);
+  // The front wheel between the two legs, under its curved mudguard.
+  flat(of("stem"), P.body);
+  leg("far");
+  black("tyre", 22, 6);
+  part(of("hub"), P.hub, P.hubShade, P.chrome, 14, 6);
+  black("cap", 5, 2);
+  flat(of("guardIn"), P.floorShade);
+  paint("guard", 26, 10);
+  paint("yoke", 0, 8);
+  chrome("neck", 14, 0);
+  leg("near");
+  paint("nearLug", 10, 6);
+  chrome("nearNut", 5, 2);
 
-  // The leg shield, tall and round.
-  part(ell(352, 606, 100, 240, 0.07), P.body, P.bodyShade, P.bodyLit, 40, 18);
-  flat(ell(386, 580, 14, 70, 0.12), P.hi);
+  // Handlebars, levers and grips, the mirrors on their stems.
+  for (const n of ["far", "near"] as const) {
+    chrome(`${n}Stem`, 4, 0);
+    chrome(`${n}Mirror`, 9, 7);
+    chrome(`${n}Bar`, 0, 8);
+    black(`${n}Grip`, 9, 8);
+    chrome(`${n}Lever`, 0, 3);
+  }
+  flat(of("nearGripEnd"), P.blackShade);
 
-  // The fork, in front of the wheel and shield.
-  chromeRod(248, 500, 212, 692, 18);
-  chromeRod(312, 488, 252, 840, 20);
-
-  // Handlebars and grips, the mirrors on their stems.
-  part(rod(195, 445, 240, 435, 36), P.black, P.blackShade, P.blackLit, 8, 6);
-  chromeRod(378, 393, 418, 386, 16);
-  part(rod(418, 380, 482, 371, 42), P.black, P.blackShade, P.blackLit, 10, 8);
-  flat(ell(484, 371, 9, 20, 0.15), P.blackShade);
-  chromeRod(218, 330, 228, 368, 8);
-  chromeRod(452, 248, 420, 372, 9);
-  part(ell(209, 304, 25, 36, 0.1), P.chrome, P.chromeShade, P.chromeLit, 8, 6);
-  part(ell(466, 212, 34, 42, 0.32), P.chrome, P.chromeShade, P.chromeLit, 10, 8);
-
-  // The headlamp housing and its lens.
-  part(ell(330, 404, 70, 58, -0.12), P.body, P.bodyShade, P.bodyLit, 22, 12);
-  flat(ell(352, 380, 14, 7, -0.3), P.hi);
-  part(ell(248, 394, 35, 50, 0.05), P.lens, P.lensShade, P.lens, 8, 4);
+  // The headlamp housing, the lamp's chrome ring and its lens.
+  paint("headset", 22, 12);
+  flat(ell(356, 372, 15, 7, -0.25), P.hi);
+  chrome("ring", 8, 4);
+  part(of("lens"), P.lens, P.lensShade, P.lens, 7, 3);
 }
 
 function draw(W: number, H: number, time: BackdropTime) {
@@ -221,7 +240,7 @@ function draw(W: number, H: number, time: BackdropTime) {
   } else {
     const head = g.createRadialGradient(bx + 247 * k, by + 395 * k, 0, bx + 247 * k, by + 395 * k, 70);
     head.addColorStop(0, "rgba(255,240,203,0.55)"); head.addColorStop(1, "rgba(255,240,203,0)");
-    g.fillStyle = head; g.fillRect(bx + 270 * k - 70, by + 365 * k - 70, 140, 140);
+    g.fillStyle = head; g.fillRect(bx + 247 * k - 70, by + 395 * k - 70, 140, 140);
   }
   g.save(); g.translate(bx, by); g.scale(k, k); drawBike(g, day); g.restore();
   return c;
