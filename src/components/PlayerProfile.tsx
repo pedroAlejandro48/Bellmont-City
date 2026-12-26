@@ -6,6 +6,7 @@ import { Avatar } from "@/components/Avatar";
 import { useFriends } from "@/components/Friends";
 import { BlockForm, ReportForm, Sure, useReportWait } from "@/components/Report";
 import { confirmFriend } from "@/lib/friendRisk";
+import { dateText } from "@/lib/dateText";
 import { useBack } from "@/lib/useBack";
 import type { Account } from "@/platform/account";
 import { acceptRequest, cancelRequest, lookProfile, sendRequest, unblockPlayer, watchBlocked, type Blocked as Person, type ProfileInfo } from "@/platform/friends";
@@ -46,7 +47,7 @@ function Body({ account, who, info, onList }: { account: Account; who: Person; i
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => watchBlocked(account, (l) => setBlocked(l.some((b) => b.uid === who.uid))), [account, who.uid]);
-  const friend = data.friends.some((f) => f.uid === who.uid), theirs = data.requests.find((r) => r.uid === who.uid), mine = data.sent.some((r) => r.uid === who.uid);
+  const since = data.friends.find((f) => f.uid === who.uid), friend = !!since, theirs = data.requests.find((r) => r.uid === who.uid), mine = data.sent.some((r) => r.uid === who.uid);
   async function run(what: () => Promise<unknown>) {
     setBusy(true); setFailed(false);
     const ok = await what().then(() => true, () => false);
@@ -76,5 +77,6 @@ function Body({ account, who, info, onList }: { account: Account; who: Person; i
         </>}
       </div>}
     {failed && <small role="alert" className="text-accent">Something went wrong. Please try again.</small>}
+    {!asking && !!since?.at && !info?.gone && <small className="profile-since">{`Friends since ${dateText(since.at)}`}</small>}
   </div>;
 }

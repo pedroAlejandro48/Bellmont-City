@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BadgeCheck, CreditCard, Info, Loader2, Lock } from "lucide-react";
 import { currentLang } from "@/i18n";
+import { dateText } from "@/lib/dateText";
 import { serverNow } from "@/lib/serverTime";
 import type { Account } from "@/platform/account";
 import { PLUS_PRICE, PLUS_RESTORES, changePlus, plusActive, usePlus, type Plus } from "@/platform/plus";
@@ -13,7 +14,6 @@ import { PLUS_PAINTS, plusPieceOpen, plusUnlocked } from "@/game/plus";
 import { carSpec, paintedModel } from "@/game/vehicles/carModel";
 import type { GameState } from "@/game/state";
 
-export const dateText = (ms: number) => new Intl.DateTimeFormat(currentLang(), { month: "long", day: "numeric", year: "numeric" }).format(ms);
 export const PLUS_TEXT = `$${PLUS_PRICE.toFixed(2)}`;
 const AHEAD_WINDOW = 32 * 864e5;
 

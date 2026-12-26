@@ -2045,3 +2045,4 @@
 2092|Désactivé : les autres voient toujours combien d'amis tu as, mais ne peuvent pas ouvrir la liste pour voir qui ils sont.
 2093|Activé : les autres peuvent voir qui sont tes amis depuis ton profil. Si tu le désactives, ils verront seulement combien tu en as.
 2094|Signaler à nouveau dans {0}
+2095|Amis depuis le {0}

@@ -2045,3 +2045,4 @@
 2092|Aus: Andere sehen weiterhin, wie viele Freunde du hast, können die Liste aber nicht öffnen, um zu sehen, wer sie sind.
 2093|An: Andere können in deinem Profil sehen, wer deine Freunde sind. Schaltest du es aus, sehen sie nur noch, wie viele du hast.
 2094|Erneut melden in {0}
+2095|Befreundet seit {0}

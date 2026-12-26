@@ -3,6 +3,7 @@ import { Check, ChevronLeft, Flag, Globe, Lock, Send } from "lucide-react";
 import { inviteClock, inviteRace, joinPrice, joinRaceInvite, joinedInvite, type RaceInvite } from "@/lib/raceInvite";
 import type { Account } from "@/platform/account";
 import { Avatar } from "@/components/Avatar";
+import { dateText } from "@/lib/dateText";
 import { PlayerProfile } from "@/components/PlayerProfile";
 import { LiveName } from "@/platform/liveNames";
 import { MAX_MESSAGE, OPEN_RENEW_MS, markOpen, markSeen, sendMessage, unsendMessage, watchChat, cachedChat, type ChatMessage } from "@/platform/chat";
@@ -14,7 +15,6 @@ import { currentLang } from "@/i18n";
 // A message's time (in its bubble's corner) and the date shown above the first message of each day that has any —
 // "November 23, 2026" — both from the server's time each message carries, shown in this device's time zone.
 const timeOf = (at: number) => { try { return new Intl.DateTimeFormat(currentLang(), { hour: "numeric", minute: "2-digit" }).format(at); } catch { return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } };
-const dateOf = (at: number) => { try { return new Intl.DateTimeFormat(currentLang(), { month: "long", day: "numeric", year: "numeric" }).format(at); } catch { return new Date(at).toDateString(); } };
 const dayOf = (at: number) => { const d = new Date(at); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 
 /** Copies text to the clipboard (with an older way for browsers without the Clipboard API). */
@@ -125,7 +125,7 @@ export function Chat({ account, friend, friends, onBack }: { account: Account; f
     <div className="chat-log" ref={log} onScroll={(e) => { const el = e.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
       {!msgs.length && <p className="chat-empty">No messages yet. Say hi!</p>}
       {msgs.map((m, i) => <Fragment key={m.id}>
-        {(i === 0 || dayOf(msgs[i - 1]!.at) !== dayOf(m.at)) && <p className="chat-date" data-no-translate>{dateOf(m.at)}</p>}
+        {(i === 0 || dayOf(msgs[i - 1]!.at) !== dayOf(m.at)) && <p className="chat-date" data-no-translate>{dateText(m.at)}</p>}
         <div
           className={`chat-bubble ${m.from === account.id ? "mine" : "theirs"}${picked?.id === m.id ? " picked" : ""}`}
           onContextMenu={(e) => { e.preventDefault(); up(); pick(m); }}

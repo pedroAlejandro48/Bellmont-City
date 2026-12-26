@@ -2093,5 +2093,6 @@
   "Public friends list",
   "Off: other players still see how many friends you have, but they can't open the list to see who they are.",
   "On: other players can see who your friends are from your profile. If you turn it off, they'll only see how many you have.",
-  "Report again in {0}"
+  "Report again in {0}",
+  "Friends since {0}"
 ]
