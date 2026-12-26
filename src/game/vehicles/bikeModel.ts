@@ -9,6 +9,7 @@ import { bakeStatic } from "../bake";
 import { cloneModel, modelReady, plainGeometry } from "../models";
 import { paintOf, vehicleMats } from "./carModel";
 import { SCOOTER_SEATS, type BikeSeats } from "./bikeMount";
+import { VEE_POINTS, veeGlow } from "./veeGlow";
 import { bikeDrop, lowerBike } from "./bikeLower";
 
 export type BikeRider = { seat: [number, number]; pass: [number, number]; feet: [number, number, number]; pfeet: [number, number, number]; grip: [number, number, number]; lean: number; plean: number };
@@ -89,12 +90,14 @@ function noseZ(x: number, y: number) {
   for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (inside(m)) lo = m; else hi = m; }
   return lo;
 }
+/** The V's half width, and its middle line's height `a` (0..1) of the way out along a wing. */
+const VEE_HALF = 0.118, veeY = (a: number) => 0.742 + 0.092 * a;
 /** The V: `grow` wider all round, `out` metres off the nose (its back sunk into it). */
 function veeGeo(grow: number, out: number) {
   const N = 32, H = 4, e = 0.004, pos: number[] = [], idx: number[] = [], n = new THREE.Vector3();
   for (const back of [0, 1]) for (let i = 0; i <= N; i++) {
-    const u = i / N * 2 - 1, a = Math.abs(u), x = u * (0.172 + grow * 0.6);
-    const mid = 0.738 + 0.145 * a, half = 0.032 * (1 - a) + 0.005 * a + grow * (1 - 0.35 * a);
+    const u = i / N * 2 - 1, a = Math.abs(u), x = u * (VEE_HALF + grow * 0.8);
+    const mid = veeY(a), half = 0.028 * (1 - a) + 0.006 * a + grow * (1 - 0.35 * a);
     for (let j = 0; j <= H; j++) {
       const y = mid + (j / H * 2 - 1) * half, d = back ? -0.012 : out;
       n.set(-(noseZ(x + e, y) - noseZ(x - e, y)) / (2 * e), -(noseZ(x, y + e) - noseZ(x, y - e)) / (2 * e), 1).normalize();
@@ -276,18 +279,25 @@ export function bikeWheels(id: string | null | undefined): { rz: number; fz: num
  * A bike with its own lights: its own head and tail materials, a white halo round the headlight and a red one round
  * the tail light (opacity 0 until setBikeLights turns them on).
  */
-export type LitBike = BuiltBike & { headGlow: THREE.SpriteMaterial; tailGlow: THREE.SpriteMaterial };
+export type LitBike = BuiltBike & { headGlow: THREE.Material; tailGlow: THREE.SpriteMaterial };
 export function litBike(id: string, color: string): LitBike {
   const b = bikeModel(id, color), tail = b.tail.clone(), head = b.head.clone();
   b.group.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; if (m.material === b.tail) m.material = tail; else if (m.material === b.head) m.material = head; });
-  const headGlow = glowMaterial("white"), tailGlow = glowMaterial("red");
-  addLampGlows(b.group, (m) => m.material === head, headGlow, 0.7, 0.3, id === "strada" ? 0.2 : 0.06); // (the V wraps the nose: its glow goes out in front of it)
+  let headGlow: THREE.Material; const tailGlow = glowMaterial("red");
+  if (id === "strada") {
+    // (Along the V as it stands on the bike: let down with it, turned to face +x.)
+    const g = veeGlow(Array.from({ length: VEE_POINTS }, (_, i) => {
+      const u = i / (VEE_POINTS - 1) * 2 - 1, x = u * VEE_HALF, y = veeY(Math.abs(u)), z = noseZ(x, y) + 0.013;
+      return new THREE.Vector3(z, y - bikeDrop(id, y, z), -x);
+    }));
+    b.group.add(g.mesh); headGlow = g.mat;
+  } else { headGlow = glowMaterial("white"); addLampGlows(b.group, (m) => m.material === head, headGlow as THREE.SpriteMaterial, 0.7, 0.3, 0.06); }
   addLampGlows(b.group, (m) => m.material === tail, tailGlow, 0.6, 0.3, 0.06);
   return { ...b, tail, head, headGlow, tailGlow };
 }
 /** A bike's lamps: the headlight (and its halo) while the engine runs; the tail light dim red while on, bright red
  * with a red halo while braking — the same as the cars'. */
-export function setBikeLights(l: { head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; headGlow?: THREE.SpriteMaterial; tailGlow?: THREE.SpriteMaterial }, on: boolean, braking: boolean, dark: number) {
+export function setBikeLights(l: { head: THREE.MeshStandardMaterial; tail: THREE.MeshStandardMaterial; headGlow?: THREE.Material; tailGlow?: THREE.SpriteMaterial }, on: boolean, braking: boolean, dark: number) {
   l.head.emissiveIntensity = on ? 1.4 + dark * 2.5 : 0.35;
   if (l.headGlow) l.headGlow.opacity = headGlowOpacity(on, dark);
   l.tail.color.setHex(braking ? 0xff0000 : on ? 0x9a1510 : 0x5a2220);

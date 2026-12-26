@@ -560,8 +560,8 @@ def vee(grow, out):
     N, H = 32, 4; pts, faces = [], []
     for back in (0, 1):
         for i in range(N + 1):
-            u = i / N * 2 - 1; a = abs(u); x = u * (0.172 + grow * 0.6)
-            mid = 0.738 + 0.145 * a; half = 0.032 * (1 - a) + 0.005 * a + grow * (1 - 0.35 * a)
+            u = i / N * 2 - 1; a = abs(u); x = u * (0.118 + grow * 0.8)
+            mid = 0.742 + 0.092 * a; half = 0.028 * (1 - a) + 0.006 * a + grow * (1 - 0.35 * a)
             for j in range(H + 1):
                 y = mid + (j / H * 2 - 1) * half; e = 0.004
                 z = nose_z(x, y); n = Vector((-(nose_z(x + e, y) - nose_z(x - e, y)) / (2 * e), -(nose_z(x, y + e) - nose_z(x, y - e)) / (2 * e), 1)).normalized()
