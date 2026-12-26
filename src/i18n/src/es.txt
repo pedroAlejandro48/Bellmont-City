@@ -2079,7 +2079,7 @@
 2073|No se puede crear una cuenta en este dispositivo ni con este correo.
 2074|No se pudieron borrar tus mensajes, así que tu cuenta tampoco se borró. Inténtalo de nuevo.
 2075|¿Agregar a esta persona?
-2076|Tus amigos pueden enviarte mensajes. Agrega solo a gente de confianza: lo haces bajo tu propio riesgo, y lo que escriben es cosa suya. Si alguien te envía algo violento o inapropiado, siempre puedes reportarlo y bloquearlo.
+2076|Ten cuidado al interactuar con desconocidos en línea, ya que podrías encontrar contenido ofensivo o comportamientos no deseados. Nunca compartas información personal con alguien que no conoces.
 2077|Bloquear
 2078|Bloqueado
 2079|Dejarán de ser amigos y no podrá enviarte mensajes ni solicitudes de amistad. No se reporta nada.

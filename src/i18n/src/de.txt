@@ -2026,7 +2026,7 @@
 2073|Auf diesem Gerät oder mit dieser E-Mail-Adresse kann kein Konto erstellt werden.
 2074|Deine Nachrichten konnten nicht gelöscht werden, dein Konto daher auch nicht. Bitte versuche es noch einmal.
 2075|Diese Person hinzufügen?
-2076|Freunde können dir Nachrichten schicken. Füge nur Leute hinzu, denen du vertraust: Das geschieht auf eigenes Risiko, und was sie schreiben, liegt bei ihnen. Schickt dir jemand etwas Gewalttätiges oder Unangemessenes, kannst du die Person jederzeit melden und blockieren.
+2076|Sei vorsichtig im Umgang mit Fremden im Internet, denn du könntest auf anstößige Inhalte oder unerwünschtes Verhalten stoßen. Gib niemals persönliche Daten an jemanden weiter, den du nicht kennst.
 2077|Blockieren
 2078|Blockiert
 2079|Ihr seid dann keine Freunde mehr, und diese Person kann dir keine Nachrichten oder Freundschaftsanfragen schicken. Es wird nichts gemeldet.
