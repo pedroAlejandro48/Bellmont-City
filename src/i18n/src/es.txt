@@ -2112,3 +2112,6 @@
 2106|No se pudo guardar tu nombre. Inténtalo de nuevo.
 2107|Este nombre no está disponible.
 2108|Este nombre de usuario no está disponible.
+2109|Solo puedes cambiar tu nombre de usuario una vez cada 14 días.
+2110|No puedes cambiar tu nombre de usuario durante los próximos {0} días.
+2111|No puedes cambiar tu nombre de usuario durante las próximas 24 horas.

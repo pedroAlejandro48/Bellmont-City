@@ -820,6 +820,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .profile-plus { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.65rem; border-radius: 999px; border: 1px solid #f0b93a; background: rgba(240,185,58,0.14); color: #ffd23f; font-size: 0.78rem; font-weight: 700; line-height: 1.2; cursor: pointer; }
 .profile-plus:hover { background: rgba(240,185,58,0.26); }
 .profile-plus .plus-badge { margin: 0; }
+.profile-head small.name-wait { color: #ffb547; opacity: 1; white-space: normal; }
 .name-pencil { display: inline-grid; place-items: center; padding: 0.15rem; background: none; border: 0; color: #fff; opacity: 0.9; cursor: pointer; }
 .name-pencil:hover { opacity: 1; transform: scale(1.1); }
 .rename-page { display: flex; flex-direction: column; gap: 0.8rem; }

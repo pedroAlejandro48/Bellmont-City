@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { NAME_REFUSED, USERNAME_REFUSED, isClean } from "@/lib/cleanText";
 import { NAME_HELP, NAME_MAX, checkName } from "@/lib/playerName";
 import { PRIVATE_TEXT } from "@/lib/privateText";
-import { usernameSchema } from "@/lib/usernames";
+import { USERNAME_RULE, usernameSchema } from "@/lib/usernames";
 import { AccountError, BODY_COLORS, MIN_PASSWORD, addPassword, changeName, claimUsername, type Account, type Gender } from "@/platform/account";
 
 const GENDERS: { value: Gender; label: string; symbol: string }[] = [
@@ -98,6 +98,7 @@ export function UsernameForm({ account, password, onComplete, onSignOut }: { acc
           <label className="block text-sm text-foreground" htmlFor="player-username">Username</label>
           <input id="player-username" className="auth-input lowercase" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={3} maxLength={24} value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} />
           <p className="text-xs text-muted-foreground">3–24 letters, numbers, or underscores. You'll sign in with it.</p>
+          <p className="text-xs text-muted-foreground">{USERNAME_RULE}</p>
         </>}
         <div className="flex overflow-hidden rounded-md border border-input" role="radiogroup" aria-label="Gender">
           {GENDERS.map(({ value, label, symbol }, i) => (

@@ -2107,5 +2107,8 @@
   "Use 1–20 characters, with at least one letter or number.",
   "Could not save your name. Please try again.",
   "This name is not available.",
-  "This username is not available."
+  "This username is not available.",
+  "You can only change your username once every 14 days.",
+  "You can't change your username for the next {0} days.",
+  "You can't change your username for the next 24 hours."
 ]

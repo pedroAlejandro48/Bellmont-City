@@ -12,7 +12,8 @@ import { Avatar, AvatarPicker, EditableAvatar } from "@/components/Avatar";
 import { AccountError, changeName, changeUsername, chooseAvatar, deleteAccount, type Account } from "@/platform/account";
 import { PRIVATE_TEXT } from "@/lib/privateText";
 import { removeFriend, setPrivate, unblockPlayer, watchBlocked, watchPrivate, type Blocked } from "@/platform/friends";
-import { usernameSchema } from "@/lib/usernames";
+import { USERNAME_RULE, usernameSchema, usernameWait } from "@/lib/usernames";
+import { serverNow } from "@/lib/serverTime";
 import { LANGS, LANGS_SORTED, currentLang, setLang } from "@/i18n";
 import { QUALITIES, readQuality, saveQuality, type Quality } from "@/game/quality";
 import { notificationsHere, notificationsOn, pushPermission, setNotificationsOn } from "@/platform/push";
@@ -73,7 +74,14 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
   const [unadding, setUnadding] = useState<string | null>(null);
   /** On the Change name / Change username page (with the profile's height to keep), or not (null). */
   const [renaming, setRenaming] = useState<{ what: "name" | "username"; height: number } | null>(null);
-  const openRename = (what: "name" | "username") => { setRenaming({ what, height: body.current?.closest(".install-card")?.getBoundingClientRect().height ?? 0 }); setNewName(what === "name" ? account.name ?? "" : ""); setNameMsg(null); };
+  /** Tapped the username's pencil too soon after the last change: how long it still can't be changed. */
+  const [wait, setWait] = useState<string | null>(null);
+  const openRename = (what: "name" | "username") => {
+    const no = what === "username" ? usernameWait(account.renamedAt, serverNow()) : null;
+    setWait(no);
+    if (no) return;
+    setRenaming({ what, height: body.current?.closest(".install-card")?.getBoundingClientRect().height ?? 0 }); setNewName(what === "name" ? account.name ?? "" : ""); setNameMsg(null);
+  };
   const body = useRef<HTMLDivElement>(null);
   /** The friends list unfolded; the friend whose profile is open in this box. */
   const [unfolded, setUnfolded] = useState(false), [viewing, setViewing] = useState<Blocked | null>(null);
@@ -116,6 +124,7 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
       <p className="text-sm">Now: <b data-no-translate>{account.username}</b></p>
       {account.usesPassword ? <form onSubmit={rename} className="space-y-2">
         <input aria-label="New username" className="auth-input lowercase placeholder:normal-case" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus placeholder="New username" value={newName} onChange={(e) => setNewName(e.target.value.toLowerCase())} />
+        <p className="text-xs text-muted-foreground">{USERNAME_RULE}</p>
         <PasswordInput aria-label="Password" autoComplete="current-password" placeholder="Your password" value={pw} onChange={(e) => setPw(e.target.value)} />
         <Button type="submit" className="w-full" disabled={busy || !newName || !pw}>{busy ? "…" : "Change username"}</Button>
         {nameMsg && <p className="text-center text-xs text-accent">{nameMsg}</p>}
@@ -134,6 +143,7 @@ function Profile({ account, friends, onAccount, onClose }: { account: Account; f
         </span>
         <span className="profile-name"><small data-no-translate>@{account.username}</small>
           <button type="button" className="name-pencil" aria-label="Change username" onClick={() => openRename("username")}><Pencil size={12} strokeWidth={2.4} aria-hidden /></button></span>
+        {wait && <small role="alert" className="name-wait">{wait}</small>}
         {account.email && <small data-no-translate>{account.email}</small>}<button type="button" className="link" onClick={() => setPicking(true)}>Change picture</button>
       </div>
     </div>
