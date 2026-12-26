@@ -38,7 +38,14 @@ function apply() {
 }
 
 /** In the game (its look chosen, the city loading or loaded), or on the pages before it. */
-export function setPlaying(v: boolean) { playing = v; apply(); }
+export function setPlaying(v: boolean) {
+  playing = v;
+  window.clearTimeout(darken);
+  // (Going in, the page before it is still fading out in its own colours: they turn dark once it has.)
+  if (v && document.documentElement.hasAttribute("data-light")) darken = window.setTimeout(apply, 200); else apply();
+}
+let darken = 0;
+export const isPlaying = () => playing;
 
 export function setThemePref(p: ThemePref) {
   if (p === themePref()) return; // (choosing what's already chosen does nothing)
