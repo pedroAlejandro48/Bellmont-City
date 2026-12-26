@@ -48,7 +48,10 @@ service cloud.firestore {
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']) && validName(request.resource.data.name))
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo'])
             && (request.resource.data.photo == null || (request.resource.data.photo is string && request.resource.data.photo.size() < 600)))
-        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username'])
+        // (A new username once every 14 days, by the server's clock: lib/usernames.ts USERNAME_DAYS.)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username', 'renamedAt'])
+            && request.resource.data.renamedAt == request.time
+            && (!('renamedAt' in resource.data) || resource.data.renamedAt + duration.value(14, 'd') <= request.time)
             && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid));
       allow delete: if signedIn() && request.auth.uid == uid;
     }

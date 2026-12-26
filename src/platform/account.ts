@@ -2,12 +2,14 @@
 // unique Bellmont username: `usernames/<name>` claims the name (and holds the password-locked email that
 // makes username sign-in work), and `players/<uid>` records the name for that account.
 import { NAME_REFUSED, USERNAME_REFUSED, isClean } from "@/lib/cleanText";
+import { usernameWait } from "@/lib/usernames";
+import { serverNow } from "@/lib/serverTime";
 import { closePlus } from "./plus";
 import {
   createUserWithEmailAndPassword, EmailAuthProvider, GoogleAuthProvider, linkWithCredential, onAuthStateChanged, reauthenticateWithCredential, reauthenticateWithPopup,
   sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, type User,
 } from "firebase/auth";
-import { collection, deleteDoc, doc, getDoc, getDocs, runTransaction, setDoc, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc } from "firebase/firestore";
 import { forgetDevices } from "./push";
 import { eraseChats, noteDevice } from "./reports";
 import { deleteUser } from "firebase/auth";
@@ -29,6 +31,8 @@ export type Account = {
   name: string | null;
   /** Chosen with the username when the account is created; neither can change afterwards. */
   gender: Gender | null;
+  /** When the username was last changed (server ms; null: never): once every USERNAME_DAYS. */
+  renamedAt?: number | null;
   /** Signs in with a password (so username sign-in can work), rather than only with Google. */
   usesPassword: boolean;
   /** The profile picture: one of the game's (AVATARS) if chosen, else the Google account's (null: none). */
@@ -73,6 +77,7 @@ async function toAccount(user: User): Promise<Account> {
     username: profile.username,
     name: profile.name,
     gender: profile.gender,
+    renamedAt: profile.renamedAt,
     usesPassword: user.providerData.some((p) => p.providerId === "password"),
     // (One of the game's pictures if chosen; otherwise the Google account's.)
     photo: isGameAvatar(profile.photo) ? profile.photo : googlePhoto(user) ?? profile.photo,
@@ -96,7 +101,8 @@ async function confirmIdentity(account: Account, password: string | null) {
   } else await attempt(() => reauthenticateWithPopup(user, new GoogleAuthProvider()));
   return user;
 }
-/** A new username (with the password): the new name is claimed, the old one freed. */
+/** A new username (with the password): the new name is claimed, the old one freed. Once every USERNAME_DAYS (the rules
+ * refuse it sooner, by the server's clock). */
 export async function changeUsername(account: Account, next: string, password: string): Promise<Account> {
   if (!account.username) throw new AccountError("Choose a username first.");
   if (!account.usesPassword) throw new AccountError("Add a password first (menu → Add a password).");
@@ -104,18 +110,22 @@ export async function changeUsername(account: Account, next: string, password: s
   if (!isClean(next)) throw new AccountError(USERNAME_REFUSED);
   await confirmIdentity(account, password);
   const lock = account.email ? await lockEmail(account.email, password) : null;
-  const taken = await runTransaction(firestore, async (tx) => {
+  const me = doc(firestore, "players", account.id);
+  const refused = await runTransaction(firestore, async (tx) => {
     const name = doc(firestore, "usernames", next);
-    if ((await tx.get(name)).exists()) return true;
+    // (Changed on another device meanwhile: this one may not know yet.)
+    const wait = usernameWait(renamedAtOf((await tx.get(me)).data()), serverNow());
+    if (wait) return wait;
+    if ((await tx.get(name)).exists()) return "That username is already taken.";
     tx.set(name, { uid: account.id, ...(lock ? { lock } : {}) });
-    tx.update(doc(firestore, "players", account.id), { username: next });
+    tx.update(me, { username: next, renamedAt: serverTimestamp() });
     tx.delete(doc(firestore, "usernames", account.username!));
-    return false;
+    return null;
   }).catch(() => { throw new AccountError("Could not change your username. Please try again."); });
-  if (taken) throw new AccountError("That username is already taken.");
+  if (refused) throw new AccountError(refused);
   if (!account.name) void shareNewName(account.id, next);
   void noteDevice(account.id, true);
-  return { ...account, username: next };
+  return { ...account, username: next, renamedAt: serverNow() };
 }
 /** The name other players see. */
 export async function changeName(account: Account, name: string): Promise<Account> {
@@ -310,11 +320,12 @@ async function chooseGender(account: Account, gender: Gender): Promise<Account> 
 }
 
 /** A player's public profile (username, name and gender), for showing who is in a room. */
-export async function playerOf(uid: string): Promise<{ username: string | null; name: string | null; gender: Gender | null; photo: string | null }> {
+export async function playerOf(uid: string): Promise<{ username: string | null; name: string | null; gender: Gender | null; photo: string | null; renamedAt: number | null }> {
   const player = await getDoc(doc(firestore, "players", uid));
   const data = player.exists() ? player.data() : {};
-  return { username: typeof data["username"] === "string" ? data["username"] : null, name: typeof data["name"] === "string" && data["name"] ? data["name"] : null, gender: isGender(data["gender"]) ? data["gender"] : null, photo: typeof data["photo"] === "string" ? data["photo"] : null };
+  return { username: typeof data["username"] === "string" ? data["username"] : null, name: typeof data["name"] === "string" && data["name"] ? data["name"] : null, gender: isGender(data["gender"]) ? data["gender"] : null, photo: typeof data["photo"] === "string" ? data["photo"] : null, renamedAt: renamedAtOf(data) };
 }
+const renamedAtOf = (data: Record<string, unknown> | undefined) => { const at = data?.["renamedAt"]; return at instanceof Timestamp ? at.toMillis() : null; };
 
 export type CloudSave = { data: Record<string, unknown>; updated_at: string } | null;
 

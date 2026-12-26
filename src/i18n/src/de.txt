@@ -2059,3 +2059,6 @@
 2106|Dein Name konnte nicht gespeichert werden. Bitte versuche es erneut.
 2107|Dieser Name ist nicht verfügbar.
 2108|Dieser Benutzername ist nicht verfügbar.
+2109|Du kannst deinen Benutzernamen nur einmal alle 14 Tage ändern.
+2110|Du kannst deinen Benutzernamen in den nächsten {0} Tagen nicht ändern.
+2111|Du kannst deinen Benutzernamen in den nächsten 24 Stunden nicht ändern.
