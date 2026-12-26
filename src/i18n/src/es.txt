@@ -2098,3 +2098,4 @@
 2092|Desactivado: los demás siguen viendo cuántos amigos tienes, pero no pueden abrir la lista para ver quiénes son.
 2093|Activado: los demás pueden ver quiénes son tus amigos desde tu perfil. Si lo desactivas, solo verán cuántos tienes.
 2094|Denunciar de nuevo en {0}
+2095|Amigos desde el {0}

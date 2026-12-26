@@ -2045,3 +2045,4 @@
 2092|Disattivato: gli altri vedono ancora quanti amici hai, ma non possono aprire la lista per vedere chi sono.
 2093|Attivato: gli altri possono vedere chi sono i tuoi amici dal tuo profilo. Se lo disattivi, vedranno solo quanti ne hai.
 2094|Segnala di nuovo tra {0}
+2095|Amici dal {0}

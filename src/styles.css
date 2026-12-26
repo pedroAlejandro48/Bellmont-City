@@ -1849,6 +1849,7 @@ body.kart-chrono-on .hud-bottom, body.kart-chrono-on .key-label { display: none 
 
 /* A player's profile: how many friends (tapped: who they are), and the list of them. */
 .profile-count { display: inline-flex; align-items: center; gap: 0.15rem; font-size: 0.85rem; font-weight: 700; opacity: 0.85; }
+.profile-since { margin-top: auto; padding-top: 0.6rem; font-size: 0.72rem; opacity: 0.6; text-align: center; }
 .profile-count.tap { padding: 0.3rem 0.55rem 0.3rem 0.8rem; border: 0; border-radius: 999px; background: rgba(140,146,165,0.25); color: inherit; opacity: 1; cursor: pointer; }
 .report-open.add { background: #ffb547; color: #1a1205; }
 .report-open:disabled { opacity: 0.55; }
